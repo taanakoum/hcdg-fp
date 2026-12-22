@@ -1,0 +1,17 @@
+# Claims (append-only)
+
+Starting point: handbook section 18. A claim moves to "supported" only with a run, config and commit.
+
+| Claim | Status on 2026-12-22 | Needs |
+|---|---|---|
+| Stored WP09 results | Reported by the HMM project at `af87d7f`; IT-006 was not accepted by its own reviewer | Step 4 recomputes them from stored forecasts |
+| Lag-difference table (I.1) | Reproduced while planning | Step 1 script |
+| B is a persistent tool location, probably a cutting edge | Inference | Step 1 scripts; a source or the dataset authors |
+| Conditional gamma survival formula | Reported by the handbook | Step 5 test |
+| Duplicate evidence leaves the posterior unchanged | Design property | Step 8 test |
+| Delayed replay equals a fresh run | Design property | Step 8 test |
+| Better wear, calibration or life prediction than the baselines | Hypothesis | Steps 7-10 |
+| Synthetic text adds independent information | Not claimed; it is derived from the sensors | Real operator notes |
+| Causal effect of load or cutting conditions | Not identified | Controlled experiments |
+| Transfer to other datasets | Not tested | Separate study |
+| State of the art | Not established | New tools and matched comparisons |
