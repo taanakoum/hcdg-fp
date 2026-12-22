@@ -1,0 +1,19 @@
+{
+  "manifest_version": 0,
+  "status": "step 0: source pins only; step 1 adds data digests, units, extraction settings and asset rights",
+  "handbook": {
+    "path": "docs/handbook/Project14_HCDG_FP_Complete_Implementation_Handbook.md",
+    "sha256": "46e6f24ac8164b652973596acf81d5be20fcf0c040e644241230af030a01f953"
+  },
+  "submodule": {
+    "path": "external/HMM-model",
+    "url": "https://github.com/taanakoum/HMM-model",
+    "commit": "af87d7f4a4918c4976f34bdefe3d2b385c775f8f",
+    "access": "read-only"
+  },
+  "labels": {
+    "path": "external/HMM-model/labelsets/nonastreda-wear-v1/wear.json",
+    "git_blob": "a6c229a37e532b0ffee50ae94821c8e58057e566",
+    "sha256": "70dbccbeafc803cc216fa2b8687370bd07a233587128c8e33ed7bd09b71d0232"
+  }
+}

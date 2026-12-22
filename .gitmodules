@@ -1,0 +1,3 @@
+[submodule "external/HMM-model"]
+	path = external/HMM-model
+	url = https://github.com/taanakoum/HMM-model

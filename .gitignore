@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+# rebuildable feature caches; their digests are recorded in manifest.json
+artifacts/cache/
