@@ -216,7 +216,7 @@ for attempt in (outcomes.wear, outcomes.build_store, lambda: open(source.raw_roo
 
 def test_outcomes_join_to_events_on_the_same_clock(built):
     exposure = {r["event_id"]: r["origin_end"] for r in built[0]}
-    store = {n: outcomes.read_store(n) for n in outcomes.SCHEMAS}
+    store = {n: outcomes.read_store(n) for n in ("wear", "endpoints", "targets")}
     assert {n: len(v) for n, v in store.items()} == dict(wear=512, endpoints=60, targets=512)
     for r in store["wear"] + store["targets"]:
         assert exposure[r["event_id"]] == pytest.approx(r["exposure_s"], abs=1e-6)

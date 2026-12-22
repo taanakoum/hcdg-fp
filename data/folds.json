@@ -1,0 +1,1407 @@
+{
+ "protocol": "nonastreda-loto-v1",
+ "source_sha256": "61bea92be82e49ed5dac3152b2753003806acd867f50889ac12ca66cd0534af6",
+ "level": "physical tool",
+ "folds": [
+  {
+   "fold": 0,
+   "test": "nonastreda/T9",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T10",
+    "nonastreda/T3",
+    "nonastreda/T2",
+    "nonastreda/T6"
+   ]
+  },
+  {
+   "fold": 1,
+   "test": "nonastreda/T10",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T3",
+    "nonastreda/T2",
+    "nonastreda/T6",
+    "nonastreda/T4"
+   ]
+  },
+  {
+   "fold": 2,
+   "test": "nonastreda/T3",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T2",
+    "nonastreda/T6",
+    "nonastreda/T4",
+    "nonastreda/T1"
+   ]
+  },
+  {
+   "fold": 3,
+   "test": "nonastreda/T2",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T6",
+    "nonastreda/T4",
+    "nonastreda/T1",
+    "nonastreda/T7"
+   ]
+  },
+  {
+   "fold": 4,
+   "test": "nonastreda/T6",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T4",
+    "nonastreda/T1",
+    "nonastreda/T7",
+    "nonastreda/T5"
+   ]
+  },
+  {
+   "fold": 5,
+   "test": "nonastreda/T4",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T1",
+    "nonastreda/T7",
+    "nonastreda/T5",
+    "nonastreda/T8"
+   ]
+  },
+  {
+   "fold": 6,
+   "test": "nonastreda/T1",
+   "train": [
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T7",
+    "nonastreda/T5",
+    "nonastreda/T8",
+    "nonastreda/T9"
+   ]
+  },
+  {
+   "fold": 7,
+   "test": "nonastreda/T7",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T5",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ]
+  },
+  {
+   "fold": 8,
+   "test": "nonastreda/T5",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T8",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T8",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T8",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T8",
+    "nonastreda/T9",
+    "nonastreda/T10",
+    "nonastreda/T3"
+   ]
+  },
+  {
+   "fold": 9,
+   "test": "nonastreda/T8",
+   "train": [
+    "nonastreda/T1",
+    "nonastreda/T2",
+    "nonastreda/T3",
+    "nonastreda/T4",
+    "nonastreda/T5",
+    "nonastreda/T6",
+    "nonastreda/T7",
+    "nonastreda/T9",
+    "nonastreda/T10"
+   ],
+   "inner": [
+    {
+     "validation": "nonastreda/T1",
+     "fit": [
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T2",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T3",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T4",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T5",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T6",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T7",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T7",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T9",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T9",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T10"
+     ]
+    },
+    {
+     "validation": "nonastreda/T10",
+     "fit": [
+      "nonastreda/T1",
+      "nonastreda/T2",
+      "nonastreda/T3",
+      "nonastreda/T4",
+      "nonastreda/T5",
+      "nonastreda/T6",
+      "nonastreda/T7",
+      "nonastreda/T9"
+     ]
+    }
+   ],
+   "registered_inner": [
+    "nonastreda/T9",
+    "nonastreda/T10",
+    "nonastreda/T3",
+    "nonastreda/T2"
+   ]
+  }
+ ]
+}
