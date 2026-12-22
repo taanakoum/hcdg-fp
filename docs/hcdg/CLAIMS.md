@@ -23,3 +23,11 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | 2026-12-22 | Lag-difference table (I.1) | Supported; all counts and medians match. The printed 8.67% at lag 7 should be 8.60% | `audits/wear_lags.json` |
 | 2026-12-22 | B is a persistent tool location | Supported by photos, without labels | `audits/units.json` |
 | 2026-12-22 | B is a cutting edge | Still an inference | – |
+
+| Added 2026-12-23, inner validation only | Status |
+|---|---|
+| Label-free evidence improves the forecast distribution over exposure alone | Supported on inner splits: 0.33 nats, 9 of 10 tools (`step-08-core.json`) |
+| Workpiece and chip photos carry wear information that is not a clock | Supported on inner splits by two controls (`step-07-variants.json`) |
+| Force improves the forecast | Not supported (`step-07-sources.json`) |
+| Alias invariance and equality of delayed and fresh inference | Tested, identical bits |
+| Lower overall error than A1rwWF | Not supported: 92 s worse on inner splits |

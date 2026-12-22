@@ -34,6 +34,8 @@ someone does.
 ## Tests
 
 7. **A guard that has never failed proves nothing.** For each new guard, break the code once and see it fail.
+   Copy the package to a temporary folder for this; remove the link to the submodule with `rmdir`, never recursively.
+   In step 8 this found two delay rules that no test covered.
 8. **Expected provenance was slightly wrong in a way only an intervention showed** (step 2: a photo compared with
    itself). Rule: test a declared dependency by changing the input and watching the output.
 
@@ -50,6 +52,11 @@ someone does.
     Rule: never chain cleanup onto a command that may outlive its timeout.
 12. **The best candidate was the largest one offered** (step 6, process dispersion).
     Rule: after every selection check whether the choice sits at the edge of its range; extend, re-run, keep both.
+
+13. **A long group of runs gave no output until its end** (step 7). Rule: write each group's result file as it finishes and time one
+    split before starting ninety.
+14. **Listing a results file printed outer-test scores of the baseline** (step 8). Rule: read only the `inner` keys of WP09's
+    metric files.
 
 ## Maintaining this file
 

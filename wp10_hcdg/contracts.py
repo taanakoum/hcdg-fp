@@ -184,8 +184,12 @@ def _parent_problems(by_id, parents):
             out.append(f"{link}: parent belongs to another tool")
         if c["kind"] != "derived":
             out.append(f"{link}: only derived rows have parents")
-        if q["release_order"] > c["release_order"]:
-            out.append(f"{link}: parent is released after the child")
+        if None in (q["acquired_end"], c["available_at"]):
+            if q["release_order"] > c["release_order"]:
+                out.append(f"{link}: parent is released after the child")
+        elif q["acquired_end"] > c["available_at"]:
+            # with a wall clock, a report may arrive before the photo it was made from, but not before that was taken
+            out.append(f"{link}: parent is acquired after the child is available")
         if p["role"] == "content":
             content[p["child_id"]].append(q)
     if out:

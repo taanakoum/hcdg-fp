@@ -1,0 +1,112 @@
+"""From a head's proxy to a likelihood of wear (handbook section 5.5).
+
+    z = a + b W + (persistent error of this tool) + error,   error ~ Student-t(5) x scale
+
+Everything is estimated from proxies of fit tools by heads that never saw those tools. Errors that repeat from pass to
+pass are not independent evidence; the likelihood is raised to the power (1 - r) / (1 + r), where r is the correlation
+of consecutive errors. This makes the update a generalised one, not exact Bayes, and is reported as such.
+"""
+
+from dataclasses import asdict, dataclass
+from functools import lru_cache
+
+import numpy as np
+from scipy.stats import norm, qmc
+
+from .heads import weights
+from .numerics import student_t
+
+NODES, WEIGHTS = np.polynomial.hermite_e.hermegauss(7)
+WEIGHTS = WEIGHTS / WEIGHTS.sum()
+STRUCTURES = ("single", "unit_offset", "unit_rate")
+UNIT_SCENARIOS = 32
+SCALES = np.geomspace(2, 60, 60)
+PRIOR_SD, PRIOR_N = 5.0, 2.0  # a persistent error of 5 um counted as two more tools
+FLAT = 0.05  # um per um; a proxy that responds less than this is not used
+
+
+@dataclass(frozen=True)
+class Calibration:
+    intercept: float
+    slope: float
+    scale: float  # Student-t scale within a tool, um
+    tool_sd: float  # persistent error between tools, um
+    repeat: float  # correlation of consecutive errors
+    tools: tuple  # the tools whose out-of-fold errors were used
+    structure: str = "single"  # do units of a tool (e.g. cutting edges) differ by a constant, or in proportion?
+    nu: float = 5.0  # degrees of freedom of the error law
+    unit_sd: float = 0.0  # persistent difference between units of a tool: um, or a fraction of wear
+
+    @property
+    def power(self):
+        return (1 - self.repeat) / (1 + self.repeat)
+
+    @property
+    def usable(self):
+        return self.slope > FLAT
+
+    @property
+    def weights(self):
+        """Prior weights of the persistent-error scenarios."""
+        return WEIGHTS if self.structure == "single" else np.full(UNIT_SCENARIOS, 1 / UNIT_SCENARIOS)
+
+    def loglik(self, z, wear, unit=0):
+        """log p(z | wear) as [scenario, 1, wear]. unit: position of the unit among the tool's units."""
+        if self.structure == "single":
+            shift, factor = NODES * self.tool_sd, 1.0
+        else:
+            q = _unit_scenarios()
+            shift, own = q[:, 0] * self.tool_sd, q[:, 1 + unit] * self.unit_sd
+            if self.structure == "unit_offset":
+                shift, factor = shift + own, 1.0
+            else:
+                factor = np.exp(own)[:, None]
+        mean = self.intercept + self.slope * wear[None, :] * factor + shift[:, None]
+        return self.power * student_t(z - mean, self.scale, self.nu)[:, None, :]
+
+    def record(self):
+        return asdict(self) | dict(power=self.power)
+
+
+@lru_cache(maxsize=1)
+def _unit_scenarios():
+    """Fixed quasi-random standard normals: one column for the tool, four for its units."""
+    return norm.ppf(qmc.Sobol(5, scramble=True, seed=0).random(UNIT_SCENARIOS))
+
+
+def fit(z, y, tools, order, units=None, structure="single", nu=5.0, discount=True):
+    """z: out-of-fold proxies; y: raw grades; order: position within each tool. Tools count equally."""
+    z, y, tools, order = map(np.asarray, (z, y, tools, order))
+    w = weights(tools)
+    names = sorted(set(tools.tolist()))
+    # slope from changes within tools, so differences between tools end up in tool_sd
+    centre = {t: (z[tools == t].mean(), y[tools == t].mean()) for t in names}
+    dz = z - np.array([centre[t][0] for t in tools])
+    dy = y - np.array([centre[t][1] for t in tools])
+    slope = float((w * dz * dy).sum() / max((w * dy * dy).sum(), 1e-12))
+    e = z - slope * y
+    level = np.array([e[tools == t].mean() for t in names])
+    intercept = float(level.mean())
+    tool_sd = float(np.sqrt((((level - intercept) ** 2).sum() + PRIOR_N * PRIOR_SD ** 2)
+                            / (len(names) - 1 + PRIOR_N)))
+    e = e - level[np.searchsorted(names, tools)]
+    unit_sd = 0.0
+    if structure != "single":
+        # variance of unit means, less what the scatter within units would give by chance
+        x = e if structure == "unit_offset" else e / np.maximum(slope * y, 1e-9)
+        own, chance = [], []
+        for key in sorted(set(zip(tools.tolist(), units))):
+            m = np.array([k == key for k in zip(tools.tolist(), units)])
+            if m.sum() > 2:
+                own.append(x[m].mean())
+                chance.append(x[m].var(ddof=1) / m.sum())
+                e[m] -= x[m].mean() * (1 if structure == "unit_offset" else slope * y[m])
+        unit_sd = float(np.sqrt(max(np.mean(np.square(own)) - np.mean(chance), 0)))
+    scale = float(SCALES[np.argmax([(w * student_t(e, s, nu)).sum() for s in SCALES])])
+    r = []
+    for t in names:
+        x = e[tools == t][np.argsort(order[tools == t])]
+        if len(x) > 3 and x.std() > 0:
+            r.append((x[1:] * x[:-1]).sum() / (x ** 2).sum())
+    return Calibration(intercept, slope, scale, tool_sd, float(np.clip(np.mean(r) if r and discount else 0, 0, 0.95)),
+                       tuple(names), structure, nu, unit_sd)

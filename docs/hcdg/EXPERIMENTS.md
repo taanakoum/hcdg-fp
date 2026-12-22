@@ -54,3 +54,17 @@ The statement that the largest effect at a scored query is 36 s also used the re
 | `scripts.run_no_sensor`, dispersion up to 0.4 | `results/step-06-no-sensor-narrow.json` | 90 inner | WP09 inspection draws: fold number |
 | `scripts.run_no_sensor`, dispersion up to 1.6 | `results/step-06-no-sensor.json` | 90 inner | same |
 | `scripts.check_convergence`, two larger dispersions added | `results/step-05-convergence.json` | fold 0 training tools | none |
+
+### 2026-12-23, steps 7 and 8: heads and ledger
+
+| Run | Output | Splits | Seed |
+|---|---|---|---|
+| Exploration of wear error by source, not kept as code | none; nine tools fitted, tenth inspected | all 10 tools | none |
+| `scripts.run_heads sources` | `results/step-07-sources.json` | 90 inner | none |
+| `scripts.run_heads variants` | `results/step-07-variants.json` | 90 inner | unit scenarios: Sobol, 0 |
+| `scripts.run_heads differences surfaces text` | `results/step-07-{differences,surfaces,text}.json` | 90 inner | none |
+| `scripts.run_heads shortlist` | `results/step-07-shortlist.json` | 90 inner | none |
+| `scripts.run_core` | `results/step-08-core.json` | 90 inner | none |
+
+Exposure record: while looking for stored outage scores, WP09's own published outer-test scores were printed on 2026-12-23. They
+are not results of this model and were not used in any choice.

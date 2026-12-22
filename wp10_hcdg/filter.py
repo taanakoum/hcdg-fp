@@ -56,3 +56,46 @@ def forecast(prior, steps, exposure_s, table, before=None, after=None, horizons=
         if after and k in after:
             p, _ = update(p, after[k])
     return rows
+
+
+class Replay:
+    """Belief given any set of dated evidence, recomputed only from the first origin that changed.
+
+    Nodes are the exposures at which evidence may enter. Each node keeps the belief before and after its evidence, so
+    a late or replaced factor restarts from the belief just before its own origin. The result equals a fresh run bit
+    for bit, because both visit the same nodes and multiply the same factors in the same order.
+    """
+
+    def __init__(self, prior, transition, likelihood):
+        """transition(from, to): one Transition. likelihood(factor): log likelihood table over [..., rate, wear]."""
+        self.prior, self.transition, self.likelihood = prior, transition, likelihood
+        self.nodes, self.before, self.after, self.evidence = [], [], [], []
+        self.recomputed = 0
+
+    def update_to(self, nodes, factors):
+        """Bring the belief to the last node. nodes: increasing exposures; factors: dated at nodes."""
+        wanted = {n: [] for n in nodes}
+        for f in sorted(factors, key=lambda f: (f.origin, f.factor_id)):
+            wanted[f.origin].append(f)
+        ids = [tuple(f.factor_id for f in wanted[n]) for n in nodes]
+        k = 0
+        while k < min(len(nodes), len(self.nodes)) and nodes[k] == self.nodes[k] and ids[k] == self.evidence[k]:
+            k += 1
+        keep_before = k < min(len(nodes), len(self.nodes)) and nodes[k] == self.nodes[k]
+        self.before = self.before[:k + 1 if keep_before else k]
+        self.nodes, self.after, self.evidence = list(nodes), self.after[:k], ids
+        for i in range(k, len(nodes)):
+            if i >= len(self.before):
+                last, p = (self.nodes[i - 1], self.after[i - 1]) if i else (0.0, self.prior)
+                self.before.append(self.transition(last, nodes[i]).forward(p))
+            p = self.before[i]
+            for f in wanted[nodes[i]]:
+                p, _ = update(p, self.likelihood(f))
+            self.after.append(p)
+            self.recomputed += 1
+        return self.after[-1] if self.after else self.prior
+
+    def at(self, exposure):
+        """Belief at an exposure at or after the last node."""
+        last, p = (self.nodes[-1], self.after[-1]) if self.nodes else (0.0, self.prior)
+        return self.transition(last, exposure).forward(p) if exposure > last else p

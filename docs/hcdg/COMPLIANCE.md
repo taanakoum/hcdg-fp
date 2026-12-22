@@ -26,19 +26,20 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 2. Events, parents, separate outcomes | Section 20 | done | `tests/test_hcdg_schema.py` |
 | 3. Folds and frozen queries | Section 20, I.3 | done | `tests/test_hcdg_split.py` |
 | 4. Reference forecasts, mapping, exclusions | Section 20 | done | `results/step-04-baselines.json` |
+| Block plus exposure, and another tool's evidence, as controls | I.9, I.10 | done | `results/step-07-variants.json` |
 | Matched A1rwW+M3 comparator | I.3, G3 | cannot | Per-query forecasts stayed on the cluster. Its published score (456 s) covers folds 0-6 only. A1rwWF and A1rwWF+M3 are paired instead |
 | 5. Process prior, kernel, survival, section 23 | Sections 4, 7, 8 | done | `results/step-05-convergence.json` |
 | 6. Exposure-only model, inspection baseline | Section 20 | done | `results/step-06-no-sensor.json`, `tests/test_step06_no_sensor.py` |
-| 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | open | |
-| 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | open | |
+| 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | done | `results/step-07-*.json`, `tests/test_hcdg_calibration.py` |
+| 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | done | `tests/test_hcdg_lineage.py`, `tests/test_hcdg_filter.py` |
 | 9. Combinations, robustness training, variants | I.7, I.8 | open | |
 | 10. Sealed predictions, independent recomputation | Section 22 | open | Outer forecasts are locked until then |
 | Labels never reach runtime code | Task 3 | done, re-tested each step | Label files blocked during the event build |
-| Future changes leave earlier results identical | Task 3 | partly | Event tables: `tests/test_hcdg_clock.py`. Forecasts: step 8 |
-| Transforms fitted on allowed tools only | Task 3 | partly | `train.Split`; tested again with the heads |
+| Future changes leave earlier results identical | Task 3 | done | Event tables: `tests/test_hcdg_clock.py`. Forecasts: `tests/test_hcdg_filter.py` |
+| Transforms fitted on allowed tools only | Task 3 | done | `test_heads_and_calibration_never_see_the_forecast_tool` |
 | Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
 | First passage reported separately from mixture | 13.3 | open | Ours is one distribution; WP09's stored files hold the mixture only |
-| Package modules named as in section 15 | Task 2 | partly | All except lineage, features, heads, calibration and discovery |
+| Package modules named as in section 15 | Task 2 | partly | All except discovery |
 | Every unit test listed in section 15 | Task 2 | partly | Table below |
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | open | |
@@ -50,5 +51,5 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | labels not in runtime | `test_hcdg_schema.py` |
 | zero exposure; splitting clock without information; analytic survival; monotone thresholds; tail mass; no negative probability; low-step grid diffusion; numerical convergence; robust t likelihood; censor likelihood; deterministic seeded simulation | `test_hcdg_transition.py`, `test_hcdg_survival.py` |
 | measured inspection scored before assimilation; no ID embeddings | `test_step06_no_sensor.py` |
-| calibration isolated by fold; native frequency and time conversion; invalid channels masked | step 7 |
-| conditional joint against sequential replacement; duplicate root; partial report overlap; raw feed against source dropout; delayed origin; permutations at equal origin; future prefix | step 8 |
+| calibration isolated by fold; native frequency and time conversion; invalid channels masked | `test_hcdg_calibration.py` |
+| conditional joint against sequential replacement; duplicate root; partial report overlap; raw feed against source dropout; delayed origin; permutations at equal origin; future prefix | `test_hcdg_lineage.py`, `test_hcdg_filter.py` |
