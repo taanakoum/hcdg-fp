@@ -12,3 +12,7 @@
 | D-008 | 2026-12-22 | HMM synthetic-text generator is reused; the clock sentence is removed before any head | Owner; handbook I.4 forbids heads from seeing exposure |
 | D-009 | 2026-12-22 | Selection score: equal-tool negative log probability in 60 s bins. Score against WP09: MAE and 90% interval score | Stored WP09 forecasts hold only mean, q05 and q95 |
 | D-010 | 2026-12-22 | Stop after step 8 if no label-free model beats exposure-only on the inner score | The earlier lab version did not beat elapsed life |
+| D-011 | 2026-12-22 | B follows the handbook's "Meaning unresolved" limits on claims, while the model represents it as a tool location | Step 1 tests support a persistent location; no source confirms an edge |
+| D-012 | 2026-12-22 | `unit_offset` is the first unit setting to try, before `unit_rate` | Offsets cut held-out-run error in 10/10 tools; separate slopes added nothing |
+| D-013 | 2026-12-22 | Training on passes after 110 µm becomes a tested choice, not a fixed rule (changes `PLAN.md`, Labels) | Wear accelerates sharply after the limit in T4, T5 and T8, which could distort a simple head |
+| D-014 | 2026-12-22 | Every main result is also shown without T1, T2 and T4 | Their clocks are incomplete: missing run 1, 10 and 6-9 |

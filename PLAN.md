@@ -80,14 +80,14 @@ Test names are short for `tests/test_hcdg_<name>.py`.
 **Working answer:** B1-B4 are four persistent physical locations on the tool, most likely its cutting edges, each
 photographed once per run. This is an inference. No source found so far states it.
 
-| Evidence | Finding |
+| Evidence (step 1 scripts) | Finding |
 |---|---|
-| Tool photos (no labels used) | Most alike at lags 4 and 8 in 10/10 tools. Chip and workpiece photos show no such cycle |
+| Tool photos (no labels used) | Match the same B one run later in 10/10 tools; no match between different tools, or in chip and workpiece photos |
 | Wear at the same B | Falls in 1 of 472 pairs, against 189 of 502 neighbouring pairs |
-| Offsets between B's | Persist within a tool (odd/even run correlation 0.84-0.99 in 9/10 tools; T8 0.42) but differ by tool |
-| Force | B1, B2 and B3 normally have separate files of about 97 s, which argues against four views of one cut |
+| Offsets between B's | Persist within a tool (mean odd/even-run correlation 0.89) but differ by tool |
+| Force | 123 of 128 runs have three distinct recordings of about 97 s, which argues against four views of one cut |
 
-These checks were run while planning and used labels from all tools. Step 1 turns them into scripts.
+Details and limits: [data dictionary](docs/hcdg/data_dictionary.md). The wear tests used labels from all tools.
 
 **Unknown:** whether every edge cuts in every pass. B order is fixed, so this shifts an edge's exposure by at most
 three passes. The v8 clock is kept.
@@ -130,7 +130,7 @@ A single fleet-wide offset per block (handbook I.1) is kept as a control only, b
 ### Labels
 
 Scoring uses the registered 110 µm power-law endpoint. Isotonic, 90 µm and 130 µm endpoints are sensitivity checks.
-Wear heads and dynamics train on raw readings only. They also use the training tools' passes after 110 µm.
+Wear heads and dynamics train on raw readings only. Using training passes after 110 µm is tested as a choice (D-013).
 
 ### Synthetic text
 

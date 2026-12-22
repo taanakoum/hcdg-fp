@@ -15,3 +15,11 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Causal effect of load or cutting conditions | Not identified | Controlled experiments |
 | Transfer to other datasets | Not tested | Separate study |
 | State of the art | Not established | New tools and matched comparisons |
+
+## Updates
+
+| Date | Claim | New status | Evidence |
+|---|---|---|---|
+| 2026-12-22 | Lag-difference table (I.1) | Supported; all counts and medians match. The printed 8.67% at lag 7 should be 8.60% | `audits/wear_lags.json` |
+| 2026-12-22 | B is a persistent tool location | Supported by photos, without labels | `audits/units.json` |
+| 2026-12-22 | B is a cutting edge | Still an inference | – |
