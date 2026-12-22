@@ -23,3 +23,9 @@
 | D-019 | 2026-12-22 | Work continues through the local steps without a stop after each one; failed gates and owner decisions still stop it | Owner |
 | D-020 | 2026-12-22 | Repeated and serious mistakes, ours and the HMM project's, are kept as skills in `.claude/skills/` and revised after each step | Owner |
 | D-021 | 2026-12-22 | Every step is checked against the original task and the handbook as well as `PLAN.md`; results go in `COMPLIANCE.md` | Owner |
+| D-022 | 2026-12-22 | Selection rule, fixed before any score was computed: within each outer fold, average the 60 s log score over its 9 inner splits; among candidates within 0.05 nats of the best, take the simplest | I.9 asks for a predeclared score and tie rule |
+| D-023 | 2026-12-22 | Process dispersion and grade noise are chosen by the marginal likelihood of the fit tools' raw grades inside each split. The clock exponent and the rows used (all passes, or those before 110 um) are chosen by the rule in D-022, with c = 1 and all passes counted as simplest | Sections 4.2 and 4.3; keeps the scored choices to 8 |
+| D-024 | 2026-12-22 | The population prior is averaged over its hyperparameters instead of using one best value | Eight or nine tools leave the spread of rates uncertain; a plug-in value would be overconfident |
+| D-025 | 2026-12-22 | Forecasts keep the probability that the limit is already reached. Knowledge that a scored query lies before the endpoint is never used | Section 8: retrospective query selection must not enter the filter |
+| D-026 | 2026-12-22 | A wear node exactly at the limit counts as half below it | A node stands for half a spacing on each side; the strict rule failed the 1% tolerance at 0.5 um |
+| D-027 | 2026-12-22 | Production grid: 0.5 um to 400 um, 49 rates | Coarsest grid tested that meets both G1 tolerances |

@@ -1,0 +1,402 @@
+[
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "2 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.01392,
+  "median_rul_change_s": 37.22,
+  "worst_rul_change_s": 41.36
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "2 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.11037,
+  "median_rul_change_s": 18.44,
+  "worst_rul_change_s": 111.4
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 25 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00839,
+  "median_rul_change_s": 19.65,
+  "worst_rul_change_s": 21.74
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 25 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.03664,
+  "median_rul_change_s": 5.81,
+  "worst_rul_change_s": 51.29
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00395,
+  "median_rul_change_s": 10.77,
+  "worst_rul_change_s": 12.08
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.03301,
+  "median_rul_change_s": 6.33,
+  "worst_rul_change_s": 28.76
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 97 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00395,
+  "median_rul_change_s": 10.76,
+  "worst_rul_change_s": 12.07
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "1 um, 97 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.033,
+  "median_rul_change_s": 6.33,
+  "worst_rul_change_s": 28.74
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "0.5 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00085,
+  "median_rul_change_s": 2.31,
+  "worst_rul_change_s": 2.58
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.02,
+  "grid": "0.5 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00698,
+  "median_rul_change_s": 1.37,
+  "worst_rul_change_s": 6.06
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "2 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00511,
+  "median_rul_change_s": 8.25,
+  "worst_rul_change_s": 9.86
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "2 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.01096,
+  "median_rul_change_s": 5.48,
+  "worst_rul_change_s": 18.46
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 25 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00127,
+  "median_rul_change_s": 2.48,
+  "worst_rul_change_s": 2.92
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 25 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00259,
+  "median_rul_change_s": 1.42,
+  "worst_rul_change_s": 4.06
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00134,
+  "median_rul_change_s": 2.42,
+  "worst_rul_change_s": 2.86
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00256,
+  "median_rul_change_s": 1.7,
+  "worst_rul_change_s": 4.52
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 97 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00138,
+  "median_rul_change_s": 2.39,
+  "worst_rul_change_s": 2.83
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "1 um, 97 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00255,
+  "median_rul_change_s": 1.98,
+  "worst_rul_change_s": 4.77
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "0.5 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00025,
+  "median_rul_change_s": 0.56,
+  "worst_rul_change_s": 0.65
+ },
+ {
+  "c": 1.0,
+  "kappa": 0.2,
+  "grid": "0.5 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00052,
+  "median_rul_change_s": 0.28,
+  "worst_rul_change_s": 0.76
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "2 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.0159,
+  "median_rul_change_s": 38.37,
+  "worst_rul_change_s": 42.52
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "2 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.05554,
+  "median_rul_change_s": 15.66,
+  "worst_rul_change_s": 42.93
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 25 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.01165,
+  "median_rul_change_s": 28.54,
+  "worst_rul_change_s": 30.25
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 25 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.03966,
+  "median_rul_change_s": 10.68,
+  "worst_rul_change_s": 37.36
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00414,
+  "median_rul_change_s": 9.95,
+  "worst_rul_change_s": 10.95
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.01433,
+  "median_rul_change_s": 4.01,
+  "worst_rul_change_s": 12.74
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 97 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00415,
+  "median_rul_change_s": 10.01,
+  "worst_rul_change_s": 11.01
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "1 um, 97 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.01429,
+  "median_rul_change_s": 3.9,
+  "worst_rul_change_s": 12.9
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "0.5 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00093,
+  "median_rul_change_s": 2.23,
+  "worst_rul_change_s": 2.45
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.02,
+  "grid": "0.5 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00314,
+  "median_rul_change_s": 0.78,
+  "worst_rul_change_s": 3.05
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "2 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00504,
+  "median_rul_change_s": 7.5,
+  "worst_rul_change_s": 9.16
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "2 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.01551,
+  "median_rul_change_s": 6.19,
+  "worst_rul_change_s": 16.02
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 25 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00085,
+  "median_rul_change_s": 1.33,
+  "worst_rul_change_s": 1.73
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 25 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00415,
+  "median_rul_change_s": 1.46,
+  "worst_rul_change_s": 4.29
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00117,
+  "median_rul_change_s": 1.82,
+  "worst_rul_change_s": 2.23
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00451,
+  "median_rul_change_s": 1.4,
+  "worst_rul_change_s": 4.22
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 97 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00134,
+  "median_rul_change_s": 2.07,
+  "worst_rul_change_s": 2.5
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "1 um, 97 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00479,
+  "median_rul_change_s": 1.21,
+  "worst_rul_change_s": 4.19
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "0.5 um, 49 rates",
+  "belief": "no evidence",
+  "queries": 16,
+  "worst_survival_change": 0.00016,
+  "median_rul_change_s": 0.19,
+  "worst_rul_change_s": 0.27
+ },
+ {
+  "c": 1.5,
+  "kappa": 0.2,
+  "grid": "0.5 um, 49 rates",
+  "belief": "all grades",
+  "queries": 16,
+  "worst_survival_change": 0.00089,
+  "median_rul_change_s": 0.34,
+  "worst_rul_change_s": 0.92
+ }
+]

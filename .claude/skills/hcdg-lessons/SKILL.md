@@ -37,6 +37,15 @@ someone does.
 8. **Expected provenance was slightly wrong in a way only an intervention showed** (step 2: a photo compared with
    itself). Rule: test a declared dependency by changing the input and watching the output.
 
+## Numerics and computation
+
+9. **An error that halves with the grid spacing has a cause at one node** (step 5). A node exactly at the wear limit
+   was counted as fully crossed.
+   Rule: plot error against spacing. If it falls only linearly, look at how the limit cuts a cell before refining.
+10. **A parallel run swapped the machine to a standstill** (step 5): 5 processes each held 3 GB of transitions.
+    Rule: multiply array sizes by process count before starting; hold one tool at a time. Set `OMP_NUM_THREADS=1`
+    and `OPENBLAS_NUM_THREADS=1` for process pools.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

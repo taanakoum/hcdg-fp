@@ -39,3 +39,10 @@ The statement that the largest effect at a scored query is 36 s also used the re
 | Run | Output | Splits | Seed |
 |---|---|---|---|
 | `scripts.run_baselines` | `results/step-04-baselines.json` | 40 registered inner pairs; controls also on all 90 | none; WP09 used seed 0 |
+
+### 2026-12-22, step 5: grid convergence
+
+| Run | Output | Data | Seed |
+|---|---|---|---|
+| `scripts.check_convergence`, strict limit | `results/step-05-convergence-strict-limit.json` | grades and schedules of fold 0 training tools | none |
+| `scripts.check_convergence`, split node | `results/step-05-convergence.json` | same | none |

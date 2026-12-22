@@ -3,7 +3,7 @@
 import json
 from typing import NamedTuple
 
-from .adapters import source
+from .adapters import outcomes, source
 
 
 class Split(NamedTuple):
@@ -36,3 +36,12 @@ def splits(role, registered_only=False):
         if s.predict in s.fit or (role == "inner" and tests[s.fold] in s.fit + (s.predict,)):
             raise ValueError(f"tools cross a boundary in {s}")
     return out
+
+
+def series(tool):
+    """Pass ends of one tool in order: event_ids, exposure_s, raw grade (None if absent) and endpoint_s."""
+    grades = {r["event_id"].rsplit("/", 1)[0]: r["wear_um"] for r in outcomes.read_store("wear")}
+    rows = sorted((r for r in outcomes.read_store("targets") if r["tool_id"] == tool), key=lambda r: r["exposure_s"])
+    end = next(r["endpoint_s"] for r in outcomes.read_store("endpoints") if r["tool_id"] == tool and r["registered"])
+    return dict(tool=tool, events=[r["event_id"] for r in rows], exposure_s=[r["exposure_s"] for r in rows],
+                grade=[grades.get(r["event_id"].rsplit("/", 1)[0]) for r in rows], endpoint_s=end)

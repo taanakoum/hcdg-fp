@@ -90,7 +90,7 @@ def test_label_free_module_does_not_load_outcomes():
 
 def test_only_named_modules_may_import_outcomes():
     """Runtime code must not reach labels. Later steps add training and evaluation modules here on purpose."""
-    allowed = {"outcomes.py", "baselines.py", "eval.py"}
+    allowed = {"outcomes.py", "baselines.py", "eval.py", "train.py"}
     for path in (source.ROOT / "wp10_hcdg").rglob("*.py"):
         names = set()
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

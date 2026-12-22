@@ -27,7 +27,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 3. Folds and frozen queries | Section 20, I.3 | done | `tests/test_hcdg_split.py` |
 | 4. Reference forecasts, mapping, exclusions | Section 20 | done | `results/step-04-baselines.json` |
 | Matched A1rwW+M3 comparator | I.3, G3 | cannot | Per-query forecasts stayed on the cluster. Its published score (456 s) covers folds 0-6 only. A1rwWF and A1rwWF+M3 are paired instead |
-| 5. Process prior, kernel, survival, section 23 | Sections 4, 7, 8 | open | |
+| 5. Process prior, kernel, survival, section 23 | Sections 4, 7, 8 | done | `results/step-05-convergence.json` |
 | 6. Exposure-only model, inspection baseline | Section 20 | open | |
 | 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | open | |
 | 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | open | |
@@ -38,7 +38,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Transforms fitted on allowed tools only | Task 3 | partly | `train.Split`; tested again with the heads |
 | Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
 | First passage reported separately from mixture | 13.3 | open | Ours is one distribution; WP09's stored files hold the mixture only |
-| Package modules named as in section 15 | Task 2 | partly | contracts, train, eval |
+| Package modules named as in section 15 | Task 2 | partly | All except lineage, features, heads, calibration and discovery |
 | Every unit test listed in section 15 | Task 2 | partly | Table below |
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | open | |
@@ -48,7 +48,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Test | Where |
 |---|---|
 | labels not in runtime | `test_hcdg_schema.py` |
-| zero exposure; splitting clock without information; analytic survival; monotone thresholds; tail mass; no negative probability; low-step grid diffusion; numerical convergence; robust t likelihood; censor likelihood; deterministic seeded simulation | step 5 |
+| zero exposure; splitting clock without information; analytic survival; monotone thresholds; tail mass; no negative probability; low-step grid diffusion; numerical convergence; robust t likelihood; censor likelihood; deterministic seeded simulation | `test_hcdg_transition.py`, `test_hcdg_survival.py` |
 | measured inspection scored before assimilation; no ID embeddings | step 6 |
 | calibration isolated by fold; native frequency and time conversion; invalid channels masked | step 7 |
 | conditional joint against sequential replacement; duplicate root; partial report overlap; raw feed against source dropout; delayed origin; permutations at equal origin; future prefix | step 8 |
