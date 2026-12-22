@@ -23,7 +23,7 @@ Every step ends with all tests run, a progress note, and a stop for the owner's 
 | 0 | Repository, pinned submodule, rules, environment | Owner's confirmation |
 | 1 | `manifest.json`, lag audit, tests of what B means, data dictionary | G0: digests resolve, lag table matches |
 | 2 | `contracts.py`, `events.parquet`, `parents.parquet`, separate outcome store | Schema tests; no labels in runtime data |
-| 3 | `folds.json`, frozen query list | Split tests; exactly 357 queries |
+| 3 | `folds.json`, frozen query list | Split tests; exactly 357 scored queries, selected by the evaluator only (D-017) |
 | 4 | Adapters, stored WP09 forecasts, query map, exclusions | Stored inner forecasts reproduce 526 s; outer rows sealed |
 | 5 | `dynamics.py`, `numerics.py`, `survival.py` | G1: section 23 values, mesh refinement, simulated recovery |
 | 6 | Exposure-only model, inspection baseline, measured-wear ceiling | Fully masked run equals exposure-only |

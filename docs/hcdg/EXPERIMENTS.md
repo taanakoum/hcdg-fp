@@ -25,3 +25,11 @@ Commit: the one that adds this entry. Main numbers are in `data_dictionary.md`.
 
 Correction to the planning notes: B3 and B4 share a recording in 127 of 128 runs, not 127 of 133. The 133 counted
 five missing runs that have no recordings.
+
+### 2026-12-22, step 2 audit (no model)
+
+| Audit | Output | Data | Seed |
+|---|---|---|---|
+| Effect of copied pass durations on the clock | `audits/clock.json` | All 512 pass durations; no labels | none |
+
+The statement that the largest effect at a scored query is 36 s also used the registered eligibility flags.

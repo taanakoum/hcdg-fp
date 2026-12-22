@@ -1,0 +1,62 @@
+{
+ "nonastreda/T1": {
+  "copied": 11,
+  "no_history": 1,
+  "worst_s": 1.11,
+  "pass_id": "T1R6B3"
+ },
+ "nonastreda/T2": {
+  "copied": 15,
+  "no_history": 0,
+  "worst_s": 8.07,
+  "pass_id": "T2R1B3"
+ },
+ "nonastreda/T3": {
+  "copied": 13,
+  "no_history": 0,
+  "worst_s": 4.63,
+  "pass_id": "T3R1B3"
+ },
+ "nonastreda/T4": {
+  "copied": 10,
+  "no_history": 0,
+  "worst_s": 2.29,
+  "pass_id": "T4R3B3"
+ },
+ "nonastreda/T5": {
+  "copied": 12,
+  "no_history": 0,
+  "worst_s": 2.97,
+  "pass_id": "T5R11B3"
+ },
+ "nonastreda/T6": {
+  "copied": 17,
+  "no_history": 0,
+  "worst_s": 12.73,
+  "pass_id": "T6R2B3"
+ },
+ "nonastreda/T7": {
+  "copied": 15,
+  "no_history": 0,
+  "worst_s": 53.21,
+  "pass_id": "T7R14B3"
+ },
+ "nonastreda/T8": {
+  "copied": 14,
+  "no_history": 0,
+  "worst_s": 1.8,
+  "pass_id": "T8R1B3"
+ },
+ "nonastreda/T9": {
+  "copied": 13,
+  "no_history": 0,
+  "worst_s": 35.98,
+  "pass_id": "T9R3B3"
+ },
+ "nonastreda/T10": {
+  "copied": 14,
+  "no_history": 0,
+  "worst_s": 6.31,
+  "pass_id": "T10R1B3"
+ }
+}

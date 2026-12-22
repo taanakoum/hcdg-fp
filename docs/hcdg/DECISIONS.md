@@ -16,3 +16,7 @@
 | D-012 | 2026-12-22 | `unit_offset` is the first unit setting to try, before `unit_rate` | Offsets cut held-out-run error in 10/10 tools; separate slopes added nothing |
 | D-013 | 2026-12-22 | Training on passes after 110 µm becomes a tested choice, not a fixed rule (changes `PLAN.md`, Labels) | Wear accelerates sharply after the limit in T4, T5 and T8, which could distort a simple head |
 | D-014 | 2026-12-22 | Every main result is also shown without T1, T2 and T4 | Their clocks are incomplete: missing run 1, 10 and 6-9 |
+| D-015 | 2026-12-22 | Evidence rows come from WP09's overlay inputs, not the original WP01 inputs | The original stops each tool at its first photo labelled "dulled", so its length reveals the outcome. Shared rows are identical |
+| D-016 | 2026-12-22 | Keep the registered clock, and mark the 134 passes whose duration is copied from a recording released later | Changing the clock would break the comparison with WP09. A machine would normally know its own cutting time; the largest effect is in `audits/clock.json` |
+| D-017 | 2026-12-22 | Forecasts will be made at all 512 pass ends; only the evaluator selects the 357 eligible ones | Eligibility depends on the endpoint, so a query list in runtime data would leak it |
+| D-018 | 2026-12-22 | A recording shared by several passes has no `unit_id`; the passes it may belong to are listed instead | Nothing says which pass it was recorded in |

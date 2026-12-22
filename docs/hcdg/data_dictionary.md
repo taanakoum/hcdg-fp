@@ -53,7 +53,9 @@ never counted as separate tools.
 - **T4 has no runs 6-9.** 16 of its 37 passes up to the last reading before the endpoint are estimated, not
   recorded.
 - **T2 has no run 10**, and its 110 µm endpoint (3,813 s) falls inside that gap.
-- A pass that shares its recording with a later pass takes its duration from that recording.
+- **134 passes take their duration from a recording that is released at a later pass.** Against the median duration
+  known at the time, this moves the clock by at most 36 s at a query WP09 scores (T9R3B3) and 53 s at any pass
+  (T7R14B3). It is marked `clock_quality = copied` (`scripts/audit_clock.py`).
 
 ## Force recordings
 
@@ -68,6 +70,28 @@ never counted as separate tools.
 For each pass: the pass ends and its force becomes available; the forecast is made; then the inspection releases that
 pass's photos. A forecast therefore uses photos of earlier passes only. The order is WP01's assumption (`ordinal_after_pass`),
 because no capture times exist.
+
+## Stored tables
+
+| File | Rows | Content |
+|---|---:|---|
+| `data/events/events.parquet` | 3,920 | 512 pass ends, 378 force recordings, 1,536 photos, 1,494 log clauses |
+| `data/events/parents.parquet` | 5,482 | What each log clause was made from |
+| `data/outcomes/wear.parquet` | 512 | Raw wear reading of each tool photo |
+| `data/outcomes/endpoints.parquet` | 60 | 90, 110 and 130 µm endpoints, power and isotonic |
+| `data/outcomes/targets.parquet` | 512 | Registered remaining life and eligibility at each pass end |
+
+Column meanings and all checks are in `wp10_hcdg/contracts.py`. Runtime code may read only `data/events`.
+
+- **IDs** are built from the dataset's own names, e.g. `nonastreda/T1R2B2/force`.
+- **Origin** is the exposure a row describes. **`release_order`** is when it becomes available. A log clause about
+  the previous pass's chips has an earlier origin than its release.
+- **Parent roles:** `content` is what the clause describes; `reference` is a photo of the tool's first passes used
+  for comparison; `condition` means the log was only written because force was available.
+- **Payload digest:** file checksum for recordings and photos. For log clauses, a digest of the generator version
+  and parents, because the text itself is generated in step 7.
+- **At a tool's second pass** the only earlier photo is compared with itself, so the workpiece clause always reads
+  "unchanged" and carries no information.
 
 ## Wear readings and endpoints
 
