@@ -38,8 +38,8 @@ class SurvivalTable:
     `knots` are square-root spaced, because survival changes fastest just after the query.
     """
 
-    def __init__(self, g, process, threshold, longest_s, knots=300):
-        self.process = process
+    def __init__(self, g, process, threshold, longest_s, knots=120):
+        self.process, self.grid = process, g
         self.n, room, share = _below(g, threshold)
         self.d = np.linspace(0, np.sqrt(clock(longest_s / 1000, process.c)), knots) ** 2
         x = room / (process.kappa * g.rate[:, None])

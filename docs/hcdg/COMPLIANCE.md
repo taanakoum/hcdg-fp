@@ -28,7 +28,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 4. Reference forecasts, mapping, exclusions | Section 20 | done | `results/step-04-baselines.json` |
 | Matched A1rwW+M3 comparator | I.3, G3 | cannot | Per-query forecasts stayed on the cluster. Its published score (456 s) covers folds 0-6 only. A1rwWF and A1rwWF+M3 are paired instead |
 | 5. Process prior, kernel, survival, section 23 | Sections 4, 7, 8 | done | `results/step-05-convergence.json` |
-| 6. Exposure-only model, inspection baseline | Section 20 | open | |
+| 6. Exposure-only model, inspection baseline | Section 20 | done | `results/step-06-no-sensor.json`, `tests/test_step06_no_sensor.py` |
 | 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | open | |
 | 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | open | |
 | 9. Combinations, robustness training, variants | I.7, I.8 | open | |
@@ -49,6 +49,6 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 |---|---|
 | labels not in runtime | `test_hcdg_schema.py` |
 | zero exposure; splitting clock without information; analytic survival; monotone thresholds; tail mass; no negative probability; low-step grid diffusion; numerical convergence; robust t likelihood; censor likelihood; deterministic seeded simulation | `test_hcdg_transition.py`, `test_hcdg_survival.py` |
-| measured inspection scored before assimilation; no ID embeddings | step 6 |
+| measured inspection scored before assimilation; no ID embeddings | `test_step06_no_sensor.py` |
 | calibration isolated by fold; native frequency and time conversion; invalid channels masked | step 7 |
 | conditional joint against sequential replacement; duplicate root; partial report overlap; raw feed against source dropout; delayed origin; permutations at equal origin; future prefix | step 8 |

@@ -46,6 +46,11 @@ someone does.
     Rule: multiply array sizes by process count before starting; hold one tool at a time. Set `OMP_NUM_THREADS=1`
     and `OPENBLAS_NUM_THREADS=1` for process pools.
 
+11. **Two background commands shared one cache, and one ended by deleting it** (step 6).
+    Rule: never chain cleanup onto a command that may outlive its timeout.
+12. **The best candidate was the largest one offered** (step 6, process dispersion).
+    Rule: after every selection check whether the choice sits at the edge of its range; extend, re-run, keep both.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

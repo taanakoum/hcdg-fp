@@ -29,3 +29,4 @@
 | D-025 | 2026-12-22 | Forecasts keep the probability that the limit is already reached. Knowledge that a scored query lies before the endpoint is never used | Section 8: retrospective query selection must not enter the filter |
 | D-026 | 2026-12-22 | A wear node exactly at the limit counts as half below it | A node stands for half a spacing on each side; the strict rule failed the 1% tolerance at 0.5 um |
 | D-027 | 2026-12-22 | Production grid: 0.5 um to 400 um, 49 rates | Coarsest grid tested that meets both G1 tolerances |
+| D-028 | 2026-12-23 | Dispersion candidates extended from 0.4 to 0.8 and 1.6 after the first run chose 0.4, the largest, in most fits | A choice at the edge of its range is not a choice. The first run is kept in `results/step-06-no-sensor-narrow.json` |

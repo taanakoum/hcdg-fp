@@ -21,7 +21,8 @@ from wp10_hcdg.numerics import student_t
 from wp10_hcdg.survival import summary, survival
 
 OUT = source.ROOT / "docs/hcdg/results/step-05-convergence.json"
-PROCESSES = [Process(1.0, 0.02, 8.0), Process(1.0, 0.2, 8.0), Process(1.5, 0.02, 8.0), Process(1.5, 0.2, 8.0)]
+PROCESSES = [Process(1.0, 0.02, 8.0), Process(1.0, 0.2, 8.0), Process(1.5, 0.02, 8.0), Process(1.5, 0.2, 8.0),
+             Process(1.5, 0.8, 8.0), Process(2.0, 1.6, 6.0)]
 GRIDS = {"2 um, 49 rates": (2.0, 49), "1 um, 25 rates": (1.0, 25), "1 um, 49 rates": (1.0, 49),
          "1 um, 97 rates": (1.0, 97), "0.5 um, 49 rates": (0.5, 49), "reference: 0.25 um, 97 rates": (0.25, 97)}
 HORIZONS = BIN_EDGES[::5]

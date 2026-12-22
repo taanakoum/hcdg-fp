@@ -63,7 +63,7 @@ class Transition:
         self.n = len(grid.wear)
         self.identity = shape == 0
         if not self.identity:
-            self.size = fft.next_fast_len(3 * self.n, real=True)
+            self.size = fft.next_fast_len(2 * self.n, real=True)  # long enough that nothing wraps around
             self.f = fft.rfft(increment_kernel(shape, kappa * grid.rate, grid.spacing, self.n), self.size, axis=1)
 
     def _clean(self, x):

@@ -10,6 +10,7 @@ fit tools, so no table mixes tools and nothing is fitted twice.
 """
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -17,6 +18,7 @@ from .numerics import Grid, Transition, student_t
 
 S_REF = 2.5  # ks; only places the rate grid, which spans 8 to 512 um of expected wear by then
 NU = 5.0
+W0_TOP = 120.0  # um; an unused tool cannot start higher, at least 6 SD above every prior mean
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,15 @@ def grade_table(grades, steps, process, g):
         return np.log(b.T) + log
 
 
+def grade_tables(grades, exposure_s, c, kappas, noises, g):
+    """{(kappa, noise): grade_table}, sharing the transitions between noise values."""
+    out = {}
+    for kappa in kappas:
+        steps = transitions(exposure_s, Process(c, kappa), g)
+        out |= {(kappa, n): grade_table(grades, steps, Process(c, kappa, n), g) for n in noises}
+    return out
+
+
 @dataclass(frozen=True)
 class Hyper:
     """Hyperparameter grid with weakly informative half-normal priors on the two spreads."""
@@ -74,31 +85,40 @@ class Prior:
     summary: dict = field(default_factory=dict)
 
 
-def _normal(x, mean, sd, log_width):
-    d = np.exp(-0.5 * ((x[:, None] - mean) / sd) ** 2) * log_width
+def _normal(x, mean, sd):
+    d = np.exp(-0.5 * ((x[:, None] - mean) / sd) ** 2)
     return d / d.sum(axis=0)
+
+
+@lru_cache(maxsize=4)
+def _populations(c, g, hyper):
+    """Initial-wear and log-rate densities on the grid for every hyperparameter, with their log prior weights."""
+    m, s = (x.ravel() for x in np.meshgrid(hyper.w0_mean, hyper.w0_sd, indexing="ij"))
+    start = g.wear[g.wear <= W0_TOP]
+    pw = _normal(start, m, s)  # [wear, h]; support starts at zero, so this is the truncated normal
+    lw = -0.5 * (s / hyper.w0_sd_scale) ** 2 + np.log(np.gradient(np.array(hyper.w0_sd)))[
+        np.searchsorted(hyper.w0_sd, s)]
+    r, t = (x.ravel() for x in np.meshgrid(np.log(hyper.rate_median), hyper.rate_sd, indexing="ij"))
+    pr = _normal(np.log(g.rate * clock(S_REF, c)), r, t)  # [rate, h]
+    lr = -0.5 * (t / hyper.rate_sd_scale) ** 2 + np.log(np.gradient(np.array(hyper.rate_sd)))[
+        np.searchsorted(hyper.rate_sd, t)]
+    return (m, s, pw, lw - np.logaddexp.reduce(lw)), (r, t, pr, lr - np.logaddexp.reduce(lr))
 
 
 def fit_prior(tables, process, g, hyper=Hyper()):
     """Average the population prior over its hyperparameters given the fit tools' tables ([wear, rate] logs)."""
-    m, s = (x.ravel() for x in np.meshgrid(hyper.w0_mean, hyper.w0_sd, indexing="ij"))
-    pw = _normal(g.wear, m, s, 1.0)  # [wear, h]; support starts at zero, so this is the truncated normal
-    lw = -0.5 * (s / hyper.w0_sd_scale) ** 2 + np.log(np.gradient(np.array(hyper.w0_sd)))[
-        np.searchsorted(hyper.w0_sd, s)]
-    r, t = (x.ravel() for x in np.meshgrid(np.log(hyper.rate_median), hyper.rate_sd, indexing="ij"))
-    x = np.log(g.rate * clock(S_REF, process.c))
-    pr = _normal(x, r, t, 1.0)  # [rate, h]
-    lr = -0.5 * (t / hyper.rate_sd_scale) ** 2 + np.log(np.gradient(np.array(hyper.rate_sd)))[
-        np.searchsorted(hyper.rate_sd, t)]
-    lw, lr = lw - np.logaddexp.reduce(lw), lr - np.logaddexp.reduce(lr)
+    (m, s, pw, lw), (r, t, pr, lr) = _populations(process.c, g, hyper)
+    n = len(pw)
     total = lw[:, None] + lr[None, :]
     for table in tables:
+        table = table[:n]
         top = table.max()
         with np.errstate(divide="ignore"):
             total = total + np.log(pw.T @ np.exp(table - top) @ pr) + top
     evidence = np.logaddexp.reduce(total, axis=None)
     post = np.exp(total - evidence)
-    p = pr @ post.T @ pw.T
+    p = np.zeros((len(g.rate), len(g.wear)))
+    p[:, :n] = pr @ post.T @ pw.T
     return Prior(p / p.sum(), float(evidence), dict(
         w0_mean=float(post.sum(1) @ m), w0_sd=float(post.sum(1) @ s),
         rate_median=float(np.exp(post.sum(0) @ r)), rate_sd=float(post.sum(0) @ t)))

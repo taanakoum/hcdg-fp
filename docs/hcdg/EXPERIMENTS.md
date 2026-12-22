@@ -46,3 +46,11 @@ The statement that the largest effect at a scored query is 36 s also used the re
 |---|---|---|---|
 | `scripts.check_convergence`, strict limit | `results/step-05-convergence-strict-limit.json` | grades and schedules of fold 0 training tools | none |
 | `scripts.check_convergence`, split node | `results/step-05-convergence.json` | same | none |
+
+### 2026-12-23, step 6: no-sensor models
+
+| Run | Output | Splits | Seed |
+|---|---|---|---|
+| `scripts.run_no_sensor`, dispersion up to 0.4 | `results/step-06-no-sensor-narrow.json` | 90 inner | WP09 inspection draws: fold number |
+| `scripts.run_no_sensor`, dispersion up to 1.6 | `results/step-06-no-sensor.json` | 90 inner | same |
+| `scripts.check_convergence`, two larger dispersions added | `results/step-05-convergence.json` | fold 0 training tools | none |
