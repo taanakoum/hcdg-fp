@@ -16,7 +16,9 @@ on tools the model has never seen?
 
 ## Build steps
 
-Every step ends with all tests run, a progress note, and a stop for the owner's go-ahead.
+Every step ends with all tests run, a progress note, a check against this plan, and an update of the lesson skills.
+Work continues to the next step without waiting (owner, 22 December), except where a gate fails or a decision is the
+owner's.
 
 | Step | Builds | Must pass |
 |---|---|---|

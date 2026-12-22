@@ -61,5 +61,10 @@ def test_label_blob_is_the_one_in_the_pinned_commit():
 
 def test_baseline_agent_files_are_not_copied_here():
     tracked = git("ls-files").splitlines()
-    assert not [f for f in tracked if f.startswith((".claude/", ".rca/")) or f == "rca.config.json"]
+    # our own lesson skills are the only agent files here, and none is a copy of a submodule skill
+    ours = {f for f in tracked if f.startswith(".claude/")}
+    assert all(f.startswith(".claude/skills/") for f in ours)
+    theirs = {p.read_bytes() for p in (SUB / ".claude").rglob("*") if p.is_file()}
+    assert not [f for f in ours if (ROOT / f).read_bytes() in theirs]
+    assert not [f for f in tracked if f.startswith(".rca/") or f == "rca.config.json"]
     assert (ROOT / "CLAUDE.md").read_bytes() != (SUB / "CLAUDE.md").read_bytes()

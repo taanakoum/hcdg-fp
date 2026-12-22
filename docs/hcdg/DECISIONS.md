@@ -20,3 +20,5 @@
 | D-016 | 2026-12-22 | Keep the registered clock, and mark the 134 passes whose duration is copied from a recording released later | Changing the clock would break the comparison with WP09. A machine would normally know its own cutting time; the largest effect is in `audits/clock.json` |
 | D-017 | 2026-12-22 | Forecasts will be made at all 512 pass ends; only the evaluator selects the 357 eligible ones | Eligibility depends on the endpoint, so a query list in runtime data would leak it |
 | D-018 | 2026-12-22 | A recording shared by several passes has no `unit_id`; the passes it may belong to are listed instead | Nothing says which pass it was recorded in |
+| D-019 | 2026-12-22 | Work continues through the local steps without a stop after each one; failed gates and owner decisions still stop it | Owner |
+| D-020 | 2026-12-22 | Repeated and serious mistakes, ours and the HMM project's, are kept as skills in `.claude/skills/` and revised after each step | Owner |

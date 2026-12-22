@@ -9,7 +9,12 @@ Together they give the current state, open questions and next step.
 
 ## Working with the owner
 - One build step at a time, on a branch named `step-XX-name`. End each step with all tests run, a progress note in
-  `docs/hcdg/progress/step-XX.md`, then stop and wait for the owner's go-ahead.
+  `docs/hcdg/progress/step-XX.md`, and a check of the result against that step's row in `PLAN.md`.
+- The owner asked on 22 December 2026 to continue through all local steps without waiting between them. Stop and ask
+  when a gate fails, an action is blocked, or a decision belongs to the owner.
+- Lessons are kept as skills in `.claude/skills/`: `hcdg-lessons` (this project) and `hmm-pitfalls` (the earlier one).
+  Read them before new work. At the end of each step add repeated or serious mistakes, and correct or delete entries
+  that are wrong or no longer needed.
 - If the handbook is ambiguous or contradicts itself, ask. Do not choose silently.
 - Small commits with plain messages and **no AI attribution**. No force-push, no history rewrites.
 
@@ -19,7 +24,7 @@ Together they give the current state, open questions and next step.
   that write files, because those write inside the submodule.
 - Import its code only with `wp10_hcdg.adapters.hmm.module(...)`, which writes nothing. Its `.pyc` files are tracked.
 - Import the scoring code; never copy and modify it. Run Python with `-B`.
-- The submodule's own CLAUDE.md, hooks and ledger do not apply here and are never copied.
+- The submodule's own CLAUDE.md, hooks, skills and ledger do not apply here and are never copied.
 
 ## Leakage and causality
 - Labels never reach runtime code. Outcomes live in a separate store that only the evaluator reads.
