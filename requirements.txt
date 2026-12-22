@@ -1,0 +1,19 @@
+# Direct dependencies of hcdg-fp. Exact versions of everything: requirements.lock
+# Versions follow the environment that already runs WP09 locally, so adapters see the same libraries.
+numpy==2.4.6
+scipy==1.17.1
+pandas==2.3.3
+pyarrow==26.0.0
+scikit-learn==1.9.1
+torch==2.14.1
+transformers==5.20.2
+tokenizers==0.23.3
+safetensors==0.8.0
+huggingface_hub==2.3.0
+pillow==13.0.0
+PyYAML==6.0.3
+threadpoolctl==3.7.0
+matplotlib
+pytest==9.1.1
+pytest-xdist
+hypothesis
