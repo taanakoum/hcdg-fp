@@ -1,0 +1,54 @@
+# Compliance with the task and handbook
+
+Reviewed at the end of every step against [the task](TASK.md), [the handbook](../handbook/) and [PLAN.md](../../PLAN.md).
+Where the owner later changed an instruction, the later one applies and is listed first.
+
+## Changes made by the owner after the task was written
+
+| Task says | Now | Decision |
+|---|---|---|
+| Inner folds 7 fit, 1 monitor, 1 validation (2.3) | Inner leave-one-out on 9 training tools; the 4 registered rotations are also scored | D-005 |
+| Run arm A from the submodule (2.4) | Reuse its stored forecasts | D-004 |
+| Stop after each step (2, 5) | Continue; stop for failed gates, blocked actions and owner decisions | D-019 |
+| 10 x 4 x 3-seed runs (4) | The core is deterministic; three seeds for neural variants only | PLAN.md |
+
+## Requirements
+
+Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (with the reason).
+
+| Requirement | Source | Status | Evidence or reason |
+|---|---|---|---|
+| Submodule pinned, read-only, isolated | Task 0 | done | `tests/test_repository.py`, `tests/conftest.py` |
+| Fresh `CLAUDE.md`; no copied hooks or ledger | Task 0 | done | `tests/test_repository.py` |
+| Label file found, hashed, lag table reproduced | Task 1, I.1 | done | `audits/wear_lags.json` |
+| Data dictionary; unresolved meaning limits claims | Task 1, I.1 | done | `data_dictionary.md`, D-011 |
+| 1. Manifest and missing inputs | Section 20 | done | `manifest.json` |
+| 2. Events, parents, separate outcomes | Section 20 | done | `tests/test_hcdg_schema.py` |
+| 3. Folds and frozen queries | Section 20, I.3 | done | `tests/test_hcdg_split.py` |
+| 4. Reference forecasts, mapping, exclusions | Section 20 | done | `results/step-04-baselines.json` |
+| Matched A1rwW+M3 comparator | I.3, G3 | cannot | Per-query forecasts stayed on the cluster. Its published score (456 s) covers folds 0-6 only. A1rwWF and A1rwWF+M3 are paired instead |
+| 5. Process prior, kernel, survival, section 23 | Sections 4, 7, 8 | open | |
+| 6. Exposure-only model, inspection baseline | Section 20 | open | |
+| 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | open | |
+| 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | open | |
+| 9. Combinations, robustness training, variants | I.7, I.8 | open | |
+| 10. Sealed predictions, independent recomputation | Section 22 | open | Outer forecasts are locked until then |
+| Labels never reach runtime code | Task 3 | done, re-tested each step | Label files blocked during the event build |
+| Future changes leave earlier results identical | Task 3 | partly | Event tables: `tests/test_hcdg_clock.py`. Forecasts: step 8 |
+| Transforms fitted on allowed tools only | Task 3 | partly | `train.Split`; tested again with the heads |
+| Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
+| First passage reported separately from mixture | 13.3 | open | Ours is one distribution; WP09's stored files hold the mixture only |
+| Package modules named as in section 15 | Task 2 | partly | contracts, train, eval |
+| Every unit test listed in section 15 | Task 2 | partly | Table below |
+| Append-only logs | Task 3 | done | |
+| Release package, I.10 checklist, section 18 comparison | Task 6 | open | |
+
+## Unit tests listed in section 15
+
+| Test | Where |
+|---|---|
+| labels not in runtime | `test_hcdg_schema.py` |
+| zero exposure; splitting clock without information; analytic survival; monotone thresholds; tail mass; no negative probability; low-step grid diffusion; numerical convergence; robust t likelihood; censor likelihood; deterministic seeded simulation | step 5 |
+| measured inspection scored before assimilation; no ID embeddings | step 6 |
+| calibration isolated by fold; native frequency and time conversion; invalid channels masked | step 7 |
+| conditional joint against sequential replacement; duplicate root; partial report overlap; raw feed against source dropout; delayed origin; permutations at equal origin; future prefix | step 8 |

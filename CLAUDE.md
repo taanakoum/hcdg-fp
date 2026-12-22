@@ -9,7 +9,8 @@ Together they give the current state, open questions and next step.
 
 ## Working with the owner
 - One build step at a time, on a branch named `step-XX-name`. End each step with all tests run, a progress note in
-  `docs/hcdg/progress/step-XX.md`, and a check of the result against that step's row in `PLAN.md`.
+  `docs/hcdg/progress/step-XX.md`, and a check of the result against `PLAN.md`, the original task
+  (`docs/hcdg/TASK.md`) and the handbook. Record the outcome in `docs/hcdg/COMPLIANCE.md`.
 - The owner asked on 22 December 2026 to continue through all local steps without waiting between them. Stop and ask
   when a gate fails, an action is blocked, or a decision belongs to the owner.
 - Lessons are kept as skills in `.claude/skills/`: `hcdg-lessons` (this project) and `hmm-pitfalls` (the earlier one).

@@ -22,3 +22,4 @@
 | D-018 | 2026-12-22 | A recording shared by several passes has no `unit_id`; the passes it may belong to are listed instead | Nothing says which pass it was recorded in |
 | D-019 | 2026-12-22 | Work continues through the local steps without a stop after each one; failed gates and owner decisions still stop it | Owner |
 | D-020 | 2026-12-22 | Repeated and serious mistakes, ours and the HMM project's, are kept as skills in `.claude/skills/` and revised after each step | Owner |
+| D-021 | 2026-12-22 | Every step is checked against the original task and the handbook as well as `PLAN.md`; results go in `COMPLIANCE.md` | Owner |

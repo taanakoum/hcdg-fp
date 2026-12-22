@@ -33,3 +33,9 @@ five missing runs that have no recordings.
 | Effect of copied pass durations on the clock | `audits/clock.json` | All 512 pass durations; no labels | none |
 
 The statement that the largest effect at a scored query is 36 s also used the registered eligibility flags.
+
+### 2026-12-22, step 4: stored WP09 forecasts and simple controls
+
+| Run | Output | Splits | Seed |
+|---|---|---|---|
+| `scripts.run_baselines` | `results/step-04-baselines.json` | 40 registered inner pairs; controls also on all 90 | none; WP09 used seed 0 |
