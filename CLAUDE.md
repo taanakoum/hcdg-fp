@@ -4,6 +4,9 @@ Build the design in `docs/handbook/` step by step, following `PLAN.md`. Part I o
 built first; Part II gives the equations; Part III gives the build order and fixtures. Numbers in the handbook are
 hypotheses or targets, never results.
 
+**Starting a new session:** read `PLAN.md`, the newest note in `docs/hcdg/progress/`, and `docs/hcdg/DECISIONS.md`.
+Together they give the current state, open questions and next step.
+
 ## Working with the owner
 - One build step at a time, on a branch named `step-XX-name`. End each step with all tests run, a progress note in
   `docs/hcdg/progress/step-XX.md`, then stop and wait for the owner's go-ahead.
