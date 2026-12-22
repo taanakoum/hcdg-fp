@@ -2,7 +2,10 @@
 
 import hashlib
 import json
+import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,6 +29,23 @@ def test_submodule_has_no_changes():
     # --ignored also catches outputs that WP09's own .gitignore would hide
     status = git("status", "--porcelain", "--ignored", cwd=SUB)
     assert status == "", f"submodule was written to:\n{status}"
+
+
+def test_importing_baseline_code_writes_nothing():
+    """Compiled files are tracked in the submodule, so even an import without `python -B` could modify it."""
+    code = "from wp10_hcdg.adapters import hmm; hmm.module('wp09.maintenance_log')"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+    before = {p: p.stat().st_mtime_ns for p in SUB.rglob("*.pyc")}
+    subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, check=True)
+    assert {p: p.stat().st_mtime_ns for p in SUB.rglob("*.pyc")} == before
+
+
+def test_baseline_code_is_imported_only_through_the_adapter():
+    for folder in ("wp10_hcdg", "scripts", "tests"):
+        for path in (ROOT / folder).rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"^\s*(from|import) wp0\d", text, re.M), f"{path} imports HMM-model directly"
+            assert path.name in {"hmm.py", "test_repository.py"} or "sys.path" not in text, f"{path} edits sys.path"
 
 
 @pytest.mark.parametrize("key", ["handbook", "labels"])

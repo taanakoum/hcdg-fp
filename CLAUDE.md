@@ -17,6 +17,7 @@ Together they give the current state, open questions and next step.
 - Never edit, commit to or push it. It stays at the commit in `manifest.json`.
 - Reach wp01/wp04/wp05/wp06/wp09 only through `wp10_hcdg/adapters/`. Call its functions, never its entry points
   that write files, because those write inside the submodule.
+- Import its code only with `wp10_hcdg.adapters.hmm.module(...)`, which writes nothing. Its `.pyc` files are tracked.
 - Import the scoring code; never copy and modify it. Run Python with `-B`.
 - The submodule's own CLAUDE.md, hooks and ledger do not apply here and are never copied.
 
