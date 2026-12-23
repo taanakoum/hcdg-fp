@@ -131,7 +131,7 @@ Own labels, time series only, inputs of round one.
 | Ratio | 0.90 [0.86, 0.94] / 1.01 [0.94, 1.13] / 0.93 [0.83, 1.02] | 0.95 [0.84, 1.07] / 0.98 [0.91, 1.07] / 0.97 [0.92, 1.03] |
 
 - The tokens help a little in five of six cases; only one interval excludes no gain (Nonastreda, two tools).
-- Force alone, with or without them, stays behind the clock in both datasets. The photos and the absolute look carry round two.
+- With eight labelled tools, force and vibration without photos stay behind the clock in both datasets (0.229 and 0.636), with or without tokens. The photos and the absolute look carry round two.
 - They were not added to round two: it was fixed before MATWI's tokens existed, and it was the last one.
 
 ## 7. What this means for a new dataset
@@ -147,3 +147,11 @@ Own labels, time series only, inputs of round one.
 - NASA has no photos, so "three modalities" is tested on two datasets.
 - Text holds no information of its own except the settings. Real operator notes would be needed to test text as a source.
 - Not run: training the encoders themselves on several machines (I.7 B to H). With 41 tools in total it would fit the machines, not the wear.
+
+## Checks
+
+- Full test suite on this branch: 293 tests pass. New: `test_step13_signals.py`, `test_step13_extraction.py`, `test_step13_sensors.py`,
+  `test_step13_life.py`, `test_step14_causes.py`.
+- With measured wear in place of sensor readings, the life forecast equals step 11's. Rows computed twice (rounds, text part) agree exactly.
+- The sealed forecasts, the frozen configuration and the submodule are unchanged. The suite found two slips, both repaired: an edited lock file whose
+  hash is part of the release, and the discovery code imported by a script that makes forecasts.
