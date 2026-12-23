@@ -10,6 +10,7 @@ from scipy.signal import fftconvolve, firwin
 ROLES = ("load", "thrust", "vibration", "sound")
 BANDS = ((0, 50), (50, 100), (100, 200), (200, 400))  # Hz
 FEATURES = ("rms", *(f"{a}-{b} Hz" for a, b in BANDS), "kurtosis", "shape")
+IDLE = 0.3  # activity below which the tool is certainly not cutting
 CLIPPED = 0.05  # share of samples at an extreme that makes a channel unusable
 FRAMES, FRAME, COMMON_FS, CUTOFF = 16, 512, 1000.0, 400.0
 
@@ -21,26 +22,28 @@ def seconds(x, fs):
     return np.asarray(x[:n * w], float).reshape(n, w, -1)
 
 
-def cutting(x, fs, level=False):
-    """Which seconds belong to the cut: activity above half of its usual high value, averaged over the live channels.
-    level: the channels are smoothed levels, so their mean above idle counts instead of their spread."""
-    b = seconds(x, fs)
-    a = b.mean(axis=1) - b.mean(axis=1).min(axis=0) if level else b.std(axis=1)
+def activity(x, fs, over=np.mean):
+    """Spread of each second relative to its usual high value, averaged over the channels that move at all."""
+    a = seconds(x, fs).std(axis=1)
     top = np.quantile(a, 0.9, axis=0)
     live = top > 1e-6
-    if not live.any():
-        return np.ones(len(b), bool)
-    cut = (a[:, live] / top[live]).mean(axis=1) > 0.5
+    return over(a[:, live] / top[live], axis=1) if live.any() else np.ones(len(a))
+
+
+def cutting(x, fs):
+    """Which seconds belong to the cut."""
+    cut = activity(x, fs) > 0.5
     if cut.sum() > 5:  # the first and last second are only partly in the material
         i = np.flatnonzero(cut)
         cut[[i[0], i[-1]]] = False
-    return cut if cut.sum() >= 3 else np.ones(len(b), bool)
+    return cut if cut.sum() >= 3 else np.ones(len(cut), bool)
 
 
 def usable(x, fs, cut):
     """Per channel: responds to cutting, is larger than the recorder's resolution and does not sit at an extreme."""
     b = seconds(x, fs)
-    inside, idle = b[cut].std(axis=1), b[~cut].std(axis=1)
+    inside, idle = b[cut].std(axis=1), b[activity(x, fs, np.median) < IDLE].std(axis=1)
+    # only a recording with clearly idle seconds can show that a channel does not respond
     alive = np.median(inside, axis=0) > (2 * np.median(idle, axis=0) if len(idle) > 2 else 1e-6)
     v = b[cut].reshape(-1, b.shape[2])
     ends = ((v == v.min(axis=0)) | (v == v.max(axis=0))).mean(axis=0)
@@ -48,16 +51,15 @@ def usable(x, fs, cut):
     return alive & (np.median(inside, axis=0) > np.maximum(step, 1e-6)) & (ends <= CLIPPED)
 
 
-def describe(x, fs, roles, levels=(), ok=None):
+def describe(x, fs, roles, levels=(), ok=None, cut=None):
     """[role, feature] in logs, NaN where a role is absent or unusable.
 
-    roles: {role: channel columns, whose powers are added}. levels: roles recorded as smoothed levels; their first figure
-    is the level above idle for load and the plain level otherwise.
+    roles: {role: channel columns, whose powers are added}. levels: roles recorded as smoothed levels, whose first figure
+    is the level instead of the spread.
     """
-    cut = cutting(x, fs, level=bool(levels))
+    cut = cutting(x, fs) if cut is None else cut
     ok = usable(x, fs, cut) if ok is None else ok
     b = seconds(x, fs)
-    idle = b.mean(axis=1).min(axis=0)
     b = b[cut]
     centred = b - b.mean(axis=1, keepdims=True)
     power = (centred ** 2).mean(axis=1)  # [second, channel]
@@ -71,7 +73,7 @@ def describe(x, fs, roles, levels=(), ok=None):
             continue
         total, i = power[:, c].sum(axis=1), ROLES.index(role)
         share = power[:, c] / np.maximum(total, 1e-300)[:, None]
-        rms = np.sqrt(total) if role not in levels else (b[:, :, c].mean(axis=1) - (idle[c] if role == "load" else 0)).mean(axis=1)
+        rms = np.sqrt(total) if role not in levels else b[:, :, c].mean(axis=(1, 2))
         figures = [rms]
         for lo, hi in BANDS:
             inside = (hz > lo) & (hz <= hi)

@@ -149,26 +149,30 @@ def tool_weights(tools):
     return 1.0 / n[inverse]
 
 
-def fit_predict(rows, y, inputs, train, target=None):
+def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
     """Predicted log wear of all rows, [penalty, row].
 
-    target: name of the dataset with its own correction and its own level (*shared*); None for one set of weights.
+    target: dataset with a level of its own. shared_alpha: also give it a correction of the weights; then this is the
+    penalty of the common weights and ALPHAS are the penalties of the correction (D-108).
     """
-    z = design(rows, inputs, train)
-    free = [np.ones(len(z))]
-    if target is not None:
-        t = (rows.dataset == target).astype(float)
-        if t[train].min() < t[train].max():
-            z, free = np.concatenate([z, z * t[:, None]], axis=1), free + [t]
-    f, w, log = np.stack(free, axis=1), tool_weights(rows.tool[train]), np.log(y[train])
-    # levels carry no penalty: remove them from columns and target first
+    z, t = design(rows, inputs, train), (rows.dataset == target).astype(float)
+    own = t[train].min() < t[train].max()
+    f = np.stack([np.ones(len(z)), t], axis=1) if own else np.ones((len(z), 1))
+    w, log = tool_weights(rows.tool[train]), np.log(y[train])
+    correct = own and shared_alpha is not None
+    columns = np.concatenate([z / np.sqrt(shared_alpha), z * t[:, None]], axis=1) if correct else z
+    # levels carry no penalty: remove them from the columns and from the target first
     fw = f[train] * w[:, None]
-    solve = np.linalg.solve(fw.T @ f[train], np.concatenate([fw.T @ z[train], (fw.T @ log)[:, None]], axis=1))
-    a, b = z - f @ solve[:, :-1], log - f[train] @ solve[:, -1]
-    value, vector = np.linalg.eigh((a[train] * w[:, None]).T @ a[train])
-    cross = vector.T @ ((a[train] * w[:, None]).T @ b)
-    beta = vector @ (cross[:, None] / (np.maximum(value, 0)[:, None] + ALPHAS))
-    return (a @ beta + (f @ solve[:, -1])[:, None]).T
+    level = np.linalg.solve(fw.T @ f[train], np.concatenate([fw.T @ columns[train], (fw.T @ log)[:, None]], axis=1))
+    a, b = columns - f @ level[:, :-1], log - f[train] @ level[:, -1]
+    gram, cross = (a[train] * w[:, None]).T @ a[train], (a[train] * w[:, None]).T @ b
+    if correct:
+        n = z.shape[1]
+        beta = np.stack([np.linalg.solve(gram + np.diag(np.repeat([1.0, q], n)), cross) for q in ALPHAS], axis=1)
+    else:
+        value, vector = np.linalg.eigh(gram)
+        beta = vector @ ((vector.T @ cross)[:, None] / (np.maximum(value, 0)[:, None] + ALPHAS))
+    return (a @ beta + (f @ level[:, -1])[:, None]).T
 
 
 @dataclass(frozen=True)
@@ -190,19 +194,19 @@ def error_by_tool(rows, y, log_wear, i):
 
 
 def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):
-    """arm: own, zero, pooled or shared. tools: labelled tools of the target dataset. sources: tools of the others."""
+    """arm: own, zero, pooled or shared. tools: labelled tools of the target dataset. sources: tools of the others.
+    source_alpha: penalty chosen on the sources; used by zero and as the penalty of the common weights in shared."""
     use = dict(own=tools, zero=sources, pooled=(*sources, *tools), shared=(*sources, *tools))[arm]
-    own = target if arm == "shared" else None
-    whole = fit_predict(rows, y, inputs, labelled(rows, y, use), own)
+    fit = lambda train: fit_predict(rows, y, inputs, train, target, source_alpha if arm == "shared" else None)
+    whole = fit(labelled(rows, y, use))
     left = np.full(whole.shape, np.nan)
     if arm != "zero" and len(tools) > 1:
         for t in tools:
-            rest = labelled(rows, y, [u for u in use if u != t])
             i = rows.tool == t
-            left[:, i] = fit_predict(rows, y, inputs, rest, own)[:, i]
+            left[:, i] = fit(labelled(rows, y, [u for u in use if u != t]))[:, i]
         k = int(error_by_tool(rows, y, left, labelled(rows, y, tools)).mean(axis=1).argmin())
     else:
-        k = int(np.abs(ALPHAS - (1.0 if arm == "own" else source_alpha)).argmin())
+        k = int(np.abs(ALPHAS - (source_alpha if arm in ("zero", "pooled") else 1.0)).argmin())
     return Reader(whole[k], left[k], float(ALPHAS[k]))
 
 

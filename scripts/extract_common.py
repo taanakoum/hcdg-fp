@@ -102,14 +102,15 @@ def matwi_series(path):
 
 
 def nasa_series(r):
-    x = np.concatenate([r[c].astype(float) for c in ("smcDC", "vib_table", "AE_table")], axis=1)
-    fs = 250.0
-    cut = signals.cutting(x, fs, level=True)
-    b = signals.seconds(x, fs)[cut].reshape(-1, 3)
-    clipped = ((b == b.max(axis=0)).mean(axis=0) > signals.CLIPPED)
-    alive = b.mean(axis=0) > 1.05 * signals.seconds(x, fs).mean(axis=1).min(axis=0)
-    v = signals.describe(x, fs, dict(load=(0,), vibration=(1,), sound=(2,)), levels=("load", "vibration", "sound"), ok=alive & ~clipped)
-    return v
+    """Load from the AC spindle current; the DC current sits at its 10 V ceiling late in half of the cases (D-107)."""
+    x, fs = np.concatenate([r[c].astype(float) for c in ("smcAC", "vib_table", "AE_table")], axis=1), 250.0
+    if np.abs(x).max() > 10.5:  # outside the +-10 V recorder: a corrupt file
+        return np.full((len(signals.ROLES), len(signals.FEATURES)), np.nan)
+    cut = signals.cutting(x[:, :1], fs)
+    ok, mean, v = signals.usable(x, fs, cut), signals.seconds(x, fs).mean(axis=1), signals.seconds(x, fs)[cut].reshape(-1, 3)
+    # a smoothed level is usable if cutting raises it by a fifth and it does not sit at its ceiling
+    ok[1:] = (mean[cut].mean(axis=0) > 1.2 * np.maximum(mean.min(axis=0), 0))[1:] & ((v == v.max(axis=0)).mean(axis=0) <= signals.CLIPPED)[1:]
+    return signals.describe(x, fs, dict(load=(0,), vibration=(1,), sound=(2,)), levels=("vibration", "sound"), ok=ok, cut=cut)
 
 
 def nonastreda_series():

@@ -52,6 +52,12 @@ def test_dead_coarse_and_clipped_channels_are_masked():
     assert np.isnan(v[0]).all() and np.isfinite(v[1]).all()
 
 
+def test_uneven_cutting_is_not_taken_for_a_dead_channel():
+    x = cut(1000.0)[5500:24500]
+    x[10000:] *= 0.45  # weaker, but still cutting: no idle second to compare with
+    assert signals.usable(x, 1000.0, signals.cutting(x, 1000.0)).all()
+
+
 def test_bands_above_the_recording_are_masked():
     v = signals.describe(cut(250.0), 250.0, ROLES)
     assert np.isfinite(v[0, [0, 1, 2]]).all() and np.isnan(v[0, [3, 4]]).all()
