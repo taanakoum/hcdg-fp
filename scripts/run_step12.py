@@ -1,6 +1,6 @@
 """Repair of the life evidence and force in the wear rate, on the inner splits (D-088, D-089, D-096).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step12 [wear|score]
+    .venv/Scripts/python.exe -B -m scripts.run_step12 [wear|score|diagnose]
 
 wear stores, per split, the frozen wear side's survival split by rate. score writes docs/hcdg/results/step-12-force-2.json (the first
 round is in step-12-force.json).
@@ -146,6 +146,29 @@ def score():
                 minus_A1rwWF={n: ev.paired(v, a, "mae") for n, v in near.items()})
 
 
+def diagnose():
+    """Why the candidates failed: leverage already in the calibration, and what force predicts about left-out tools."""
+    splits, lever = train.splits("inner"), {}
+    for s in splits:
+        life = train.fit_life(FORCE, s.fit)
+        far = train._life_ridge(FORCE, s.fit, s.predict)[life.alpha][1][life.readings(s.predict)[2]].mean()
+        lever.setdefault(s.predict, []).append((far, rate.usual_leverage(FORCE, s.fit)))
+    lever = {t: dict(zip(("forecast_tool", "in_calibration"), np.mean(v, axis=0).tolist())) for t, v in lever.items()}
+    tools = tuple(sorted(ev.truth()))
+    values = {"total life": {t: train._end(FORCE, t) for t in tools}, "log total life": {t: float(np.log(train._end(FORCE, t))) for t in tools},
+              "log wear rate": rate.targets(tools, 1.0)}
+    inputs, out = {t: rate._inputs(FORCE, t)[1:] for t in tools}, {}
+    for name, y in values.items():
+        fits, v = {t: rate._ridge(FORCE, tuple(u for u in tools if u != t), y, t) for t in tools}, np.array([y[t] for t in tools])
+        keep = {t: inputs[t][1] & (inputs[t][0] < train._end(FORCE, t)) for t in tools}
+        level = {a: np.array([fits[t][a][0][keep[t]].mean() for t in tools]) for a in train.LIFE_ALPHAS}
+        a = min(level, key=lambda a: abs(level[a] - v).mean())
+        out[name] = dict(penalty=a, correlation=float(np.corrcoef(level[a], v)[0, 1]), error_in_sd=float(abs(level[a] - v).mean() / v.std()),
+                         predicted=dict(zip(tools, level[a].tolist())), truth=dict(zip(tools, v.tolist())))
+    pair = [np.array([values[k][t] for t in tools]) for k in ("log total life", "log wear rate")]
+    return dict(leverage=lever, force_on_left_out_tools=out, life_against_rate=float(np.corrcoef(*pair)[0, 1]))
+
+
 def show(r):
     keys = ("mae", "bias", "near_end_mae", "coverage90", "width", "interval_score", "log_score")
     for n, v in r["models"].items():
@@ -162,6 +185,10 @@ if __name__ == "__main__":
             with ProcessPoolExecutor(WORKERS) as pool:
                 for t in pool.map(wear, sorted(ev.truth())):
                     print(t, flush=True)
+        elif part == "diagnose":
+            r = diagnose()
+            (RESULTS / "step-12-diagnosis.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")
+            print({k: (round(v["correlation"], 2), round(v["error_in_sd"], 2)) for k, v in r["force_on_left_out_tools"].items()}, round(r["life_against_rate"], 2))
         else:
             r = score()
             (RESULTS / "step-12-force-2.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")

@@ -1,6 +1,6 @@
 """Are B1 to B4 cutting edges with uneven load? (D-091, D-092)
 
-    .venv/Scripts/python.exe -B -m scripts.run_edges [photos|harmonics|tables|edges|power|worst]
+    .venv/Scripts/python.exe -B -m scripts.run_edges [photos|harmonics|tables|edges|power|low-noise|worst]
 
 photos: contact sheet for E1. harmonics: E2 and the load index. edges: E3 to E5. power: how
 often E3 would hold for a known spread. worst: forecasts of the first edge to
@@ -257,6 +257,24 @@ def power(replicates=8):
     return dict(setting=names(i), replicates=replicates, share_that_hold={str(v): float(np.mean([r["holds"] for r in rows if r["sd_v"] == v])) for v in (0.0, 0.2, 0.4)}, rows=rows)
 
 
+def low_noise_grid():
+    global CS, NOISES, CACHE
+    CS, NOISES, CACHE = (1.0,), (1.0, 1.5, 2.0, 3.0), CACHE.with_name("edges-low-noise")
+    [f.cache_clear() for f in (tables, edge_likelihood)]
+
+
+def low_noise():
+    """E3 with reading noise allowed below 3 um, the edge of the grid at which the fit settled; c = 1 as fitted."""
+    with ProcessPoolExecutor(WORKERS, initializer=low_noise_grid) as pool:
+        list(pool.map(build, tools()))
+    low_noise_grid()
+    r = second_half()
+    total = r.pop("total")
+    r["rows"] = {t: {k: v for k, v in x.items() if k != "at"} for t, x in r["rows"].items()}
+    return r | dict(fitted_to_all=dict(common=names(best(total, False)), edges=names(best(total, True))),
+                    log_evidence_by_sd_v={str(v): float(total[:, :, :, :, i].max() - total.max()) for i, v in enumerate(SD_V)})
+
+
 def worst_end(tool):
     """Exposure in s at which the first edge reaches the limit, and that edge (0-3)."""
     rows, _ = grades(tool)
@@ -342,12 +360,12 @@ def photos():
 
 
 if __name__ == "__main__":
-    for part in sys.argv[1:] or ("photos", "harmonics", "tables", "edges", "power", "worst"):
+    for part in sys.argv[1:] or ("photos", "harmonics", "tables", "edges", "power", "low-noise", "worst"):
         if part == "tables":
             with ProcessPoolExecutor(WORKERS) as pool:
                 list(pool.map(build, tools()))
             continue
-        r = dict(photos=photos, harmonics=harmonics, edges=edges, power=power, worst=worst)[part]()
+        r = dict(photos=photos, harmonics=harmonics, edges=edges, power=power, worst=worst, **{"low-noise": low_noise})[part]()
         if r:
             (RESULTS / f"step-12-{part}.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")
             print(json.dumps({k: v for k, v in r.items() if k not in ("recordings", "tools", "settings", "rows")}, indent=1)[:6000])

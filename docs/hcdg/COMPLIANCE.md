@@ -48,6 +48,8 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Release package, I.10 checklist, section 18 comparison | Task 6 | done | `release/README.md` |
 | G5 discovery | 13.4 | not passed | Reported as an exploratory negative (D-064) |
 | G6 transfer, G7 new tools | 13.4 | open | Outside the core build; need other data |
+| Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
+| Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
 
 ## Unit tests listed in section 15
 

@@ -90,6 +90,12 @@ someone does.
 25. **Average coverage of 90% hid a tool with 16%** (step 10; already 41% in the inner results, and overlooked). Rule: read the coverage of every
     tool before a gate is called passed, and look first at the tools with the shortest and longest lives.
 
+26. **A variance term was added that the calibration already contained** (step 12, F1). Rule: anything estimated on left-out tools includes the
+    extrapolation between tools. Before adding a term, compare its size for the forecast tool with its average in the calibration.
+27. **An unusual outcome need not have unusual inputs** (step 12: T10's force is ordinary, its life is not). Rule: check that a guard separates the
+    failing tool before building on it; this needs no scores.
+28. **A failed test means little without its power** (step 12, E3: 12% to 50%). Rule: simulate the test at the fitted settings before scoring.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

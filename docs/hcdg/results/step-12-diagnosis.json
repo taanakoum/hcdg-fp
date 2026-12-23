@@ -1,0 +1,134 @@
+{
+ "leverage": {
+  "nonastreda/T1": {
+   "forecast_tool": 289.6650746429171,
+   "in_calibration": 128.4474214521133
+  },
+  "nonastreda/T2": {
+   "forecast_tool": 91.93603072528316,
+   "in_calibration": 150.18422771828688
+  },
+  "nonastreda/T3": {
+   "forecast_tool": 84.10839532458758,
+   "in_calibration": 159.75937911772687
+  },
+  "nonastreda/T4": {
+   "forecast_tool": 108.18617393227373,
+   "in_calibration": 150.09263706027343
+  },
+  "nonastreda/T5": {
+   "forecast_tool": 190.14958334498542,
+   "in_calibration": 156.4941780683957
+  },
+  "nonastreda/T6": {
+   "forecast_tool": 151.86941828971365,
+   "in_calibration": 152.72976888035495
+  },
+  "nonastreda/T7": {
+   "forecast_tool": 75.55735578305111,
+   "in_calibration": 167.07937017405663
+  },
+  "nonastreda/T8": {
+   "forecast_tool": 75.8813362586671,
+   "in_calibration": 139.58520868090255
+  },
+  "nonastreda/T10": {
+   "forecast_tool": 142.82669285344207,
+   "in_calibration": 167.56327581310958
+  },
+  "nonastreda/T9": {
+   "forecast_tool": 71.63463000193397,
+   "in_calibration": 162.54821073119916
+  }
+ },
+ "force_on_left_out_tools": {
+  "total life": {
+   "penalty": 0.01,
+   "correlation": 0.7857169071171672,
+   "error_in_sd": 0.4343374906155647,
+   "predicted": {
+    "nonastreda/T1": 3.4182451068918627,
+    "nonastreda/T10": 3.955451032594168,
+    "nonastreda/T2": 3.905430761189851,
+    "nonastreda/T3": 2.694596759302996,
+    "nonastreda/T4": 3.519252591877108,
+    "nonastreda/T5": 2.690729790754573,
+    "nonastreda/T6": 4.586700061499089,
+    "nonastreda/T7": 4.345914554785391,
+    "nonastreda/T8": 3.8344755012617564,
+    "nonastreda/T9": 4.308310279658213
+   },
+   "truth": {
+    "nonastreda/T1": 2.9469275297638755,
+    "nonastreda/T10": 5.3120272778219375,
+    "nonastreda/T2": 3.8133486441131565,
+    "nonastreda/T3": 2.8307103073574376,
+    "nonastreda/T4": 3.599676114574191,
+    "nonastreda/T5": 2.338556261277763,
+    "nonastreda/T6": 4.421073097776322,
+    "nonastreda/T7": 4.522234576893468,
+    "nonastreda/T8": 4.0099634717373,
+    "nonastreda/T9": 3.6622469558123174
+   }
+  },
+  "log total life": {
+   "penalty": 0.03,
+   "correlation": 0.8255630391499308,
+   "error_in_sd": 0.4199778576155427,
+   "predicted": {
+    "nonastreda/T1": 1.1668810237304468,
+    "nonastreda/T10": 1.3539868989362422,
+    "nonastreda/T2": 1.3336912888579615,
+    "nonastreda/T3": 0.9704295200576262,
+    "nonastreda/T4": 1.2714175573015163,
+    "nonastreda/T5": 1.0200422101976236,
+    "nonastreda/T6": 1.5435216673141154,
+    "nonastreda/T7": 1.4628773262300119,
+    "nonastreda/T8": 1.3262900113878784,
+    "nonastreda/T9": 1.4540255331780623
+   },
+   "truth": {
+    "nonastreda/T1": 1.0807631122634627,
+    "nonastreda/T10": 1.6699735472930899,
+    "nonastreda/T2": 1.3385077123401208,
+    "nonastreda/T3": 1.0405276721610186,
+    "nonastreda/T4": 1.2808438732408496,
+    "nonastreda/T5": 0.849533756597739,
+    "nonastreda/T6": 1.486382448925088,
+    "nonastreda/T7": 1.5090062470997827,
+    "nonastreda/T8": 1.388782131984544,
+    "nonastreda/T9": 1.298076881393133
+   }
+  },
+  "log wear rate": {
+   "penalty": 3.0,
+   "correlation": 0.04375108713855855,
+   "error_in_sd": 0.7298507325807904,
+   "predicted": {
+    "nonastreda/T1": 4.197416621957036,
+    "nonastreda/T10": 4.273319308286329,
+    "nonastreda/T2": 4.201081582152804,
+    "nonastreda/T3": 4.505654830081052,
+    "nonastreda/T4": 4.195784752012476,
+    "nonastreda/T5": 4.182666519030429,
+    "nonastreda/T6": 4.051041831576566,
+    "nonastreda/T7": 4.131908698321919,
+    "nonastreda/T8": 4.1709817891809635,
+    "nonastreda/T9": 4.137597139224485
+   },
+   "truth": {
+    "nonastreda/T1": 4.242909963687617,
+    "nonastreda/T10": 3.845564223838996,
+    "nonastreda/T2": 4.0551327629676885,
+    "nonastreda/T3": 4.2354325141473135,
+    "nonastreda/T4": 4.379262054246866,
+    "nonastreda/T5": 4.982700466269878,
+    "nonastreda/T6": 3.996416748939727,
+    "nonastreda/T7": 3.9985721111297465,
+    "nonastreda/T8": 4.26236034023797,
+    "nonastreda/T9": 4.151068459823728
+   }
+  }
+ },
+ "life_against_rate": -0.8458360042367881
+}

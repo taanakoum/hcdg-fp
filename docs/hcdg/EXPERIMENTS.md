@@ -94,3 +94,17 @@ are not results of this model and were not used in any choice.
 | `scripts/recompute_outer.py`, separate process | `results/step-10-recomputed.json` | 10 outer | none |
 
 Exposure record: this is the first and only time outer scores of HCDG-FP were computed. The outer labels had been read four times before by the HMM project.
+
+### 2026-12-23, step 12: life evidence, force in the wear rate, cutting edges (inner splits, after the outer test)
+
+| Command | Output | Data | Seed |
+|---|---|---|---|
+| `run_step12 wear`, `score` at `a3f379f` | `results/step-12-force.json` (round one) | 90 inner splits | none |
+| `run_step12 score` at `048fa17` | `results/step-12-force-2.json` (both rounds) | 90 inner splits | none |
+| `run_step12 diagnose` | `results/step-12-diagnosis.json` | 10 tools, left out in turn | none |
+| `run_edges harmonics`, `edges` | `results/step-12-harmonics.json`, `step-12-edges.json` | recordings and grades before the limit | permutations: 0 |
+| `run_edges power` | `results/step-12-power.json` | 24 simulated datasets | [12, replicate, spread] |
+| `run_edges low-noise` | `results/step-12-low-noise.json` | grades before the limit | none |
+| `run_edges worst` | `results/step-12-worst.json` | 90 inner splits, measured wear | none |
+
+No candidate passed H2. No outer score was computed.

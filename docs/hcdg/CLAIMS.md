@@ -46,3 +46,13 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Force improves the forecast | Supported: 210 s less error than without it, interval [-369, -50] s |
 | Photos improve the forecast | Error: not supported (345 s without them). Intervals: supported, better score on 10 of 10 tools |
 | Confirmed on independent tools | Not tested |
+
+### 2026-12-23, after step 12 (inner splits, after the outer test)
+
+| Claim | Status |
+|---|---|
+| The overconfidence on T10 can be repaired without losing accuracy elsewhere | Not supported: none of seven candidates passes H2 |
+| Force acts through a constant wear rate per tool | Not supported: 504 s against 367 s; left-out correlation with the fitted rate 0.04, with log life 0.83 |
+| B1 to B4 are four cutting edges | Likely, not confirmed: photos of 7 tools, period of four; the paper is silent |
+| The edges of a tool wear at different rates | Not supported: a common rate is preferred; low power for spreads below 0.4 |
+| Uneven load at the spindle line goes with shorter life | Exploratory: rank correlation -0.61, p = 0.033, ten tools |
