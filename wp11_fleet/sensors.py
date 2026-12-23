@@ -10,7 +10,7 @@ from functools import cached_property, lru_cache
 import numpy as np
 from scipy.linalg import eigh
 
-from . import data, signals
+from . import bands, data, signals
 
 COMPONENTS, PCA_ROWS = 12, 25  # rows per tool that define the components
 ALPHAS = np.geomspace(0.01, 100, 13)  # in tools: a penalty of 1 weighs as much as one tool
@@ -183,11 +183,12 @@ def tool_weights(tools):
     return 1.0 / n[inverse]
 
 
-def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
+def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None, start=None):
     """Predicted log wear of all rows, [penalty, row].
 
     target: dataset with a level of its own. shared_alpha: also give it a correction of the weights; then this is the
-    penalty of the common weights and ALPHAS are the penalties of the correction (D-108).
+    penalty of the common weights and ALPHAS are the penalties of the correction (D-108). start: log wear of all rows known
+    beforehand, for example measured in the photo; the inputs then only correct it.
     """
     z, t = design(rows, INPUTS[inputs], train), (rows.dataset == target).astype(float)
     own, mine = t[train].min() < t[train].max(), train[t[train] > 0]
@@ -195,7 +196,8 @@ def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
     if inputs in OWN and len(mine):
         extra = design(rows, OWN[inputs], mine) * t[:, None]
     f = np.stack([np.ones(len(z)), t], axis=1) if own else np.ones((len(z), 1))
-    w, log = tool_weights(rows.number[train]), np.log(y[train])
+    start = np.zeros(len(z)) if start is None else start
+    w, log = tool_weights(rows.number[train]), np.log(y[train]) - start[train]
     correct = own and shared_alpha is not None
     columns = np.concatenate([z / np.sqrt(shared_alpha), z * t[:, None], extra], axis=1) if correct else np.concatenate([z, extra], axis=1)
     # levels carry no penalty: remove them from the columns and from the target first
@@ -208,7 +210,7 @@ def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
     else:
         value, vector = np.linalg.eigh(gram)
         beta = vector @ ((vector.T @ cross)[:, None] / (np.maximum(value, 0)[:, None] + ALPHAS))
-    return (a @ beta + (f @ level[:, -1])[:, None]).T
+    return (a @ beta + (f @ level[:, -1] + start)[:, None]).T
 
 
 @dataclass(frozen=True)
@@ -250,6 +252,41 @@ def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):
     else:
         k = int(np.abs(ALPHAS - (source_alpha if arm in ("zero", "pooled") else 1.0)).argmin())
     return Reader(whole[k], left[k], float(ALPHAS[k]))
+
+
+def read_measured(rows, y, inputs, height, tools):
+    """Band height measured in the photo, turned into log wear on the labelled tools and corrected by the other inputs (D-123).
+
+    height: tokens, for all rows; the last one before a pass without photo is carried forward, NaN before the first. Returns
+    (measured alone, corrected), both Readers; everything is fitted again for each left-out tool, the two constants included.
+    """
+    def fit(names):
+        i = labelled(rows, y, names)
+        i = i[np.isfinite(height[i])]
+        level, slope = bands.calibrate(height[i], y[i], rows.number[i])
+        start = np.where(np.isfinite(height), level + slope * np.log(np.nan_to_num(height) + bands.OFFSET), np.average(np.log(y[i]), weights=tool_weights(rows.number[i])))
+        return start, fit_predict(rows, y, inputs, i, start=start)
+    alone, whole = fit(tools)
+    left_alone, left = np.full(alone.shape, np.nan), np.full(whole.shape, np.nan)
+    k = len(ALPHAS) - 1  # one tool cannot say what the correction is worth
+    if len(tools) > 1:
+        for t in tools:
+            i = rows.tool == t
+            a, b = fit([u for u in tools if u != t])
+            left_alone[i], left[:, i] = a[i], b[:, i]
+        k = int(error_by_tool(rows, y, left, labelled(rows, y, tools)).mean(axis=1).argmin())
+    return Reader(alone, left_alone, np.inf), Reader(whole[k], left[k], float(ALPHAS[k]))
+
+
+def carried_forward(rows, value):
+    """The last known value of the same tool."""
+    out = np.array(value, float)
+    for t in np.unique(rows.number):
+        i = np.flatnonzero(rows.number == t)
+        i = i[np.argsort(rows.order[i], kind="stable")]
+        at = np.maximum.accumulate(np.where(np.isfinite(out[i]), np.arange(len(i)), -1))
+        out[i] = np.where(at >= 0, out[i][at.clip(0)], np.nan)
+    return out
 
 
 def choose_source_alpha(rows, y, inputs, sources):

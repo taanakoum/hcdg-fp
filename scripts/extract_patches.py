@@ -17,7 +17,7 @@ from wp11_fleet import sensors
 DEVELOPMENT = (2, 5, 8, 10, 12, 16)  # MATWI sets whose photos were looked at while the method was designed
 SHAPE = dict(matwi=(28, 42), nonastreda=(36, 74))  # tokens: rows, columns
 TILES = dict(matwi=1, nonastreda=2)
-PER_TOOL = 40  # MATWI: evenly spaced photos that are encoded; the others stay zero
+PER_TOOL = 40  # MATWI: evenly spaced photos that are encoded, besides those of the first passes; the others stay zero
 MEAN, SD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 
 
@@ -30,27 +30,39 @@ def photo_files(dataset):
     return [(p.split("/")[1].split("R")[0], p.split("/")[1], e["tool_photo"]) for p, e in common.nonastreda_passes() if e.get("tool_photo")]
 
 
-def pixels(dataset, item):
-    """[3, height, width], normalised."""
+def picture(dataset, item):
+    """The region that is encoded, edge on top."""
     from PIL import Image
 
     from scripts.extract_features import verified
-    rows, columns = SHAPE[dataset]
     with Image.open(item if dataset == "matwi" else io.BytesIO(verified(item).read_bytes())) as im:
         im = im.convert("RGB")
         if dataset == "nonastreda":
             im = im.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
             im = im.crop((im.width // 3, 0, im.width, im.height))  # the left third is mostly beside the cut
-        x = np.asarray(im.resize((14 * columns, 14 * rows), Image.Resampling.BICUBIC), np.float32) / 255
+        return im
+
+
+def gray(dataset, item):
+    """[height, width], at most 600 pixels high."""
+    im = picture(dataset, item).convert("L")
+    return np.asarray(im if im.height <= 600 else im.reduce(2), float)
+
+
+def pixels(dataset, item):
+    """[3, height, width], normalised."""
+    from PIL import Image
+    rows, columns = SHAPE[dataset]
+    x = np.asarray(picture(dataset, item).resize((14 * columns, 14 * rows), Image.Resampling.BICUBIC), np.float32) / 255
     return ((x - MEAN) / SD).transpose(2, 0, 1)
 
 
 def chosen(tools):
-    """Index of the photos to encode, in order."""
+    """Index of the photos to encode, in order: a tool's first photos are its reference, so they are always there."""
     out = []
     for t in dict.fromkeys(tools):
         i = np.flatnonzero(np.asarray(tools) == t)
-        out.extend(i[np.unique(np.linspace(0, len(i) - 1, min(PER_TOOL, len(i))).astype(int))] if t.startswith("set") else i)
+        out.extend(i[np.union1d(np.arange(common.FIRST["matwi"]), np.linspace(0, len(i) - 1, min(PER_TOOL, len(i))).astype(int))] if t.startswith("set") else i)
     return out
 
 

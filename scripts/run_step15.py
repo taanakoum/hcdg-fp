@@ -1,6 +1,6 @@
 """Trust in readings, measured wear bands and synthetic tools (D-119 to D-122).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|synthetic ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|synthetic|develop|measure|transfer ...]
 
 Writes docs/hcdg/results/step-15-<part>.json.
 """
@@ -12,11 +12,12 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+from scipy.stats import spearmanr
 
-from scripts import run_fleet
+from scripts import extract_common, extract_patches, run_fleet
 from scripts.run_heads import RESULTS
 from scripts.run_step13 import MARGIN, MOST, between, compare, full_name, life_by_tool, reference_fit, source_errors, source_tools
-from wp11_fleet import data, life, model, sensors, synthetic
+from wp11_fleet import bands, data, life, model, sensors, synthetic
 from wp11_fleet.data import DATASETS
 
 WORKERS = 3
@@ -226,7 +227,119 @@ def synthetic_tools():
     return dict(gate=dict(S=all(checks.values()), checks=checks), fidelity=f, summary=s, rows=rows, fidelity_rows=fidelity)
 
 
-PARTS = dict(trust=trust, synthetic=synthetic_tools)
+DEVELOPMENT = [f"matwi/set{k}" for k in extract_patches.DEVELOPMENT]
+
+
+def photos(dataset):
+    """(tokens on disk, index of the encoded photos, tool, row in sensors.load(), graded wear in um)"""
+    rows, y = sensors.load()
+    tokens = np.load(extract_common.OUT / f"{dataset}-patches.npy", mmap_mode="r")
+    with np.load(extract_common.OUT / f"{dataset}-patches-rows.npz") as f:
+        tool, name = np.char.add(dataset + "/", f["tool"]), f["name"]
+    names = extract_common.load(dataset, "series")["name"]
+    at = {(t, str(n)): i for i, t, n in zip(np.flatnonzero(rows.dataset == dataset), rows.tool[rows.dataset == dataset], names)}
+    index = np.array([i for i in range(len(tokens)) if tokens[i, 0, 0].any()])
+    row = np.array([at[tool[i], str(name[i])] for i in index])
+    keep = np.isfinite(y[row])
+    return tokens, index[keep], tool[index[keep]], row[keep], y[row[keep]]
+
+
+def log_errors(value, wear, tool):
+    """{tool: mean absolute error, mean error} of log wear."""
+    e = np.log(value) - np.log(wear)
+    return {str(t): (float(np.abs(e[tool == t]).mean()), float(e[tool == t].mean())) for t in dict.fromkeys(tool)}
+
+
+def step13_reader(tools, inputs="all + look"):
+    """The reader of step 13 on the same labelled tools, for all rows."""
+    rows, y = sensors.load()
+    return np.exp(sensors.read(rows, y, inputs, "own", tools[0].split("/")[0], tools, ()).log_wear)
+
+
+def heights(dataset):
+    """Band height in tokens for all rows of sensors.load(), measured without any wear label; NaN without an encoded photo."""
+    from PIL import Image
+    rows, _ = sensors.load()
+    cache = extract_common.OUT / f"{dataset}-bands.npz"
+    tokens = np.load(extract_common.OUT / f"{dataset}-patches.npy", mmap_mode="r")
+    known = np.flatnonzero(tokens[:, 0, 0, :4].any(axis=1))
+    if cache.exists():
+        with np.load(cache) as f:
+            if np.array_equal(f["known"], known):
+                return f["height"]
+    jobs = extract_patches.photo_files(dataset)
+    names = extract_common.load(dataset, "series")["name"]
+    at = {(t, str(n)): i for i, t, n in zip(np.flatnonzero(rows.dataset == dataset), rows.tool[rows.dataset == dataset], names)}
+    row = np.array([at[f"{dataset}/{jobs[i][0]}", str(jobs[i][1])] for i in known])
+    out = np.full(len(rows.tool), np.nan)
+    for t in dict.fromkeys(rows.tool[row]):
+        mine = known[rows.tool[row] == t]
+        r = row[rows.tool[row] == t]
+        lines = [bands.edge_line(extract_patches.gray(dataset, jobs[i][2])) for i in mine]
+        d = np.stack([bands.depth(v, *tokens.shape[1:3]) for v in lines])
+        first = rows.order[r] < extract_common.FIRST[dataset]
+        if not first.any():  # its first photos are not encoded yet, or were never taken
+            continue
+        bank = bands.own_flank(np.stack([tokens[i] for i in mine[first]]), d[first])
+        out[r] = [bands.band_height(np.array(tokens[i]), v, bank) for i, v in zip(mine, d)]
+    np.savez(cache, known=known, height=out)
+    return out
+
+
+def compared(tools, tested, dataset="matwi"):
+    """Log wear errors of all readers trained on `tools`, on the encoded photos of `tested` after the first passes."""
+    rows, y = sensors.load()
+    h = heights(dataset)
+    i = np.flatnonzero(np.isfinite(h) & np.isfinite(y) & np.isin(rows.tool, tested) & (rows.order >= extract_common.FIRST[dataset]))
+    alone, corrected = sensors.read_measured(rows, y, "three", sensors.carried_forward(rows, h), tools)
+    train = sensors.labelled(rows, y, tools)
+    level = np.average(np.log(y[train]), weights=bands.weights(rows.tool[train]))
+    readers = {"measured": alone.log_wear, "measured, corrected by three": corrected.log_wear, "step 13": np.log(step13_reader(tools)),
+               "step 13, three": np.log(step13_reader(tools, "three")), "constant": np.full(len(y), level)}
+    return {a: log_errors(np.exp(v[i]), y[i], rows.tool[i]) for a, v in readers.items()}, float(corrected.alpha)
+
+
+def one_development(left):
+    rows, y = sensors.load()
+    rest = [t for t in DEVELOPMENT if t != left]
+    out, alpha = compared(rest, [left])
+    tokens, index, tool, row, wear = photos("matwi")
+    a, b = np.isin(tool, rest), tool == left
+    m = bands.fit(tokens[index[a]], wear[a], tool[a], ["matwi"] * a.sum(), penalty=0.1)
+    out["band layer learned from grades"] = log_errors(m.read(tokens[index[b]], "matwi"), wear[b], tool[b])
+    i = np.flatnonzero((rows.tool == left) & np.isfinite(heights("matwi")) & np.isfinite(y))
+    return left, {k: v[left] for k, v in out.items()}, alpha, float(spearmanr(heights("matwi")[i], y[i])[0])
+
+
+def develop():
+    """The six sets that were looked at, each left out in turn. For design only."""
+    heights("matwi")
+    with ProcessPoolExecutor(2) as pool:
+        done = list(pool.map(one_development, DEVELOPMENT))
+    names = list(done[0][1])
+    return dict(gate={}, summary={a: dict(error=float(np.mean([v[a][0] for _, v, _, _ in done])), tool_level=float(np.mean([abs(v[a][1]) for _, v, _, _ in done]))) for a in names},
+                rank_with_wear={t: r for t, _, _, r in done}, alpha={t: a for t, _, a, _ in done}, tools={t: v for t, v, _, _ in done})
+
+
+def judged(errors, best):
+    """Means over tools and comparisons of one reader with the others."""
+    e = {a: {t: v[0] for t, v in b.items()} for a, b in errors.items()}
+    return dict(summary={a: dict(error=float(np.mean(list(v.values()))), tool_level=float(np.mean([abs(q[1]) for q in errors[a].values()]))) for a, v in e.items()},
+                comparisons={f"{best} against {a}": compare(e[best], e[a]) for a in e if a != best}, tools=errors)
+
+
+def measure():
+    """Gate M: trained on the six development sets, scored once on the other eleven."""
+    rows, _ = sensors.load()
+    others = [t for t in dict.fromkeys(rows.tool[rows.dataset == "matwi"]) if t not in DEVELOPMENT]
+    errors, alpha = compared(DEVELOPMENT, others)
+    r = judged(errors, BEST)
+    c = r["comparisons"][f"{BEST} against step 13"]
+    return dict(gate=dict(M=bool(c["ratio"] <= 0.8 and c["better"] >= MOST)), alpha=alpha, **r)
+
+
+BEST = "measured"
+PARTS = dict(trust=trust, synthetic=synthetic_tools, develop=develop, measure=measure)
 
 
 def show_synthetic(r):
@@ -237,6 +350,8 @@ def show_synthetic(r):
 
 
 def show(part, r):
+    if part in ("develop", "measure"):
+        return print(json.dumps(r, indent=1))
     if part == "synthetic":
         return show_synthetic(r)
     print(json.dumps(r["gate"]))
