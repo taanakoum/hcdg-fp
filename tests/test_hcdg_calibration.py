@@ -92,7 +92,7 @@ def test_calibration_uses_only_left_out_proxies(monkeypatch):
     train.fit_head.__wrapped__(WORK, SPLIT.fit)
     *held, final = seen
     assert final == SPLIT.fit
-    assert held == [tuple(u for u in SPLIT.fit if u != t) for t in SPLIT.fit] * len(train.ROW_SCOPES)
+    assert held == [tuple(u for u in SPLIT.fit if u != t) for t in SPLIT.fit] * (len(train.ROW_SCOPES) + 1)  # and the range (D-076)
 
 
 @pytest.mark.parametrize("name", list(features.SOURCES))

@@ -33,6 +33,24 @@ class Grid:
         return np.asarray(self.rates)
 
 
+@dataclass(frozen=True)
+class FeedbackGrid(Grid):
+    """Candidate G3: the rate at wear W is r (1 + g W/100). Nodes are uniform in V = 100 log(1 + g W/100) / g, which
+    then has plain Gamma increments. `wear` gives the nodes in micrometres; `top` and `spacing` are in V."""
+    g: float = 1.0
+
+    @property
+    def scaled(self):
+        return np.arange(round(self.top / self.spacing) + 1) * self.spacing
+
+    @property
+    def wear(self):
+        return 100 * np.expm1(self.g * self.scaled / 100) / self.g
+
+    def scale(self, wear):
+        return 100 * np.log1p(self.g * np.asarray(wear, float) / 100) / self.g
+
+
 def increment_kernel(shape, scales, spacing, n):
     """Probability of moving 0..n-1 nodes for a Gamma(shape, scale) increment; one row per scale.
 

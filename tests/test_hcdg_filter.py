@@ -72,8 +72,8 @@ def test_a_photo_changes_only_forecasts_made_after_it(engine, prior, fitted, mon
     base, _ = online(engine, prior, fitted, "chip+work")
     original = train.head_rows
 
-    def changed(spec, tool):
-        blocks, *rest = original(spec, tool)
+    def changed(spec, tool, store=None):
+        blocks, *rest = original(spec, tool, store)
         blocks = [b.copy() for b in blocks]
         if tool == TOOL:
             blocks[0][20:] = blocks[0][20:] * 1.3 + 1  # every photo from pass 20 on
@@ -122,7 +122,10 @@ def test_every_unused_event_has_a_reason(engine, prior, fitted):
 
 
 def test_the_belief_is_a_probability(engine, prior, fitted):
-    run = online(engine, prior, fitted, "chip+work", "photo")[1]
+    run = train.Online(engine, prior, [fitted["chip+work"], fitted["photo"]], TOOL)
+    run.replay.keep = None  # look at every belief, not only the latest ones
+    run.run()
+    assert len(run.replay.after) == len(run.exposure)
     for p in run.replay.before + run.replay.after:
         assert p.min() >= 0 and p.sum() == pytest.approx(1, abs=1e-9)
 
@@ -142,3 +145,52 @@ def test_when_delayed_evidence_first_counts(engine, prior, fitted):
     for d in (0, 2):
         _, run = online(engine, prior, fitted, "log work", delay={clause: d} if d else None)
         assert first_use(run, clause) == written + d  # a log entry is there when its pass ends
+
+
+FORCE = Spec("force", (("force_abs", 0),))
+
+
+@pytest.fixture(scope="module")
+def life():
+    return train.fit_life(FORCE, SPLIT.fit)
+
+
+def force_events(passes):
+    ends = [e.rsplit("/", 1)[0] for e in train.pass_ends(TOOL)[0]]
+    return frozenset(e["event_id"] for e in train.tool_events(TOOL)[0]
+                     if e["modality"] == "force" and e["event_id"].rsplit("/", 1)[0] in {ends[k] for k in passes})
+
+
+def test_life_evidence_event_by_event_equals_the_batch_result(engine, prior, fitted, life):
+    base, _ = online(engine, prior, fitted, "chip+work")
+    f, run = online(engine, prior, fitted, "chip+work", life=life)
+    batch = train.add_life(base, SPLIT.fit, TOOL, FORCE)
+    np.testing.assert_allclose(f["survival"], batch["survival"], atol=1e-12)
+    np.testing.assert_allclose(f["mean"], batch["mean"], atol=1e-6)
+    assert not equal(base, f)
+    assert {x.source for x in run.trace[-1].factors} == {"chip+work", "life"}
+
+
+def test_without_any_force_the_life_evidence_is_silent(engine, prior, fitted, life):
+    base, _ = online(engine, prior, fitted, "chip+work")
+    every = force_events(range(len(base["events"])))
+    for outage in (Outage(recordings=every), Outage(feeds=every)):
+        f, _ = online(engine, prior, fitted, "chip+work", life=life, outage=outage)
+        assert equal(base, f)
+
+
+def test_lost_or_late_force_changes_only_the_forecasts_it_would_have_reached(engine, prior, fitted, life):
+    f, _ = online(engine, prior, fitted, "chip+work", life=life)
+    passes = [k for k in range(len(f["events"])) if force_events([k])]
+    k = passes[8]
+    lost, _ = online(engine, prior, fitted, "chip+work", life=life, outage=Outage(recordings=force_events([k])))
+    assert equal(f, lost, k) and not equal(f, lost, k + 1)
+    late, _ = online(engine, prior, fitted, "chip+work", life=life, delay=dict.fromkeys(force_events([k]), 3))
+    assert equal(f, late, k) and equal(lost, late, k + 3) and not equal(lost, late, k + 4)
+    np.testing.assert_array_equal(late["survival"][k + 3:], f["survival"][k + 3:])
+
+
+def test_one_recording_cannot_be_wear_and_life_evidence(engine, prior, fitted, life):
+    wear = train.fit_head(Spec("force wear", (("force_abs", 0),)), SPLIT.fit)
+    with pytest.raises(ValueError, match="cannot count"):
+        train.Online(engine, prior, [wear], TOOL, life=life)

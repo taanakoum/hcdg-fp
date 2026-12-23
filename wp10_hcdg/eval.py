@@ -5,6 +5,9 @@ where the model gives a full distribution, `survival` with P(remaining life > ed
 Point and interval metrics come from WP09's own `recompute.per_tool`, called unchanged.
 """
 
+import hashlib
+import json
+
 import numpy as np
 
 from .adapters import hmm, outcomes
@@ -79,6 +82,33 @@ def paired(a, b, metric="mae"):
     return dict(hmm.module("wp09.score").boot(list(d.values())), per_tool=d, leave_one_tool_out=without)
 
 
+def risk(f, horizon):
+    """Probability of crossing within `horizon` seconds, a multiple of the bin width, at every forecast."""
+    return 1 - np.asarray(f["survival"], float)[:, int(round(horizon / BIN))]
+
+
+def alarm(events, signal, y, level):
+    """First alert of one tool: signal >= level at a scored query. Definitions of WP09 (D-041)."""
+    left = [y[e] for e, v in zip(events, signal) if e in y and v >= level]  # in pass order
+    if not left:
+        return dict(missed=True, lead_s=None, premature=False)
+    return dict(missed=False, lead_s=float(left[0]), premature=bool(left[0] > 900))
+
+
+def alarm_curve(signals, y, levels):
+    """signals: {(fold, tool): (events, signal)}. Per level: shares of misses and premature alerts, and the lead."""
+    out = []
+    for level in levels:
+        tools = {}
+        for (_, tool), (events, signal) in signals.items():
+            tools.setdefault(tool, []).append(alarm(events, signal, y[tool], level))
+        lead = [np.mean([a["lead_s"] for a in v if not a["missed"]]) for v in tools.values() if any(not a["missed"] for a in v)]
+        out.append(dict(level=float(level), missed=float(np.mean([np.mean([a["missed"] for a in v]) for v in tools.values()])),
+                        premature=float(np.mean([np.mean([a["premature"] for a in v]) for v in tools.values()])),
+                        mean_lead_s=float(np.mean(lead)) if lead else None))
+    return out
+
+
 def controls(split, protocol=PRIMARY):
     """WP09's constant and elapsed-life controls, fitted on the split's fit tools only."""
     rule, threshold = protocol.split("-")
@@ -93,3 +123,30 @@ def controls(split, protocol=PRIMARY):
     def point(values):
         return dict(events=events, mean=values, median=values, lo=values, hi=values)
     return dict(elapsed=point([max(0.0, life - q["exposure_s"]) for q in mine]), constant=point([rul] * len(mine)))
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def seal(folder, **about):
+    """Freeze the prediction files of a folder: SEAL.json holds their digests. A sealed folder cannot be sealed again."""
+    target = folder / "SEAL.json"
+    if target.exists():
+        raise PermissionError("these predictions are already sealed")
+    files = {p.name: digest(p) for p in sorted(folder.glob("*.json"))}
+    if not files:
+        raise ValueError("nothing to seal")
+    target.write_text(json.dumps(dict(about, files=files), indent=1) + "\n", encoding="utf-8", newline="\n")
+    return files
+
+
+def sealed(folder):
+    """The predictions of a sealed folder by file name. Any change since sealing is an error."""
+    target = folder / "SEAL.json"
+    if not target.exists():
+        raise PermissionError("predictions are scored only after they are sealed")
+    files = json.loads(target.read_text(encoding="utf-8"))["files"]
+    if files != {p.name: digest(p) for p in sorted(folder.glob("*.json")) if p.name != "SEAL.json"}:
+        raise ValueError("the predictions changed after they were sealed")
+    return {n: json.loads((folder / n).read_text(encoding="utf-8")) for n in files}

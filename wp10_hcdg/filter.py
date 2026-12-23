@@ -58,6 +58,16 @@ def forecast(prior, steps, exposure_s, table, before=None, after=None, horizons=
     return rows
 
 
+def marginals(prior, steps, after=None):
+    """The belief over [rate, wear] behind each forecast of `forecast`, summed over sensor-error scenarios."""
+    p = prior
+    for k, step in enumerate(steps):
+        p = step.forward(p)
+        yield p.reshape(-1, *p.shape[-2:]).sum(axis=0)
+        if after and k in after:
+            p, _ = update(p, after[k])
+
+
 class Replay:
     """Belief given any set of dated evidence, recomputed only from the first origin that changed.
 
@@ -66,9 +76,10 @@ class Replay:
     for bit, because both visit the same nodes and multiply the same factors in the same order.
     """
 
-    def __init__(self, prior, transition, likelihood):
-        """transition(from, to): one Transition. likelihood(factor): log likelihood table over [..., rate, wear]."""
-        self.prior, self.transition, self.likelihood = prior, transition, likelihood
+    def __init__(self, prior, transition, likelihood, keep=None):
+        """transition(from, to): one Transition. likelihood(factor): log likelihood table over [..., rate, wear].
+        keep: beliefs of only this many latest nodes stay in memory; a change further back restarts from the prior."""
+        self.prior, self.transition, self.likelihood, self.keep = prior, transition, likelihood, keep
         self.nodes, self.before, self.after, self.evidence = [], [], [], []
         self.recomputed = 0
 
@@ -82,6 +93,8 @@ class Replay:
         while k < min(len(nodes), len(self.nodes)) and nodes[k] == self.nodes[k] and ids[k] == self.evidence[k]:
             k += 1
         keep_before = k < min(len(nodes), len(self.nodes)) and nodes[k] == self.nodes[k]
+        if (self.before[k] if keep_before else self.after[k - 1] if k else self.prior) is None:
+            k, keep_before = 0, False
         self.before = self.before[:k + 1 if keep_before else k]
         self.nodes, self.after, self.evidence = list(nodes), self.after[:k], ids
         for i in range(k, len(nodes)):
@@ -93,9 +106,84 @@ class Replay:
                 p, _ = update(p, self.likelihood(f))
             self.after.append(p)
             self.recomputed += 1
+            if self.keep and i >= self.keep:
+                self.before[i - self.keep] = self.after[i - self.keep] = None
         return self.after[-1] if self.after else self.prior
 
     def at(self, exposure):
         """Belief at an exposure at or after the last node."""
         last, p = (self.nodes[-1], self.after[-1]) if self.nodes else (0.0, self.prior)
         return self.transition(last, exposure).forward(p) if exposure > last else p
+
+
+def run_log(log_prior, kernels, evidence=None):
+    """Reference for `run`, entirely in log space with direct sums: slow, free of FFT roundoff.
+
+    log_prior [rate, wear]; kernels: per step an array [rate, jump] of probabilities to move 0..n-1 nodes.
+    """
+    p, out, n = log_prior, [], log_prior.shape[-1]
+    for k, kernel in enumerate(kernels):
+        with np.errstate(divide="ignore"):
+            jump = np.log(kernel)
+        q = np.full_like(p, -np.inf)
+        for d in range(n):  # everything that lands beyond the last node stays there
+            q[..., d:] = np.logaddexp(q[..., d:], p[..., :n - d] + jump[..., d:d + 1])
+            if d:
+                q[..., -1] = np.logaddexp(q[..., -1], np.logaddexp.reduce(p[..., n - d:], axis=-1) + jump[..., d])
+        if evidence and k in evidence:
+            q = q + evidence[k]
+        p = q - np.logaddexp.reduce(q, axis=None)
+        out.append(p)
+    return out
+
+
+def particles(rng, n, prior, g, shapes, kappa, evidence=None, moves=3):
+    """Sequential Monte Carlo fallback of section 7.2: the same model as `run` with n weighted paths.
+
+    prior [scenario, rate, wear]; shapes: Gamma shape of each step; evidence tables [scenario, 1, wear]. Paths are
+    resampled systematically when the effective sample size falls below n/2; then rate, start and sensor error are
+    moved by Metropolis steps that respect the whole evidence history, because static parameters would otherwise
+    collapse to a few values. Returns per step (wear, rate, weight) and the lowest effective sample size share.
+    """
+    flat = rng.choice(prior.size, n, p=prior.ravel() / prior.sum())
+    b, r, w0 = np.unravel_index(flat, prior.shape)
+    logs = np.log(np.maximum(prior, 1e-300))
+    walk = np.zeros((n, 0))  # cumulative increments per unit of rate
+    log_w, used, out, low = np.zeros(n), [], [], 1.0
+
+    def likelihood(b, r, w0, walk):
+        total = np.zeros(n)
+        for j in used:
+            w = np.minimum(g.wear[w0] + g.rate[r] * walk[:, j], g.top)
+            x = w / g.spacing
+            i = np.minimum(x.astype(int), len(g.wear) - 2)
+            t = evidence[j][b, 0]
+            total += t[np.arange(n), i] * (1 - x + i) + t[np.arange(n), i + 1] * (x - i)
+        return total
+    seen = np.zeros(n)
+    for k, shape in enumerate(shapes):
+        step = rng.gamma(shape, kappa, n) if shape > 0 else np.zeros(n)
+        walk = np.column_stack([walk, (walk[:, -1] if k else 0) + step])
+        if evidence and k in evidence:
+            used.append(k)
+            now = likelihood(b, r, w0, walk)
+            log_w += now - seen
+            seen = now
+        w = np.exp(log_w - log_w.max())
+        w /= w.sum()
+        ess = 1 / (w ** 2).sum() / n
+        low = min(low, ess)
+        if ess < 0.5:
+            pick = np.minimum(np.searchsorted(np.cumsum(w), (rng.random() + np.arange(n)) / n), n - 1)
+            b, r, w0, walk, seen, log_w, w = b[pick], r[pick], w0[pick], walk[pick], seen[pick], np.zeros(n), np.full(n, 1 / n)
+            for _ in range(moves):
+                r2 = r + rng.integers(-4, 5, n)
+                w2 = w0 + rng.integers(-6, 7, n)
+                b2 = b + rng.integers(-1, 2, n)
+                ok = (r2 >= 0) & (r2 < len(g.rate)) & (w2 >= 0) & (w2 < len(g.wear)) & (b2 >= 0) & (b2 < len(prior))
+                r2, w2, b2 = np.where(ok, r2, r), np.where(ok, w2, w0), np.where(ok, b2, b)
+                new = likelihood(b2, r2, w2, walk)
+                yes = ok & (np.log(rng.random(n)) < new - seen + logs[b2, r2, w2] - logs[b, r, w0])
+                b, r, w0, seen = (np.where(yes, x, y) for x, y in ((b2, b), (r2, r), (w2, w0), (new, seen)))
+        out.append((np.minimum(g.wear[w0] + g.rate[r] * walk[:, -1], g.top), g.rate[r], w))
+    return out, low

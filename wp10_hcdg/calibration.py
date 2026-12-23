@@ -110,3 +110,54 @@ def fit(z, y, tools, order, units=None, structure="single", nu=5.0, discount=Tru
             r.append((x[1:] * x[:-1]).sum() / (x ** 2).sum())
     return Calibration(intercept, slope, scale, tool_sd, float(np.clip(np.mean(r) if r and discount else 0, 0, 0.95)),
                        tuple(names), structure, nu, unit_sd)
+
+
+@dataclass(frozen=True)
+class LifeCalibration:
+    """Readings m of remaining life (ks) as one measurement of a tool's total life T.
+
+    m - drift * exposure = intercept + slope T + (persistent error of the tool) + noise. The first two come from a
+    regression over tools, so their uncertainty with few tools is part of the predictive scale.
+    """
+    intercept: float  # at mean life
+    slope: float
+    drift: float
+    between: float  # variance of the persistent error
+    noise: float  # variance of one reading within a tool
+    repeat: float
+    mean_life: float
+    spread: float  # sum of squared deviations of life over the tools
+    tools: int
+
+    @property
+    def usable(self):
+        return self.slope > FLAT and self.tools > 3
+
+    def loglik(self, m, s, life):
+        """log p(all readings so far | total life), up to a constant. life: ks, any shape."""
+        life = np.asarray(life, float)
+        n = len(m) * (1 - self.repeat) / (1 + self.repeat)
+        d = life - self.mean_life
+        scale = np.sqrt(self.between * (1 + 1 / self.tools + d ** 2 / self.spread) + self.noise / max(n, 1e-9))
+        return student_t(np.mean(m - self.drift * s) - self.intercept - self.slope * d, scale, self.tools - 2)
+
+
+def fit_life(m, s, life):
+    """m, s: lists with one array per left-out tool; life: total life of each tool. All in ks."""
+    use = [i for i in range(len(m)) if len(m[i]) > 1]
+    m, s, life = [m[i] for i in use], [s[i] for i in use], np.array([life[i] for i in use])
+    n = len(use)
+    if n < 4:
+        return LifeCalibration(0, 0, 0, 1, 1, 0, 0, 1, n)
+    w = [1 / len(x) for x in m]
+    drift = float(sum(v * ((a - a.mean()) * (b - b.mean())).sum() for v, a, b in zip(w, m, s))
+                  / sum(v * ((b - b.mean()) ** 2).sum() for v, b in zip(w, s)))
+    level = np.array([(a - drift * b).mean() for a, b in zip(m, s)])
+    d = life - life.mean()
+    slope = float(d @ level / (d @ d))
+    between = float(((level - level.mean() - slope * d) ** 2).sum() / (n - 2))
+    e = [a - drift * b - c for a, b, c in zip(m, s, level)]
+    noise = float(np.mean([np.mean(x ** 2) for x in e]))
+    r = [float((x[1:] * x[:-1]).sum() / (x ** 2).sum()) for x in e if len(x) > 3]
+    return LifeCalibration(float(level.mean()), slope, drift, between, noise,
+                           float(np.clip(np.mean(r) if r else 0, 0, 0.95)), float(life.mean()), float(d @ d), n)

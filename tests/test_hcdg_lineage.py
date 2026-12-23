@@ -6,7 +6,7 @@ import pytest
 from wp10_hcdg import contracts, dynamics
 from wp10_hcdg import filter as flt
 from wp10_hcdg.dynamics import Process
-from wp10_hcdg.lineage import Ledger, Outage, Policy, Source, first_change
+from wp10_hcdg.lineage import Factor, Ledger, Outage, Policy, Source, first_change
 from wp10_hcdg.numerics import Transition, multivariate_t, student_t
 
 POLICY = Policy((Source("vibration", ("vibration",)), Source("image", ("tool_photo",)), Source("report", ("text_tool",))))
@@ -81,6 +81,20 @@ class Tool:
 def fresh(cutoff, **kw):
     t = Tool(**kw)
     return t.at(cutoff)
+
+
+@pytest.mark.parametrize("keep", [1, 2, 3])
+def test_a_short_memory_gives_the_same_belief(keep):
+    """Evidence older than the kept beliefs restarts the replay from the prior instead of being misplaced."""
+    full, short = Tool(), Tool()
+    short.replay.keep = keep
+    steps = [([10], ()), ([10, 20], ("V1",)), ([10, 20, 30, 40], ("V1",)), ([10, 20, 30, 40], ("V1", "V2")),
+             ([10, 20, 30, 40, 50], ("V2",)), ([10, 20, 30, 40, 50], ("V2", "I1")), ([10, 20, 30, 40, 50], ("I1",))]
+    at = {"V1": 10, "I1": 10, "V2": 20}
+    for nodes, names in steps:
+        factors = [Factor(n, "image" if n == "I1" else "vibration", at[n], (n,), (n,)) for n in names]
+        np.testing.assert_array_equal(short.replay.update_to(nodes, factors), full.replay.update_to(nodes, factors))
+    assert short.replay.recomputed > full.replay.recomputed and short.replay.after[0] is None
 
 
 def test_fixture_tables_follow_the_contract():

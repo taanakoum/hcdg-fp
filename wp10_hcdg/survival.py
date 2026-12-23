@@ -65,6 +65,18 @@ def summary(horizons, s, quantiles=(0.05, 0.1, 0.5, 0.9, 0.95)):
                 crossed_mass=float(crossed[0]))
 
 
+def reweight(s, log, log_crossed):
+    """Survival curve after evidence on the crossing time. log: its log likelihood in each interval between the
+    horizons; log_crossed: the same if the limit is already reached. The unresolved tail is treated as the last
+    interval."""
+    mass = np.maximum(np.append(-np.diff(s), s[-1]), 0)
+    log = np.append(log, log[-1])
+    top = max(log.max(), log_crossed)
+    mass, crossed = mass * np.exp(log - top), max(1 - s[0], 0) * np.exp(log_crossed - top)
+    total = mass.sum() + crossed
+    return np.cumsum(mass[::-1])[::-1] / total
+
+
 def log_interval(s_lower, s_upper):
     """log[S(L) - S(U)], the likelihood of a crossing between L and U."""
     with np.errstate(divide="ignore"):

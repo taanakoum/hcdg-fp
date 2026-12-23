@@ -1,6 +1,6 @@
 """Compute label-free features of every recording and photo once, checking each source file's checksum.
 
-    .venv/Scripts/python.exe -B -m scripts.extract_features [force|photo|log]
+    .venv/Scripts/python.exe -B -m scripts.extract_features [force|photo|surfaces|log|corrupted]
 
 Writes data/features/{force,photo,log_*}.npz. Every row depends on one recording or photo only (log rows: on the
 photos their clause names). Nothing here is scaled, centred or fitted; that happens per split.
@@ -73,8 +73,8 @@ def encoder(kind):
     return (model, AutoTokenizer.from_pretrained(folder, local_files_only=True)) if kind == "text" else model
 
 
-def dino(rows):
-    """DINOv2-S tokens of each photo: class + 8 regions."""
+def dino(rows, path=verified):
+    """DINOv2-S tokens of each photo: class + 8 regions. path: event -> image file."""
     import torch
     from PIL import Image
     torch.set_num_threads(4)
@@ -83,7 +83,7 @@ def dino(rows):
         for i in range(0, len(rows), 16):
             batch = []
             for e in rows[i:i + 16]:
-                with Image.open(io.BytesIO(verified(e).read_bytes())) as im:
+                with Image.open(io.BytesIO(path(e).read_bytes())) as im:
                     batch.append(enc.image_transform(im)[0])
             hidden = model(pixel_values=torch.stack(batch)).last_hidden_state
             tokens.append(enc.spatial_pool(hidden).numpy().astype(np.float16))
@@ -108,6 +108,64 @@ def photo():
 
 CLAUSES = {"log_force": "Measured trailing-window force RMS", "log_clock": "Maintenance log: pass",
            "log_chip": "Chips from the previous pass", "log_work": "Workpiece surface after the previous pass"}
+
+
+CORRUPT_FROM = 10  # passes whose photos stay clean
+
+
+def corrupted():
+    """All photos again, from pass 11 of each tool on at 60% brightness and blurred over 1% of the width.
+
+    Only for the robustness study: written to data/corrupted, which no fit reads.
+    """
+    import tempfile
+
+    from PIL import Image, ImageEnhance, ImageFilter
+    stats, order, seen = hmm.module("wp09.maintenance_log").photo_stats, {}, {}
+    ends = [e for e in contracts.read(source.ROOT / "data/events/events.parquet", contracts.EVENTS)
+            if e["kind"] == "pass_end"]
+    for e in sorted(ends, key=lambda e: e["release_order"]):  # position of each pass within its tool
+        order[e["event_id"].rsplit("/", 1)[0]] = seen[e["tool_id"]] = seen.get(e["tool_id"], -1) + 1
+    with tempfile.TemporaryDirectory() as folder:
+        def path(e):
+            if order[e["event_id"].rsplit("/", 1)[0]] < CORRUPT_FROM:
+                return verified(e)
+            out = Path(folder) / (e["event_id"].replace("/", "_") + ".png")
+            if not out.exists():
+                with Image.open(verified(e)) as im:
+                    dark = ImageEnhance.Brightness(im.convert("RGB")).enhance(0.6)
+                    dark.filter(ImageFilter.GaussianBlur(im.width / 100)).save(out)
+            return out
+        chips, tools = events("chip_photo"), events("tool_photo")
+        chip = {e["pass_id"]: path(e) for e in chips}
+        work = {e["pass_id"]: path(e) for e in events("work_photo")}
+        target = source.ROOT / "data/corrupted"
+        target.mkdir(exist_ok=True)
+        corrupt_force(target, order)
+        np.savez_compressed(target / "photo.npz", ids=np.array([e["event_id"] for e in tools]), tokens=dino(tools, path), numbers=np.stack(
+            [stats(chip.get(e["pass_id"]), work.get(e["pass_id"])) for e in tools]))
+        np.savez_compressed(target / "chip_photo.npz", ids=np.array([e["event_id"] for e in chips]),
+                            tokens=dino(chips, path))
+
+
+def corrupt_force(target, order):
+    """Force with 0.7 of its gain and white noise of 0.3 standard deviations, from pass 11 of each tool on."""
+    from scipy.io import loadmat
+    features = hmm.module("wp02.features").physical_features
+    stored = loadmat(source.raw_root() / "forces_xyz_raw.mat", variable_names=["baseDatastore"], simplify_cells=True)
+    waves = {Path(str(r[0])).stem: r[3] for r in stored["baseDatastore"]}
+    with np.load(OUT / "force.npz") as f:
+        ids, axis, joint = f["ids"], f["axis"].copy(), f["joint"].copy()
+    where = {e["event_id"]: e["payload_ref"] for e in events("force")}
+    for i, e in enumerate(ids):
+        if order[e.rsplit("/", 1)[0]] < CORRUPT_FROM:
+            continue
+        rid, span = where[e].split("#")[1].rstrip("]").split("[")
+        start, stop = map(int, span.split(":"))
+        x = waves[rid].T[max(start, stop - 8192):stop]
+        x = 0.7 * x + 0.3 * x.std(axis=0) * np.random.default_rng(i).normal(size=x.shape)
+        axis[i], joint[i] = features(x, np.arange(len(x)) / 1000, 1000.0)
+    np.savez_compressed(target / "force.npz", ids=ids, axis=axis, joint=joint)
 
 
 def split_log(text):
