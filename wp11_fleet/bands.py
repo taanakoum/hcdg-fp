@@ -1,17 +1,16 @@
-"""Measuring the worn band in a photo of the cutting edge (D-121, D-123).
+"""Measuring the worn band in a photo of the cutting edge (D-121, D-123). Two readings with opposite strengths:
 
-First way, `own_flank`: a piece of the edge is worn if it no longer looks like this tool's own unworn flank, taken from
-its first photos below any wear. The band is what is worn without a gap from the edge downwards. No wear label is used;
-two numbers per camera turn a height in tokens into um.
+`own_flank` and `band_height`: a piece of the edge is worn if it no longer looks like this tool's own unworn flank, taken
+from its first photos below any wear. The band is what is worn without a gap from the edge downwards. No wear label is used;
+two numbers per camera turn a height in tokens into um. It follows the wear of a tool well, but a tool's level less so.
 
-Second way, `fit`, a comparator that did not generalise:
+`fit`: a layer learned from the graded wear of whole photos, no outline needed. It gives the level, but a coarser course:
 
     p[row, column] = sigmoid(token . w + b)                 is this piece of the edge worn?
     height[column] = sum over rows of p                     in tokens; does not depend on where the edge lies
     reading        = um per token x soft maximum of height  one constant per camera
 
-Only the graded wear of whole photos is needed, no outline. w and b say how worn metal looks, the constant how large it
-is: a new camera needs the constant, not new weights.
+`together` takes their mean in log wear and lets wear only grow. A new camera needs the constants, not new weights.
 """
 
 from dataclasses import dataclass
@@ -108,6 +107,23 @@ def band_height(tokens, depths, bank):
     run = np.cumprod(np.where(below, np.clip(BRIDGE * p, 0, 1), 1), axis=0) * below
     h = np.sort(run.sum(axis=0)[int(np.ceil(SKIP * p.shape[1])):])
     return float(h[-max(int(round(HIGHEST * len(h))), 1):].mean())
+
+
+def only_grows(values):
+    """At every pass the end of the best non-decreasing curve through the readings so far; later readings change nothing before them."""
+    total = np.concatenate([[0.0], np.cumsum(values)])
+    return np.array([((total[t + 1] - total[:t + 1]) / np.arange(t + 1, 0, -1)).max() for t in range(len(values))])
+
+
+def together(measured, learned, tool, order):
+    """Log wear from both readings for the photos of all tools; NaN where there is no reading. measured alone may be missing."""
+    v = np.where(np.isfinite(measured), (measured + learned) / 2, learned)
+    out = np.full(len(v), np.nan)
+    for t in np.unique(tool):
+        i = np.flatnonzero((tool == t) & np.isfinite(v))
+        i = i[np.argsort(order[i], kind="stable")]
+        out[i] = only_grows(v[i])
+    return out
 
 
 def calibrate(height, wear, tools):

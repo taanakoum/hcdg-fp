@@ -80,3 +80,25 @@ def test_band_is_measured_without_labels_and_specks_do_not_count():
     assert bands.band_height(photo(3, speck=True), d, bank) == pytest.approx(3, abs=0.6)
     level, slope = bands.calibrate(h, 24 * (np.array(h) + bands.OFFSET), np.arange(4))
     assert np.exp(level) == pytest.approx(24, rel=1e-6) and slope == pytest.approx(1)
+
+
+def test_wear_only_grows_and_later_photos_change_nothing_before_them():
+    true, e = np.linspace(3, 5, 60), []
+    for seed in range(40):
+        v = true + 0.3 * np.random.default_rng(seed).standard_normal(60)
+        g = bands.only_grows(v)
+        assert np.allclose(bands.only_grows(v[:20]), g[:20], atol=1e-12)
+        e.append([np.abs(v - true).mean(), np.abs(g - true).mean(), (g - true).mean(), (np.maximum.accumulate(v) - true).mean()])
+    raw, error, bias, bias_of_maximum = np.mean(e, axis=0)
+    assert error < 0.85 * raw and 0 < bias < 0.6 * bias_of_maximum  # still a little high, as the end of such a curve is
+    assert abs(bands.only_grows(np.zeros(5) + 2) - 2).max() < 1e-12
+
+
+def test_readings_are_joined_within_a_tool_in_the_order_of_its_passes():
+    tool, order = np.repeat([0, 1], 4), np.array([3, 2, 1, 0, 0, 1, 2, 3])
+    learned = np.array([4.0, 3, 2, 1, 1, np.nan, 3, 4])
+    measured = np.array([6.0, 5, 4, np.nan, 3, np.nan, 5, 6])
+    out = bands.together(measured, learned, tool, order)
+    assert np.isnan(out[5]) and out[[3, 2, 1, 0]] == pytest.approx([1, 3, 4, 5]) and out[[4, 6, 7]] == pytest.approx([2, 4, 5])
+    other = np.where(tool == 1, measured + 9, measured)  # another tool changes nothing
+    assert np.array_equal(bands.together(other, learned, tool, order)[:4], out[:4])

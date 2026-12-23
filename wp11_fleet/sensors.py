@@ -254,18 +254,30 @@ def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):
     return Reader(whole[k], left[k], float(ALPHAS[k]))
 
 
-def read_measured(rows, y, inputs, height, tools):
-    """Band height measured in the photo, turned into log wear on the labelled tools and corrected by the other inputs (D-123).
+def photo_reading(rows, y, height, layer=None):
+    """How log wear is read from photos alone, as a function of the labelled tools (D-123).
 
-    height: tokens, for all rows; the last one before a pass without photo is carried forward, NaN before the first. Returns
-    (measured alone, corrected), both Readers; everything is fitted again for each left-out tool, the two constants included.
+    height: band height in tokens for all rows, measured without labels, NaN without a photo. layer: function that gives the log
+    readings of the learned layer for the same tools. The last reading before a pass without photo is carried forward.
     """
-    def fit(names):
+    def reading(names):
         i = labelled(rows, y, names)
         i = i[np.isfinite(height[i])]
         level, slope = bands.calibrate(height[i], y[i], rows.number[i])
-        start = np.where(np.isfinite(height), level + slope * np.log(np.nan_to_num(height) + bands.OFFSET), np.average(np.log(y[i]), weights=tool_weights(rows.number[i])))
-        return start, fit_predict(rows, y, inputs, i, start=start)
+        v = level + slope * np.log(height + bands.OFFSET)
+        v = carried_forward(rows, bands.together(v, v if layer is None else layer(names), rows.number, rows.order))
+        return np.where(np.isfinite(v), v, np.average(np.log(y[i]), weights=tool_weights(rows.number[i])))
+    return reading
+
+
+def read_measured(rows, y, inputs, reading, tools):
+    """Wear measured in the photo and corrected by all other inputs. reading: see photo_reading.
+
+    Returns (measured alone, corrected), both Readers; everything is fitted again for each left-out tool, the reading of the photos included.
+    """
+    def fit(names):
+        start = reading(names)
+        return start, fit_predict(rows, y, inputs, labelled(rows, y, names), start=start)
     alone, whole = fit(tools)
     left_alone, left = np.full(alone.shape, np.nan), np.full(whole.shape, np.nan)
     k = len(ALPHAS) - 1  # one tool cannot say what the correction is worth

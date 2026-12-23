@@ -10,6 +10,7 @@ import hashlib
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 
 import numpy as np
 from scipy.stats import spearmanr
@@ -227,21 +228,44 @@ def synthetic_tools():
     return dict(gate=dict(S=all(checks.values()), checks=checks), fidelity=f, summary=s, rows=rows, fidelity_rows=fidelity)
 
 
+PENALTY = 0.1  # of the learned layer
 DEVELOPMENT = [f"matwi/set{k}" for k in extract_patches.DEVELOPMENT]
 
 
-def photos(dataset):
-    """(tokens on disk, index of the encoded photos, tool, row in sensors.load(), graded wear in um)"""
-    rows, y = sensors.load()
+@lru_cache(maxsize=None)
+def encoded(dataset):
+    """(tokens on disk, index of the encoded photos, [their (tool, pass, loader)], row of each in sensors.load())"""
+    rows, _ = sensors.load()
     tokens = np.load(extract_common.OUT / f"{dataset}-patches.npy", mmap_mode="r")
-    with np.load(extract_common.OUT / f"{dataset}-patches-rows.npz") as f:
-        tool, name = np.char.add(dataset + "/", f["tool"]), f["name"]
-    names = extract_common.load(dataset, "series")["name"]
+    jobs, names = extract_patches.photo_files(dataset), extract_common.load(dataset, "series")["name"]
     at = {(t, str(n)): i for i, t, n in zip(np.flatnonzero(rows.dataset == dataset), rows.tool[rows.dataset == dataset], names)}
-    index = np.array([i for i in range(len(tokens)) if tokens[i, 0, 0].any()])
-    row = np.array([at[tool[i], str(name[i])] for i in index])
-    keep = np.isfinite(y[row])
-    return tokens, index[keep], tool[index[keep]], row[keep], y[row[keep]]
+    index = np.flatnonzero(tokens[:, 0, 0, :4].any(axis=1))
+    return tokens, index, [jobs[i] for i in index], np.array([at[f"{dataset}/{jobs[i][0]}", str(jobs[i][1])] for i in index])
+
+
+def learned_layer(job):
+    """The layer learned from the graded photos of `tools`, kept on disk."""
+    dataset, tools = job
+    rows, y = sensors.load()
+    tokens, index, _, row = encoded(dataset)
+    i = np.flatnonzero(np.isin(rows.tool[row], tools) & np.isfinite(y[row]))
+    path = model.CACHE.parent / f"bands/layer-{hashlib.sha256(repr((dataset, sorted(tools), index[i].tolist(), PENALTY)).encode()).hexdigest()[:16]}.npz"
+    if not path.exists():
+        m = bands.fit(tokens[index[i]], y[row[i]], rows.tool[row[i]], [dataset] * len(i), penalty=PENALTY)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(path, mean=m.mean, basis=m.basis, w=m.w, b=m.b, scale=m.um_per_token[dataset])
+    with np.load(path) as f:
+        return bands.Band(f["mean"], f["basis"], f["w"], float(f["b"]), {dataset: float(f["scale"])})
+
+
+def layer_reading(dataset, tools, camera=None):
+    """Log readings of that layer for all rows, NaN without an encoded photo. camera: another dataset whose photos are read, in tokens instead of um."""
+    rows, _ = sensors.load()
+    m, (tokens, index, _, row) = learned_layer((dataset, tuple(tools))), encoded(camera or dataset)
+    out = np.full(len(rows.tool), np.nan)
+    h = np.concatenate([m.height(np.asarray(tokens[index[i:i + 32]], np.float32)) for i in range(0, len(index), 32)])
+    out[row] = np.log(h + 1e-3) + (0.0 if camera else np.log(m.um_per_token[dataset]))
+    return out
 
 
 def log_errors(value, wear, tool):
@@ -256,64 +280,75 @@ def step13_reader(tools, inputs="all + look"):
     return np.exp(sensors.read(rows, y, inputs, "own", tools[0].split("/")[0], tools, ()).log_wear)
 
 
+def tool_heights(job):
+    """Band heights of the encoded photos of one tool, in the order of its passes, kept on disk. NaN until its first photos are complete."""
+    dataset, name, index, items = job
+    path = model.CACHE.parent / f"bands/{dataset}-{name}.npz"
+    if path.exists():
+        with np.load(path) as f:
+            if np.array_equal(f["index"], index):
+                return f["height"]
+    tokens = np.load(extract_common.OUT / f"{dataset}-patches.npy", mmap_mode="r")
+    d = np.stack([bands.depth(bands.edge_line(extract_patches.gray(dataset, i)), *tokens.shape[1:3]) for i in items])
+    n = extract_common.FIRST[dataset]
+    out = np.full(len(index), np.nan)
+    if len(index) >= n:
+        bank = bands.own_flank(np.stack([tokens[i] for i in index[:n]]), d[:n])
+        out[n - 1:] = [bands.band_height(np.array(tokens[i]), v, bank) for i, v in zip(index[n - 1:], d[n - 1:])]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, index=index, height=out)
+    return out
+
+
+@lru_cache(maxsize=None)
 def heights(dataset):
     """Band height in tokens for all rows of sensors.load(), measured without any wear label; NaN without an encoded photo."""
-    from PIL import Image
     rows, _ = sensors.load()
-    cache = extract_common.OUT / f"{dataset}-bands.npz"
-    tokens = np.load(extract_common.OUT / f"{dataset}-patches.npy", mmap_mode="r")
-    known = np.flatnonzero(tokens[:, 0, 0, :4].any(axis=1))
-    if cache.exists():
-        with np.load(cache) as f:
-            if np.array_equal(f["known"], known):
-                return f["height"]
-    jobs = extract_patches.photo_files(dataset)
-    names = extract_common.load(dataset, "series")["name"]
-    at = {(t, str(n)): i for i, t, n in zip(np.flatnonzero(rows.dataset == dataset), rows.tool[rows.dataset == dataset], names)}
-    row = np.array([at[f"{dataset}/{jobs[i][0]}", str(jobs[i][1])] for i in known])
-    out = np.full(len(rows.tool), np.nan)
-    for t in dict.fromkeys(rows.tool[row]):
-        mine = known[rows.tool[row] == t]
-        r = row[rows.tool[row] == t]
-        lines = [bands.edge_line(extract_patches.gray(dataset, jobs[i][2])) for i in mine]
-        d = np.stack([bands.depth(v, *tokens.shape[1:3]) for v in lines])
-        first = rows.order[r] < extract_common.FIRST[dataset]
-        if not first.any():  # its first photos are not encoded yet, or were never taken
-            continue
-        bank = bands.own_flank(np.stack([tokens[i] for i in mine[first]]), d[first])
-        out[r] = [bands.band_height(np.array(tokens[i]), v, bank) for i, v in zip(mine, d)]
-    np.savez(cache, known=known, height=out)
+    _, index, jobs, row = encoded(dataset)
+    out, names = np.full(len(rows.tool), np.nan), np.array([j[0] for j in jobs])
+    for t in dict.fromkeys(names):
+        i = np.flatnonzero(names == t)
+        i = i[np.argsort(rows.order[row[i]], kind="stable")]
+        out[row[i]] = tool_heights((dataset, t, index[i], [jobs[k][2] for k in i]))
     return out
 
 
 def compared(tools, tested, dataset="matwi"):
-    """Log wear errors of all readers trained on `tools`, on the encoded photos of `tested` after the first passes."""
+    """Log wear errors of all readers trained on `tools`, on the encoded photos of `tested` from the fifth on."""
     rows, y = sensors.load()
-    h = heights(dataset)
+    h, seen = heights(dataset), {}
     i = np.flatnonzero(np.isfinite(h) & np.isfinite(y) & np.isin(rows.tool, tested) & (rows.order >= extract_common.FIRST[dataset]))
-    alone, corrected = sensors.read_measured(rows, y, "three", sensors.carried_forward(rows, h), tools)
+
+    def layer(names):
+        if tuple(names) not in seen:
+            seen[tuple(names)] = layer_reading(dataset, names)
+        return seen[tuple(names)]
+    alone, corrected = sensors.read_measured(rows, y, "three", sensors.photo_reading(rows, y, h, layer), tools)
     train = sensors.labelled(rows, y, tools)
-    level = np.average(np.log(y[train]), weights=bands.weights(rows.tool[train]))
-    readers = {"measured": alone.log_wear, "measured, corrected by three": corrected.log_wear, "step 13": np.log(step13_reader(tools)),
-               "step 13, three": np.log(step13_reader(tools, "three")), "constant": np.full(len(y), level)}
-    return {a: log_errors(np.exp(v[i]), y[i], rows.tool[i]) for a, v in readers.items()}, float(corrected.alpha)
+    readers = {"photo": alone.log_wear, "photo, corrected by three": corrected.log_wear, "measured only": sensors.photo_reading(rows, y, h)(tools), "learned only": layer(tools),
+               "step 13": np.log(step13_reader(tools)), "step 13, three": np.log(step13_reader(tools, "three")),
+               "constant": np.full(len(y), np.average(np.log(y[train]), weights=bands.weights(rows.tool[train])))}
+    return {a: log_errors(np.exp(v[i]), y[i], rows.tool[i]) for a, v in readers.items()}, corrected.alpha
 
 
 def one_development(left):
     rows, y = sensors.load()
-    rest = [t for t in DEVELOPMENT if t != left]
-    out, alpha = compared(rest, [left])
-    tokens, index, tool, row, wear = photos("matwi")
-    a, b = np.isin(tool, rest), tool == left
-    m = bands.fit(tokens[index[a]], wear[a], tool[a], ["matwi"] * a.sum(), penalty=0.1)
-    out["band layer learned from grades"] = log_errors(m.read(tokens[index[b]], "matwi"), wear[b], tool[b])
+    out, alpha = compared([t for t in DEVELOPMENT if t != left], [left])
     i = np.flatnonzero((rows.tool == left) & np.isfinite(heights("matwi")) & np.isfinite(y))
     return left, {k: v[left] for k, v in out.items()}, alpha, float(spearmanr(heights("matwi")[i], y[i])[0])
 
 
+def prepared(dataset, sets):
+    """Fit all layers that will be needed, side by side."""
+    heights(dataset)
+    with ProcessPoolExecutor(2) as pool:
+        list(pool.map(learned_layer, [(dataset, s) for s in dict.fromkeys(sets)], chunksize=1))
+
+
 def develop():
     """The six sets that were looked at, each left out in turn. For design only."""
-    heights("matwi")
+    without = lambda *left: tuple(t for t in DEVELOPMENT if t not in left)
+    prepared("matwi", [without(t) for t in DEVELOPMENT] + [without(t, u) for t in DEVELOPMENT for u in DEVELOPMENT if t < u])
     with ProcessPoolExecutor(2) as pool:
         done = list(pool.map(one_development, DEVELOPMENT))
     names = list(done[0][1])
@@ -338,7 +373,7 @@ def measure():
     return dict(gate=dict(M=bool(c["ratio"] <= 0.8 and c["better"] >= MOST)), alpha=alpha, **r)
 
 
-BEST = "measured"
+BEST = "photo"
 PARTS = dict(trust=trust, synthetic=synthetic_tools, develop=develop, measure=measure)
 
 

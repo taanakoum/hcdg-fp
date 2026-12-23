@@ -147,9 +147,10 @@ def test_a_measured_start_is_kept_when_the_other_inputs_say_nothing():
     rows = sensors.Rows(np.full(len(y), "a"), tool, np.tile(np.arange(n), 6), np.tile(np.arange(n) + 1.0, 6), np.tile(np.arange(n) >= 4, 6), plain, gram, {k: np.ones(len(y), bool) for k in sensors.TOKENS})
     h = sensors.carried_forward(rows, height)
     assert np.isnan(h[0]) and h[7] == height[6] and h[8] == height[8]
-    alone, both = sensors.read_measured(rows, y, "three", h, tools[:4])
+    layer = lambda names: np.where(np.isfinite(height), np.log(y) + 0.1, np.nan)
+    alone, both = sensors.read_measured(rows, y, "three", sensors.photo_reading(rows, y, height, layer), tools[:4])
     i = np.flatnonzero(np.isin(tool, tools[4:]) & rows.use)
     e = [np.abs(r.log_wear[i] - np.log(y[i])).mean() for r in (alone, both)]
     assert e[0] < 0.12 and e[1] < e[0] + 0.05
     changed = np.where(np.isin(tool, tools[4:]), 7 * y, y)  # grades of the tools that are read change nothing
-    assert np.array_equal(sensors.read_measured(rows, changed, "three", h, tools[:4])[1].log_wear[i], both.log_wear[i])
+    assert np.array_equal(sensors.read_measured(rows, changed, "three", sensors.photo_reading(rows, changed, height, layer), tools[:4])[1].log_wear[i], both.log_wear[i])
