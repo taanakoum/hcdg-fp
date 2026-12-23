@@ -1,0 +1,354 @@
+{
+ "runs_per_tool": [
+  8,
+  10,
+  8,
+  6,
+  7,
+  12,
+  12,
+  11,
+  11,
+  11
+ ],
+ "replicates": 100,
+ "replicates_rhino": 30,
+ "methods": {
+  "pcmci_plus, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.42857142857142855,
+    "distance": 4.796666666666667,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.36,
+     "G3": 0.39
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.3333333333333333,
+    "distance": 5.026666666666666,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.28,
+     "G3": 0.23
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.28
+  },
+  "pcmci_plus, changes": {
+   "gamma": {
+    "precision": 0.3333333333333333,
+    "recall": 0.16666666666666666,
+    "distance": 8.433333333333334,
+    "load_edge_share": {
+     "G1": 0.02,
+     "G2": 0.17,
+     "G3": 0.33
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.14285714285714285,
+    "distance": 8.756666666666666,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.02,
+     "G3": 0.01
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.02
+  },
+  "j_pcmci_plus, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.375,
+    "distance": 4.816666666666666,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.36,
+     "G3": 0.4
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.3333333333333333,
+    "distance": 5.043333333333333,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.27,
+     "G3": 0.23
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.27
+  },
+  "j_pcmci_plus, changes": {
+   "gamma": {
+    "precision": 0.3333333333333333,
+    "recall": 0.16666666666666666,
+    "distance": 8.456666666666667,
+    "load_edge_share": {
+     "G1": 0.02,
+     "G2": 0.17,
+     "G3": 0.33
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.14285714285714285,
+    "distance": 8.76,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.02,
+     "G3": 0.01
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.02
+  },
+  "lpcmci, levels": {
+   "gamma": {
+    "precision": 0.6,
+    "recall": 0.5,
+    "distance": 5.58,
+    "load_edge_share": {
+     "G1": 0.07,
+     "G2": 0.97,
+     "G3": 0.98
+    }
+   },
+   "lognormal": {
+    "precision": 0.75,
+    "recall": 0.375,
+    "distance": 5.483333333333333,
+    "load_edge_share": {
+     "G1": 0.02,
+     "G2": 0.83,
+     "G3": 0.79
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.83
+  },
+  "lpcmci, changes": {
+   "gamma": {
+    "precision": 0.26785714285714285,
+    "recall": 0.16666666666666666,
+    "distance": 8.623333333333333,
+    "load_edge_share": {
+     "G1": 0.03,
+     "G2": 0.18,
+     "G3": 0.45
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.14285714285714285,
+    "distance": 8.786666666666667,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.02,
+     "G3": 0.03
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.02
+  },
+  "pcmci_plus_gpdc, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.375,
+    "distance": 4.976666666666667,
+    "load_edge_share": {
+     "G1": 0.02,
+     "G2": 0.43,
+     "G3": 0.49
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.2857142857142857,
+    "distance": 5.113333333333333,
+    "load_edge_share": {
+     "G1": 0.02,
+     "G2": 0.18,
+     "G3": 0.23
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.18
+  },
+  "pcmci_plus_gpdc, changes": {
+   "gamma": {
+    "precision": 0.3333333333333333,
+    "recall": 0.16666666666666666,
+    "distance": 8.48,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.1,
+     "G3": 0.27
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.14285714285714285,
+    "distance": 8.693333333333333,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.02,
+     "G3": 0.03
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.02
+  },
+  "invariant_prediction, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.14285714285714285,
+    "distance": 6.233333333333333,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.01,
+     "G3": 0.01
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.14285714285714285,
+    "distance": 6.053333333333334,
+    "load_edge_share": {
+     "G1": 0.01,
+     "G2": 0.02,
+     "G3": 0.02
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.01
+  },
+  "invariant_prediction, changes": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "distance": 6.85,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.16,
+     "G3": 0.3
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "distance": 6.91,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.02,
+     "G3": 0.07
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.02
+  },
+  "dynotears, levels": {
+   "gamma": {
+    "precision": 0.7,
+    "recall": 0.8571428571428571,
+    "distance": 3.6366666666666667,
+    "load_edge_share": {
+     "G1": 0.12,
+     "G2": 0.99,
+     "G3": 0.99
+    }
+   },
+   "lognormal": {
+    "precision": 0.6,
+    "recall": 0.5,
+    "distance": 5.673333333333333,
+    "load_edge_share": {
+     "G1": 0.07,
+     "G2": 0.77,
+     "G3": 0.78
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.77
+  },
+  "dynotears, changes": {
+   "gamma": {
+    "precision": 0.4,
+    "recall": 0.42857142857142855,
+    "distance": 8.67,
+    "load_edge_share": {
+     "G1": 0.11,
+     "G2": 0.46,
+     "G3": 0.65
+    }
+   },
+   "lognormal": {
+    "precision": 0.3333333333333333,
+    "recall": 0.2857142857142857,
+    "distance": 9.57,
+    "load_edge_share": {
+     "G1": 0.07,
+     "G2": 0.29,
+     "G3": 0.33
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.29
+  },
+  "rhino, levels": {
+   "gamma": {
+    "precision": 0.6666666666666666,
+    "recall": 0.5714285714285714,
+    "distance": 4.955555555555556,
+    "load_edge_share": {
+     "G1": 0.13333333333333333,
+     "G2": 0.9666666666666667,
+     "G3": 0.9666666666666667
+    }
+   },
+   "lognormal": {
+    "precision": 0.6666666666666666,
+    "recall": 0.42857142857142855,
+    "distance": 5.811111111111111,
+    "load_edge_share": {
+     "G1": 0.06666666666666667,
+     "G2": 0.7666666666666667,
+     "G3": 0.8333333333333334
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.7666666666666667
+  },
+  "rhino, changes": {
+   "gamma": {
+    "precision": 0.2727272727272727,
+    "recall": 0.2857142857142857,
+    "distance": 10.322222222222223,
+    "load_edge_share": {
+     "G1": 0.1,
+     "G2": 0.2,
+     "G3": 0.4666666666666667
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.2857142857142857,
+    "distance": 10.222222222222221,
+    "load_edge_share": {
+     "G1": 0.1,
+     "G2": 0.26666666666666666,
+     "G3": 0.3333333333333333
+    }
+   },
+   "passes": false,
+   "power_for_load": 0.2
+  }
+ }
+}

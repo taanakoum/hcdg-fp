@@ -1,0 +1,190 @@
+{
+ "left_out": [
+  "nonastreda/T1",
+  "nonastreda/T2",
+  "nonastreda/T3",
+  "nonastreda/T4",
+  "nonastreda/T5",
+  "nonastreda/T6",
+  "nonastreda/T7",
+  "nonastreda/T8",
+  "nonastreda/T9",
+  "nonastreda/T10"
+ ],
+ "edges": {
+  "pcmci_plus, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "wear(t) -> texture(t)": 0.1,
+   "force(t-1) -> force(t)": 1.0,
+   "ratio(t-1) -> ratio(t)": 1.0,
+   "texture(t-1) -> force(t)": 0.1,
+   "texture(t-1) -> texture(t)": 0.9
+  },
+  "pcmci_plus, changes": {
+   "wear(t) -> texture(t)": 0.1
+  },
+  "j_pcmci_plus, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "wear(t) -> texture(t)": 0.1,
+   "force(t-1) -> force(t)": 1.0,
+   "ratio(t-1) -> ratio(t)": 1.0,
+   "texture(t-1) -> force(t)": 0.1,
+   "texture(t-1) -> texture(t)": 0.9
+  },
+  "j_pcmci_plus, changes": {
+   "wear(t) -> texture(t)": 0.1
+  },
+  "lpcmci, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "force(t-1) -> force(t)": 1.0,
+   "ratio(t-1) -> ratio(t)": 1.0,
+   "texture(t-1) -> force(t)": 0.1,
+   "texture(t-1) -> texture(t)": 0.9
+  },
+  "lpcmci, changes": {
+   "wear(t) -> texture(t)": 0.1
+  },
+  "pcmci_plus_gpdc, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "force(t-1) -> force(t)": 1.0,
+   "ratio(t-1) -> ratio(t)": 1.0,
+   "texture(t-1) -> force(t)": 0.2,
+   "texture(t-1) -> texture(t)": 0.8
+  },
+  "pcmci_plus_gpdc, changes": {
+   "wear(t) -> ratio(t)": 0.1,
+   "wear(t-1) -> texture(t)": 0.1,
+   "texture(t-1) -> force(t)": 0.1,
+   "texture(t-1) -> ratio(t)": 0.1
+  },
+  "invariant_prediction, levels": {
+   "wear(t-1) -> wear(t)": 1.0
+  },
+  "invariant_prediction, changes": {},
+  "dynotears, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "wear(t) -> ratio(t)": 0.2,
+   "wear(t) -> texture(t)": 0.8,
+   "wear(t-1) -> texture(t)": 0.5,
+   "force(t-1) -> force(t)": 1.0,
+   "force(t-1) -> ratio(t)": 0.1,
+   "ratio(t-1) -> force(t)": 0.9,
+   "ratio(t-1) -> ratio(t)": 1.0,
+   "ratio(t-1) -> texture(t)": 0.7,
+   "chip(t-1) -> texture(t)": 0.3,
+   "texture(t-1) -> force(t)": 0.1,
+   "texture(t-1) -> texture(t)": 1.0
+  },
+  "dynotears, changes": {
+   "wear(t-1) -> wear(t)": 0.9,
+   "wear(t) -> texture(t)": 0.3,
+   "force(t-1) -> wear(t)": 0.1,
+   "force(t-1) -> chip(t)": 0.2,
+   "force(t-1) -> texture(t)": 0.1,
+   "ratio(t-1) -> wear(t)": 0.8,
+   "ratio(t-1) -> ratio(t)": 0.8,
+   "ratio(t-1) -> texture(t)": 1.0,
+   "chip(t-1) -> chip(t)": 1.0,
+   "chip(t-1) -> texture(t)": 0.1,
+   "texture(t-1) -> wear(t)": 0.1
+  },
+  "rhino, levels": {
+   "wear(t-1) -> wear(t)": 1.0,
+   "wear(t-1) -> force(t)": 0.4,
+   "wear(t-1) -> ratio(t)": 0.6,
+   "wear(t) -> texture(t)": 0.1,
+   "wear(t-1) -> texture(t)": 1.0,
+   "force(t-1) -> force(t)": 1.0,
+   "force(t-1) -> ratio(t)": 0.3,
+   "force(t-1) -> chip(t)": 0.2,
+   "ratio(t-1) -> wear(t)": 0.2,
+   "ratio(t-1) -> ratio(t)": 0.8,
+   "chip(t-1) -> wear(t)": 0.2,
+   "texture(t-1) -> texture(t)": 0.6
+  },
+  "rhino, changes": {
+   "wear(t-1) -> wear(t)": 0.8,
+   "wear(t) -> force(t)": 0.1,
+   "wear(t-1) -> ratio(t)": 0.2,
+   "wear(t-1) -> texture(t)": 1.0,
+   "force(t-1) -> wear(t)": 0.2,
+   "ratio(t-1) -> wear(t)": 0.7,
+   "ratio(t-1) -> force(t)": 0.2,
+   "ratio(t-1) -> ratio(t)": 0.8,
+   "ratio(t-1) -> texture(t)": 0.5,
+   "chip(t-1) -> wear(t)": 0.9,
+   "chip(t-1) -> force(t)": 0.2,
+   "chip(t-1) -> ratio(t)": 0.4,
+   "chip(t-1) -> chip(t)": 0.9,
+   "chip(t-1) -> texture(t)": 0.7,
+   "texture(t-1) -> wear(t)": 0.2,
+   "texture(t-1) -> force(t)": 0.6,
+   "texture(t-1) -> ratio(t)": 0.8,
+   "texture(t-1) -> chip(t)": 0.1,
+   "texture(t-1) -> texture(t)": 0.4
+  }
+ },
+ "stable": {
+  "pcmci_plus, levels": [
+   "wear(t-1) -> wear(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)",
+   "texture(t-1) -> texture(t)"
+  ],
+  "pcmci_plus, changes": [],
+  "j_pcmci_plus, levels": [
+   "wear(t-1) -> wear(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)",
+   "texture(t-1) -> texture(t)"
+  ],
+  "j_pcmci_plus, changes": [],
+  "lpcmci, levels": [
+   "wear(t-1) -> wear(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)",
+   "texture(t-1) -> texture(t)"
+  ],
+  "lpcmci, changes": [],
+  "pcmci_plus_gpdc, levels": [
+   "wear(t-1) -> wear(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)",
+   "texture(t-1) -> texture(t)"
+  ],
+  "pcmci_plus_gpdc, changes": [],
+  "invariant_prediction, levels": [
+   "wear(t-1) -> wear(t)"
+  ],
+  "invariant_prediction, changes": [],
+  "dynotears, levels": [
+   "wear(t-1) -> wear(t)",
+   "wear(t) -> texture(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)",
+   "texture(t-1) -> texture(t)"
+  ],
+  "dynotears, changes": [
+   "wear(t-1) -> wear(t)",
+   "ratio(t-1) -> wear(t)",
+   "ratio(t-1) -> ratio(t)",
+   "ratio(t-1) -> texture(t)",
+   "chip(t-1) -> chip(t)"
+  ],
+  "rhino, levels": [
+   "wear(t-1) -> wear(t)",
+   "wear(t-1) -> texture(t)",
+   "force(t-1) -> force(t)",
+   "ratio(t-1) -> ratio(t)"
+  ],
+  "rhino, changes": [
+   "wear(t-1) -> wear(t)",
+   "wear(t-1) -> texture(t)",
+   "ratio(t-1) -> ratio(t)",
+   "chip(t-1) -> wear(t)",
+   "chip(t-1) -> chip(t)",
+   "texture(t-1) -> ratio(t)"
+  ]
+ }
+}

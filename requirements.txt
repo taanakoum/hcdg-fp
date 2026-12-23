@@ -17,3 +17,5 @@ matplotlib
 pytest==9.1.1
 pytest-xdist
 hypothesis
+tigramite==5.2.10.1  # PCMCI+, J-PCMCI+, LPCMCI (step 9 candidates only)
+dcor==0.7  # distance correlation for the GPDC test

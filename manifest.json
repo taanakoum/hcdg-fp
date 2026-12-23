@@ -91,7 +91,7 @@
     "config.json": "c9e8b1e5d9b95510c7d446d1e1ef46d5d36c3eae0c7a9b409c8d3c6c7ce7837c",
     "model.safetensors": "d5077b60438c477a627feeef0e7365588bdb351eaa5b5bcfb0b3d5fc5804f8c8"
    },
-   "local": "not downloaded",
+   "local": "verified",
    "needed_from_step": 9
   },
   "image": {
