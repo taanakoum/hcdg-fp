@@ -115,3 +115,18 @@ def test_calibration_recovers_a_planted_relation_with_the_rate():
     s = [np.linspace(0.1, 3, 30) for _ in y]
     c = calibration.fit_life([1 + 0.5 * v + rng.normal(0, 0.1) + rng.normal(0, 0.1, 30) for v in y], s, y)
     np.testing.assert_allclose([c.slope, c.between ** 0.5], [0.5, 0.1], atol=0.03)
+
+
+def test_usual_leverage_leaves_the_variance_nearly_unchanged():
+    """D-096: at the leverage of the calibration tools nothing is counted twice; more leverage widens, less narrows."""
+    life = train.fit_life(FORCE, SPLIT.fit)
+    usual = rate.usual_leverage(FORCE, SPLIT.fit)
+    m = life.calibration.intercept + life.calibration.drift * S  # a tool of average life
+    base = life.calibration.loglik(m, S, LIFE)
+    width = lambda v: np.ptp(LIFE[v > v.max() - 1])
+    at = {k: rate.life_loglik(life, m, S, np.full(2, k * usual), LIFE, "relative") for k in (0.3, 1.0, 4.0)}
+    n = len(SPLIT.fit)
+    assert abs((1 + (1 + usual) / n) / (1 + (1 + usual) / (n - 1)) - 1) < 0.15
+    assert at[0.3].max() > at[1.0].max() > at[4.0].max()
+    assert abs(at[1.0].max() - base.max()) < 0.1
+    assert width(at[0.3]) <= width(at[1.0]) <= width(at[4.0])

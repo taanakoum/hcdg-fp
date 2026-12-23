@@ -1,8 +1,9 @@
-"""Repair of the life evidence and force in the wear rate, on the inner splits (D-088, D-089).
+"""Repair of the life evidence and force in the wear rate, on the inner splits (D-088, D-089, D-096).
 
     .venv/Scripts/python.exe -B -m scripts.run_step12 [wear|score]
 
-wear stores, per split, the frozen wear side's survival split by rate. score writes docs/hcdg/results/step-12-force.json.
+wear stores, per split, the frozen wear side's survival split by rate. score writes docs/hcdg/results/step-12-force-2.json (the first
+round is in step-12-force.json).
 """
 
 import json
@@ -28,9 +29,10 @@ from wp10_hcdg.survival import reweight, summary
 CACHE = source.ROOT / "artifacts/cache/step12"
 XY = replace(FORCE, sources=(("force_xy", 0),))
 # name: (force acts on, form of the likelihood, inputs)
-CANDIDATES = {"frozen": ("life", None, FORCE), "F1": ("life", "variance", FORCE), "F2": ("life", "mixed", FORCE),
+CANDIDATES = {"frozen": ("life", None, FORCE), "F4": ("life", "flat", FORCE), "F3": ("life", "relative", FORCE),
+              "F5": ("life", "relative mixed", FORCE), "F1": ("life", "variance", FORCE), "F2": ("life", "mixed", FORCE),
               "R1": ("rate", None, FORCE), "R2": ("rate", "mixed", FORCE)}
-CHECKS = {"F2 without Fz": ("life", "mixed", XY), "R2 without Fz": ("rate", "mixed", XY), "no force": (None, None, None)}
+CHECKS = {"F4 without Fz": ("life", "flat", XY), "F2 without Fz": ("life", "mixed", XY), "R2 without Fz": ("rate", "mixed", XY), "no force": (None, None, None)}
 WORKERS = 3
 
 
@@ -162,5 +164,5 @@ if __name__ == "__main__":
                     print(t, flush=True)
         else:
             r = score()
-            (RESULTS / "step-12-force.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")
+            (RESULTS / "step-12-force-2.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")
             show(r)

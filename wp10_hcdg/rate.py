@@ -6,7 +6,7 @@ The rate is static in the filter, so multiplying the belief's rate axis by p(for
 a prior that depends on force. Photos and force then inform the same parameter.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
@@ -103,6 +103,24 @@ def fit_rate(spec, fit, c):
     return FittedRate(spec, fit, c, alpha, cal, max(float(rows[t][0][alpha][1][keep[t]].max()) for t in fit))
 
 
+@lru_cache(maxsize=None)
+def usual_leverage(spec, fit):
+    """Mean leverage of the left-out tools on which the calibration's between-tool variance was estimated."""
+    life, out = train.fit_life(spec, fit), []
+    for t in fit:
+        far = train._life_ridge(spec, tuple(u for u in fit if u != t), t)[life.alpha][1]
+        out.append(np.mean(far[life.readings(t)[2]]))
+    return float(np.nanmean(out))
+
+
 def life_loglik(life, m, s, far, ends, robust):
-    """Likelihood of total life (train.FittedLife), in its first form or with the changes of D-089."""
+    """Likelihood of total life (train.FittedLife). robust: None, the first form; "variance" and "mixed" as in D-089;
+    "relative", "flat" and "relative mixed" as in D-096."""
+    if robust in ("relative", "flat", "relative mixed"):
+        cal, n = life.calibration, len(life.fit)
+        if robust != "flat":
+            ratio = (1 + (1 + np.mean(far)) / n) / (1 + (1 + usual_leverage(life.spec, life.fit)) / (n - 1))
+            cal = replace(cal, between=cal.between * ratio)
+        weight, spread = flat_part([train._end(life.spec, t) for t in life.fit])
+        return cal.loglik(m, s, ends, 0.0, None if robust == "relative" else (weight, 1 / (cal.slope * spread)))
     return _loglik(life.calibration, m, s, far, ends, robust, [train._end(life.spec, t) for t in life.fit])
