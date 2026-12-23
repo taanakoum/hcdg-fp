@@ -1,0 +1,235 @@
+{
+ "runs_per_tool": [
+  7,
+  8,
+  10,
+  5,
+  5,
+  12,
+  7,
+  18,
+  18,
+  21,
+  21,
+  21,
+  21,
+  15,
+  5,
+  8,
+  28,
+  8
+ ],
+ "replicates": 40,
+ "methods": {
+  "pcmci_plus, levels": {
+   "gamma": {
+    "precision": 0.8333333333333334,
+    "recall": 0.6666666666666666,
+    "load_edge_share": {
+     "G1": 0.025,
+     "G2": 0.225,
+     "G3": 0.1
+    }
+   },
+   "lognormal": {
+    "precision": 0.6,
+    "recall": 0.42857142857142855,
+    "load_edge_share": {
+     "G1": 0.075,
+     "G2": 0.55,
+     "G3": 0.5
+    }
+   },
+   "passes": false
+  },
+  "pcmci_plus, changes": {
+   "gamma": {
+    "precision": 0.4722222222222222,
+    "recall": 0.42857142857142855,
+    "load_edge_share": {
+     "G1": 0.15,
+     "G2": 0.55,
+     "G3": 0.825
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.16666666666666666,
+    "load_edge_share": {
+     "G1": 0.05,
+     "G2": 0.275,
+     "G3": 0.35
+    }
+   },
+   "passes": false
+  },
+  "j_pcmci_plus, levels": {
+   "gamma": {
+    "precision": 0.8333333333333334,
+    "recall": 0.6666666666666666,
+    "load_edge_share": {
+     "G1": 0.025,
+     "G2": 0.45,
+     "G3": 0.425
+    }
+   },
+   "lognormal": {
+    "precision": 0.6666666666666666,
+    "recall": 0.375,
+    "load_edge_share": {
+     "G1": 0.05,
+     "G2": 0.4,
+     "G3": 0.35
+    }
+   },
+   "passes": false
+  },
+  "j_pcmci_plus, changes": {
+   "gamma": {
+    "precision": 0.42857142857142855,
+    "recall": 0.375,
+    "load_edge_share": {
+     "G1": 0.1,
+     "G2": 0.4,
+     "G3": 0.675
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.16666666666666666,
+    "load_edge_share": {
+     "G1": 0.05,
+     "G2": 0.175,
+     "G3": 0.2
+    }
+   },
+   "passes": false
+  },
+  "lpcmci, levels": {
+   "gamma": {
+    "precision": 0.8571428571428571,
+    "recall": 0.875,
+    "load_edge_share": {
+     "G1": 0.05,
+     "G2": 0.975,
+     "G3": 0.975
+    }
+   },
+   "lognormal": {
+    "precision": 0.5,
+    "recall": 0.5,
+    "load_edge_share": {
+     "G1": 0.125,
+     "G2": 0.8,
+     "G3": 0.8
+    }
+   },
+   "passes": false
+  },
+  "lpcmci, changes": {
+   "gamma": {
+    "precision": 0.4,
+    "recall": 0.3333333333333333,
+    "load_edge_share": {
+     "G1": 0.2,
+     "G2": 0.6,
+     "G3": 0.975
+    }
+   },
+   "lognormal": {
+    "precision": 0.25,
+    "recall": 0.16666666666666666,
+    "load_edge_share": {
+     "G1": 0.05,
+     "G2": 0.275,
+     "G3": 0.375
+    }
+   },
+   "passes": false
+  },
+  "invariant_prediction, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.0,
+     "G3": 0.0
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.0,
+     "G3": 0.0
+    }
+   },
+   "passes": false
+  },
+  "invariant_prediction, changes": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.0,
+     "G3": 0.025
+    }
+   },
+   "lognormal": {
+    "precision": 1.0,
+    "recall": 0.0,
+    "load_edge_share": {
+     "G1": 0.0,
+     "G2": 0.0,
+     "G3": 0.0
+    }
+   },
+   "passes": false
+  },
+  "dynotears, levels": {
+   "gamma": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "load_edge_share": {
+     "G1": 0.025,
+     "G2": 0.575,
+     "G3": 0.725
+    }
+   },
+   "lognormal": {
+    "precision": 0.8333333333333334,
+    "recall": 0.8333333333333334,
+    "load_edge_share": {
+     "G1": 0.025,
+     "G2": 0.3,
+     "G3": 0.4
+    }
+   },
+   "passes": true
+  },
+  "dynotears, changes": {
+   "gamma": {
+    "precision": 0.46153846153846156,
+    "recall": 0.75,
+    "load_edge_share": {
+     "G1": 0.45,
+     "G2": 0.95,
+     "G3": 1.0
+    }
+   },
+   "lognormal": {
+    "precision": 0.4,
+    "recall": 0.3333333333333333,
+    "load_edge_share": {
+     "G1": 0.275,
+     "G2": 0.525,
+     "G3": 0.8
+    }
+   },
+   "passes": false
+  }
+ }
+}

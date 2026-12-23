@@ -45,8 +45,8 @@ class Rows:
 
 def relative_tokens(dataset, name, tool, first):
     from scripts.extract_common import OUT, load
-    if name == "mantis" and not (OUT / f"{dataset}-mantis.npz").exists():
-        return None
+    if name != "vision" and not (OUT / f"{dataset}-{name}.npz").exists():
+        return None  # not extracted yet, or no force: the inputs that use it have nothing
     if name == "text":
         v = load(dataset, "text")["vectors"].astype(np.float32)
     elif dataset == "nasa":
@@ -96,7 +96,8 @@ def load():
         tool, n = s["tool"], len(s["tool"])
         wear, exposure = grades(d, s["name"])
         change, after = signals.relative(s["values"].reshape(n, -1), tool, first)
-        plain = dict(series=change, figures=common.load(d, "text")["numbers"], exposure=np.stack([np.log(np.maximum(exposure, 1e-3)), np.zeros(n)], axis=1))
+        text = common.OUT / f"{d}-text.npz"
+        plain = dict(series=change, figures=common.load(d, "text")["numbers"] if text.exists() else np.full((n, 12), np.nan), exposure=np.stack([np.log(np.maximum(exposure, 1e-3)), np.zeros(n)], axis=1))
         plain["surfaces"] = signals.relative(common.load(d, "photos")["surfaces"], tool, first)[0] if d == "nonastreda" else np.full((n, 7), np.nan)
         order = np.concatenate([np.arange((tool == t).sum()) for t in dict.fromkeys(tool)])
         parts.append((np.full(n, d), np.char.add(d + "/", tool), order, exposure, after, plain, {k: relative_tokens(d, k, tool, first) for k in TOKENS}))

@@ -1,6 +1,6 @@
 """Three modalities across datasets (D-101 to D-105).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|mantis ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|text|mantis ...]
 
 Writes docs/hcdg/results/step-13-<part>.json.
 """
@@ -23,8 +23,8 @@ from wp11_fleet.data import DATASETS
 WORKERS = 3
 DRAWS = {1: 4, 2: 4, 4: 4, 8: 2}  # labelled tools of the target dataset: draws
 ARMS = ("own", "zero", "pooled", "shared")
-EVIDENCE = ("series", "vision", "text", "all", "all + text")
-MANTIS = ("series", "series + mantis")
+EVIDENCE = ("series", "vision", "all")
+TEXT, MANTIS = ("text", "all", "all + text"), ("series", "series + mantis")
 VISUAL = ("nonastreda", "matwi")  # datasets with all three modalities
 MARGIN, MOST = 0.05, 0.6
 LIFE = ("none", "own", "shared", "swapped", "measured")  # what the forecast knows about the new tool
@@ -117,15 +117,26 @@ def one_tool(job):
     return out
 
 
-def mantis():
-    """The force tokens of handbook 5.1 next to the descriptors, in the datasets that have force."""
-    r, out = read(MANTIS, VISUAL), {}
+def added(kinds, more, base, targets):
+    """What an extra input brings, for the parts that need the slower encoders."""
+    assert all((extract_common.OUT / f"{d}-{more.split()[-1]}.npz").exists() for d in targets)
+    r, out = read(kinds, targets), {}
     e = lambda *key: by_tool(r["rows"], *key)
-    for d in VISUAL:
+    for d in targets:
         for k in (2, 4, 8):
             for arm in ("own", "shared"):
-                out[f"{d}, {k}, {arm}"] = compare(e(d, k, "series + mantis", arm), e(d, k, "series", arm))
+                out[f"{d}, {k}, {arm}"] = compare(e(d, k, more, arm), e(d, k, base, arm))
     return dict(with_against_without=out, **r)
+
+
+def text():
+    """Text alone, and text added to its own sources."""
+    return added(TEXT, "all + text", "all", DATASETS)
+
+
+def mantis():
+    """The force tokens of handbook 5.1 next to the descriptors, in the datasets that have force."""
+    return added(MANTIS, "series + mantis", "series", VISUAL)
 
 
 def read(kinds=EVIDENCE, targets=DATASETS):
@@ -299,6 +310,9 @@ def life_gate(rows):
 
 
 def show(part, r):
+    if "with_against_without" in r:
+        print(json.dumps({k: (round(v["ratio"], 3), round(v["better"], 2)) for k, v in r["with_against_without"].items()}))
+        part = "read"
     if part == "forecast":
         for key, b in r["summary"].items():
             print(key, {a: {w: v if isinstance(v, str) else round(v, 3) for w, v in b[a].items()} for a in LIFE})

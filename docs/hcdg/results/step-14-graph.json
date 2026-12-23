@@ -1,0 +1,16 @@
+{
+ "tools": 18,
+ "passed_screen": [
+  "dynotears, levels"
+ ],
+ "edges": {
+  "dynotears, levels": {
+   "wear(t-1) -> wear": 1.0,
+   "load(t-1) -> load": 1.0,
+   "share 50-100 Hz(t-1) -> share 50-100 Hz": 1.0,
+   "vibration(t-1) -> vibration": 1.0,
+   "sound(t-1) -> sound": 1.0,
+   "share of runs with load(t-1) -> wear": 0.05555555555555555
+  }
+ }
+}
