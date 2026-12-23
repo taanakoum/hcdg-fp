@@ -20,11 +20,13 @@ SOURCES = {"force": (True, ("force",)), "chip_work": (False, ("chip_photo", "wor
            "force_abs": (True, ("force",)),  # without the reference-relative columns
            "force_rms": (True, ("force",)),  # log RMS of the three axes
            "force_level": (True, ("force",)),  # their mean, and Fx - Fz
+           "force_xy": (True, ("force",)),  # force_abs without anything computed from Fz, which drifts (D-090)
            "force_run": (True, ("force",)),  # force_abs averaged over the last four passes
            "work_photo": (False, ("work_photo",)), "chip_photo": (False, ("chip_photo",)),
            # log clauses: figures parsed from the sentence, and its frozen text embedding
            "log_force": (True, ("force",)), "log_chip": (True, ("chip_photo",)), "log_work": (True, ("work_photo",)),
            "text_force": (True, ("force",)), "text_chip": (True, ("chip_photo",)), "text_work": (True, ("work_photo",))}
+FORCE_XY = [*range(16), 24, 27, 30, 31, 33, 34]  # of the 24 axis (x, y, z) and 12 joint descriptors
 NUMBERS = {"chip_work": slice(0, 7), "chip": slice(0, 4), "work": slice(4, 7)}
 
 
@@ -97,6 +99,8 @@ def rows(name, passes, hidden=(), store=None):
         x = x[:, 1:24:8]
     elif name == "force_level":
         x = np.column_stack([x[:, 1:24:8].mean(axis=1), x[:, 1] - x[:, 17]])
+    elif name == "force_xy":
+        x = x[:, FORCE_XY]
     elif name == "force_run":
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # columns without any reading so far

@@ -133,13 +133,18 @@ class LifeCalibration:
     def usable(self):
         return self.slope > FLAT and self.tools > 3
 
-    def loglik(self, m, s, life):
-        """log p(all readings so far | total life), up to a constant. life: ks, any shape."""
+    def loglik(self, m, s, life, leverage=0.0, flat=None):
+        """log p(all readings so far | total life), up to a constant. life: ks, any shape.
+
+        leverage: of the readings in their ridge; adds the variance of extrapolating with it (D-089). flat: (weight,
+        density) of a tool to which the relation does not apply; bounds how strongly other evidence can be overruled.
+        """
         life = np.asarray(life, float)
         n = len(m) * (1 - self.repeat) / (1 + self.repeat)
         d = life - self.mean_life
-        scale = np.sqrt(self.between * (1 + 1 / self.tools + d ** 2 / self.spread) + self.noise / max(n, 1e-9))
-        return student_t(np.mean(m - self.drift * s) - self.intercept - self.slope * d, scale, self.tools - 2)
+        scale = np.sqrt(self.between * (1 + (1 + leverage) / self.tools + d ** 2 / self.spread) + self.noise / max(n, 1e-9))
+        log = student_t(np.mean(m - self.drift * s) - self.intercept - self.slope * d, scale, self.tools - 2)
+        return log if flat is None else np.logaddexp(np.log1p(-flat[0]) + log, np.log(flat[0] * flat[1]))
 
 
 def fit_life(m, s, life):
