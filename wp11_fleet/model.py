@@ -207,9 +207,9 @@ def _alive(c, kappa, spacing):
     return n, d, _stored(("alive", c, kappa, spacing), make)
 
 
-def survival(p, c, kappa, s0, horizons, spacing=2.0):
-    """P(limit not reached by s0 + h) for the unnormalised belief p[rate, wear]."""
-    n, d, f = _alive(c, kappa, spacing)
+def survival(p, c, kappa, s0, horizons, spacing=2.0, alive=None):
+    """P(limit not reached by s0 + h) for the unnormalised belief p[rate, wear]. alive: the table of this process, if at hand."""
+    n, d, f = _alive(c, kappa, spacing) if alive is None else alive
     curve = np.minimum.accumulate(f @ p[:, :n].ravel())
     a = np.minimum((s0 + horizons) ** c - s0 ** c, d[-1])
     x = np.log(np.maximum(d, d[1] / 10))

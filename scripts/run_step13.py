@@ -234,6 +234,18 @@ def error_law(pairs, target):
     return life.calibrate(np.concatenate(z), np.concatenate(y), np.array(tool), np.array(dataset), target)
 
 
+def reference_fit(dataset, index, k, d, chosen):
+    """Step 11's fit for one draw of reference tools, kept on disk: both rounds need the same ones."""
+    seed = [13, DATASETS.index(dataset), index, k, d]
+    path = model.CACHE / f"step13-{dataset}-{index}-{k}-{d}.npz"
+    if not path.exists():
+        r = model.fit(chosen, run_fleet.population(dataset, True), np.random.default_rng(seed))
+        np.savez(path, names=[c.name for c in chosen], theta=r["theta"], life=r["life"], z_ref=r["z_ref"])
+    with np.load(path) as f:
+        assert f["names"].tolist() == [c.name for c in chosen]
+        return dict(theta=f["theta"], life=float(f["life"]), z_ref=f["z_ref"])
+
+
 def life_tool(job):
     dataset, index, alpha, errors, inputs, borrowed = job
     rows, y = sensors.load()
@@ -248,7 +260,7 @@ def life_tool(job):
         for d in range(run_fleet.DRAWS[k]):
             seed = [13, DATASETS.index(dataset), index, k, d]  # the draws of step 11
             chosen = [pool[i] for i in np.random.default_rng(seed).choice(len(pool), min(k, len(pool)), replace=False)]
-            fit = model.fit(chosen, run_fleet.population(dataset, True), np.random.default_rng(seed))
+            fit = reference_fit(dataset, index, k, d, chosen)
             for arm in ("none", "own", borrowed):
                 if arm == "none":
                     fits.append(fit), evidences.append(None), keys.append((k, d, "none"))
@@ -262,8 +274,12 @@ def life_tool(job):
                     v = np.concatenate([v, np.full(max(n - len(v), 0), np.nan)])[:n]
                     fits.append(fit), evidences.append(life.evidence(law, v, dataset, g.wear)), keys.append((k, d, "swapped"))
     hidden = dataclasses.replace(t, exposure=(), wear=(), endpoint=None)
-    out = [dict(dataset=dataset, tool=t.name, k=k, draw=d, arm=arm, **run_fleet.scores(v, s, t.endpoint))
-           for (k, d, arm), v in zip(keys, life.forecast(hidden, fits, s, evidences))]
+    # equal evidence on the same fit gives the same forecast (guarded is often own), so it is computed once
+    same = [next(j for j in range(i + 1) if fits[j] is fits[i] and (evidences[j] is evidences[i] or evidences[j] is not None and evidences[i] is not None
+                 and np.array_equal(evidences[j], evidences[i]))) for i in range(len(fits))]
+    once = sorted(set(same))
+    done = dict(zip(once, life.forecast(hidden, [fits[i] for i in once], s, [evidences[i] for i in once])))
+    out = [dict(dataset=dataset, tool=t.name, k=k, draw=d, arm=arm, **run_fleet.scores(done[j], s, t.endpoint)) for (k, d, arm), j in zip(keys, same)]
     plain = [(f, key) for f, key in zip(fits, keys) if key[2] == "none"]
     for (_, (k, d, _)), v in zip(plain, model.forecast(hidden, [f for f, _ in plain], s, t.wear[:n])):
         out.append(dict(dataset=dataset, tool=t.name, k=k, draw=d, arm="measured", **run_fleet.scores(v, s, t.endpoint)))

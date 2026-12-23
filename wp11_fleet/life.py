@@ -91,6 +91,8 @@ def forecast(tool, fits, exposure, evidences, spacing=2.0, particles=250):
     total, scale, log = np.zeros((*shape, len(model.HORIZONS))), np.zeros(shape), np.full(shape, -np.inf)
     for i, (process, own) in enumerate(start.items()):
         c, kappa = model.CS[process // len(model.KAPPAS)], model.KAPPAS[process % len(model.KAPPAS)]
+        n, knots, f = model._alive(c, kappa, spacing)
+        alive = n, knots, np.array(f, float)  # converted once instead of at every step
         use = np.isin(owner, list(own))
         who, l = owner[use], like[use]
         p, lg = np.stack([own[f] for f in who]) * prior[use][:, None, None], np.zeros(len(fits))
@@ -107,7 +109,7 @@ def forecast(tool, fits, exposure, evidences, spacing=2.0, particles=250):
                 lg[f] += t + np.log(peak)
                 q = p[m].sum(axis=0)
                 scale[i, f, j], log[i, f, j] = q.sum(), lg[f] + np.log(q.sum())
-                total[i, f, j] = model.survival(q, c, kappa, s[j], horizons[f], spacing) / q.sum()
+                total[i, f, j] = model.survival(q, c, kappa, s[j], horizons[f], spacing, alive) / q.sum()
     weight = np.exp(log - log.max(axis=0))
-    alive = (weight[..., None] * total).sum(axis=0) / weight.sum(axis=0)[..., None]
-    return [[summary(horizons[f] * unit, np.minimum.accumulate(np.clip(alive[f, j], 0, 1))) for j in range(len(s))] for f in range(len(fits))]
+    left = (weight[..., None] * total).sum(axis=0) / weight.sum(axis=0)[..., None]
+    return [[summary(horizons[f] * unit, np.minimum.accumulate(np.clip(left[f, j], 0, 1))) for j in range(len(s))] for f in range(len(fits))]
