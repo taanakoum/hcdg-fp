@@ -1,6 +1,6 @@
 """Trust in readings, measured wear bands and synthetic tools (D-119 to D-122).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|synthetic|develop|measure|transfer|life ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|weights|synthetic|fidelity|develop|measure|transfer|life ...]
 
 Writes docs/hcdg/results/step-15-<part>.json.
 """
@@ -55,7 +55,7 @@ def references(dataset, index, k):
 
 
 def trust_tool(job):
-    dataset, index, errors = job
+    dataset, index, errors, readers = job
     rows, y = sensors.load()
     t, g = data.load(dataset)[index], model.grid()
     n = sum(s < t.endpoint for s in t.exposure)
@@ -64,7 +64,7 @@ def trust_tool(job):
         for d, chosen, fit in references(dataset, index, k):
             fits.append(fit), evidences.append(None), keys.append((k, d, "none"))
             readings = {}
-            for arm, (inputs, foreign) in READERS.items():
+            for arm, (inputs, foreign) in readers.items():
                 if inputs not in readings:
                     readings[inputs] = sensors.read(rows, y, inputs, "own", dataset, [full_name(c) for c in chosen], ())
                 r = readings[inputs]
@@ -82,13 +82,25 @@ def source_alpha(job):
     return sensors.choose_source_alpha(rows, y, job[1], source_tools(job[0]))
 
 
+def foreign_weight():
+    """Sensitivity of gate N to the weight of the other datasets in the error law (D-120), Nonastreda only."""
+    readers = {f"weight {w:g}": ("three", w) for w in (1.0, 2.0, 4.0)}
+    errors = {"three": source_errors(("nonastreda", source_alpha(("nonastreda", "three")), "three"))[1]}
+    with ProcessPoolExecutor(2) as pool:
+        rows = [r for v, _ in pool.map(trust_tool, [("nonastreda", i, errors, readers) for i in range(len(data.load("nonastreda")))], chunksize=1) for r in v]
+    s, at = {}, lambda k, arm, what="error": life_by_tool(rows, "nonastreda", k, arm, what)
+    for k in KS:
+        s[k] = {arm: dict(error=float(np.mean(list(at(k, arm).values()))), worst_coverage=min(at(k, arm, "coverage").values()), against_none=compare(at(k, arm), at(k, "none"))) for arm in readers}
+    return dict(gate={}, summary=s, rows=rows)
+
+
 def trust():
     """Gate N: life forecasts with an error law that listens to the dataset's own tools."""
     pairs = [(d, i) for d in DATASETS for i in dict.fromkeys(v[0] for v in READERS.values())]
     with ProcessPoolExecutor(WORKERS) as pool:
         alphas = dict(zip(pairs, pool.map(source_alpha, pairs)))
         errors = dict(zip(pairs, (v for _, v in pool.map(source_errors, [(d, alphas[d, i], i) for d, i in pairs]))))
-        jobs = [(d, i, {k[1]: v for k, v in errors.items() if k[0] == d}) for d in DATASETS for i, t in enumerate(data.load(d)) if t.testable]
+        jobs = [(d, i, {k[1]: v for k, v in errors.items() if k[0] == d}, READERS) for d in DATASETS for i, t in enumerate(data.load(d)) if t.testable]
         done = list(pool.map(trust_tool, jobs, chunksize=1))
     rows, s = [r for v, _ in done for r in v], {}
     for d in DATASETS:
@@ -226,6 +238,43 @@ def synthetic_tools():
     f = {k: dict(inside90=float(np.mean([v["inside90"] for v in fidelity if v["k"] == k])), mean_rank=float(np.mean([v["rank"] for v in fidelity if v["k"] == k])),
                  log_spread=float(np.median([v["spread"] for v in fidelity if v["k"] == k]))) for k in KS}
     return dict(gate=dict(S=all(checks.values()), checks=checks), fidelity=f, summary=s, rows=rows, fidelity_rows=fidelity)
+
+
+def area(score, real):
+    """Share of pairs (real pass, synthetic pass) that are put in the right order; 0.5 is chance."""
+    a, b = score[real], score[~real]
+    return float((np.sum(a[:, None] > b) + 0.5 * np.sum(a[:, None] == b)) / (len(a) * len(b)))
+
+
+def told_apart(job):
+    """Can a classifier tell passes of an unseen real tool from synthetic ones? Trained on the generator's real tools against synthetic tools."""
+    index, broken = job
+    rows, _ = sensors.load()
+    everything = data.load("nonastreda")
+    chosen = [r for i, r in enumerate(everything) if i != index]
+    pick = np.random.default_rng([13, DATASETS.index("nonastreda"), index, 8, 0]).choice(len(chosen), 8, replace=False)
+    chosen = [chosen[i] for i in pick]
+    theta, unit = wear_fit(chosen)
+    tools, new = passes(rows, chosen, everything[index], unit)
+    rng, g = np.random.default_rng([19, index, broken]), synthetic.Generator(tools, theta)
+    made = [g.draw(rng, f"s{i}", broken) for i in range(24)]
+
+    def features(group):
+        x, wear, _, _ = synthetic.rows(group, "wear")
+        x = np.concatenate([x, wear[:, None]], axis=1)  # wear is given: do the features fit it?
+        return np.concatenate([x, x * wear[:, None]], axis=1)
+    x = [features(v) for v in (tools, made[:16], [new], made[16:])]
+    w = [bands.weights(np.concatenate([np.full(len(t.wear), i) for i, t in enumerate(v)])) for v in (tools, made[:16])]
+    score = synthetic.ridge([(x[0], np.ones(len(x[0])), w[0]), (x[1], np.zeros(len(x[1])), w[1] / 2)], np.array([1.0]))
+    return area(score(np.concatenate(x[2:]))[0], np.arange(len(x[2]) + len(x[3])) < len(x[2]))
+
+
+def fidelity():
+    """The check promised in D-122, for the generator and for the broken one. either_way: areas below one half also mean that a tool stands out."""
+    n = len(data.load("nonastreda"))
+    with ProcessPoolExecutor(2) as pool:
+        a = list(pool.map(told_apart, [(i, b) for b in (False, True) for i in range(n)]))
+    return dict(gate={}, summary={name: dict(area=float(np.mean(v)), either_way=float(np.mean(np.maximum(v, 1 - np.array(v)))), tools=v) for name, v in (("synthetic", a[:n]), ("broken", a[n:]))})
 
 
 PENALTY = 0.1  # of the learned layer
@@ -472,7 +521,7 @@ def life_with_photo():
 
 
 BEST = "photo"
-PARTS = dict(trust=trust, synthetic=synthetic_tools, develop=develop, measure=measure, transfer=transfer, life=life_with_photo)
+PARTS = dict(trust=trust, weights=foreign_weight, synthetic=synthetic_tools, fidelity=fidelity, develop=develop, measure=measure, transfer=transfer, life=life_with_photo)
 
 
 def show_synthetic(r):
@@ -483,7 +532,7 @@ def show_synthetic(r):
 
 
 def show(part, r):
-    if part in ("develop", "measure", "transfer"):
+    if part in ("develop", "measure", "transfer", "weights", "fidelity"):
         return print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "tools")}, indent=1))
     if part == "synthetic":
         return show_synthetic(r)
