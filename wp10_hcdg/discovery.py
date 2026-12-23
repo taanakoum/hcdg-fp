@@ -94,6 +94,8 @@ def simulate(rng, kind, runs, generator="gamma", life=None):
             rows.append([wear + rng.normal(0, 4), 0.5 * bend(w) + load + rng.normal(0, 0.1),
                          0.6 * bend(w) + rng.normal(0, 0.5), -0.7 * bend(w) + rng.normal(0, 0.5),
                          0.8 * bend(w) + rng.normal(0, 0.5)])
+            if life and wear > 250 and len(rows) >= 5:
+                break  # like a real record, it ends soon after the limit; feedback can otherwise run away
         out.append(np.array(rows))
     return out
 
