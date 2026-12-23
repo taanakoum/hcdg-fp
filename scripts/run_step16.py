@@ -426,7 +426,7 @@ def comparators():
 
 def one_speed(fit, c):
     """(process, prior) in which every tool wears at the same speed, fitted like `train.fit_process`."""
-    g, narrow = dynamics.grid(c), dynamics.Hyper(rate_sd=(0.05,))
+    g, narrow = dynamics.grid(c), dynamics.Hyper(rate_sd=(0.05, 0.051))  # the grid needs two values
     grids = [(k, n) for k in train.KAPPAS for n in train.NOISES]
     tables = {t: train.grade_tables(t, c, "all passes") for t in fit}
     fits = [dynamics.fit_prior([tables[t][i] for t in fit], dynamics.Process(c, *pair), g, narrow) for i, pair in enumerate(grids)]
