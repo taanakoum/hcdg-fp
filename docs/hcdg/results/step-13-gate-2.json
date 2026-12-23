@@ -1,0 +1,438 @@
+{
+ "H3a": true,
+ "H3b": false,
+ "datasets": {
+  "nonastreda": {
+   "information": {
+    "ratio": 0.878410848283707,
+    "better": 0.7,
+    "tools": 10,
+    "interval": [
+     0.6897740003334966,
+     1.170876208071467
+    ]
+   },
+   "against_swapped": {
+    "ratio": 0.8838667084703865,
+    "better": 0.4,
+    "tools": 10,
+    "interval": [
+     0.7034656973336748,
+     1.1197021283084843
+    ]
+   },
+   "H3a": true,
+   "transfer": {
+    "1": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 10,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.36620199967284595,
+      "better": 1.0,
+      "tools": 10,
+      "interval": [
+       0.3197877040997295,
+       0.4234211870465644
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.9584690560174829,
+      "better": 0.4,
+      "tools": 10,
+      "interval": [
+       0.8552045879104244,
+       1.083742776553001
+      ]
+     },
+     "passed": false
+    },
+    "2": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 10,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.7085545833661351,
+      "better": 1.0,
+      "tools": 10,
+      "interval": [
+       0.6609120679480205,
+       0.7690451447698886
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.9435604734205326,
+      "better": 0.5,
+      "tools": 10,
+      "interval": [
+       0.8395652259773443,
+       1.0765456734633723
+      ]
+     },
+     "passed": false
+    },
+    "4": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 10,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.6262449853898636,
+      "better": 1.0,
+      "tools": 10,
+      "interval": [
+       0.5722870169063093,
+       0.6881314517250892
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.9160218968489768,
+      "better": 0.6,
+      "tools": 10,
+      "interval": [
+       0.7710461493383517,
+       1.124001990170899
+      ]
+     },
+     "passed": false
+    },
+    "8": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 10,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.7134395364416543,
+      "better": 0.9,
+      "tools": 10,
+      "interval": [
+       0.6224450938304801,
+       0.8182308222759175
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.878410848283707,
+      "better": 0.7,
+      "tools": 10,
+      "interval": [
+       0.6897740003334966,
+       1.170876208071467
+      ]
+     },
+     "passed": false
+    }
+   },
+   "H3b": false
+  },
+  "nasa": {
+   "information": {
+    "ratio": 0.8210593150446256,
+    "better": 0.6666666666666666,
+    "tools": 15,
+    "interval": [
+     0.6225311346971553,
+     1.0635720307127077
+    ]
+   },
+   "against_swapped": {
+    "ratio": 0.9056136675368068,
+    "better": 0.6,
+    "tools": 15,
+    "interval": [
+     0.6836575182223916,
+     1.2072863969081522
+    ]
+   },
+   "H3a": true,
+   "transfer": {
+    "1": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 15,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.9554327081959365,
+      "better": 0.5333333333333333,
+      "tools": 15,
+      "interval": [
+       0.8306399263626186,
+       1.0828626835027655
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.6203563797053664,
+      "better": 0.8,
+      "tools": 15,
+      "interval": [
+       0.5138486182074912,
+       0.7467741585623912
+      ]
+     },
+     "passed": false
+    },
+    "2": {
+     "against_own": {
+      "ratio": 1.0957117386871413,
+      "better": 0.13333333333333333,
+      "tools": 15,
+      "interval": [
+       1.0347489559785212,
+       1.1608350246202224
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.8207042586334918,
+      "better": 0.6,
+      "tools": 15,
+      "interval": [
+       0.6822053479634553,
+       0.9823043849820796
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.7040708818498251,
+      "better": 0.8666666666666667,
+      "tools": 15,
+      "interval": [
+       0.585889437863302,
+       0.8398330913415083
+      ]
+     },
+     "passed": false
+    },
+    "4": {
+     "against_own": {
+      "ratio": 1.0963762092657892,
+      "better": 0.26666666666666666,
+      "tools": 15,
+      "interval": [
+       1.0060486343424553,
+       1.1864525847945966
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.85206532662121,
+      "better": 0.8,
+      "tools": 15,
+      "interval": [
+       0.7313047308517262,
+       0.9854698298265918
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.8273085867775783,
+      "better": 0.8,
+      "tools": 15,
+      "interval": [
+       0.6187248158980025,
+       1.100910848601978
+      ]
+     },
+     "passed": false
+    },
+    "8": {
+     "against_own": {
+      "ratio": 0.9923336435834332,
+      "better": 0.13333333333333333,
+      "tools": 15,
+      "interval": [
+       0.9421236298102014,
+       1.0332728449509272
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.9104289223810008,
+      "better": 0.6,
+      "tools": 15,
+      "interval": [
+       0.7888738184118799,
+       1.0226278047485804
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.8147647816963512,
+      "better": 0.6666666666666666,
+      "tools": 15,
+      "interval": [
+       0.6056820468548844,
+       1.0767363945232578
+      ]
+     },
+     "passed": false
+    }
+   },
+   "H3b": false
+  },
+  "matwi": {
+   "information": {
+    "ratio": 0.8767808480601671,
+    "better": 0.625,
+    "tools": 16,
+    "interval": [
+     0.7400671634250467,
+     1.034228923102303
+    ]
+   },
+   "against_swapped": {
+    "ratio": 0.8122739193990798,
+    "better": 0.6875,
+    "tools": 16,
+    "interval": [
+     0.6911819893555039,
+     0.9525759544209706
+    ]
+   },
+   "H3a": true,
+   "transfer": {
+    "1": {
+     "against_own": {
+      "ratio": 1.0,
+      "better": 0.0,
+      "tools": 16,
+      "interval": [
+       1.0,
+       1.0
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.5160529972886568,
+      "better": 0.9375,
+      "tools": 16,
+      "interval": [
+       0.43936638779331694,
+       0.602235465019997
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.8371207751063565,
+      "better": 0.9375,
+      "tools": 16,
+      "interval": [
+       0.7719570795492879,
+       0.9050938619418047
+      ]
+     },
+     "passed": false
+    },
+    "2": {
+     "against_own": {
+      "ratio": 1.0220980227019383,
+      "better": 0.375,
+      "tools": 16,
+      "interval": [
+       0.949731078964946,
+       1.1102732203107109
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.9752573893697971,
+      "better": 0.4375,
+      "tools": 16,
+      "interval": [
+       0.8841246082628897,
+       1.0750268397223344
+      ]
+     },
+     "against_exposure": {
+      "ratio": 1.038338118524083,
+      "better": 0.5,
+      "tools": 16,
+      "interval": [
+       0.8985357542479798,
+       1.2308683300906325
+      ]
+     },
+     "passed": false
+    },
+    "4": {
+     "against_own": {
+      "ratio": 1.0299735323626626,
+      "better": 0.375,
+      "tools": 16,
+      "interval": [
+       0.9611690317866163,
+       1.1206157536502048
+      ]
+     },
+     "against_pooled": {
+      "ratio": 1.0568583781078862,
+      "better": 0.4375,
+      "tools": 16,
+      "interval": [
+       0.9214480107011864,
+       1.2259690870972193
+      ]
+     },
+     "against_exposure": {
+      "ratio": 1.037618142162996,
+      "better": 0.5625,
+      "tools": 16,
+      "interval": [
+       0.872870854436178,
+       1.2765390107137173
+      ]
+     },
+     "passed": false
+    },
+    "8": {
+     "against_own": {
+      "ratio": 1.0342081212013647,
+      "better": 0.1875,
+      "tools": 16,
+      "interval": [
+       0.9713834379635153,
+       1.1127219482253765
+      ]
+     },
+     "against_pooled": {
+      "ratio": 0.8967137399975351,
+      "better": 0.625,
+      "tools": 16,
+      "interval": [
+       0.7946222566167375,
+       1.0162106818543075
+      ]
+     },
+     "against_exposure": {
+      "ratio": 0.9067738735776446,
+      "better": 0.625,
+      "tools": 16,
+      "interval": [
+       0.7474605672274173,
+       1.1046623118671726
+      ]
+     },
+     "passed": false
+    }
+   },
+   "H3b": false
+  }
+ }
+}
