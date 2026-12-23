@@ -18,6 +18,6 @@ git -c core.autocrlf=false submodule update --init
 git -C external/HMM-model config core.autocrlf false
 git -C external/HMM-model config remote.origin.pushurl DISABLED-read-only-submodule
 uv venv --python 3.11 .venv
-uv pip install --python .venv/Scripts/python.exe -r requirements.lock
+uv pip install --python .venv/Scripts/python.exe -r requirements.lock -r requirements-step13.txt
 .venv/Scripts/python.exe -B -m pytest -n 4
 ```

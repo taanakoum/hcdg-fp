@@ -19,5 +19,3 @@ pytest-xdist
 hypothesis
 tigramite==5.2.10.1  # PCMCI+, J-PCMCI+, LPCMCI (step 9 candidates only)
 dcor==0.7  # distance correlation for the GPDC test
-mantis-tsfm==1.1.0  # force tokens (step 13)
-einops==0.8.1  # needed by mantis-tsfm

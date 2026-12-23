@@ -110,6 +110,9 @@ someone does.
 34. **The same reading can have different causes** (step 14: load raised by depth of cut speeds up wear in NASA; load differences between Nonastreda
     tools at one setting do not act the same way, and borrowing the effect made forecasts 43% to 84% worse). Rule: borrow the effect of what was
     set, not of a sensor value that follows from it, unless the target dataset confirms it.
+35. **A later step touched what an earlier step had sealed or guarded** (step 13 edited `requirements.lock`, whose hash is in the release; step 14
+    imported the discovery code in a script that makes forecasts). Both were found only by the full test suite at the end. Rule: run
+    `test_step10_release.py`, `test_discovery_disabled.py` and `test_repository.py` with the first commit of a branch, and put additions in new files.
 
 ## Maintaining this file
 

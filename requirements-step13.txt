@@ -1,0 +1,3 @@
+# Added after the sealed release, whose hashes cover requirements.lock. Install on top of it.
+mantis-tsfm==1.1.0  # force tokens (step 13)
+einops==0.8.1  # needed by mantis-tsfm
