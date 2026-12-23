@@ -135,3 +135,19 @@ targets. H4d: one method passes the screen; the load edge is not found. No outer
 
 Note: `screen` and `graph` were run from `run_step14` at `f824fc3`. They are now parts of `run_discovery`, because no script that makes forecasts may
 import the discovery code; `graph` was run again from there with the same result. Seeds of the simulated datasets: [replicate, length of graph and version name].
+
+### 2026-12-23, step 13: time series, vision and text across datasets
+
+| Command | Output | Data | Seed |
+|---|---|---|---|
+| `extract_common series photos text mantis` | `data/common/*.npz` (digests in `results/step-13-audit.json`) | recordings and photos of Nonastreda, MATWI, NASA | none |
+| `run_step13 audit` | `results/step-13-audit.json` | counts only | none |
+| `run_step13 read`, `gate` at `a0775b4` | `results/step-13-read.json`, `step-13-gate.json` (round one) | 41 tools, each left out | labelled tools: [16, dataset, tool, tools, draw] |
+| `run_step13 read-2`, `gate-2`, fixed at `4c23d06` | `results/step-13-read-2.json`, `step-13-gate-2.json` (round two, last) | same | same |
+| `run_step13 forecast` | `results/step-13-forecast.json` (round one) | 29 tools with a known life | reference tools of step 11: [13, dataset, tool, tools, draw] |
+| `run_step13 forecast-2` at `a3fb9b2` | `results/step-13-forecast-2.json` (round two) | same | same |
+| `run_step13 reading-error` | `results/step-13-reading-error.json` (diagnosis) | from the two files above | none |
+| `run_step13 text`, `mantis` | `results/step-13-text.json`, `step-13-mantis.json` | as round one | as round one |
+
+H3a passed in round two only, H3b and H3c not passed. The Nonastreda wear grades of all ten tools were used, each tool left out in turn; no outer
+forecast was scored.

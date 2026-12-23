@@ -71,7 +71,8 @@ Load, its share at 50 to 100 Hz, vibration, sound and wear, 238 readings of 18 M
 | Shape and scatter of the wear process | NASA, MATWI (step 11) | yes: error 0.126 against 0.145 with two reference tools |
 | Effect of the settings on wear | NASA | cannot: the settings never change |
 | Effect of load on wear | NASA, MATWI | no, it harms |
-| How sensors and photos show wear | MATWI, NASA (step 13) | see `step-13.md` |
+| How sensors and photos show wear | MATWI, NASA (step 13) | no: borrowed reading weights make it worse with 1 to 4 labelled tools |
+| How far a reading can be trusted | MATWI, NASA (step 13) | no: it assumes four times the error that Nonastreda's readings have |
 
 To learn effects of the settings for Nonastreda, its own machine has to run a few tools at other settings: at least two depths and two speeds,
 planned so that they do not go together, with two tools at each combination (eight tools).

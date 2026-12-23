@@ -77,3 +77,14 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Effects of the settings help Nonastreda | Impossible with these data: all its tools have one setting |
 | The effect of load on wear carries over to Nonastreda | Not supported: borrowing it raises the error by 84% and 43% |
 | Causal discovery finds load as a cause of wear on real readings | Not supported: found in 1 of 18 runs, by a method with low power for this edge |
+
+### 2026-12-23, after step 13 (three modalities, three datasets; tools scored twice)
+
+| Claim | Status |
+|---|---|
+| The same pipeline runs on all three datasets | Supported: one extraction, one set of features and encoders. NASA has no photos |
+| Sensors and photos read wear better than the clock | Exploratory: 12% (Nonastreda), 12% (MATWI), 18% (NASA) less error with eight labelled tools, in round two only; all intervals include no gain |
+| Reading weights transfer between machines | Not supported in either direction or round |
+| Works on a new dataset without any labelled tool | Refuted here: worse than a constant in all three datasets |
+| Sensors improve life forecasts | Nonastreda: 17% and 10% less error, intervals [0.71, 1.00] and [0.76, 1.03]. MATWI: no. NASA: worse. Gate H3c not passed |
+| Text adds information to its sources | Not supported with eight labelled tools; 4% to 7% less error with two in Nonastreda and MATWI |

@@ -4,6 +4,8 @@ A small probabilistic model of cutting-tool wear and tool-specific wear rate (HC
 compared with the existing WP09 pipeline, which is included as a read-only submodule.
 
 - **Result and release package: [docs/hcdg/release/README.md](docs/hcdg/release/README.md)**
+- After the release, other datasets and three modalities: [step 11](docs/hcdg/progress/step-11.md) (wear), [step 13](docs/hcdg/progress/step-13.md)
+  (sensors, photos, text), [step 14](docs/hcdg/progress/step-14.md) (causes)
 - Plan and current scope: [PLAN.md](PLAN.md)
 - Working rules: [CLAUDE.md](CLAUDE.md)
 - Design source: [docs/handbook/](docs/handbook/)
