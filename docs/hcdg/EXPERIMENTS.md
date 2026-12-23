@@ -85,3 +85,12 @@ are not results of this model and were not used in any choice.
 | `scripts.run_final`, before the photo guard | `step-09-final-no-photo-guard.json` | 90 inner | none |
 | `scripts.run_final` | `step-09-final.json` | 90 inner | none |
 | `scripts.run_outages` | `step-09-outages.json` | 40 inner pairs, 28 views | views: tool and view name |
+### 2026-12-23, step 10: sealed outer evaluation
+
+| Run | Output | Splits | Seed |
+|---|---|---|---|
+| `scripts.predict_outer`, commit `80ab16b` | `data/predictions/` | 10 outer | none |
+| `scripts.score_outer` | `results/step-10-outer.json` | 10 outer | tool bootstrap of WP09: 0 |
+| `scripts/recompute_outer.py`, separate process | `results/step-10-recomputed.json` | 10 outer | none |
+
+Exposure record: this is the first and only time outer scores of HCDG-FP were computed. The outer labels had been read four times before by the HMM project.

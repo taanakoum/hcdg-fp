@@ -36,16 +36,18 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 9. Combinations, robustness training, variants | I.7, I.8 | done | `progress/step-09.md`, `CANDIDATES.md`. Pretraining, alignment, attention and joint training not run: the adapters they build on were not admitted (D-057) |
 | G3 and G4 | 13.4 | passed on inner splits | D-075, D-078. G4 uses a documented new set of 27 views; WP09 cannot be rerun on it |
 | Every graph and algorithm the owner listed | Owner, D-048 | done | `CANDIDATES.md`, 32 rows with a result each |
-| 10. Sealed predictions, independent recomputation | Section 22 | open | Outer forecasts are locked until then |
+| 10. Sealed predictions, independent recomputation | Section 22 | done | `data/predictions/SEAL.json`, `tests/test_step10_release.py`, `results/step-10-recomputed.json` |
 | Labels never reach runtime code | Task 3 | done, re-tested each step | Label files blocked during the event build |
 | Future changes leave earlier results identical | Task 3 | done | Event tables: `tests/test_hcdg_clock.py`. Forecasts: `tests/test_hcdg_filter.py` |
 | Transforms fitted on allowed tools only | Task 3 | done | `test_heads_and_calibration_never_see_the_forecast_tool` |
 | Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
-| First passage reported separately from mixture | 13.3 | open | Ours is one distribution; WP09's stored files hold the mixture only |
+| First passage reported separately from mixture | 13.3 | partly | Ours is one distribution; WP09's stored files hold the mixture only |
 | Package modules named as in section 15 | Task 2 | done | `wp10_hcdg/` |
 | Every unit test listed in section 15 | Task 2 | partly | Table below |
 | Append-only logs | Task 3 | done | |
-| Release package, I.10 checklist, section 18 comparison | Task 6 | open | |
+| Release package, I.10 checklist, section 18 comparison | Task 6 | done | `release/README.md` |
+| G5 discovery | 13.4 | not passed | Reported as an exploratory negative (D-064) |
+| G6 transfer, G7 new tools | 13.4 | open | Outside the core build; need other data |
 
 ## Unit tests listed in section 15
 

@@ -38,3 +38,11 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | More robust than A1rwWF to missing sources | Lower mean and worst error over different sets of views; no paired test possible (D-078) |
 | Causal discovery finds the cause of fast wear | Not supported: no method passes the simulation screen at this sample size (D-064) |
 | Latent states can be recovered from ten tools | Not supported in simulation (D-066) |
+| Added 2026-12-23 after step 10, outer tests, sealed at `ce39342` | Status |
+|---|---|
+| Lower error than A1rwWF | 352 against 503 s, 8 of 10 tools, 95% interval [-318, +6] s: likely, not certain (`step-10-outer.json`) |
+| Lower error than elapsed life | Supported: 352 against 701 s, interval [-658, -43] s, 7 of 10 tools |
+| 90% intervals are calibrated | Not supported tool by tool: 90% on average, but 100% on eight tools, 80% on T1 and 16% on T10, the longest-lived one |
+| Force improves the forecast | Supported: 210 s less error than without it, interval [-369, -50] s |
+| Photos improve the forecast | Error: not supported (345 s without them). Intervals: supported, better score on 10 of 10 tools |
+| Confirmed on independent tools | Not tested |

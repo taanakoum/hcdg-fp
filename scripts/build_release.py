@@ -67,15 +67,15 @@ def errors_by_tool(r):
     for i, t in enumerate(tools):
         values = [r["models"][n]["per_tool"][t]["mae"] for n in ("final", "A1rwWF", "elapsed life")]
         ax.plot([min(values), max(values)], [i, i], color=GRID, lw=2, zorder=1)
-    for n, marker in (("elapsed life", "D"), ("A1rwWF", "s"), ("final", "o")):
-        ax.scatter([r["models"][n]["per_tool"][t]["mae"] for t in tools], range(len(tools)), s=64, marker=marker, color=COLOURS[n],
+    for n, marker, up in (("elapsed life", "D", -0.13), ("A1rwWF", "s", 0.13), ("final", "o", 0)):  # apart where values meet
+        ax.scatter([r["models"][n]["per_tool"][t]["mae"] for t in tools], np.arange(len(tools)) + up, s=64, marker=marker, color=COLOURS[n],
                    edgecolor="white", lw=1.5, label=NAMES[n], zorder=3)
     ax.set_yticks(range(len(tools)), [short(t) for t in tools])
     ax.set_xlim(left=0)
     ax.set_xlabel("Mean absolute error of remaining life (s)", color=MUTED)
-    ax.set_title("Outer tests: error for each tool, trained on the other nine", loc="left", color=INK, fontsize=11)
+    ax.set_title("Outer tests: error for each tool, trained on the other nine", loc="left", color=INK, fontsize=11, pad=28)
     handles, labels = ax.get_legend_handles_labels()
-    ax.legend(handles[::-1], labels[::-1], frameon=False, labelcolor=MUTED, loc="lower right")
+    ax.legend(handles[::-1], labels[::-1], frameon=False, labelcolor=MUTED, loc="lower left", bbox_to_anchor=(-0.02, 1.0), ncol=3)
     save(fig, "errors_by_tool.png")
 
 
@@ -87,27 +87,30 @@ def reliability(r):
         d = r["reliability"][n]
         ax.plot(d["levels"], d["observed"], color=COLOURS[n], lw=2, marker="o", ms=5, markeredgecolor="white", label=NAMES[n])
     ax.set(xlim=(0, 1), ylim=(0, 1), aspect="equal")
-    ax.set_xlabel("Forecast probability of failure before the true time", color=MUTED)
-    ax.set_ylabel("Share of queries (tools weighted equally)", color=MUTED)
+    ax.set_xlabel("Forecast probability that failure comes by a given time", color=MUTED)
+    ax.set_ylabel("How often it had come by then (tools weighted equally)", color=MUTED)
     ax.set_title("Calibration on the outer tests\n(dashed line: perfect)", loc="left", color=INK, fontsize=11)
     ax.legend(frameon=False, labelcolor=MUTED, loc="upper left")
     save(fig, "calibration.png")
 
 
 def outages(r):
+    line = r["models"]["elapsed life"]["mae"]
     names = sorted(r["views"], key=lambda v: r["views"][v]["mae"], reverse=True)
     fig, ax = axes(8.4, 8.4)
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.barh(range(len(names)), [r["views"][v]["mae"] for v in names], height=0.62, color=COLOURS["final"])
     for i, v in enumerate(names):
         m = r["views"][v]
-        ax.text(m["mae"] + 8, i, f"{m['mae']:.0f}   ({100 * m['coverage90']:.0f}%)", va="center", color=INK, fontsize=8)
-    line = r["models"]["elapsed life"]["mae"]
-    ax.axvline(line, color=MUTED, lw=1.5, ls=(0, (4, 3)))
-    ax.text(line, len(names) - 0.3, f"elapsed life {line:.0f}", color=MUTED, fontsize=8, ha="center", va="bottom")
+        ax.text(m["mae"] - 8, i, f"{m['mae']:.0f}", va="center", ha="right", color="white", fontsize=8)
+        ax.text(line + 60, i, f"{100 * m['coverage90']:.0f}%", va="center", ha="center", color=INK, fontsize=8)
+    ax.plot([line, line], [-0.6, len(names) - 0.4], color=MUTED, lw=1.5, ls=(0, (4, 3)))
+    ax.text(line - 8, len(names) - 0.3, f"elapsed life {line:.0f}", color=MUTED, fontsize=8, ha="right", va="bottom")
+    ax.text(line + 60, len(names) - 0.3, "90% interval\ncovers", color=MUTED, fontsize=8, ha="center", va="bottom")
     ax.set_yticks(range(len(names)), names, fontsize=8)
-    ax.set_xlim(0, max(m["mae"] for m in r["views"].values()) * 1.18)
-    ax.set_xlabel("Mean absolute error of remaining life (s); in brackets, coverage of the 90% interval", color=MUTED)
+    ax.set_xlim(0, line + 110)
+    ax.set_ylim(-0.8, len(names) + 0.9)
+    ax.set_xlabel("Mean absolute error of remaining life (s)", color=MUTED)
     ax.set_title("Outer tests with lost, late or corrupted data", loc="left", color=INK, fontsize=11, pad=18)
     save(fig, "outages.png")
 

@@ -83,6 +83,13 @@ someone does.
 22. **A number in a decision came from a throwaway script and could not be reproduced exactly** (D-044: 407 against 444 s). Rule: a
     figure enters `DECISIONS.md` only from a results file that a committed script writes.
 
+23. **The scorer failed on the sealed forecasts** (step 10) because it had never been run on a file of that kind. Rule: before sealing, run
+    forecast, seal, scorer and recomputation end to end on an inner split. After sealing only the scorer may change, and the change is reported.
+24. **The seal records the commit at the end of the run.** Rule: do not commit while the outer run is going.
+
+25. **Average coverage of 90% hid a tool with 16%** (step 10; already 41% in the inner results, and overlooked). Rule: read the coverage of every
+    tool before a gate is called passed, and look first at the tools with the shortest and longest lives.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

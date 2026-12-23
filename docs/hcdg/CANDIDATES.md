@@ -17,7 +17,7 @@ the forecast model. "Simulation only" is the handbook's own limit for that metho
 | G-7 | G3, feedback wear - load - wear | 9.2 a | Wear speeds itself up: Gamma process on a transformed wear scale | tested, not admitted: 388-394 s against 388 s (`results/step-09-structure.json`) |
 | G-8 | G_disc, learned graph | 9.2, 9.3 | Stable edges of the methods below, used as parents of the wear rate | tested: no method passed the screen, so it adds no edge; the edges proposed anyway gave no gain (D-059 c, D-064) |
 | G-9 | G_NN, fixed-topology neural graph | 9.2 d | Same inputs and similar parameter count as G_disc | tested, not admitted: 446 s against 388 s (`results/step-09-life.json`) |
-| G-10 | End-to-end diagram | 3.4 | Every box is a module; checked in the release documentation | checked box by box in step 10 |
+| G-10 | End-to-end diagram | 3.4 | Every box is a module; checked in the release documentation | done: every box has its module (`progress/step-10.md`) |
 
 ## Causal discovery
 
