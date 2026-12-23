@@ -10,6 +10,7 @@ Where the owner later changed an instruction, the later one applies and is liste
 | Inner folds 7 fit, 1 monitor, 1 validation (2.3) | Inner leave-one-out on 9 training tools; the 4 registered rotations are also scored | D-005 |
 | Run arm A from the submodule (2.4) | Reuse its stored forecasts | D-004 |
 | Stop after each step (2, 5) | Continue; stop for failed gates, blocked actions and owner decisions | D-019 |
+| Stop and simplify when a gate fails (3) | If G3 fails: diagnose, then test discovery and other model families on one seed, inner splits only | D-043 |
 | 10 x 4 x 3-seed runs (4) | The core is deterministic; three seeds for neural variants only | PLAN.md |
 
 ## Requirements
@@ -39,7 +40,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Transforms fitted on allowed tools only | Task 3 | done | `test_heads_and_calibration_never_see_the_forecast_tool` |
 | Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
 | First passage reported separately from mixture | 13.3 | open | Ours is one distribution; WP09's stored files hold the mixture only |
-| Package modules named as in section 15 | Task 2 | partly | All except discovery |
+| Package modules named as in section 15 | Task 2 | done | `wp10_hcdg/` |
 | Every unit test listed in section 15 | Task 2 | partly | Table below |
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | open | |

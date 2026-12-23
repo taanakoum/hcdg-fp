@@ -51,6 +51,9 @@ Together they give the current state, open questions and next step.
 
 ## Gates and honesty
 - Gates G0-G7 (handbook 13.4) are hard stops: stop, report, propose a simplification. Do not tune around one.
+- Exception by the owner, 23 December 2026 (D-043): if G3 fails, diagnose why and test discovery, deep, probabilistic
+  and physics-informed variants on one seed, step by step. Inner splits only; write each candidate and its rule in
+  `DECISIONS.md` before scoring it, and its result after. The outer tests stay sealed until one final model is fixed.
 - Keep the smallest model that passes. Keep failed ablations. If a baseline wins, say where and by how much.
 - Never invent or extrapolate a number. Every claim cites the run, config and commit that produced it.
 - Tests only get stronger. A bug fix adds a test that fails before it and passes after it.

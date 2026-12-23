@@ -50,6 +50,8 @@ someone does.
 
 11. **Two background commands shared one cache, and one ended by deleting it** (step 6).
     Rule: never chain cleanup onto a command that may outlive its timeout.
+    It came back in step 9: two workers wrote the same cache file and a third read it half-written.
+    Rule: write to a temporary name and `os.replace` it, and remove duplicate jobs before starting a pool.
 12. **The best candidate was the largest one offered** (step 6, process dispersion).
     Rule: after every selection check whether the choice sits at the edge of its range; extend, re-run, keep both.
 
@@ -57,6 +59,29 @@ someone does.
     split before starting ninety.
 14. **Listing a results file printed outer-test scores of the baseline** (step 8). Rule: read only the `inner` keys of WP09's
     metric files.
+
+15. **One missing row silently switched off a whole input** (step 9): its NaN spread through the principal components and was then
+    read as "average photo". Rule: two different settings with identical scores are a bug until shown otherwise.
+16. **A patch in one pool job stayed active in the next job of the same worker** (step 9). Rule: restore every patched name in the
+    job itself, and run each control twice in different order when a number looks familiar.
+17. **A slow run was slow for a trivial reason** (step 9: label files re-read 5,000 times). Rule: profile one unit of work before
+    putting a loop in the background.
+
+## Judging a result
+
+18. **A sensor can fail as a reading of the state and still predict the outcome** (step 9: force says little about wear but much about
+    total life). Rule: before dropping a source, test it against the outcome directly, not only through the state.
+19. **A jump in accuracy is a claim to attack.** Rule: exchange the source between tools and refit (200 times), look for recording
+    differences between tools, and find which descriptors carry the signal. A choice made after looking inside is a sensitivity
+    result, not the model.
+20. **Within one tool, remaining life and exposure add up to a constant** (step 9). Rule: evidence on remaining life can only be
+    calibrated between tools; its effective sample size is the number of tools.
+
+21. **A corrupted input was worse than a missing one** (step 9): dark, blurred photos read as a fresh tool, 2,977 s of error with 54%
+    coverage. Rule: every sensor head needs a check that its input lies within the range it was trained on, and every robustness
+    study needs a corruption that is not flagged. First built for force only; the photo heads needed it just as much.
+22. **A number in a decision came from a throwaway script and could not be reproduced exactly** (D-044: 407 against 444 s). Rule: a
+    figure enters `DECISIONS.md` only from a results file that a committed script writes.
 
 ## Maintaining this file
 
