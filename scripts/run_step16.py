@@ -1,10 +1,10 @@
 """Comparisons the handbook asks for around the final model, on inner splits only (step 16, D-127, D-128).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators
+    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators|rates
 
 late: photos dated at arrival instead of origin. records: wear with and without force, and the warning flags.
 errors: law of a reading's error. comparators: Kaplan-Meier, robust slope, naive product, discrete hazard.
-None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
+rates: one speed of wear for all tools (D-129). None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
 """
 
 import json
@@ -24,7 +24,7 @@ from scripts.run_life import FORCE
 from scripts.run_outages import KEEP, photo_view
 from scripts.run_robustness import chosen, fallbacks
 from scripts.run_structure import slim
-from wp10_hcdg import calibration, heads, record, train
+from wp10_hcdg import calibration, dynamics, heads, record, train
 from wp10_hcdg import eval as ev
 from wp10_hcdg.adapters import baselines, source
 from wp10_hcdg.eval import BIN_EDGES
@@ -375,7 +375,42 @@ def comparators():
                 final_minus={n: {q: ev.paired(m["final model"], m[n], q) for q in ("mae", "interval_score", "log_score")} for n in m if n != "final model"})
 
 
-PARTS = dict(late=late, records=records, errors=errors, comparators=comparators)
+def one_speed(fit, c):
+    """(process, prior) in which every tool wears at the same speed, fitted like `train.fit_process`."""
+    g, narrow = dynamics.grid(c), dynamics.Hyper(rate_sd=(0.05,))
+    grids = [(k, n) for k in train.KAPPAS for n in train.NOISES]
+    tables = {t: train.grade_tables(t, c, "all passes") for t in fit}
+    fits = [dynamics.fit_prior([tables[t][i] for t in fit], dynamics.Process(c, *pair), g, narrow) for i, pair in enumerate(grids)]
+    best = max(range(len(grids)), key=lambda i: fits[i].log_evidence)
+    rate = fits[best].p.sum(axis=1)
+    p = np.zeros_like(fits[best].p)
+    p[np.searchsorted(np.cumsum(rate), 0.5)] = fits[best].p.sum(axis=0)
+    return dynamics.Process(c, *grids[best]), replace(fits[best], p=p)
+
+
+def fixed(job):
+    """Forecasts of one split with one speed for all tools, without force."""
+    def run():
+        split, _, _, fitted = setup(*job)
+        process, prior = one_speed(split.fit, chosen()[job[0]][1])
+        return slim(train.Online(train.Forecaster(process), prior, fitted, job[1]).run())
+    return job, kept(CACHE / f"one-speed-{job[0]}-{job[1].split('/')[1]}.pkl", run)
+
+
+def rates():
+    y, splits, scores = ev.truth(), {(s.fold, s.predict): s for s in train.splits("inner", True)}, {}
+    done = pool_map(fixed, pairs())
+    for k, s in splits.items():
+        own = pickle.loads((KEEP / f"{k[0]}-{k[1].split('/')[1]}.pkl").read_bytes())["clean"]
+        for n, f in (("own speed", own), ("one speed", done[k])):
+            scores.setdefault(n, {})[k] = ev.tool_scores(train.add_life(f, s.fit, k[1], FORCE), y[k[1]])
+            scores.setdefault(n + ", without force", {})[k] = ev.tool_scores(f, y[k[1]])
+    m = {n: ev.equal_tool(v) for n, v in scores.items()}
+    return dict(scope="40 paired inner splits", models=m, own_minus_one={e or "with force": {q: ev.paired(m["own speed" + e], m["one speed" + e], q) for q in ("mae", "log_score")}
+                                                                          for e in ("", ", without force")})
+
+
+PARTS = dict(late=late, records=records, errors=errors, comparators=comparators, rates=rates)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or PARTS:
@@ -383,6 +418,6 @@ if __name__ == "__main__":
         (RESULTS / f"step-16-{name}.json").write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8", newline="\n")
         for n, v in r.get("models", {}).items():
             print(f"{n:48s}", {k: round(x, 3) for k, x in v.items() if isinstance(x, float)})
-        for key in ("arrival_minus_origin", "minus_constant", "final_minus", "wear_um", "with_minus_without_force", "flags"):
+        for key in ("arrival_minus_origin", "minus_constant", "final_minus", "wear_um", "with_minus_without_force", "flags", "own_minus_one"):
             if key in r:
                 print(key, json.dumps(r[key], default=str)[:6000])
