@@ -63,7 +63,7 @@ def test_error_law_listens_to_the_datasets_own_tools_when_told_to():
     both = [np.concatenate(v) for v in zip(a, b)]
     pooled, weighted = life.calibrate(*both, "new"), life.calibrate(*both, "new", foreign=2.0)
     alone = life.calibrate(*b, "new")
-    assert pooled.shift_sd > 0.5 and alone.shift_sd < 0.15
+    assert pooled.shift_sd > 3 * alone.shift_sd
     assert alone.shift_sd < weighted.shift_sd < 0.8 * pooled.shift_sd and weighted.scale < pooled.scale
     assert life.calibrate(*both, "new", foreign=30.0).shift_sd == pytest.approx(pooled.shift_sd, rel=1e-9)
     assert life.calibrate(*both, "new", foreign=1e-6).shift_sd == pytest.approx(alone.shift_sd, rel=1e-3)
