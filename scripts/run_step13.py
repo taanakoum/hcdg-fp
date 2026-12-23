@@ -5,6 +5,7 @@
 Writes docs/hcdg/results/step-13-<part>.json.
 """
 
+import dataclasses
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -13,8 +14,9 @@ from functools import lru_cache
 import numpy as np
 from scipy.stats import spearmanr
 
+from scripts import run_fleet
 from scripts.run_heads import RESULTS
-from wp11_fleet import sensors, signals
+from wp11_fleet import data, life, model, sensors, signals
 from wp11_fleet.data import DATASETS
 
 WORKERS = 3
@@ -23,6 +25,7 @@ ARMS = ("own", "zero", "pooled", "shared")
 EVIDENCE = [k for k in sensors.INPUTS if k != "exposure"]
 VISUAL = ("nonastreda", "matwi")  # datasets with all three modalities
 MARGIN, MOST = 0.05, 0.6
+LIFE = ("none", "own", "shared", "swapped", "measured")  # what the forecast knows about the new tool
 
 
 def write(part, r):
@@ -165,8 +168,129 @@ def gate():
     return dict(H3a=all(out[d]["H3a"] for d in VISUAL), H3b=all(out[d]["H3b"] for d in VISUAL), datasets=out)
 
 
+def full_name(tool):
+    return tool.name if "/" in tool.name else f"{tool.dataset}/{tool.name}"
+
+
+def between(rows, tool, log_wear, n=None):
+    """Sensor readings of a tool at its first n wear readings: the median over the passes since the previous one."""
+    i = np.flatnonzero((rows.tool == full_name(tool)) & rows.use)
+    s = np.asarray(tool.exposure[:n])
+    slot = np.searchsorted(s, rows.exposure[i] - 1e-9 * s[-1])
+    return np.array([np.median(v) if len(v := log_wear[i[slot == j]]) else np.nan for j in range(len(s))])
+
+
+def source_errors(job):
+    """Readings of every source tool by a head that did not see it, for the error law."""
+    target, alpha = job
+    rows, y = sensors.load()
+    sources, out = source_tools(target), []
+    fleet = {full_name(t): t for d in DATASETS if d != target for t in data.load(d)}
+    a = int(np.abs(sensors.ALPHAS - alpha).argmin())
+    for name in sources:
+        if name in fleet:
+            train = sensors.labelled(rows, y, [u for u in sources if u != name])
+            out.append((fleet[name], between(rows, fleet[name], sensors.fit_predict(rows, y, "all", train)[a])))
+    return target, out
+
+
+def error_law(pairs, target):
+    """pairs: (tool, left-out readings)."""
+    z, y, tool, dataset = [], [], [], []
+    for t, v in pairs:
+        ok = np.isfinite(v)
+        if ok.sum() >= 2:
+            z.append(v[ok])
+            y.append(np.array(t.wear)[ok] * data.LIMIT_UM[t.dataset] / 100)
+            tool += [full_name(t)] * ok.sum()
+            dataset += [t.dataset] * ok.sum()
+    return life.calibrate(np.concatenate(z), np.concatenate(y), np.array(tool), np.array(dataset), target)
+
+
+def life_tool(job):
+    dataset, index, alpha, errors = job
+    rows, y = sensors.load()
+    everything = data.load(dataset)
+    t = everything[index]
+    pool = [r for i, r in enumerate(everything) if i != index and r.endpoint is not None]
+    n = sum(s < t.endpoint for s in t.exposure)
+    s, g = t.exposure[:n], model.grid()
+    donor = pool[index % len(pool)]
+    fits, evidences, keys, laws = [], [], [], []
+    for k in (2, 4):
+        for d in range(run_fleet.DRAWS[k]):
+            seed = [13, DATASETS.index(dataset), index, k, d]  # the draws of step 11
+            chosen = [pool[i] for i in np.random.default_rng(seed).choice(len(pool), min(k, len(pool)), replace=False)]
+            fit = model.fit(chosen, run_fleet.population(dataset, True), np.random.default_rng(seed))
+            for arm in ("none", "own", "shared"):
+                if arm == "none":
+                    fits.append(fit), evidences.append(None), keys.append((k, d, "none"))
+                    continue
+                r = sensors.read(rows, y, "all", arm, dataset, [full_name(c) for c in chosen], source_tools(dataset), alpha)
+                law = error_law([(c, between(rows, c, r.left_out)) for c in chosen] + errors, dataset)
+                laws.append(dict(k=k, draw=d, arm=arm, **law.record()))
+                fits.append(fit), evidences.append(life.evidence(law, between(rows, t, r.log_wear, n), dataset, g.wear)), keys.append((k, d, arm))
+                if arm == "shared":
+                    v = between(rows, donor, r.log_wear)
+                    v = np.concatenate([v, np.full(max(n - len(v), 0), np.nan)])[:n]
+                    fits.append(fit), evidences.append(life.evidence(law, v, dataset, g.wear)), keys.append((k, d, "swapped"))
+    hidden = dataclasses.replace(t, exposure=(), wear=(), endpoint=None)
+    out = [dict(dataset=dataset, tool=t.name, k=k, draw=d, arm=arm, **run_fleet.scores(v, s, t.endpoint))
+           for (k, d, arm), v in zip(keys, life.forecast(hidden, fits, s, evidences))]
+    plain = [(f, key) for f, key in zip(fits, keys) if key[2] == "none"]
+    for (_, (k, d, _)), v in zip(plain, model.forecast(hidden, [f for f, _ in plain], s, t.wear[:n])):
+        out.append(dict(dataset=dataset, tool=t.name, k=k, draw=d, arm="measured", **run_fleet.scores(v, s, t.endpoint)))
+    return out, [dict(dataset=dataset, tool=t.name, **v) for v in laws]
+
+
+def forecast():
+    alphas = json.loads((RESULTS / "step-13-read.json").read_text(encoding="utf-8"))["source_alpha"]
+    with ProcessPoolExecutor(WORKERS) as pool:
+        errors = dict(pool.map(source_errors, [(d, alphas[f"{d}, all"]) for d in DATASETS]))
+        jobs = [(d, i, alphas[f"{d}, all"], errors[d]) for d in DATASETS for i, t in enumerate(data.load(d)) if t.testable]
+        done = list(pool.map(life_tool, jobs, chunksize=1))
+    rows = [r for v, _ in done for r in v]
+    return dict(summary=life_summary(rows), gate=life_gate(rows), rows=rows, error_laws=[r for _, v in done for r in v])
+
+
+def life_by_tool(rows, dataset, k, arm, what="error"):
+    out = {}
+    for r in rows:
+        if (r["dataset"], r["k"], r["arm"]) == (dataset, k, arm):
+            out.setdefault(r["tool"], []).append(r[what])
+    return {t: float(np.mean(v)) for t, v in out.items()}
+
+
+def life_summary(rows):
+    out = {}
+    for d in DATASETS:
+        for k in (2, 4):
+            b = out[f"{d}, {k}"] = {}
+            for arm in LIFE:
+                cover = life_by_tool(rows, d, k, arm, "coverage")
+                b[arm] = {w: float(np.mean(list(life_by_tool(rows, d, k, arm, w).values()))) for w in ("error", "bias", "coverage", "width", "interval_score")}
+                b[arm] |= dict(worst_coverage=min(cover.values()), worst_tool=min(cover, key=cover.get))
+            for other in ("none", "own", "swapped", "measured"):
+                b[f"shared against {other}"] = compare(life_by_tool(rows, d, k, "shared"), life_by_tool(rows, d, k, other))
+    return out
+
+
+def life_gate(rows):
+    s, out = life_summary(rows), {}
+    for d in DATASETS:
+        for k in (2, 4):
+            b = s[f"{d}, {k}"]
+            out[f"{d}, {k}"] = dict(better=b["shared against none"]["ratio"] <= 1 - MARGIN, coverage=b["shared"]["worst_coverage"] >= 0.5)
+    return dict(H3c=all(all(out[f"{d}, {k}"].values()) for d in VISUAL for k in (2, 4)), checks=out)
+
+
 def show(part, r):
-    if part == "read":
+    if part == "forecast":
+        for key, b in r["summary"].items():
+            print(key, {a: {w: v if isinstance(v, str) else round(v, 3) for w, v in b[a].items()} for a in LIFE})
+            print("   ", {a: (round(v["ratio"], 3), f"{v['better']:.0%} of {v['tools']}") for a, v in b.items() if " against " in a})
+        print(json.dumps(r["gate"]))
+    elif part == "read":
         for d in DATASETS:
             print(d)
             for k in (0, *DRAWS):
