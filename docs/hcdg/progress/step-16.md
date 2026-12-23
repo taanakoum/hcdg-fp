@@ -41,3 +41,9 @@ No outer score was computed. The sealed files, the configuration and the submodu
 - **Pairing with A1rwW+M3:** its forecasts are on the cluster.
 - **Not run:** GRU-D, CT-HMM, the neural variants I.7 B to H, a preregistration for new tools.
 - **Only new tools can settle** the individual speed, the error law and the main result. The ten tools have no unseen outcome left.
+
+## Checks
+
+- Full test suite: 333 tests, none failed. The tests of this step (24) and the guard tests (25) ran again on the last code.
+- Sealed forecasts, configuration, manifest, lock file, release package and handbook: unchanged against the state before this step.
+- Submodule clean at `af87d7f`.
