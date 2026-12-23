@@ -33,7 +33,9 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 6. Exposure-only model, inspection baseline | Section 20 | done | `results/step-06-no-sensor.json`, `tests/test_step06_no_sensor.py` |
 | 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | done | `results/step-07-*.json`, `tests/test_hcdg_calibration.py` |
 | 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | done | `tests/test_hcdg_lineage.py`, `tests/test_hcdg_filter.py` |
-| 9. Combinations, robustness training, variants | I.7, I.8 | open | |
+| 9. Combinations, robustness training, variants | I.7, I.8 | done | `progress/step-09.md`, `CANDIDATES.md`. Pretraining, alignment, attention and joint training not run: the adapters they build on were not admitted (D-057) |
+| G3 and G4 | 13.4 | passed on inner splits | D-075, D-078. G4 uses a documented new set of 27 views; WP09 cannot be rerun on it |
+| Every graph and algorithm the owner listed | Owner, D-048 | done | `CANDIDATES.md`, 32 rows with a result each |
 | 10. Sealed predictions, independent recomputation | Section 22 | open | Outer forecasts are locked until then |
 | Labels never reach runtime code | Task 3 | done, re-tested each step | Label files blocked during the event build |
 | Future changes leave earlier results identical | Task 3 | done | Event tables: `tests/test_hcdg_clock.py`. Forecasts: `tests/test_hcdg_filter.py` |

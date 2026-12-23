@@ -31,3 +31,10 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Force improves the forecast | Not supported (`step-07-sources.json`) |
 | Alias invariance and equality of delayed and fresh inference | Tested, identical bits |
 | Lower overall error than A1rwWF | Not supported: 92 s worse on inner splits |
+| Added 2026-12-23 after step 9, inner validation only | Status |
+|---|---|
+| Force improves the forecast | Changed: supported as evidence on total life (606 to 388 s; 0 of 200 exchanges between tools match it), not as a reading of wear. An association across ten tools, not an effect of load |
+| Lower error than A1rwWF | Changed: supported on inner splits, 155 s [29, 263], 9 of 10 tools; worse on T9 (`step-09-final.json`) |
+| More robust than A1rwWF to missing sources | Lower mean and worst error over different sets of views; no paired test possible (D-078) |
+| Causal discovery finds the cause of fast wear | Not supported: no method passes the simulation screen at this sample size (D-064) |
+| Latent states can be recovered from ten tools | Not supported in simulation (D-066) |

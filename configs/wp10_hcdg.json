@@ -1,0 +1,412 @@
+{
+ "model": "HCDG-FP",
+ "decided_in": "docs/hcdg/DECISIONS.md, D-022 to D-079",
+ "process": {
+  "grade_rows": "all passes",
+  "clocks": [
+   1.0,
+   1.25,
+   1.5,
+   2.0
+  ],
+  "dispersions": [
+   0.02,
+   0.05,
+   0.1,
+   0.2,
+   0.4,
+   0.8,
+   1.6
+  ],
+  "noises_um": [
+   4.0,
+   6.0,
+   8.0,
+   11.0,
+   15.0
+  ],
+  "grid": {
+   "spacing_um": 0.5,
+   "top_um": 400.0,
+   "rates": 49
+  }
+ },
+ "folds": {
+  "0": {
+   "clock": 1.25,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip"
+   ],
+   "life": "force"
+  },
+  "1": {
+   "clock": 1.5,
+   "heads": [
+    "chip+work, differences x2",
+    "chip+work, differences x2 without work_photo",
+    "chip+work, differences x2 without chip_photo",
+    "log work",
+    "log chip"
+   ],
+   "life": "force"
+  },
+  "2": {
+   "clock": 1.5,
+   "heads": [
+    "chip+work, differences x2",
+    "chip+work, differences x2 without work_photo",
+    "chip+work, differences x2 without chip_photo",
+    "log work",
+    "log chip"
+   ],
+   "life": "force"
+  },
+  "3": {
+   "clock": 1.25,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  },
+  "4": {
+   "clock": 1.5,
+   "heads": [
+    "chip+work, differences x2",
+    "chip+work, differences x2 without work_photo",
+    "chip+work, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  },
+  "5": {
+   "clock": 1.25,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  },
+  "6": {
+   "clock": 1.5,
+   "heads": [
+    "chip+work, differences x2",
+    "chip+work, differences x2 without work_photo",
+    "chip+work, differences x2 without chip_photo",
+    "log work",
+    "log chip"
+   ],
+   "life": "force"
+  },
+  "7": {
+   "clock": 1.0,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  },
+  "8": {
+   "clock": 1.0,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  },
+  "9": {
+   "clock": 1.25,
+   "heads": [
+    "chip+work + chip photo, differences x2",
+    "chip+work + chip photo, differences x2 without work_photo",
+    "chip+work + chip photo, differences x2 without chip_photo",
+    "log work",
+    "log chip",
+    "tool photo"
+   ],
+   "life": "force"
+  }
+ },
+ "heads": {
+  "chip+work + chip photo, differences x2": {
+   "name": "chip+work + chip photo, differences x2",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ],
+    [
+     "chip_photo",
+     8
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "chip+work + chip photo, differences x2 without chip_photo": {
+   "name": "chip+work + chip photo, differences x2 without chip_photo",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ],
+    [
+     "chip_photo",
+     8
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [
+    "chip_photo"
+   ],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "chip+work + chip photo, differences x2 without work_photo": {
+   "name": "chip+work + chip photo, differences x2 without work_photo",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ],
+    [
+     "chip_photo",
+     8
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [
+    "work_photo"
+   ],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "chip+work, differences x2": {
+   "name": "chip+work, differences x2",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "chip+work, differences x2 without chip_photo": {
+   "name": "chip+work, differences x2 without chip_photo",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [
+    "chip_photo"
+   ],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "chip+work, differences x2 without work_photo": {
+   "name": "chip+work, differences x2 without work_photo",
+   "sources": [
+    [
+     "chip_work",
+     0
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [
+    "work_photo"
+   ],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "force": {
+   "name": "force",
+   "sources": [
+    [
+     "force_abs",
+     0
+    ]
+   ],
+   "difference": 0.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "log chip": {
+   "name": "log chip",
+   "sources": [
+    [
+     "log_chip",
+     0
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "log work": {
+   "name": "log work",
+   "sources": [
+    [
+     "log_work",
+     0
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  },
+  "tool photo": {
+   "name": "tool photo",
+   "sources": [
+    [
+     "photo",
+     16
+    ]
+   ],
+   "difference": 2.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  }
+ },
+ "comparators": {
+  "direct regression": {
+   "name": "direct",
+   "sources": [
+    [
+     "force_abs",
+     0
+    ],
+    [
+     "chip_work",
+     0
+    ]
+   ],
+   "difference": 0.0,
+   "structure": "single",
+   "discount": true,
+   "nu": 5.0,
+   "swap": false,
+   "dropout": false,
+   "masked": [],
+   "model": "ridge",
+   "seed": 0,
+   "limit": 110.0
+  }
+ },
+ "calibration": {
+  "error_nodes": 7,
+  "degrees_of_freedom": 5.0,
+  "discount": "(1 - r) / (1 + r)",
+  "guard": "readings beyond the largest leverage of a left-out fit-tool row are masked"
+ },
+ "score": {
+  "primary": "power-110",
+  "bin_s": 60.0,
+  "last_edge_s": 15000.0,
+  "floor": 1e-12,
+  "other_limits_um": [
+   90.0,
+   130.0
+  ],
+  "tolerance_nats": 0.05
+ },
+ "seeds": "none; every fit is deterministic",
+ "splits": {
+  "outer": "leave one tool out, 9 fit tools",
+  "inner": "leave one of those 9 out",
+  "folds_file": "data/folds.json"
+ }
+}

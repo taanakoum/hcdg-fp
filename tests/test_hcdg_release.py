@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from scripts import predict_outer
 from wp10_hcdg import eval as ev
 from wp10_hcdg import train
 from wp10_hcdg.heads import Spec
@@ -56,3 +57,17 @@ def test_hidden_labels_are_out_of_reach(shown):
     assert set(train.series(SPLIT.predict)["grade"]) == {None}
     with pytest.raises(PermissionError, match="hidden"):
         train._end(Spec("force", ()), SPLIT.predict)
+
+
+def test_all_sealed_forecasts_are_made_without_the_test_tools_labels(shown):
+    """The outer run's own code on an inner split: hiding grades and endpoint of the forecast tool changes nothing."""
+    config = json.loads(predict_outer.CONFIG.read_text(encoding="utf-8"))
+    split = next(s for s in train.splits("inner") if s.fold == 1 and s.predict == "nonastreda/T8")
+    before = json.loads(json.dumps(predict_outer.forecast(split, config, outages=False)))
+    train.hide(split.predict)
+    after = json.loads(json.dumps(predict_outer.forecast(split, config, outages=False)))
+    for f in (before, after):  # measurements, not forecasts
+        f.pop("query_ms"), f.pop("peak_memory_mb")
+    assert before == after
+    assert set(after["models"]) == {"final", "final, 90 um", "final, 130 um", "without force", "exposure-only", "direct regression"}
+    assert after["trace"][-1]["used"] and split.predict not in after["fit"]

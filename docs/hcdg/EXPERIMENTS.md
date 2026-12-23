@@ -68,3 +68,20 @@ The statement that the largest effect at a scored query is 36 s also used the re
 
 Exposure record: while looking for stored outage scores, WP09's own published outer-test scores were printed on 2026-12-23. They
 are not results of this model and were not used in any choice.
+### 2026-12-23, step 9: combinations, candidates and gates
+
+| Run | Output (`results/`) | Splits | Seed |
+|---|---|---|---|
+| `scripts.run_combinations sensors network adapter` | `step-09-{sensors,network,adapter}.json` | 90 inner | neural: 0, 1, 2, averaged |
+| `scripts.diagnose_gate` | `step-09-diagnosis.json` | 40 inner pairs | none |
+| `scripts.run_life` | `step-09-life.json` | 90 inner | G_NN: 0 |
+| `scripts.check_life_permutation` | `step-09-life-permutation.json` | 90 inner, 200 exchanges of force between tools | 0 to 199 |
+| `scripts.run_discovery` | `step-09-discovery-{simulation,real}.json` | simulation; ten leave-one-tool-out sets | 100 replicates, Rhino 30 |
+| `scripts.simulate_latents` | `step-09-latents.json` | simulation | 3 |
+| `scripts.run_structure` | `step-09-structure.json` | 90 inner | none |
+| `scripts.run_joint` | `step-09-joint.json` | 90 inner | none |
+| `scripts.check_filters` | `step-09-filters.json` | three tools | 3 per particle number |
+| `scripts.run_robustness separate copies` | `step-09-robustness-{separate,copies}.json` | 90 inner, no guard | views: tool and view name |
+| `scripts.run_final`, before the photo guard | `step-09-final-no-photo-guard.json` | 90 inner | none |
+| `scripts.run_final` | `step-09-final.json` | 90 inner | none |
+| `scripts.run_outages` | `step-09-outages.json` | 40 inner pairs, 28 views | views: tool and view name |
