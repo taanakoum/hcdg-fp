@@ -146,7 +146,7 @@ Own labels, time series only, inputs of round one.
 - The limit for MATWI's life is 150 um as in step 11; the handbook names 200 um, which fewer tools reach (8 of 17 tools against 11).
 - NASA has no photos, so "three modalities" is tested on two datasets.
 - Text holds no information of its own except the settings. Real operator notes would be needed to test text as a source.
-- Not run: training the encoders themselves on several machines (I.7 B to H). With 41 tools in total it would fit the machines, not the wear.
+- Not run: training the encoders themselves on several machines (I.7 B to H). With 41 tools in total it would probably fit the machines rather than the wear; this is untested.
 
 ## Checks
 
