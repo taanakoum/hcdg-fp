@@ -1,6 +1,6 @@
 """Trust in readings, measured wear bands and synthetic tools (D-119 to D-122).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|weights|synthetic|fidelity|develop|measure|transfer|life ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|weights|synthetic|fidelity|direct|develop|measure|transfer|life ...]
 
 Writes docs/hcdg/results/step-15-<part>.json.
 """
@@ -238,6 +238,21 @@ def synthetic_tools():
     f = {k: dict(inside90=float(np.mean([v["inside90"] for v in fidelity if v["k"] == k])), mean_rank=float(np.mean([v["rank"] for v in fidelity if v["k"] == k])),
                  log_spread=float(np.median([v["spread"] for v in fidelity if v["k"] == k]))) for k in KS}
     return dict(gate=dict(S=all(checks.values()), checks=checks), fidelity=f, summary=s, rows=rows, fidelity_rows=fidelity)
+
+
+def direct():
+    """Afterwards, from stored scores only: life read directly from all three modalities (arm "real" of the synthetic part) against the wear model."""
+    read = lambda part: json.loads((RESULTS / f"step-15-{part}.json").read_text(encoding="utf-8"))["rows"]
+    trust_rows = [r for r in read("trust") if r["dataset"] == "nonastreda"]
+    direct_rows = [dict(r, dataset="nonastreda") for r in read("synthetic") if r["target"] == "life" and r["arm"] == "real"]
+    keys = lambda rows, arm: {(r["tool"], r["k"], r["draw"]) for r in rows if r["arm"] == arm}
+    assert keys(trust_rows, "three") == keys(direct_rows, "real")  # same tools, same reference tools
+    s = {}
+    for k in KS:
+        a = {"direct, three": life_by_tool(direct_rows, "nonastreda", k, "real")} | {arm: life_by_tool(trust_rows, "nonastreda", k, arm) for arm in ("none", "three")}
+        s[k] = {n: dict(error=float(np.mean(list(v.values()))), worst=max(v.values())) for n, v in a.items()}
+        s[k] |= {f"direct, three against {n}": compare(a["direct, three"], a[n]) for n in ("none", "three")}
+    return dict(gate={}, summary=s)
 
 
 def area(score, real):
@@ -521,7 +536,7 @@ def life_with_photo():
 
 
 BEST = "photo"
-PARTS = dict(trust=trust, weights=foreign_weight, synthetic=synthetic_tools, fidelity=fidelity, develop=develop, measure=measure, transfer=transfer, life=life_with_photo)
+PARTS = dict(trust=trust, weights=foreign_weight, synthetic=synthetic_tools, fidelity=fidelity, direct=direct, develop=develop, measure=measure, transfer=transfer, life=life_with_photo)
 
 
 def show_synthetic(r):
@@ -532,7 +547,7 @@ def show_synthetic(r):
 
 
 def show(part, r):
-    if part in ("develop", "measure", "transfer", "weights", "fidelity"):
+    if part in ("develop", "measure", "transfer", "weights", "fidelity", "direct"):
         return print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "tools")}, indent=1))
     if part == "synthetic":
         return show_synthetic(r)
