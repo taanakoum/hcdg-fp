@@ -41,7 +41,7 @@ def test_importing_baseline_code_writes_nothing():
 
 
 def test_baseline_code_is_imported_only_through_the_adapter():
-    for folder in ("wp10_hcdg", "scripts", "tests"):
+    for folder in ("wp10_hcdg", "wp11_fleet", "scripts", "tests"):
         for path in (ROOT / folder).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             assert not re.search(r"^\s*(from|import) wp0\d", text, re.M), f"{path} imports HMM-model directly"
