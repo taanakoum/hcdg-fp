@@ -237,24 +237,31 @@ def forecast(tool, fits, exposure=None, wear=None, spacing=2.0, particles=250):
             p[:, :n0] = np.einsum("nr,nw->rw", b[i], a[i], dtype=float) / len(theta)
             active.setdefault(divmod(int(k), len(NOISES)), []).append((f, p))
     horizons = np.outer([r["life"] / unit for r in fits], HORIZONS)  # each fit in its own unit
-    total = np.zeros((len(fits), len(s), len(HORIZONS)))
-    scale = np.zeros((len(fits), len(s)))
     by_process = {}
     for (process, noise), v in active.items():
         by_process.setdefault(process, []).extend((noise, f, p) for f, p in v)
-    for process, v in by_process.items():
+    total = np.zeros((len(by_process), len(fits), len(s), len(HORIZONS)))
+    scale = np.zeros((len(by_process), len(fits), len(s)))
+    log = np.zeros((len(by_process), len(s)))  # each process keeps its own scale, so long histories stay within float range
+    for i, (process, v) in enumerate(by_process.items()):
         c, kappa = CS[process // len(KAPPAS)], KAPPAS[process % len(KAPPAS)]
         p, noise, owner = np.stack([x[2] for x in v]), np.array([x[0] for x in v]), np.array([x[1] for x in v])
         for j, step in enumerate(_steps(s, c, kappa, g)):
             p = step.forward(p)
-            # the constant (density of a perfect reading at 10%) cancels, but keeps long histories within float range
-            p = p * np.exp(student_t(y[j] - g.wear, NOISES[noise][:, None], NU) - student_t(0.0, 10.0, NU))[:, None]
+            p = p * np.exp(student_t(y[j] - g.wear, NOISES[noise][:, None], NU))[:, None]
+            top = p.max()
+            if not top > 0:
+                raise NumericsError("a reading has no support under the model")
+            p, log[i, j:] = p / top, log[i, j:] + np.log(top)
             for f in np.unique(owner):
                 q = p[owner == f].sum(axis=0)
-                scale[f, j] += q.sum()
-                total[f, j] += survival(q, c, kappa, s[j], horizons[f], spacing)
-    if not (scale > 1e-290).all():
-        raise NumericsError("the readings have no support under the model")
+                scale[i, f, j] = q.sum()
+                total[i, f, j] = survival(q, c, kappa, s[j], horizons[f], spacing)
+    with np.errstate(divide="ignore"):
+        log = np.log(scale) + log[:, None]  # [process, fit, reading]
+    weight = np.exp(log - log.max(axis=0))
+    total = (weight[..., None] * total / np.maximum(scale, 1e-300)[..., None]).sum(axis=0)
+    scale = weight.sum(axis=0)
     out = []
     for f in range(len(fits)):
         rows = [summary(horizons[f] * unit, np.minimum.accumulate(np.clip(total[f, j] / scale[f, j], 0, 1)))
