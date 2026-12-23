@@ -52,6 +52,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
 | Step 13, owner's request: time series, vision and text for every dataset | Owner, 23 Dec; 5.1, 5.2, 5.4, 11.1 | done; H3a passed in round two, H3b not passed, H3c (life) not passed | `progress/step-13.md`, D-100 to D-108, D-113 to D-115, D-117 |
 | Step 14, owner's request: causes learned from MATWI and NASA, used for Nonastreda | Owner, 23 Dec; section 9 | done; H4a passed for depth and steel, H4c for one target of five, no edge from load to wear found | `progress/step-14.md`, D-109 to D-112, D-116 |
+| Step 15, owner's request: the suitable dataset, a new approach for the other, synthetic data, three modalities | Owner, 23 Dec; 5.2, 11.1 | done; gate M (reading wear in MATWI) passed, N, M2, L and S missed | `progress/step-15.md`, D-119 to D-125 |
 | Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
 
 ## Review of steps 0 to 12 against the whole handbook (23 December, D-100)

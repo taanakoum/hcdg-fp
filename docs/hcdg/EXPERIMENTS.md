@@ -151,3 +151,20 @@ import the discovery code; `graph` was run again from there with the same result
 
 H3a passed in round two only, H3b and H3c not passed. The Nonastreda wear grades of all ten tools were used, each tool left out in turn; no outer
 forecast was scored.
+
+### 2026-12-23, step 15: trust in readings, measured wear bands, synthetic tools
+
+| Command | Output | Data | Seed |
+|---|---|---|---|
+| `run_step15 trust` | `results/step-15-trust.json` | all three datasets, reference tools 2, 4, 8, each testable tool left out | draws of step 11: [13, dataset, tool, references, draw] |
+| `run_step15 weights` | `results/step-15-weights.json` | Nonastreda, weight of other datasets 1, 2, 4 | as above |
+| `run_step15 synthetic`, `fidelity` | `results/step-15-synthetic.json`, `step-15-fidelity.json` | Nonastreda, 50 synthetic tools per draw | as above; generator [17, tool, references, draw, fold], classifier [19, tool, broken] |
+| `run_step15 direct` | `results/step-15-direct.json` | stored scores of `trust` and `synthetic` | none |
+| `extract_patches` | `data/common/*-patches.npy` (not in git) | 695 MATWI and 220 Nonastreda photos | none |
+| `run_step15 develop` | `results/step-15-develop.json` | six MATWI sets for design, each left out in turn | 0 |
+| `run_step15 measure` | `results/step-15-measure.json` | trained on these six, scored once on eleven others, at `5b3d985` | 0 |
+| `run_step15 transfer` | `results/step-15-transfer.json` | layer from MATWI, 1 or 2 labelled Nonastreda tools, scored once | [15, tool, references, draw] |
+| `run_step15 life` | `results/step-15-life.json` | eight MATWI sets with a known end | draws of step 11 |
+
+Gates: N missed, M passed, M2 missed, L missed, S missed (D-125). `develop` was scored twice: first with the measured band as
+the only photo reading, then with both readings; the file holds the second run and lists the measured band on its own as well. `life` was run twice, because the first run failed while printing; both runs give the same numbers. No outer score was computed.

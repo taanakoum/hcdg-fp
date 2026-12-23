@@ -114,6 +114,15 @@ someone does.
     imported the discovery code in a script that makes forecasts). Both were found only by the full test suite at the end. Rule: run
     `test_step10_release.py`, `test_discovery_disabled.py` and `test_repository.py` with the first commit of a branch, and put additions in new files.
 
+36. **A check was read through a pipe that hid it** (step 15: `pytest | tail && git commit` commits after a failing test, because the pipe returns
+    the status of `tail`; an earlier commit and run had been chained to a failing test in the same way). Rule: `set -o pipefail` first, and look
+    for the line with the number of passed tests.
+37. **A prototype was better than the real thing because it saw later data** (step 15: the reference photos were the first five *sampled* ones,
+    which reach far into a tool's life; with the true first photos the left-out error was much higher). Rule: build the reference in the
+    prototype from the same passes that will exist at run time.
+38. **An average near chance hid large deviations in both directions** (step 15: classifier real against synthetic 0.52 on average, 0.03 to 0.74 per
+    tool). Rule: for scores around a neutral value report the distance from it as well.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

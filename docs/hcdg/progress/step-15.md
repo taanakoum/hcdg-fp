@@ -9,8 +9,9 @@ modalities had to take part. Designs and gates were committed before scoring (D-
   less error). The full gate is still missed.
 - **MATWI needed another way to read photos: measure the worn band instead of guessing wear from an image vector.** On eleven sets that nobody
   had looked at, this has 22% less error than the reader of step 13. Gate M passed.
-- **@@M2@@**
-- **@@L@@**
+- **It generalises to new tools and settings, not to another microscope.** Moved to Nonastreda with only its scale fitted again, it is 48% to 60%
+  worse than learning from the same one or two tools. Gate M2 missed.
+- **Reading wear better did not make life forecasts in MATWI better.** The average gain comes from one set. Gate L missed.
 - **Synthetic tools do not help Nonastreda.** They can be made and tested in a way that is defensible, and that test says no: a generator that
   is broken on purpose does as well.
 
@@ -19,7 +20,7 @@ modalities had to take part. Designs and gates were committed before scoring (D-
 | | Nonastreda | MATWI |
 |---|---|---|
 | Ends of life known | 10 of 10 tools | 9 of the 14 sets with a full record |
-| Wear grades | measured after every pass | graded by eye, often in steps of 25 or 50 um |
+| Wear grades | measured after every pass | one grade per photo, often in steps of 25 or 50 um |
 | Operating settings | one for all tools | vary between tools |
 | Life error, step 11's model with measured wear | 0.126 of a life | - |
 | Life error, frozen HCDG-FP on inner splits | **0.10 of a life** | not built for it |
@@ -41,7 +42,8 @@ all foreign tools together weigh two. The reader is one ridge on time series, ph
 - With 8 tools the new law has 16% less error than the old one, on all ten tools.
 - **Gate N is missed** for two reasons: with 4 reference tools T5 is covered 49% of the time (50% was asked), and in MATWI with 2 tools the same
   reader makes the forecast 13% worse.
-- @@W@@
+- **The weight of two is not decisive.** With weights one, two and four the error is 0.199, 0.197, 0.195 (2 tools), 0.206, 0.209, 0.211 (4) and
+  0.163, 0.170, 0.178 (8). Weight one would have met the coverage rule for T5. It was not chosen, because that is only known after scoring.
 - **Found afterwards, exploratory:** reading life directly from the three modalities, without a wear model, has an error of 0.224, 0.214 and
   0.142. With 8 tools that is a third less than no sensors (0.67 [0.51, 0.79], 9 of 10 tools) and 17% less than the wear model with sensors
   (0.83 [0.61, 1.04], not certain). With 2 tools it is 14% worse. The wear model is worth most when tools are few.
@@ -75,11 +77,36 @@ Mean absolute error of log wear. Trained on sets 2, 5, 8, 10, 12, 16; the eleven
 
 ### Transfer to Nonastreda (gate M2)
 
-@@M2TEXT@@
+The layer trained on MATWI and the own-flank height read Nonastreda's photos; one or two labelled Nonastreda tools give only the size of a
+token. Error of log wear on the other tools, 220 encoded photos in all:
+
+| Labelled tools | Band from MATWI | *Own* reader, same tools | Constant | Ratio to *own* |
+|---|---:|---:|---:|---|
+| 1 | 0.415 | 0.280 | 0.431 | 1.48 [1.29, 1.69] |
+| 2 | 0.374 | 0.235 | 0.399 | 1.60 [1.34, 1.87] |
+
+- **Missed.** It is hardly better than a constant (0.96 and 0.94, not certain) and better than *own* on one tool of ten.
+- The learned layer orders the passes of a tool well in T4 and T3 only and backwards in three. The measured height does better (rank above
+  0.4 in six tools), again without any label.
+- As in step 13, what carries over is the procedure, not the weights. A new microscope needs graded photos of its own.
 
 ### Life in MATWI (gate L)
 
-@@LTEXT@@
+Eight sets with a known end, reference tools and draws of step 11. Error as a share of a life; it is large because set 5 ends after three readings.
+
+| | 2 tools | 4 tools | 8 tools |
+|---|---:|---:|---:|
+| No sensors | 0.896 | 0.895 | 1.091 |
+| Step 13's three modalities | 1.010 | 0.893 | 1.080 |
+| Photo reading | 0.912 | 0.792 | 1.008 |
+| Photo reading and three modalities | 0.851 | 0.817 | 1.039 |
+| Ratio of the last row to no sensors | 0.95 [0.88, 1.21] | 0.91 [0.86, 1.11] | 0.95 [0.88, 1.22] |
+| Sets improved | 4 of 8 | 4 of 8 | 2 of 8 |
+
+- **Missed:** the ratio looks good, but it is set 5 (4.35 to 3.69 lives with 2 tools). On half of the sets or more the forecast gets worse.
+- With 2 tools the new reader repairs the harm done by step 13's (0.84 [0.64, 0.98], better on 6 of 8).
+- What limits MATWI's life forecasts is not the reading. Each set was cut at other settings, and an error of about 40% in wear is still large
+  against a course that ends at one threshold.
 
 ## 4. Synthetic tools for Nonastreda (D-122, gate S)
 
@@ -132,4 +159,4 @@ All text is still written from sensors and settings. Independent operator notes 
 - In MATWI ten of the eleven unseen sets had been scored in step 13 with another reader; their photos had not been looked at.
 - Gate M passed by a small margin, and the interval of its ratio reaches 0.99.
 - The edge finder is wrong on the most broken Nonastreda edges at the end of life (3 of 16 photos checked).
-- Only 40 photos per MATWI tool and about 26 per Nonastreda tool were encoded, to keep the run on this computer.
+- Only 40 photos per MATWI tool and 22 per Nonastreda tool were encoded, to keep the run on this computer.

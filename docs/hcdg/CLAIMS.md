@@ -89,3 +89,17 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Sensors improve life forecasts | Nonastreda: 17% and 10% less error, intervals [0.71, 1.00] and [0.76, 1.03]. MATWI: no. NASA: worse. Gate H3c not passed |
 | Text adds information to its sources | Not supported with eight labelled tools; 4% to 7% less error with two in Nonastreda and MATWI |
 | Mantis force tokens improve on simple force figures | Exploratory: 0% to 10% less error in Nonastreda and MATWI, one of six intervals excludes no gain |
+
+### 2026-12-23, after step 15 (measured bands, trust in readings, synthetic tools)
+
+| Claim | Status |
+|---|---|
+| Sensors, photos and text improve life forecasts in Nonastreda | Exploratory: 9%, 13% and 20% less error with 2, 4 and 8 reference tools; the last two intervals exclude no gain. Gate N missed (T5's coverage; MATWI) |
+| Measuring the worn band reads MATWI wear better than regression on image vectors | Supported on eleven sets not used for design: 22% less error, [1%, 43%], 8 of 11. Ten of them had been scored with another reader |
+| The band can be measured without wear labels | Supported within a tool: rank correlation 0.59 to 0.94 in five of six design sets; it fails where the first photos are out of focus. Level needs two numbers per camera |
+| Bands learned on one microscope read another one | Refuted here: 48% and 60% more error than learning from one or two tools of the new one |
+| Reading wear better improves life forecasts in MATWI | Not supported: the average gain comes from one set of eight |
+| Time series and text add to a measured band | Not supported: 5% more error in MATWI, interval includes no change |
+| Synthetic tools repair the shortage of tools in Nonastreda | Not supported: 1%, 0% and 5% more error with 2, 4 and 8 real tools; a broken generator does as well |
+| Synthetic tools look like real ones | Not supported: a classifier tells an unseen tool from synthetic ones (0.75, chance 0.5) |
+| With eight labelled tools life can be read directly from the three modalities | Exploratory, found afterwards: 33% less error than without sensors, [21%, 49%], 9 of 10 tools |
