@@ -5,3 +5,4 @@ __pycache__/
 .hypothesis/
 # rebuildable feature caches; their digests are recorded in manifest.json
 artifacts/cache/
+data/common/

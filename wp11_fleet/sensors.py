@@ -1,0 +1,217 @@
+"""Reading wear from time series, photos and text with the labels of a few tools and of other datasets (D-103).
+
+Inputs are changes since the tool's own first passes, so a head never sees a tool's absolute level. The labels are in
+`grades`, apart from the inputs; nothing here uses a label of the tool that is read.
+"""
+
+from dataclasses import dataclass
+from functools import lru_cache
+
+import numpy as np
+from scipy.linalg import eigh
+
+from . import data, signals
+
+COMPONENTS, PCA_ROWS = 12, 25  # rows per tool that define the components
+ALPHAS = np.geomspace(0.01, 100, 13)  # in tools: a penalty of 1 weighs as much as one tool
+INPUTS = {"series": ("series",), "series + mantis": ("series", "mantis"), "vision": ("vision", "surfaces"),
+          "text": ("text", "figures"), "all": ("series", "vision", "surfaces"),
+          "all + text": ("series", "vision", "surfaces", "text", "figures"), "exposure": ("exposure",)}
+TOKENS = ("mantis", "vision", "text")
+LEFT_OUT = ("matwi/set17",)  # two inserts share a recording
+
+
+@dataclass(frozen=True)
+class Rows:
+    """All passes of all datasets."""
+    dataset: np.ndarray
+    tool: np.ndarray
+    order: np.ndarray  # position within the tool
+    exposure: np.ndarray
+    use: np.ndarray  # after the tool's first passes
+    plain: dict  # {block: [row, column]}, NaN where missing
+    gram: dict  # {token block: inner products of all rows}; missing rows are zero
+    has: dict  # {token block: row has it}
+
+
+def relative_tokens(dataset, name, tool, first):
+    from scripts.extract_common import load
+    if name == "text":
+        v = load(dataset, "text")["vectors"].astype(np.float32)
+    elif dataset == "nasa":
+        return None
+    elif name == "mantis":  # in-plane force; mean over the cut, which contains the four quarter tokens
+        v = load(dataset, "mantis")["tokens"].astype(np.float32)[:, :2].mean(axis=(1, 2))
+    else:  # class token, the row of regions along the edge, the row on the flank
+        t = load(dataset, "photos")["tokens"].astype(np.float32)
+        v = np.concatenate([t[:, 0], t[:, 1:5].mean(axis=1), t[:, 5:].mean(axis=1)], axis=1)
+    return signals.relative(v, tool, first)[0].astype(np.float32)
+
+
+def grades(dataset, names):
+    """Graded wear in um per pass, NaN if none, and exposure in the dataset's own unit. For fitting and scoring only."""
+    from scripts import extract_common as common
+    if dataset == "matwi":
+        import csv
+        import json
+        with open(data.RAW / "matwi/labels.csv", encoding="utf-8-sig") as f:
+            rows = sorted((int(r["Set"]), int(float(r["SensorID"] or r["ImageID"])), r["SensorFile"].removeprefix("MATWI/"),
+                           r["ImageFile"].removeprefix("MATWI/"), float(r["wear"]) if r["wear"] and "flank_wear" in r["type"] else np.nan)
+                          for r in csv.DictReader(f) if r["SensorID"] or r["ImageID"])
+        assert [r[:4] for r in rows] == common.matwi_passes()
+        samples = {int(k): v["samples"] / 1e6 for k, v in json.loads(data.PASSES.read_text(encoding="utf-8")).items()}
+        return np.array([r[4] for r in rows]), np.array([(r[1] + 1) * samples[r[0]] for r in rows])
+    if dataset == "nasa":
+        get = lambda r, k: float(r[k].squeeze()) if r[k].size else np.nan
+        y = np.array([1000 * get(r, "VB") for _, _, r in common.nasa_runs()])
+        return np.where(y > 0, y, np.nan), np.array([get(r, "time") for _, _, r in common.nasa_runs()])
+    from wp10_hcdg import train
+    known = {}
+    for tool in dict.fromkeys(n.split("R")[0] for n in names):
+        s = train.series(f"nonastreda/{tool}")
+        for e, g, x in zip(train.pass_ends(f"nonastreda/{tool}")[0], s["grade"], s["exposure_s"]):
+            known[e.split("/")[1]] = (np.nan if g is None else g, x)
+    v = np.array([known[n] for n in names], float)
+    return v[:, 0], v[:, 1]
+
+
+@lru_cache(maxsize=1)
+def load():
+    """(Rows, graded wear in um)"""
+    from scripts import extract_common as common
+    parts, y = [], []
+    for d in common.DATASETS:
+        s, first = common.load(d, "series"), common.FIRST[d]
+        tool, n = s["tool"], len(s["tool"])
+        wear, exposure = grades(d, s["name"])
+        change, after = signals.relative(s["values"].reshape(n, -1), tool, first)
+        plain = dict(series=change, figures=common.load(d, "text")["numbers"], exposure=np.stack([np.log(np.maximum(exposure, 1e-3)), np.zeros(n)], axis=1))
+        plain["surfaces"] = signals.relative(common.load(d, "photos")["surfaces"], tool, first)[0] if d == "nonastreda" else np.full((n, 7), np.nan)
+        order = np.concatenate([np.arange((tool == t).sum()) for t in dict.fromkeys(tool)])
+        parts.append((np.full(n, d), np.char.add(d + "/", tool), order, exposure, after, plain, {k: relative_tokens(d, k, tool, first) for k in TOKENS}))
+        y.append(wear)
+    dataset, tool, order, exposure, use = (np.concatenate([p[i] for p in parts]) for i in range(5))
+    plain = {k: np.concatenate([p[5][k] for p in parts]) for k in parts[0][5]}
+    plain["exposure"][:, 1] = plain["exposure"][:, 0] ** 2
+    gram, has = {}, {}
+    for k in TOKENS:
+        width = next(p[6][k].shape[1] for p in parts if p[6][k] is not None)
+        x = np.concatenate([np.full((len(p[0]), width), np.nan, np.float32) if p[6][k] is None else p[6][k] for p in parts])
+        has[k] = np.isfinite(x).all(axis=1)
+        x = np.where(has[k][:, None], x, 0)
+        gram[k] = x @ x.T
+    return Rows(dataset, tool, order, exposure, use & ~np.isin(tool, LEFT_OUT), plain, gram, has), np.concatenate(y)
+
+
+def components(rows, block, train):
+    """The first components of a token block, fitted on evenly spaced rows of the training tools, for all rows."""
+    pick, w = [], []
+    for t in dict.fromkeys(rows.tool[train]):
+        i = train[(rows.tool[train] == t) & rows.has[block][train]]
+        if len(i):
+            i = i[np.unique(np.linspace(0, len(i) - 1, PCA_ROWS).astype(int))]
+            pick.append(i)
+            w.append(np.full(len(i), len(i) ** -0.5))
+    if not pick:
+        return np.zeros((len(rows.tool), 0))
+    pick, w = np.concatenate(pick), np.concatenate(w)
+    k = min(COMPONENTS, len(pick))
+    value, vector = eigh(rows.gram[block][np.ix_(pick, pick)] * np.outer(w, w), subset_by_index=(len(pick) - k, len(pick) - 1))
+    good = value > 1e-6 * value.max()
+    return (rows.gram[block][:, pick] * w) @ (vector[:, good] / np.sqrt(value[good]))
+
+
+def design(rows, inputs, train):
+    """Columns for all rows, standardised on the training rows; a missing part is zero and has a mask column."""
+    parts = []
+    for block in INPUTS[inputs]:
+        if block in TOKENS:
+            parts.append(np.where(rows.has[block][:, None], components(rows, block, train), np.nan))
+        else:
+            parts.append(rows.plain[block])
+    x = np.concatenate(parts, axis=1)
+    ok = np.isfinite(x)
+    mask = np.unique(ok[:, ok[train].any(axis=0)].astype(float), axis=1)  # one column per pattern that occurs
+    x = x[:, ok[train].any(axis=0)]
+    w = tool_weights(rows.tool[train])[:, None]
+    have = np.isfinite(x[train])
+    total = np.maximum((w * have).sum(axis=0), 1e-12)
+    mean = np.nansum(w * x[train], axis=0) / total
+    sd = np.sqrt(np.nansum(w * (x[train] - mean) ** 2, axis=0) / total)
+    z = np.nan_to_num((x - mean) / np.where(sd > 1e-9, sd, np.inf))
+    m = mask - (w * mask[train]).sum(axis=0) / w.sum()
+    return np.concatenate([np.clip(z, -8, 8), m[:, np.abs(m[train]).max(axis=0) > 1e-9]], axis=1)
+
+
+def tool_weights(tools):
+    """Every tool weighs one."""
+    _, inverse, n = np.unique(tools, return_inverse=True, return_counts=True)
+    return 1.0 / n[inverse]
+
+
+def fit_predict(rows, y, inputs, train, target=None):
+    """Predicted log wear of all rows, [penalty, row].
+
+    target: name of the dataset with its own correction and its own level (*shared*); None for one set of weights.
+    """
+    z = design(rows, inputs, train)
+    free = [np.ones(len(z))]
+    if target is not None:
+        t = (rows.dataset == target).astype(float)
+        if t[train].min() < t[train].max():
+            z, free = np.concatenate([z, z * t[:, None]], axis=1), free + [t]
+    f, w, log = np.stack(free, axis=1), tool_weights(rows.tool[train]), np.log(y[train])
+    # levels carry no penalty: remove them from columns and target first
+    fw = f[train] * w[:, None]
+    solve = np.linalg.solve(fw.T @ f[train], np.concatenate([fw.T @ z[train], (fw.T @ log)[:, None]], axis=1))
+    a, b = z - f @ solve[:, :-1], log - f[train] @ solve[:, -1]
+    value, vector = np.linalg.eigh((a[train] * w[:, None]).T @ a[train])
+    cross = vector.T @ ((a[train] * w[:, None]).T @ b)
+    beta = vector @ (cross[:, None] / (np.maximum(value, 0)[:, None] + ALPHAS))
+    return (a @ beta + (f @ solve[:, -1])[:, None]).T
+
+
+@dataclass(frozen=True)
+class Reader:
+    """A fitted way of reading wear: predictions for all rows, and out-of-fold ones for the labelled target tools."""
+    log_wear: np.ndarray
+    left_out: np.ndarray  # NaN except for the labelled target tools
+    alpha: float
+
+
+def labelled(rows, y, tools):
+    return np.flatnonzero(rows.use & np.isfinite(y) & np.isin(rows.tool, tools))
+
+
+def error_by_tool(rows, y, log_wear, i):
+    e = np.abs(log_wear[..., i] - np.log(y[i]))
+    names = np.unique(rows.tool[i])
+    return np.stack([e[..., rows.tool[i] == t].mean(axis=-1) for t in names], axis=-1)
+
+
+def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):
+    """arm: own, zero, pooled or shared. tools: labelled tools of the target dataset. sources: tools of the others."""
+    use = dict(own=tools, zero=sources, pooled=(*sources, *tools), shared=(*sources, *tools))[arm]
+    own = target if arm == "shared" else None
+    whole = fit_predict(rows, y, inputs, labelled(rows, y, use), own)
+    left = np.full(whole.shape, np.nan)
+    if arm != "zero" and len(tools) > 1:
+        for t in tools:
+            rest = labelled(rows, y, [u for u in use if u != t])
+            i = rows.tool == t
+            left[:, i] = fit_predict(rows, y, inputs, rest, own)[:, i]
+        k = int(error_by_tool(rows, y, left, labelled(rows, y, tools)).mean(axis=1).argmin())
+    else:
+        k = int(np.abs(ALPHAS - (1.0 if arm == "own" else source_alpha)).argmin())
+    return Reader(whole[k], left[k], float(ALPHAS[k]))
+
+
+def choose_source_alpha(rows, y, inputs, sources):
+    """Penalty by leaving out one source tool at a time; no tool of the target dataset is involved."""
+    e = []
+    for t in sources:
+        p = fit_predict(rows, y, inputs, labelled(rows, y, [u for u in sources if u != t]))
+        i = labelled(rows, y, [t])
+        if len(i):
+            e.append(np.abs(p[:, i] - np.log(y[i])).mean(axis=1))
+    return float(ALPHAS[np.mean(e, axis=0).argmin()])
