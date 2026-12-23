@@ -17,6 +17,7 @@ from wp11_fleet import sensors
 DEVELOPMENT = (2, 5, 8, 10, 12, 16)  # MATWI sets whose photos were looked at while the method was designed
 SHAPE = dict(matwi=(28, 42), nonastreda=(36, 74))  # tokens: rows, columns
 TILES = dict(matwi=1, nonastreda=2)
+PER_TOOL = 40  # MATWI: evenly spaced photos that are encoded; the others stay zero
 MEAN, SD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 
 
@@ -44,6 +45,15 @@ def pixels(dataset, item):
     return ((x - MEAN) / SD).transpose(2, 0, 1)
 
 
+def chosen(tools):
+    """Index of the photos to encode, in order."""
+    out = []
+    for t in dict.fromkeys(tools):
+        i = np.flatnonzero(np.asarray(tools) == t)
+        out.extend(i[np.unique(np.linspace(0, len(i) - 1, min(PER_TOOL, len(i))).astype(int))] if t.startswith("set") else i)
+    return out
+
+
 def main(dataset):
     import torch
 
@@ -51,15 +61,20 @@ def main(dataset):
     torch.set_num_threads(3)
     model, jobs, (rows, columns), tiles = encoder("image"), photo_files(dataset), SHAPE[dataset], TILES[dataset]
     np.savez(common.OUT / f"{dataset}-patches-rows.npz", tool=[j[0] for j in jobs], name=[j[1] for j in jobs])
-    out = np.lib.format.open_memmap(common.OUT / f"{dataset}-patches.npy", "w+", np.float16, (len(jobs), rows, columns, 384))
+    path, shape = common.OUT / f"{dataset}-patches.npy", (len(jobs), rows, columns, 384)
+    if path.exists() and np.load(path, mmap_mode="r").shape == shape:
+        out = np.lib.format.open_memmap(path, "r+")  # go on where an earlier run stopped
+    else:
+        out = np.lib.format.open_memmap(path, "w+", np.float16, shape)
+    todo = [i for i in chosen([j[0] for j in jobs]) if not out[i, 0, 0].any()]
     with torch.inference_mode():
-        for i, (_, _, item) in enumerate(jobs):
-            x = torch.from_numpy(pixels(dataset, item))
+        for n, i in enumerate(todo):
+            x = torch.from_numpy(pixels(dataset, jobs[i][2]))
             z = model(pixel_values=torch.stack(x.chunk(tiles, dim=2))).last_hidden_state[:, 1:]
             out[i] = np.concatenate(z.reshape(tiles, rows, columns // tiles, 384).numpy(), axis=1)
-            if i % 100 == 0:
+            if n % 40 == 0:
                 out.flush()
-                print(dataset, i, len(jobs), flush=True)
+                print(dataset, n, len(todo), flush=True)
     out.flush()
 
 
