@@ -1,10 +1,10 @@
 """Comparisons the handbook asks for around the final model, on inner splits only (step 16, D-127, D-128).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators|slope|rates
+    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators|slope|rates|ahead
 
 late: photos dated at arrival instead of origin. records: wear with and without force, and the warning flags.
 errors: law of a reading's error. comparators: Kaplan-Meier, robust slope, naive product, discrete hazard.
-slope: the slope with shrinkage (D-130). rates: one speed of wear for all tools (D-129). None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
+slope: the slope with shrinkage (D-130). rates: one speed of wear for all tools (D-129). ahead: the same for future wear (D-133). None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
 """
 
 import json
@@ -459,7 +459,36 @@ def rates():
                                                                           for e in ("", ", without force")})
 
 
-PARTS = dict(late=late, records=records, errors=errors, comparators=comparators, slope=slope, rates=rates)
+def expected_wear(wear, speed, c, s, later):
+    """Mean wear at exposure `later` (s), given mean wear and speed (um per 1,000 s) at exposure s."""
+    rate = speed / (c * (s / 1000) ** (c - 1))
+    return wear + rate * ((later / 1000) ** c - (s / 1000) ** c)
+
+
+def ahead():
+    errors_ = {}
+    for fold, tool in pairs():
+        c, s = chosen()[fold][1], train.series(tool)
+        name = f"{fold}-{tool.split('/')[1]}.pkl"
+        rows = pickle.loads((CACHE / f"record-{name}").read_bytes())[1]
+        one = pickle.loads((CACHE / f"one-speed-{name}").read_bytes())
+        at, grade = s["exposure_s"], s["grade"]
+        for far in (8, 16):
+            for k in range(len(at) - far):
+                if at[k + far] > s["endpoint_s"] or grade[k + far] is None:
+                    continue
+                states = {n: (rows[k][key]["wear_um"]["mean"], rows[k][key]["speed_um_per_ks"]["mean"])
+                          for n, key in (("own speed", "state_without_force"), ("own speed, with force", "state"))}
+                states["one speed"] = one["wear"][k], one["rate"][k] * c * (at[k] / 1000) ** (c - 1)
+                for n, (w, v) in states.items():
+                    e = expected_wear(w, v, c, at[k], at[k + far]) - grade[k + far]
+                    errors_.setdefault((far, n), {}).setdefault((fold, tool), []).append(e)
+    m = {k: ev.equal_tool({j: dict(mae=float(np.mean(np.abs(e))), bias=float(np.mean(e))) for j, e in v.items()}) for k, v in errors_.items()}
+    return dict(scope="40 paired inner splits, wear in um", models={f"{n}, {far} passes ahead": v for (far, n), v in m.items()},
+                own_minus_one={f"{far} passes ahead": ev.paired(m[far, "own speed"], m[far, "one speed"], "mae") for far in (8, 16)})
+
+
+PARTS = dict(late=late, records=records, errors=errors, comparators=comparators, slope=slope, rates=rates, ahead=ahead)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or PARTS:

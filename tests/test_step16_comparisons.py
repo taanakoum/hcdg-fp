@@ -80,7 +80,15 @@ def test_one_speed_leaves_a_single_rate():
     assert process.noise in train.NOISES and dynamics.grid(1.25).wear.shape == (prior.p.shape[1],)
 
 
-@pytest.mark.parametrize("part, splits", [("comparators", 90), ("errors", 90), ("late", 40), ("records", 40), ("rates", 40), ("slope", 90)])
+@pytest.mark.parametrize("c", [1.0, 1.5])
+def test_expected_future_wear_follows_the_process(c):
+    rng, s = np.random.default_rng(0), np.array([1000.0, 1800.0])
+    w = np.array([dynamics.simulate(rng, s, dynamics.Process(c, 0.4), 30.0, 25.0) for _ in range(20000)])
+    speed = 25.0 * c * (s[0] / 1000) ** (c - 1)
+    assert r.expected_wear(w[:, 0].mean(), speed, c, *s) == pytest.approx(w[:, 1].mean(), rel=0.01)
+
+
+@pytest.mark.parametrize("part, splits", [("comparators", 90), ("errors", 90), ("late", 40), ("records", 40), ("rates", 40), ("slope", 90), ("ahead", 40)])
 def test_stored_results_are_inner_and_cover_ten_tools(part, splits):
     d = json.loads((RESULTS / f"step-16-{part}.json").read_text(encoding="utf-8"))
     assert d["scope"].startswith(str(splits)) and "inner" in d["scope"]
