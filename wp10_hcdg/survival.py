@@ -54,6 +54,28 @@ class SurvivalTable:
         with np.errstate(over="ignore"):  # slopes of probabilities near 1e-300
             return PchipInterpolator(np.sqrt(self.d), s)(np.sqrt(d))
 
+    def with_life(self, p, s0, horizons, log, log_crossed):
+        """Belief p[rate, wear] after the evidence on the crossing time that `reweight` applies to the curve.
+
+        That evidence is a factor on the path: L(T) with T the time of crossing. Given wear and rate now, its expected
+        value is E[L] = sum over intervals of P(crossing there | wear, rate) L, which is linear in survival. Both
+        updates therefore belong to one joint posterior. log, log_crossed: as in `reweight`.
+        """
+        d = clock((s0 + np.asarray(horizons, float)) / 1000, self.process.c) - clock(s0 / 1000, self.process.c)
+        log = np.append(log, log[-1])
+        top = max(log.max(), log_crossed)
+        step = np.diff(np.exp(log - top), prepend=0.0)  # summation by parts: E[L] = sum of S(h_j) (L_j - L_(j-1))
+        knots, at = np.sqrt(self.d), np.sqrt(d)
+        i = np.clip(np.searchsorted(knots, at, side="right") - 1, 0, len(knots) - 2)
+        t = (at - knots[i]) / (knots[i + 1] - knots[i])
+        weight = np.bincount(i, step * (1 - t), len(knots)) + np.bincount(i + 1, step * t, len(knots))
+        crossed = np.exp(log_crossed - top)
+        alive = np.zeros(p.shape[-1])
+        alive[:self.n] = self.f[0].reshape(-1, self.n)[0]  # share of a node that is below the limit
+        out = p * (1 - alive) * crossed
+        out[:, :self.n] += p[:, :self.n] * np.maximum(weight @ self.f, 0).reshape(-1, self.n)
+        return out / out.sum()
+
 
 def summary(horizons, s, quantiles=(0.05, 0.1, 0.5, 0.9, 0.95)):
     """Mean up to the last horizon, quantiles of remaining life, and the mass not resolved by then."""

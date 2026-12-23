@@ -133,6 +133,10 @@ class LifeCalibration:
     def usable(self):
         return self.slope > FLAT and self.tools > 3
 
+    def estimate(self, m, s):
+        """The total life (ks) at which the readings so far are most likely."""
+        return self.mean_life + float(np.mean(m - self.drift * s) - self.intercept) / self.slope
+
     def loglik(self, m, s, life, leverage=0.0, flat=None):
         """log p(all readings so far | total life), up to a constant. life: ks, any shape.
 

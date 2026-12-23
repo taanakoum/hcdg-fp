@@ -1,0 +1,206 @@
+{
+ "commit": "b3ffc3e6b07a2e1bf926883a69d74e77808d6524",
+ "config_sha256": "42bfa248d4f280cd950a2489baee1926947c1015d31f92bcf795874fb4bd6481",
+ "largest_difference": 4.999969860884634e-10,
+ "same_evidence": true,
+ "tools": {
+  "nonastreda/T1": {
+   "fold": 6,
+   "queries": 40,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.998436959474661e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 68.34489991888404,
+   "flags": {
+    "no evidence yet": 1,
+    "force points outside the lives of the training tools": 37,
+    "forecast life outside the lives of the training tools": 5
+   }
+  },
+  "nonastreda/T10": {
+   "fold": 1,
+   "queries": 56,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.99947381724878e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 73.9227500744164,
+   "flags": {
+    "forecast life outside the lives of the training tools": 21
+   }
+  },
+  "nonastreda/T2": {
+   "fold": 3,
+   "queries": 56,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999969860884634e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 516.7247499339283,
+   "flags": {
+    "recent reading outside the training range": 4,
+    "forecast life outside the lives of the training tools": 5
+   }
+  },
+  "nonastreda/T3": {
+   "fold": 2,
+   "queries": 52,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999956082911189e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 85.07704990915954,
+   "flags": {
+    "force points outside the lives of the training tools": 52,
+    "recent reading outside the training range": 3
+   }
+  },
+  "nonastreda/T4": {
+   "fold": 5,
+   "queries": 40,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999660868212148e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 616.2304000463337,
+   "flags": {
+    "forecast life outside the lives of the training tools": 1
+   }
+  },
+  "nonastreda/T5": {
+   "fold": 8,
+   "queries": 48,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.99942050374808e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 536.7171999532729,
+   "flags": {
+    "force points outside the lives of the training tools": 48,
+    "forecast life outside the lives of the training tools": 26,
+    "recent reading outside the training range": 4
+   }
+  },
+  "nonastreda/T6": {
+   "fold": 4,
+   "queries": 60,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999682308801388e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 454.0897498372942,
+   "flags": {
+    "recent reading outside the training range": 18,
+    "forecast life outside the lives of the training tools": 5
+   }
+  },
+  "nonastreda/T7": {
+   "fold": 7,
+   "queries": 56,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999768377089708e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 437.7473499625921,
+   "flags": {
+    "force points outside the lives of the training tools": 8,
+    "forecast life outside the lives of the training tools": 2
+   }
+  },
+  "nonastreda/T8": {
+   "fold": 9,
+   "queries": 52,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999894352471365e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 374.3306996766478,
+   "flags": {
+    "recent reading outside the training range": 4
+   }
+  },
+  "nonastreda/T9": {
+   "fold": 0,
+   "queries": 52,
+   "largest_difference": {
+    "mean": 0.0,
+    "median": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "survival": 4.999122732968046e-10,
+    "wear": 0.0,
+    "wear_sd": 0.0,
+    "rate": 0.0
+   },
+   "same_evidence": true,
+   "ms_per_forecast": 65.10870018973947,
+   "flags": {
+    "force points outside the lives of the training tools": 1
+   }
+  }
+ }
+}

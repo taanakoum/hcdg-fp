@@ -36,6 +36,23 @@ def moments(p, g):
                 overflow=float(w[-1]))
 
 
+def belief(p, g, process, exposure_s):
+    """Wear and speed of wear together, for p[rate, wear]: means, 90% intervals, covariance (handbook section 8).
+
+    Speed is the expected wear per 1,000 s at this exposure, r c s^(c-1), so that it can be compared between clocks.
+    """
+    speed = g.rate * process.c * (exposure_s / 1000) ** (process.c - 1)
+    w, r = p.sum(axis=0), p.sum(axis=1)
+
+    def side(x, m):
+        mean, edges = float(m @ x), np.cumsum(m)
+        return dict(mean=mean, q05=float(x[np.searchsorted(edges, 0.05)]), q95=float(x[np.searchsorted(edges, 0.95 - 1e-12)])), \
+            float(np.sqrt(max(m @ x ** 2 - mean ** 2, 0)))
+    (wear, a), (rate, b) = side(g.wear, w), side(speed, r)
+    cov = float(speed @ p @ g.wear) - wear["mean"] * rate["mean"]
+    return dict(wear_um=wear, speed_um_per_ks=rate, covariance=cov, correlation=cov / (a * b) if a * b > 0 else 0.0)
+
+
 def forecast(prior, steps, exposure_s, table, before=None, after=None, horizons=None):
     """One forecast per pass end, from evidence released by then.
 
