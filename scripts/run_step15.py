@@ -520,7 +520,7 @@ def life_with_photo():
     errors = source_errors(("matwi", alpha, "three"))[1]
     with ProcessPoolExecutor(2) as pool:
         rows = [r for v in pool.map(life_tool, [(i, errors) for i, t in enumerate(data.load("matwi")) if t.testable], chunksize=1) for r in v]
-    s, arms = {}, ("none", "three", "photo", "photo + three")
+    s, checks, arms = {}, {}, ("none", "three", "photo", "photo + three")
     for k in KS:
         b = s[f"matwi, {k}"] = {}
         for arm in arms:
@@ -531,8 +531,8 @@ def life_with_photo():
             b[f"{arm} against none"] = compare(life_by_tool(rows, "matwi", k, arm), life_by_tool(rows, "matwi", k, "none"))
         b["photo + three against three"] = compare(life_by_tool(rows, "matwi", k, "photo + three"), life_by_tool(rows, "matwi", k, "three"))
         c = b["photo + three against none"]
-        b["passed"] = bool(c["ratio"] <= 1.02) if k == 2 else bool(c["ratio"] <= 1 - MARGIN and c["better"] >= MOST)
-    return dict(gate=dict(L=all(b.pop("passed") for b in s.values())), summary=s, rows=rows)
+        checks[k] = bool(c["ratio"] <= 1.02) if k == 2 else bool(c["ratio"] <= 1 - MARGIN and c["better"] >= MOST)
+    return dict(gate=dict(L=all(checks.values()), checks=checks), summary=s, rows=rows)
 
 
 BEST = "photo"
