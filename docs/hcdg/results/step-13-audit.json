@@ -1,0 +1,116 @@
+{
+ "nonastreda": {
+  "tools": 10,
+  "passes": 512,
+  "graded": 512,
+  "scored": 472,
+  "tools_scored": 10,
+  "text": 0.662109375,
+  "tool_photo": 0.94140625,
+  "surfaces": 0.94140625,
+  "mantis": 0.677734375,
+  "series": {
+   "load": 0.677734375,
+   "thrust": 0.65625,
+   "vibration": 0.0,
+   "sound": 0.0
+  },
+  "no_load": [],
+  "no_thrust": [],
+  "wear_um": [
+   22.55,
+   82.18,
+   346.66
+  ]
+ },
+ "nasa": {
+  "tools": 16,
+  "passes": 167,
+  "graded": 137,
+  "scored": 123,
+  "tools_scored": 15,
+  "text": 0.8023952095808383,
+  "tool_photo": 0.0,
+  "surfaces": 0.0,
+  "mantis": 0.0,
+  "series": {
+   "load": 0.8802395209580839,
+   "thrust": 0.0,
+   "vibration": 0.8922155688622755,
+   "sound": 0.8682634730538922
+  },
+  "no_load": [
+   "nasa/case6"
+  ],
+  "no_thrust": [
+   "nasa/case1",
+   "nasa/case2",
+   "nasa/case3",
+   "nasa/case4",
+   "nasa/case5",
+   "nasa/case6",
+   "nasa/case7",
+   "nasa/case8",
+   "nasa/case9",
+   "nasa/case10",
+   "nasa/case11",
+   "nasa/case12",
+   "nasa/case13",
+   "nasa/case14",
+   "nasa/case15",
+   "nasa/case16"
+  ],
+  "wear_um": [
+   40.0,
+   310.0,
+   1530.0
+  ]
+ },
+ "matwi": {
+  "tools": 17,
+  "passes": 1803,
+  "graded": 1484,
+  "scored": 1292,
+  "tools_scored": 16,
+  "text": 0.8674431503050472,
+  "tool_photo": 0.8946200776483638,
+  "surfaces": 0.0,
+  "mantis": 0.848585690515807,
+  "series": {
+   "load": 0.848585690515807,
+   "thrust": 0.6367165834719911,
+   "vibration": 0.8957293399889074,
+   "sound": 0.9046034387132557
+  },
+  "no_load": [
+   "matwi/set3"
+  ],
+  "no_thrust": [
+   "matwi/set3",
+   "matwi/set5",
+   "matwi/set11"
+  ],
+  "wear_um": [
+   15.0,
+   90.0,
+   450.0
+  ]
+ },
+ "files": {
+  "matwi-mantis.npz": "e60af57557b538742d9235befbb0874a0fb66ff6fb3cff44ed8bc42dc583e553",
+  "matwi-photos.npz": "11e7bdec01f4c1368ca1058f118b608b038e5a5838422cc68c78aad293af104e",
+  "matwi-series.npz": "46c040f3b5d1ba601ebaaf5af6309cb015f458cfdc180b065824b6e79b40db9e",
+  "matwi-text.npz": "82689e53f3b1817a83b1d55cc412a6adb22e4867bc59415103d69ba20bb51775",
+  "nasa-series.npz": "a69b67cb0fb128baaa9ffd4384a3c22400d99fe0646f6dc470b934e1503b0731",
+  "nasa-text.npz": "a2cf5c9dfe81e8245a3180343a81a8361350c3d888a23eb951974951d5f621bd",
+  "nonastreda-mantis.npz": "56df66bc2dc9888b0676d80f88491c9206c27e85f32be32075534ee3bd9bd7ed",
+  "nonastreda-photos.npz": "f6630c65c72699fac969a94af338ede1796049dd353c0bd83638706624d37185",
+  "nonastreda-series.npz": "b5630ab795f1b9c76ca6a330f1fdd0a12a80ccaeeb2a5bdb8489388f85cfb1bc",
+  "nonastreda-text.npz": "4526d15302b61c403e984de815168da883e4f86cc9871d4484bb28ae1534e462"
+ },
+ "matwi_reaching": {
+  "150 um": 11,
+  "200 um": 8,
+  "tools": 17
+ }
+}

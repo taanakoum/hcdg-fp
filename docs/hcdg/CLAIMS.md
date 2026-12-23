@@ -88,3 +88,4 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Works on a new dataset without any labelled tool | Refuted here: worse than a constant in all three datasets |
 | Sensors improve life forecasts | Nonastreda: 17% and 10% less error, intervals [0.71, 1.00] and [0.76, 1.03]. MATWI: no. NASA: worse. Gate H3c not passed |
 | Text adds information to its sources | Not supported with eight labelled tools; 4% to 7% less error with two in Nonastreda and MATWI |
+| Mantis force tokens improve on simple force figures | Exploratory: 0% to 10% less error in Nonastreda and MATWI, one of six intervals excludes no gain |
