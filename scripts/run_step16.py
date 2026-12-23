@@ -1,10 +1,10 @@
 """Comparisons the handbook asks for around the final model, on inner splits only (step 16, D-127, D-128).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators|rates
+    .venv/Scripts/python.exe -B -m scripts.run_step16 late|records|errors|comparators|slope|rates
 
 late: photos dated at arrival instead of origin. records: wear with and without force, and the warning flags.
 errors: law of a reading's error. comparators: Kaplan-Meier, robust slope, naive product, discrete hazard.
-rates: one speed of wear for all tools (D-129). None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
+slope: the slope with shrinkage (D-130). rates: one speed of wear for all tools (D-129). None of them changes the final model. Writes docs/hcdg/results/step-16-<part>.json.
 """
 
 import json
@@ -259,6 +259,55 @@ def robust_slope(split):
     return point_forecast(events, m, float(np.sqrt(np.mean(square))))
 
 
+def shrunk_life(z, ok, s, c, fleet, slopes):
+    """As `slope_life`, with the slope drawn towards that of the fit tools. slopes: (fleet slope, its precision,
+    variance of a reading)."""
+    w, out, (centre, prior, noise) = (z - c.intercept) / c.slope, [], slopes
+    for k in range(len(s)):
+        at = np.flatnonzero(ok[:k])
+        if not len(at):
+            out.append(fleet - s[k])
+            continue
+        known = np.sum((s[at] - s[at].mean()) ** 2) / noise
+        b = (known * (theil_sen(s[at], w[at])[0] if len(at) > 1 else 0.0) + prior * centre) / (known + prior)
+        out.append((train.LIMIT - np.median(w[at] - b * s[at]) - b * s[k]) / b if b > 1e-6 else fleet - s[k])
+    return np.clip(out, 0, BIN_EDGES[-1])
+
+
+def shrunken_slope(split):
+    head = train.fit_head(chosen()[split.fold][0], split.fit)
+    c, ends, own = head.calibration, {t: 1000 * train._end(FORCE, t) for t in split.fit}, {}
+    for t in split.fit:
+        blocks, valid, *_ = train.head_rows(head.spec, t)
+        s = np.array(train.pass_ends(t)[1])
+        z = train._ridge(head.spec, tuple(u for u in split.fit if u != t), head.rows).predict(blocks, head.alpha)
+        at = valid & (s <= ends[t])
+        w = (z[at] - c.intercept) / c.slope
+        b, a = theil_sen(s[at], w)
+        own[t] = z, valid, s, b, np.mean((w - a - b * s[at]) ** 2)
+
+    def fleet(tools):
+        b = np.array([own[t][3] for t in tools])
+        return float(np.median(b)), 1 / float(np.var(b, ddof=1)), float(np.mean([own[t][4] for t in tools]))
+    square = []
+    for t in split.fit:
+        rest = [u for u in split.fit if u != t]
+        z, valid, s, *_ = own[t]
+        m = shrunk_life(z, valid, s, c, np.mean([ends[u] for u in rest]), fleet(rest))
+        square.append(np.mean((m - (ends[t] - s))[s < ends[t]] ** 2))
+    blocks, valid, *_ = train.head_rows(head.spec, split.predict)
+    events, s = train.pass_ends(split.predict)
+    m = shrunk_life(head.proxies(blocks), valid & head.supported(blocks), np.array(s), c, np.mean(list(ends.values())), fleet(split.fit))
+    return (split.fold, split.predict), point_forecast(events, m, float(np.sqrt(np.mean(square))))
+
+
+def slope():
+    y, stored = ev.truth(), json.loads((RESULTS / "step-16-comparators.json").read_text(encoding="utf-8"))["models"]["final model"]
+    m = ev.equal_tool({k: ev.tool_scores(f, y[k[1]]) for k, f in pool_map(shrunken_slope, train.splits("inner")).items()})
+    return dict(scope="90 inner splits", models={"robust slope with shrinkage": m},
+                final_minus={"robust slope with shrinkage": {q: ev.paired(stored, m, q) for q in ("mae", "interval_score", "log_score")}})
+
+
 def naive(split, engine, prior, text):
     """Every reading an independent measurement: no error shared by a tool, no discount for repeated errors."""
     specs = [chosen()[split.fold][0], *([EXTRA["tool photo"]] if picks()[split.fold] == "final" else []),
@@ -410,7 +459,7 @@ def rates():
                                                                           for e in ("", ", without force")})
 
 
-PARTS = dict(late=late, records=records, errors=errors, comparators=comparators, rates=rates)
+PARTS = dict(late=late, records=records, errors=errors, comparators=comparators, slope=slope, rates=rates)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or PARTS:
