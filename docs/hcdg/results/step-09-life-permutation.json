@@ -1,0 +1,3442 @@
+{
+ "real": {
+  "seed": null,
+  "donor": {
+   "nonastreda/T1": "nonastreda/T1",
+   "nonastreda/T10": "nonastreda/T10",
+   "nonastreda/T2": "nonastreda/T2",
+   "nonastreda/T3": "nonastreda/T3",
+   "nonastreda/T4": "nonastreda/T4",
+   "nonastreda/T5": "nonastreda/T5",
+   "nonastreda/T6": "nonastreda/T6",
+   "nonastreda/T7": "nonastreda/T7",
+   "nonastreda/T8": "nonastreda/T8",
+   "nonastreda/T9": "nonastreda/T9"
+  },
+  "mae": 388.47145987461806,
+  "log_score": 3.7140148937466906
+ },
+ "permutations": 200,
+ "null": [
+  {
+   "seed": 0,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 501.2309238403577,
+   "log_score": 3.863257468402356
+  },
+  {
+   "seed": 1,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 608.6496980138334,
+   "log_score": 3.9780204157684125
+  },
+  {
+   "seed": 2,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 599.4605776270565,
+   "log_score": 3.995811954467645
+  },
+  {
+   "seed": 3,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 581.728106614342,
+   "log_score": 3.968633684541254
+  },
+  {
+   "seed": 4,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 604.9403091447541,
+   "log_score": 3.9899985959759228
+  },
+  {
+   "seed": 5,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 613.3826065829935,
+   "log_score": 3.991337302511314
+  },
+  {
+   "seed": 6,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 605.4627621161043,
+   "log_score": 3.9787960349424054
+  },
+  {
+   "seed": 7,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 477.31453403315936,
+   "log_score": 3.8715308621920657
+  },
+  {
+   "seed": 8,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 575.5677389875627,
+   "log_score": 3.957568693384806
+  },
+  {
+   "seed": 9,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 514.7525451042637,
+   "log_score": 3.8834882065322143
+  },
+  {
+   "seed": 10,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 603.8310735281501,
+   "log_score": 3.978088438370077
+  },
+  {
+   "seed": 11,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 616.1985064429514,
+   "log_score": 3.997005774505817
+  },
+  {
+   "seed": 12,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 624.8229015024308,
+   "log_score": 3.990708026410302
+  },
+  {
+   "seed": 13,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 608.9049810439764,
+   "log_score": 4.005795887252913
+  },
+  {
+   "seed": 14,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 610.5615497775736,
+   "log_score": 3.985282014914138
+  },
+  {
+   "seed": 15,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 617.003449662496,
+   "log_score": 4.022743399310043
+  },
+  {
+   "seed": 16,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 606.0224709791726,
+   "log_score": 3.9792692843493773
+  },
+  {
+   "seed": 17,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 598.4458494029711,
+   "log_score": 3.9784717463270773
+  },
+  {
+   "seed": 18,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 618.0083038100245,
+   "log_score": 3.991025460818183
+  },
+  {
+   "seed": 19,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 605.6496039534179,
+   "log_score": 3.983968208686232
+  },
+  {
+   "seed": 20,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 609.4030492044774,
+   "log_score": 3.996871908945316
+  },
+  {
+   "seed": 21,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 612.6713262245482,
+   "log_score": 3.9917058877459572
+  },
+  {
+   "seed": 22,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 590.3267660005523,
+   "log_score": 3.9606813384893043
+  },
+  {
+   "seed": 23,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 595.3264061747079,
+   "log_score": 3.9733117328815135
+  },
+  {
+   "seed": 24,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 25,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 598.6382097364074,
+   "log_score": 3.9769370122654415
+  },
+  {
+   "seed": 26,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 609.9587075735902,
+   "log_score": 3.9871666232780023
+  },
+  {
+   "seed": 27,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 615.693617812366,
+   "log_score": 3.995158611615172
+  },
+  {
+   "seed": 28,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 617.9410624108135,
+   "log_score": 3.9882256026645893
+  },
+  {
+   "seed": 29,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 618.4989993074645,
+   "log_score": 4.0205958120188905
+  },
+  {
+   "seed": 30,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 614.7963094670783,
+   "log_score": 3.9965729874019247
+  },
+  {
+   "seed": 31,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 624.531855289749,
+   "log_score": 4.034293103365831
+  },
+  {
+   "seed": 32,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 33,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 610.5339313810346,
+   "log_score": 3.9950068874800744
+  },
+  {
+   "seed": 34,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 603.1835330312812,
+   "log_score": 3.981904590360101
+  },
+  {
+   "seed": 35,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 620.6060199903292,
+   "log_score": 3.99339503734929
+  },
+  {
+   "seed": 36,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 608.6689844992892,
+   "log_score": 3.997218171025678
+  },
+  {
+   "seed": 37,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 621.9593622229388,
+   "log_score": 3.9948508356776804
+  },
+  {
+   "seed": 38,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 649.2840415244564,
+   "log_score": 4.025554367267896
+  },
+  {
+   "seed": 39,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 617.8287333438495,
+   "log_score": 4.010622036114563
+  },
+  {
+   "seed": 40,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 609.6149574806843,
+   "log_score": 3.9848321816762087
+  },
+  {
+   "seed": 41,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 616.5671715172315,
+   "log_score": 3.99120457384407
+  },
+  {
+   "seed": 42,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 614.0584306315366,
+   "log_score": 3.9983052683350726
+  },
+  {
+   "seed": 43,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 597.6405214000349,
+   "log_score": 3.9645376116513527
+  },
+  {
+   "seed": 44,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 612.058355619521,
+   "log_score": 3.983422139349796
+  },
+  {
+   "seed": 45,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 613.1510820474722,
+   "log_score": 3.984883872986445
+  },
+  {
+   "seed": 46,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 612.2652456627086,
+   "log_score": 3.9890776831821833
+  },
+  {
+   "seed": 47,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 619.8214254470424,
+   "log_score": 3.9825819330225194
+  },
+  {
+   "seed": 48,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 553.8285003557186,
+   "log_score": 3.919430500066764
+  },
+  {
+   "seed": 49,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 675.6651608803154,
+   "log_score": 4.021748877558901
+  },
+  {
+   "seed": 50,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 628.5787093371275,
+   "log_score": 4.02082450282561
+  },
+  {
+   "seed": 51,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 611.4325089116803,
+   "log_score": 3.990181939538574
+  },
+  {
+   "seed": 52,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 613.9758861169192,
+   "log_score": 3.9863001502893476
+  },
+  {
+   "seed": 53,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 631.2621500559638,
+   "log_score": 3.9954230447992742
+  },
+  {
+   "seed": 54,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 606.8310446008843,
+   "log_score": 3.9889797280360177
+  },
+  {
+   "seed": 55,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 599.9601781678263,
+   "log_score": 3.988195375681001
+  },
+  {
+   "seed": 56,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 563.3077890792922,
+   "log_score": 3.944759087690682
+  },
+  {
+   "seed": 57,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 516.000160626864,
+   "log_score": 3.8841869428777693
+  },
+  {
+   "seed": 58,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 600.7117336792401,
+   "log_score": 3.9916832681173227
+  },
+  {
+   "seed": 59,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 673.960417092929,
+   "log_score": 4.025800366660309
+  },
+  {
+   "seed": 60,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 562.9208268382353,
+   "log_score": 3.955721887293593
+  },
+  {
+   "seed": 61,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 607.8441694039299,
+   "log_score": 3.9846632415729646
+  },
+  {
+   "seed": 62,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 628.7637175773842,
+   "log_score": 3.995084679506536
+  },
+  {
+   "seed": 63,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 630.213251567277,
+   "log_score": 4.029721172899963
+  },
+  {
+   "seed": 64,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 605.515645240763,
+   "log_score": 3.9889951305550064
+  },
+  {
+   "seed": 65,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 612.4828471189863,
+   "log_score": 3.9867055609658784
+  },
+  {
+   "seed": 66,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 607.3866977282304,
+   "log_score": 3.9857847088886857
+  },
+  {
+   "seed": 67,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 615.7966049978507,
+   "log_score": 3.991501738375496
+  },
+  {
+   "seed": 68,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 538.4971237780962,
+   "log_score": 3.939872915445123
+  },
+  {
+   "seed": 69,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 606.9603784054943,
+   "log_score": 3.9840722576659298
+  },
+  {
+   "seed": 70,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 605.8926314529235,
+   "log_score": 4.007335008382627
+  },
+  {
+   "seed": 71,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 72,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 498.4905683511195,
+   "log_score": 3.8800662615543935
+  },
+  {
+   "seed": 73,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 74,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 606.4642835278166,
+   "log_score": 3.980750788435518
+  },
+  {
+   "seed": 75,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 580.4738362533019,
+   "log_score": 3.966384306363582
+  },
+  {
+   "seed": 76,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 606.7602499521365,
+   "log_score": 3.976481992198213
+  },
+  {
+   "seed": 77,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 609.9992455081363,
+   "log_score": 3.988987630772049
+  },
+  {
+   "seed": 78,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 638.855351814092,
+   "log_score": 4.017324561609238
+  },
+  {
+   "seed": 79,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 697.472692030875,
+   "log_score": 4.07782748582589
+  },
+  {
+   "seed": 80,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 636.0209941875868,
+   "log_score": 4.007351879024238
+  },
+  {
+   "seed": 81,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 607.0057777973046,
+   "log_score": 3.9809530331238556
+  },
+  {
+   "seed": 82,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 604.2762208353781,
+   "log_score": 3.980474213391614
+  },
+  {
+   "seed": 83,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 84,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 624.1316458570957,
+   "log_score": 4.006432992477487
+  },
+  {
+   "seed": 85,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 601.2571992805503,
+   "log_score": 3.982794882686192
+  },
+  {
+   "seed": 86,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 610.810193535854,
+   "log_score": 3.985538991658605
+  },
+  {
+   "seed": 87,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 625.7383634510464,
+   "log_score": 4.036189916752888
+  },
+  {
+   "seed": 88,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 607.8298267355083,
+   "log_score": 4.001837598409416
+  },
+  {
+   "seed": 89,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 626.5752116325613,
+   "log_score": 4.019440153211738
+  },
+  {
+   "seed": 90,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 575.7111970309085,
+   "log_score": 3.968970567763712
+  },
+  {
+   "seed": 91,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 92,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 595.2387464929491,
+   "log_score": 3.9747205418701848
+  },
+  {
+   "seed": 93,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 605.6123176100235,
+   "log_score": 3.9800128144313645
+  },
+  {
+   "seed": 94,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 526.7076604638501,
+   "log_score": 3.905911831680263
+  },
+  {
+   "seed": 95,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 613.5159581868003,
+   "log_score": 3.9830322444368242
+  },
+  {
+   "seed": 96,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 544.6493818917214,
+   "log_score": 3.9413675372291594
+  },
+  {
+   "seed": 97,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 609.2235130295197,
+   "log_score": 3.989792715172439
+  },
+  {
+   "seed": 98,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 622.7062021521349,
+   "log_score": 3.9955945551831547
+  },
+  {
+   "seed": 99,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 582.7029922199204,
+   "log_score": 3.9605363586468565
+  },
+  {
+   "seed": 100,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 650.1797724942425,
+   "log_score": 4.005197476338825
+  },
+  {
+   "seed": 101,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 579.9454515631772,
+   "log_score": 3.961916581748011
+  },
+  {
+   "seed": 102,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 657.4070044125897,
+   "log_score": 4.026622392577093
+  },
+  {
+   "seed": 103,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 605.7962710506628,
+   "log_score": 3.990892396750387
+  },
+  {
+   "seed": 104,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 604.4787733369823,
+   "log_score": 3.97592810209021
+  },
+  {
+   "seed": 105,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 610.7315299948056,
+   "log_score": 4.002245338242394
+  },
+  {
+   "seed": 106,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 107,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 612.6228204613492,
+   "log_score": 3.988136375610933
+  },
+  {
+   "seed": 108,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 590.6880234809562,
+   "log_score": 4.010955940585404
+  },
+  {
+   "seed": 109,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 563.1563635207933,
+   "log_score": 3.9421657917897646
+  },
+  {
+   "seed": 110,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 579.724808202968,
+   "log_score": 3.962967948109502
+  },
+  {
+   "seed": 111,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 611.4040035323671,
+   "log_score": 3.9951471821718663
+  },
+  {
+   "seed": 112,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 573.6205192711878,
+   "log_score": 3.9597487206003175
+  },
+  {
+   "seed": 113,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 595.6456160726344,
+   "log_score": 3.9820173925129216
+  },
+  {
+   "seed": 114,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 627.7398220002764,
+   "log_score": 4.004939657286788
+  },
+  {
+   "seed": 115,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 614.5959539158604,
+   "log_score": 4.009928698638114
+  },
+  {
+   "seed": 116,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 605.9634044474772,
+   "log_score": 3.9800461437815935
+  },
+  {
+   "seed": 117,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 670.9405817148635,
+   "log_score": 4.0039030643637945
+  },
+  {
+   "seed": 118,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 119,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 120,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 605.2552224107515,
+   "log_score": 3.98274406671882
+  },
+  {
+   "seed": 121,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 626.6261399457608,
+   "log_score": 4.038722194922664
+  },
+  {
+   "seed": 122,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 604.2141480881909,
+   "log_score": 3.975822112528241
+  },
+  {
+   "seed": 123,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 508.04826556961524,
+   "log_score": 3.912970511728475
+  },
+  {
+   "seed": 124,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 625.2943706985991,
+   "log_score": 3.9927062166190117
+  },
+  {
+   "seed": 125,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 605.076854874588,
+   "log_score": 3.9837333540488906
+  },
+  {
+   "seed": 126,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 613.2942851966279,
+   "log_score": 3.9883087742828964
+  },
+  {
+   "seed": 127,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 633.789538171221,
+   "log_score": 3.996320544991016
+  },
+  {
+   "seed": 128,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 609.878282999074,
+   "log_score": 3.9853207485202624
+  },
+  {
+   "seed": 129,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 613.9796047197498,
+   "log_score": 3.9894980965533917
+  },
+  {
+   "seed": 130,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 597.5301098573655,
+   "log_score": 3.9890154424277724
+  },
+  {
+   "seed": 131,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 608.9596703002665,
+   "log_score": 3.9873258217380974
+  },
+  {
+   "seed": 132,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 133,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 523.7588278408667,
+   "log_score": 3.917485869848567
+  },
+  {
+   "seed": 134,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 616.2839093140803,
+   "log_score": 4.009319680789668
+  },
+  {
+   "seed": 135,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 608.7670897746793,
+   "log_score": 3.9835284227276793
+  },
+  {
+   "seed": 136,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 615.5784922072804,
+   "log_score": 3.9935491295742906
+  },
+  {
+   "seed": 137,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 138,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 625.3650043614485,
+   "log_score": 3.9876923999635765
+  },
+  {
+   "seed": 139,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 607.1603728461142,
+   "log_score": 3.984686512000092
+  },
+  {
+   "seed": 140,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 607.0900535216641,
+   "log_score": 3.980436006341175
+  },
+  {
+   "seed": 141,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 619.2084841293083,
+   "log_score": 3.9985958757231983
+  },
+  {
+   "seed": 142,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 600.4918121124967,
+   "log_score": 3.979095793476457
+  },
+  {
+   "seed": 143,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 613.1147015805752,
+   "log_score": 3.988754906525987
+  },
+  {
+   "seed": 144,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 619.3377151186777,
+   "log_score": 4.008906931677361
+  },
+  {
+   "seed": 145,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 586.8238009588854,
+   "log_score": 3.95376028589327
+  },
+  {
+   "seed": 146,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 597.6212642259263,
+   "log_score": 3.972745463084396
+  },
+  {
+   "seed": 147,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 624.1791967314612,
+   "log_score": 3.991942043743106
+  },
+  {
+   "seed": 148,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 607.0530791008483,
+   "log_score": 3.9816784554039812
+  },
+  {
+   "seed": 149,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 597.6419855883621,
+   "log_score": 3.9518128825903625
+  },
+  {
+   "seed": 150,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 553.8019535179875,
+   "log_score": 3.9309854955735637
+  },
+  {
+   "seed": 151,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 655.561106681246,
+   "log_score": 4.019460795858714
+  },
+  {
+   "seed": 152,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 614.3809864085646,
+   "log_score": 3.995809564606147
+  },
+  {
+   "seed": 153,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 606.4531121144897,
+   "log_score": 3.981785869261654
+  },
+  {
+   "seed": 154,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 633.0593068748869,
+   "log_score": 3.997770837808987
+  },
+  {
+   "seed": 155,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 536.5765659764153,
+   "log_score": 3.8943697100569827
+  },
+  {
+   "seed": 156,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 617.4351217750109,
+   "log_score": 3.9975750443730163
+  },
+  {
+   "seed": 157,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 611.1143909428273,
+   "log_score": 3.984567631581535
+  },
+  {
+   "seed": 158,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 591.2705948928824,
+   "log_score": 3.96003367188462
+  },
+  {
+   "seed": 159,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 596.6880805640153,
+   "log_score": 3.9691597656203372
+  },
+  {
+   "seed": 160,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T5"
+   },
+   "mae": 597.5448979022369,
+   "log_score": 3.989254634027806
+  },
+  {
+   "seed": 161,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 626.4348598553875,
+   "log_score": 3.998020902166702
+  },
+  {
+   "seed": 162,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 623.4003929161564,
+   "log_score": 3.9965782520969695
+  },
+  {
+   "seed": 163,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 605.1961346924056,
+   "log_score": 3.979992886528806
+  },
+  {
+   "seed": 164,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 595.9507569253067,
+   "log_score": 3.9790185990239806
+  },
+  {
+   "seed": 165,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 166,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 625.0773295504747,
+   "log_score": 3.996269570751418
+  },
+  {
+   "seed": 167,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T3",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T6",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T9",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 624.9730066793857,
+   "log_score": 4.001347066161912
+  },
+  {
+   "seed": 168,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 616.8981731447356,
+   "log_score": 3.9983447706448985
+  },
+  {
+   "seed": 169,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 612.4399161667742,
+   "log_score": 3.9945101531252574
+  },
+  {
+   "seed": 170,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T4",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T5",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 596.5407934974417,
+   "log_score": 3.981767673945914
+  },
+  {
+   "seed": 171,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 615.8596481071661,
+   "log_score": 3.984580510485157
+  },
+  {
+   "seed": 172,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 743.0266255267221,
+   "log_score": 4.075040437925966
+  },
+  {
+   "seed": 173,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 562.89629021732,
+   "log_score": 3.92566980626156
+  },
+  {
+   "seed": 174,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 615.1792210473848,
+   "log_score": 3.9896658011276522
+  },
+  {
+   "seed": 175,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 540.4086515354954,
+   "log_score": 3.9116646716700743
+  },
+  {
+   "seed": 176,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T10",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 560.9384371500639,
+   "log_score": 3.9208481478684036
+  },
+  {
+   "seed": 177,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T2",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T4",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 603.4746317861197,
+   "log_score": 3.979781351463185
+  },
+  {
+   "seed": 178,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 596.2584646164039,
+   "log_score": 3.976696826538961
+  },
+  {
+   "seed": 179,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 610.1584352215247,
+   "log_score": 3.986347996350495
+  },
+  {
+   "seed": 180,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T2",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 558.7655794221074,
+   "log_score": 3.93190345214481
+  },
+  {
+   "seed": 181,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T1",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 613.6494585768502,
+   "log_score": 3.9914388205847557
+  },
+  {
+   "seed": 182,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T4",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 586.0424059754027,
+   "log_score": 3.961453621663948
+  },
+  {
+   "seed": 183,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 612.7008092319732,
+   "log_score": 3.9755338994900384
+  },
+  {
+   "seed": 184,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 606.0325484831535,
+   "log_score": 3.979569625492258
+  },
+  {
+   "seed": 185,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T7",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 619.7897140387436,
+   "log_score": 3.9918538648082653
+  },
+  {
+   "seed": 186,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T3",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T8"
+   },
+   "mae": 622.9810784458828,
+   "log_score": 3.9927144367509007
+  },
+  {
+   "seed": 187,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T5",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T10",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T2",
+    "nonastreda/T7": "nonastreda/T1",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 640.106247663887,
+   "log_score": 4.003253329075675
+  },
+  {
+   "seed": 188,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T8",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T3",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T1",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 608.3869917148425,
+   "log_score": 3.9905306818469155
+  },
+  {
+   "seed": 189,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T7",
+    "nonastreda/T5": "nonastreda/T10",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T2"
+   },
+   "mae": 611.1268805377448,
+   "log_score": 3.993880806551927
+  },
+  {
+   "seed": 190,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T6",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T1",
+    "nonastreda/T6": "nonastreda/T7",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T10",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 577.9095185507194,
+   "log_score": 3.973007687145389
+  },
+  {
+   "seed": 191,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T7",
+    "nonastreda/T3": "nonastreda/T8",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T4",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T6",
+    "nonastreda/T8": "nonastreda/T5",
+    "nonastreda/T9": "nonastreda/T1"
+   },
+   "mae": 547.9121658474854,
+   "log_score": 3.894998171145462
+  },
+  {
+   "seed": 192,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T2",
+    "nonastreda/T2": "nonastreda/T5",
+    "nonastreda/T3": "nonastreda/T6",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T3",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T9",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 614.4422265371875,
+   "log_score": 3.9889437823162046
+  },
+  {
+   "seed": 193,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T9",
+    "nonastreda/T2": "nonastreda/T4",
+    "nonastreda/T3": "nonastreda/T2",
+    "nonastreda/T4": "nonastreda/T6",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T8",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T10"
+   },
+   "mae": 607.1489671856709,
+   "log_score": 3.984140892883945
+  },
+  {
+   "seed": 194,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T1",
+    "nonastreda/T2": "nonastreda/T9",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T8",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 601.3388160471548,
+   "log_score": 3.9780724409628485
+  },
+  {
+   "seed": 195,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T7",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T9",
+    "nonastreda/T4": "nonastreda/T5",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T10",
+    "nonastreda/T7": "nonastreda/T4",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T3"
+   },
+   "mae": 638.8717849101242,
+   "log_score": 4.021161097499415
+  },
+  {
+   "seed": 196,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T5",
+    "nonastreda/T10": "nonastreda/T4",
+    "nonastreda/T2": "nonastreda/T10",
+    "nonastreda/T3": "nonastreda/T7",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T2",
+    "nonastreda/T6": "nonastreda/T8",
+    "nonastreda/T7": "nonastreda/T9",
+    "nonastreda/T8": "nonastreda/T3",
+    "nonastreda/T9": "nonastreda/T6"
+   },
+   "mae": 545.0186896000639,
+   "log_score": 3.9328741014358903
+  },
+  {
+   "seed": 197,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T9",
+    "nonastreda/T10": "nonastreda/T8",
+    "nonastreda/T2": "nonastreda/T1",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T3",
+    "nonastreda/T5": "nonastreda/T6",
+    "nonastreda/T6": "nonastreda/T4",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T7"
+   },
+   "mae": 620.7241293761517,
+   "log_score": 3.990467982713466
+  },
+  {
+   "seed": 198,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T6",
+    "nonastreda/T10": "nonastreda/T3",
+    "nonastreda/T2": "nonastreda/T8",
+    "nonastreda/T3": "nonastreda/T5",
+    "nonastreda/T4": "nonastreda/T1",
+    "nonastreda/T5": "nonastreda/T7",
+    "nonastreda/T6": "nonastreda/T9",
+    "nonastreda/T7": "nonastreda/T10",
+    "nonastreda/T8": "nonastreda/T2",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 689.5664007868007,
+   "log_score": 4.059803658227327
+  },
+  {
+   "seed": 199,
+   "donor": {
+    "nonastreda/T1": "nonastreda/T8",
+    "nonastreda/T10": "nonastreda/T7",
+    "nonastreda/T2": "nonastreda/T3",
+    "nonastreda/T3": "nonastreda/T10",
+    "nonastreda/T4": "nonastreda/T2",
+    "nonastreda/T5": "nonastreda/T9",
+    "nonastreda/T6": "nonastreda/T1",
+    "nonastreda/T7": "nonastreda/T5",
+    "nonastreda/T8": "nonastreda/T6",
+    "nonastreda/T9": "nonastreda/T4"
+   },
+   "mae": 609.0828875397725,
+   "log_score": 3.9929322901920288
+  }
+ ],
+ "mae": {
+  "real": 388.47145987461806,
+  "null_quantiles": {
+   "0": 477.31453403315936,
+   "0.05": 540.3130751476255,
+   "0.5": 608.1155805593862,
+   "0.95": 640.5651373569153
+  },
+  "p_value": 0.004975124378109453
+ },
+ "log_score": {
+  "real": 3.7140148937466906,
+  "null_quantiles": {
+   "0": 3.863257468402356,
+   "0.05": 3.9172601019425626,
+   "0.5": 3.9856618502736456,
+   "0.95": 4.0228839477079354
+  },
+  "p_value": 0.004975124378109453
+ }
+}
