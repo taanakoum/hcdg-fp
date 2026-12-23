@@ -45,8 +45,8 @@ def quietly(method, tools):
 
 
 def one_simulation(job):
-    seed, method, kind, version, generator, runs = job
-    tools = discovery.prepare(discovery.simulate(np.random.default_rng([seed, len(kind + version)]), kind, runs, generator), version)
+    seed, method, kind, version, generator, runs, *life = job
+    tools = discovery.prepare(discovery.simulate(np.random.default_rng([seed, len(kind + version)]), kind, runs, generator, *life), version)
     return dict(method=method, kind=kind, version=version, generator=generator,
                 **discovery.compare(quietly(method, tools), discovery.expected(kind)))
 

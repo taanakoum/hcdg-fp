@@ -100,6 +100,17 @@ someone does.
     with and without it per dataset, and check whether the new dataset lies inside the range where the effect was learned.
 30. **A guard against underflow stopped valid forecasts** (step 11). Rule: keep the scale of a long product of likelihoods in logs from the start.
 
+31. **The compliance table said "done" for work that was only partly done** (review of 23 December: no force tokens, no common sensor features, no
+    sensor transfer, several comparators missing). Rule: compare the status with the handbook's own list, item by item, not with the step's title.
+32. **A quality rule made for one kind of recording masked good data of another** (step 13: 67 Nonastreda recordings without idle time, all NASA
+    channels stored as smoothed levels). Rule: after masking, compare the usable share per dataset with the recorded share, and look at every
+    difference before anything is scored.
+33. **One tuning value did two jobs** (step 13: common weights and correction shared a penalty chosen on two tools). Rule: try a transfer method on
+    simulated datasets that agree, half agree and disagree before it sees real scores; give the comparators the same freedom.
+34. **The same reading can have different causes** (step 14: load raised by depth of cut speeds up wear in NASA; load differences between Nonastreda
+    tools at one setting do not act the same way, and borrowing the effect made forecasts 43% to 84% worse). Rule: borrow the effect of what was
+    set, not of a sensor value that follows from it, unless the target dataset confirms it.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

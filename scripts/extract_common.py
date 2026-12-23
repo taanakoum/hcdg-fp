@@ -155,7 +155,8 @@ def series(dataset):
 # frozen encoders
 
 def mantis(dataset):
-    """[row, axis, quarter of the cut, 256] force tokens; NaN where an axis is missing."""
+    """[row, axis, quarter of the cut, 256] force tokens; NaN where an axis is missing. Fz is not encoded for MATWI: it is
+    clipped in several sets and no head uses it (D-106 f)."""
     import json
 
     import torch
@@ -178,13 +179,13 @@ def mantis(dataset):
     model.load_state_dict(state, strict=True)
     model.eval()
     x, rows, axes = np.load(OUT / f"{dataset}-frames.npy", mmap_mode="r"), np.load(OUT / f"{dataset}-frames-rows.npy"), load(dataset, "series")["axes"]
-    out = np.full((len(axes), 3, 4, 256), np.nan, np.float16)
+    out, c = np.full((len(axes), 3, 4, 256), np.nan, np.float16), 2 if dataset == "matwi" else 3
     with torch.inference_mode():
         for i in range(0, len(rows), 8):
-            v = torch.from_numpy(np.array(x[i:i + 8]))
+            v = torch.from_numpy(np.array(x[i:i + 8, :, :c]))
             n = len(v)
-            z = model(v.reshape(-1, 1, signals.FRAME)).reshape(n, 4, signals.FRAMES // 4, 3, 256).mean(2)
-            out[rows[i:i + 8]] = z.transpose(1, 2).numpy()
+            z = model(v.reshape(-1, 1, signals.FRAME)).reshape(n, 4, signals.FRAMES // 4, c, 256).mean(2)
+            out[rows[i:i + 8], :c] = z.transpose(1, 2).numpy()
     out[~axes] = np.nan
     save(dataset, "mantis", tokens=out)
 

@@ -5,7 +5,7 @@ Inputs are changes since the tool's own first passes, so a head never sees a too
 """
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import numpy as np
 from scipy.linalg import eigh
@@ -33,9 +33,20 @@ class Rows:
     gram: dict  # {token block: inner products of all rows}; missing rows are zero
     has: dict  # {token block: row has it}
 
+    @cached_property
+    def number(self):
+        """Tools as integers, which compare faster than names."""
+        return np.unique(self.tool, return_inverse=True)[1]
+
+    @cached_property
+    def number_of(self):
+        return dict(zip(self.tool.tolist(), self.number.tolist()))
+
 
 def relative_tokens(dataset, name, tool, first):
-    from scripts.extract_common import load
+    from scripts.extract_common import OUT, load
+    if name == "mantis" and not (OUT / f"{dataset}-mantis.npz").exists():
+        return None
     if name == "text":
         v = load(dataset, "text")["vectors"].astype(np.float32)
     elif dataset == "nasa":
@@ -95,7 +106,7 @@ def load():
     plain["exposure"][:, 1] = plain["exposure"][:, 0] ** 2
     gram, has = {}, {}
     for k in TOKENS:
-        width = next(p[6][k].shape[1] for p in parts if p[6][k] is not None)
+        width = next((p[6][k].shape[1] for p in parts if p[6][k] is not None), 1)
         x = np.concatenate([np.full((len(p[0]), width), np.nan, np.float32) if p[6][k] is None else p[6][k] for p in parts])
         has[k] = np.isfinite(x).all(axis=1)
         x = np.where(has[k][:, None], x, 0)
@@ -103,11 +114,23 @@ def load():
     return Rows(dataset, tool, order, exposure, use & ~np.isin(tool, LEFT_OUT), plain, gram, has), np.concatenate(y)
 
 
+_KNOWN = {}  # components already computed: several input sets and arms share the same training rows
+
+
 def components(rows, block, train):
     """The first components of a token block, fitted on evenly spaced rows of the training tools, for all rows."""
+    key = (id(rows), block, train.tobytes())
+    if key not in _KNOWN:
+        if len(_KNOWN) > 200:
+            _KNOWN.clear()
+        _KNOWN[key] = _components(rows, block, train)
+    return _KNOWN[key]
+
+
+def _components(rows, block, train):
     pick, w = [], []
-    for t in dict.fromkeys(rows.tool[train]):
-        i = train[(rows.tool[train] == t) & rows.has[block][train]]
+    for t in dict.fromkeys(rows.number[train].tolist()):
+        i = train[(rows.number[train] == t) & rows.has[block][train]]
         if len(i):
             i = i[np.unique(np.linspace(0, len(i) - 1, PCA_ROWS).astype(int))]
             pick.append(i)
@@ -116,9 +139,10 @@ def components(rows, block, train):
         return np.zeros((len(rows.tool), 0))
     pick, w = np.concatenate(pick), np.concatenate(w)
     k = min(COMPONENTS, len(pick))
-    value, vector = eigh(rows.gram[block][np.ix_(pick, pick)] * np.outer(w, w), subset_by_index=(len(pick) - k, len(pick) - 1))
+    products = rows.gram[block][pick].astype(float)  # symmetric, so rows serve as columns
+    value, vector = eigh(products[:, pick] * np.outer(w, w), subset_by_index=(len(pick) - k, len(pick) - 1))
     good = value > 1e-6 * value.max()
-    return (rows.gram[block][:, pick] * w) @ (vector[:, good] / np.sqrt(value[good]))
+    return products.T @ (w[:, None] * vector[:, good] / np.sqrt(value[good]))
 
 
 def design(rows, inputs, train):
@@ -131,9 +155,10 @@ def design(rows, inputs, train):
             parts.append(rows.plain[block])
     x = np.concatenate(parts, axis=1)
     ok = np.isfinite(x)
-    mask = np.unique(ok[:, ok[train].any(axis=0)].astype(float), axis=1)  # one column per pattern that occurs
-    x = x[:, ok[train].any(axis=0)]
-    w = tool_weights(rows.tool[train])[:, None]
+    seen = ok[train].any(axis=0)
+    x, patterns = x[:, seen], {c.tobytes(): c for c in ok.T[seen]}  # one mask column per pattern that occurs
+    mask = np.array([patterns[c] for c in sorted(patterns)], float).reshape(len(patterns), len(ok)).T
+    w = tool_weights(rows.number[train])[:, None]
     have = np.isfinite(x[train])
     total = np.maximum((w * have).sum(axis=0), 1e-12)
     mean = np.nansum(w * x[train], axis=0) / total
@@ -158,7 +183,7 @@ def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
     z, t = design(rows, inputs, train), (rows.dataset == target).astype(float)
     own = t[train].min() < t[train].max()
     f = np.stack([np.ones(len(z)), t], axis=1) if own else np.ones((len(z), 1))
-    w, log = tool_weights(rows.tool[train]), np.log(y[train])
+    w, log = tool_weights(rows.number[train]), np.log(y[train])
     correct = own and shared_alpha is not None
     columns = np.concatenate([z / np.sqrt(shared_alpha), z * t[:, None]], axis=1) if correct else z
     # levels carry no penalty: remove them from the columns and from the target first
@@ -184,13 +209,12 @@ class Reader:
 
 
 def labelled(rows, y, tools):
-    return np.flatnonzero(rows.use & np.isfinite(y) & np.isin(rows.tool, tools))
+    return np.flatnonzero(rows.use & np.isfinite(y) & np.isin(rows.number, [rows.number_of[t] for t in tools]))
 
 
 def error_by_tool(rows, y, log_wear, i):
-    e = np.abs(log_wear[..., i] - np.log(y[i]))
-    names = np.unique(rows.tool[i])
-    return np.stack([e[..., rows.tool[i] == t].mean(axis=-1) for t in names], axis=-1)
+    e, number = np.abs(log_wear[..., i] - np.log(y[i])), rows.number[i]
+    return np.stack([e[..., number == t].mean(axis=-1) for t in np.unique(number)], axis=-1)
 
 
 def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):

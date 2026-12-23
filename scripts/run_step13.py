@@ -1,6 +1,6 @@
 """Three modalities across datasets (D-101 to D-105).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|mantis ...]
 
 Writes docs/hcdg/results/step-13-<part>.json.
 """
@@ -14,15 +14,17 @@ from functools import lru_cache
 import numpy as np
 from scipy.stats import spearmanr
 
-from scripts import run_fleet
+from scripts import extract_common, run_fleet
 from scripts.run_heads import RESULTS
+from wp10_hcdg.adapters import source
 from wp11_fleet import data, life, model, sensors, signals
 from wp11_fleet.data import DATASETS
 
 WORKERS = 3
 DRAWS = {1: 4, 2: 4, 4: 4, 8: 2}  # labelled tools of the target dataset: draws
 ARMS = ("own", "zero", "pooled", "shared")
-EVIDENCE = [k for k in sensors.INPUTS if k != "exposure"]
+EVIDENCE = ("series", "vision", "text", "all", "all + text")
+MANTIS = ("series", "series + mantis")
 VISUAL = ("nonastreda", "matwi")  # datasets with all three modalities
 MARGIN, MOST = 0.05, 0.6
 LIFE = ("none", "own", "shared", "swapped", "measured")  # what the forecast knows about the new tool
@@ -58,6 +60,7 @@ def audit():
     for k in dict.fromkeys(rows.tool[rows.dataset == "matwi"]):
         v = y[(rows.tool == k) & np.isfinite(y)]
         limit[k] = [bool(v.max() >= q) for q in (150, 200)]
+    out["files"] = {f.name: source.sha256(f) for f in sorted(extract_common.OUT.glob("*.npz"))}  # rebuildable, not in git
     out["matwi_reaching"] = {"150 um": sum(v[0] for v in limit.values()), "200 um": sum(v[1] for v in limit.values()), "tools": len(limit)}
     return out
 
@@ -90,13 +93,13 @@ def swapped(rows, y, inputs, tools, test, donor):
 
 
 def one_tool(job):
-    dataset, test, alphas = job
+    dataset, test, alphas, kinds = job
     rows, y = sensors.load()
     names = tools_of(dataset)
     pool, sources, index = [t for t in names if t != test], source_tools(dataset), names.index(test)
     i, out = sensors.labelled(rows, y, [test]), []
     add = lambda k, d, inputs, arm, log_wear, **more: out.append(dict(dataset=dataset, tool=test, k=k, draw=d, inputs=inputs, arm=arm, **scores(log_wear, y, i), **more))
-    for inputs in EVIDENCE:
+    for inputs in kinds:
         add(0, 0, inputs, "zero", sensors.read(rows, y, inputs, "zero", dataset, (), sources, alphas[dataset, inputs]).log_wear)
     for k, draws in DRAWS.items():
         for d in range(draws):
@@ -104,20 +107,31 @@ def one_tool(job):
             level = np.mean([np.log(y[sensors.labelled(rows, y, [t])]).mean() for t in chosen])
             add(k, d, "constant", "own", np.full(len(y), level))
             add(k, d, "exposure", "own", sensors.read(rows, y, "exposure", "own", dataset, chosen, ()).log_wear)
-            for inputs in EVIDENCE:
+            for inputs in kinds:
                 for arm in ("own", "pooled", "shared"):
                     r = sensors.read(rows, y, inputs, arm, dataset, chosen, sources, alphas[dataset, inputs])
                     add(k, d, inputs, arm, r.log_wear, alpha=r.alpha)
-            if k == 8:
+            if k == 8 and "all" in kinds:
                 donor = pool[index % len(pool)]
                 add(k, d, "all, swapped", "own", swapped(rows, y, "all", chosen, test, donor), donor=donor)
     return out
 
 
-def read():
+def mantis():
+    """The force tokens of handbook 5.1 next to the descriptors, in the datasets that have force."""
+    r, out = read(MANTIS, VISUAL), {}
+    e = lambda *key: by_tool(r["rows"], *key)
+    for d in VISUAL:
+        for k in (2, 4, 8):
+            for arm in ("own", "shared"):
+                out[f"{d}, {k}, {arm}"] = compare(e(d, k, "series + mantis", arm), e(d, k, "series", arm))
+    return dict(with_against_without=out, **r)
+
+
+def read(kinds=EVIDENCE, targets=DATASETS):
     with ProcessPoolExecutor(WORKERS) as pool:
-        alphas = dict(pool.map(source_alpha, [(d, i) for d in DATASETS for i in EVIDENCE]))
-        jobs = [(d, t, alphas) for d in DATASETS for t in tools_of(d)]
+        alphas = dict(pool.map(source_alpha, [(d, i) for d in targets for i in kinds]))
+        jobs = [(d, t, alphas, kinds) for d in targets for t in tools_of(d)]
         rows = [r for v in pool.map(one_tool, jobs, chunksize=1) for r in v]
     return dict(source_alpha={f"{d}, {i}": a for (d, i), a in alphas.items()}, summary=summarise(rows), rows=rows)
 
@@ -296,7 +310,7 @@ def show(part, r):
             for k in (0, *DRAWS):
                 print("  k", k, {f"{key.split(', ', 2)[2]}": round(v["error"], 3) for key, v in r["summary"].items() if key.startswith(f"{d}, {k}, ")})
     else:
-        print(json.dumps(r, indent=1))
+        print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "summary", "source_alpha")}, indent=1))
 
 
 if __name__ == "__main__":

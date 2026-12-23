@@ -22,6 +22,7 @@ from wp11_fleet.data import DATASETS
 WORKERS = 3
 METHODS = ("pcmci_plus", "j_pcmci_plus", "lpcmci", "invariant_prediction", "dynotears")
 REPLICATES = 40
+LIFE_RUNS = 12.5  # runs over which the generator of D-054 spreads a tool's life (Nonastreda has 10 to 15)
 KIENZLE = dict(depth=float(np.log(2)), feed=float(0.75 * np.log(2)))  # force ~ depth x feed^0.75, per doubling
 
 
@@ -132,14 +133,14 @@ def transport():
 @lru_cache(maxsize=1)
 def reading_tables():
     """{tool: [reading, node]} for MATWI and NASA: wear, load, its share at 50-100 Hz, vibration, sound."""
+    from wp11_fleet.sensors import grades
     out = {}
     for d in ("nasa", "matwi"):
         s = extract_common.load(d, "series")
-        from wp11_fleet.sensors import grades
         exposure = grades(d, s["name"])[1]
         v = s["values"]
         x = np.column_stack([v[:, 0, 0], v[:, 0, 2] - v[:, 0, 0], v[:, 2, 0], v[:, 3, 0]])
-        for t in data.load(d):
+        for t in (u.until_endpoint() for u in data.load(d)):  # as in D-053: up to the first reading after the limit
             i = np.flatnonzero(s["tool"] == full_name(t).split("/")[1])
             slot = np.searchsorted(np.array(t.exposure), exposure[i] - 1e-9 * t.exposure[-1])
             with np.errstate(all="ignore"):
@@ -154,7 +155,7 @@ def reading_tables():
 def screen():
     """The simulation screen of D-054 with the number of tools and readings available here."""
     runs = [len(a) for a in reading_tables().values()]
-    jobs = [(i, m, k, v, g, runs) for m in METHODS for k in ("G1", "G2", "G3") for v in run_discovery.VERSIONS for g in ("gamma", "lognormal") for i in range(REPLICATES)]
+    jobs = [(i, m, k, v, g, runs, LIFE_RUNS) for m in METHODS for k in ("G1", "G2", "G3") for v in run_discovery.VERSIONS for g in ("gamma", "lognormal") for i in range(REPLICATES)]
     with ProcessPoolExecutor(WORKERS) as pool:
         rows = list(pool.map(run_discovery.one_simulation, jobs, chunksize=10))
     out = {}

@@ -76,8 +76,9 @@ def expected(kind):
     return a
 
 
-def simulate(rng, kind, runs, generator="gamma"):
-    """Tools with known graph. runs: runs per tool. Returns one array [run, node] per tool."""
+def simulate(rng, kind, runs, generator="gamma", life=None):
+    """Tools with known graph. runs: runs per tool. Returns one array [run, node] per tool.
+    life: number of runs that the wear of a whole life is spread over; None: 7.5 um per run whatever their number."""
     out = []
     for n in runs:
         tool = rng.normal(0, 0.35)  # persistent load
@@ -86,7 +87,7 @@ def simulate(rng, kind, runs, generator="gamma"):
             before = load
             load = tool + rng.normal(0, 0.15) + (0.006 * (wear - 60) if kind == "G3" else 0.0)
             pace = own + (before if kind in ("G2", "G3") else 0.0) + (0 if kind in ("G2", "G3") else rng.normal(0, 0.01))
-            mean = 7.5 * np.exp(pace)
+            mean = 7.5 * (life / n if life else 1.0) * np.exp(pace)
             wear += rng.gamma(mean / 1.5, 1.5) if generator == "gamma" else mean * rng.lognormal(-0.08, 0.4)
             w = (wear - 60) / 30
             bend = np.tanh if generator != "gamma" else (lambda x: x)
