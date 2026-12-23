@@ -92,7 +92,7 @@ if __name__ == "__main__":
     if (OUT / "SEAL.json").exists():
         raise SystemExit("already sealed; outer forecasts are made once")
     OUT.mkdir(exist_ok=True)
-    with ProcessPoolExecutor(2, max_tasks_per_child=1) as pool:
+    with ProcessPoolExecutor(4, max_tasks_per_child=1) as pool:
         print(list(pool.map(one_fold, train.splits("outer"))))
     files = ev.seal(OUT, commit=git("rev-parse", "HEAD"), config_sha256=ev.digest(CONFIG),
                     folds_sha256=ev.digest(source.ROOT / "data/folds.json"), sealed_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
