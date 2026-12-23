@@ -19,6 +19,7 @@ INPUTS = {"series": ("series",), "series + mantis": ("series", "mantis"), "visio
           "all + text": ("series", "vision", "surfaces", "text", "figures"), "exposure": ("exposure",)}
 INPUTS["all + look"] = INPUTS["all"]
 OWN = {"all + look": ("series level", "look", "surfaces level")}  # absolute inputs, for the new dataset's own part only (D-114)
+INPUTS["three"], OWN["three"] = INPUTS["all + text"], OWN["all + look"]  # time series, photos and text in one fit (D-120)
 TOKENS = ("mantis", "vision", "text", "look")
 GUARD = 0.95  # error of the shared fit relative to the own one, on left-out labelled tools, that lets it be used
 LEFT_OUT = ("matwi/set17",)  # two inserts share a recording

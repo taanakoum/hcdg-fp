@@ -36,24 +36,31 @@ class ReadingError:
         return asdict(self)
 
 
-def calibrate(z, y, tool, dataset, target):
-    """z: left-out readings in log um, y: graded wear in um; rows in the order of the passes within each tool."""
+def calibrate(z, y, tool, dataset, target, foreign=None):
+    """z: left-out readings in log um, y: graded wear in um; rows in the order of the passes within each tool.
+
+    foreign: weight of all tools of the other datasets together, in tools of the target dataset (D-120). None: every tool weighs one.
+    """
     z, x, names = np.asarray(z), np.log(np.asarray(y)), list(dict.fromkeys(tool))
     index = [np.flatnonzero(tool == t) for t in names]
-    dz, dx = np.concatenate([z[i] - z[i].mean() for i in index]), np.concatenate([x[i] - x[i].mean() for i in index])
-    w = np.concatenate([np.full(len(i), 1 / len(i)) for i in index])
-    slope = float((w * dz * dx).sum() / max((w * dx * dx).sum(), 1e-12))
     group = np.array([dataset[i[0]] for i in index])
+    others = max(int((group != target).sum()), 1)
+    v = np.where(group == target, 1.0, 1.0 if foreign is None else foreign / others)
+    dz, dx = np.concatenate([z[i] - z[i].mean() for i in index]), np.concatenate([x[i] - x[i].mean() for i in index])
+    w = np.concatenate([np.full(len(i), u / len(i)) for i, u in zip(index, v)])
+    slope = float((w * dz * dx).sum() / max((w * dx * dx).sum(), 1e-12))
     level = np.array([(z[i] - slope * x[i]).mean() for i in index])
     centre = {g: level[group == g].mean() for g in set(group)}
-    spread = sum(((level[group == g] - centre[g]) ** 2).sum() for g in centre) / max(len(names) - len(centre), 1)
+    free = sum(v[group == g].sum() - v[group == g][0] for g in centre)
+    spread = sum((v * (level - centre[g]) ** 2)[group == g].sum() for g in centre) / max(free, 1e-12 if foreign else 1)
     k = int((group == target).sum())
     e = dz - slope * dx
     scales = SCALES / 100
     scale = float(scales[np.argmax([(w * student_t(e, s)).sum() for s in scales])])
     parts = np.split(e, np.cumsum([len(i) for i in index])[:-1])
-    r = [(v[1:] * v[:-1]).sum() / (v ** 2).sum() for v in parts if len(v) > 3 and v.std() > 0]
-    return ReadingError(float(centre[target]), slope, scale, float(np.sqrt(spread * (1 + 1 / k))), float(np.clip(np.mean(r), 0, 0.95)), k)
+    r = [((q[1:] * q[:-1]).sum() / (q ** 2).sum(), u) for q, u in zip(parts, v) if len(q) > 3 and q.std() > 0]
+    repeat = sum(q * u for q, u in r) / sum(u for _, u in r) if r else 0.0
+    return ReadingError(float(centre[target]), slope, scale, float(np.sqrt(spread * (1 + 1 / k))), float(np.clip(repeat, 0, 0.95)), k)
 
 
 def evidence(err, z, dataset, wear):

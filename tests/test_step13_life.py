@@ -56,6 +56,19 @@ def test_error_law_is_recovered_and_the_level_is_that_of_the_new_dataset():
     assert few.shift_sd > 1.2 * e.shift_sd  # one labelled tool leaves the level uncertain
 
 
+def test_error_law_listens_to_the_datasets_own_tools_when_told_to():
+    """Other datasets with a ten times larger error per tool no longer hide that this dataset is read well (D-120)."""
+    rng = np.random.default_rng(4)
+    a, b = readings(rng, dict(old=30), shift=0.6, noise=0.2), readings(rng, dict(new=4), shift=0.06, noise=0.05)
+    both = [np.concatenate(v) for v in zip(a, b)]
+    pooled, weighted = life.calibrate(*both, "new"), life.calibrate(*both, "new", foreign=2.0)
+    alone = life.calibrate(*b, "new")
+    assert pooled.shift_sd > 0.5 and alone.shift_sd < 0.15
+    assert alone.shift_sd < weighted.shift_sd < 0.8 * pooled.shift_sd and weighted.scale < pooled.scale
+    assert life.calibrate(*both, "new", foreign=30.0).shift_sd == pytest.approx(pooled.shift_sd, rel=1e-9)
+    assert life.calibrate(*both, "new", foreign=1e-6).shift_sd == pytest.approx(alone.shift_sd, rel=1e-3)
+
+
 def test_evidence_points_at_the_wear_that_caused_the_reading():
     e = life.ReadingError(0.6, 0.8, 0.08, 0.1, 0.2, 4)
     wear = np.arange(0, 200, 2.0)
