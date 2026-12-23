@@ -17,7 +17,7 @@ from wp11_fleet import sensors
 DEVELOPMENT = (2, 5, 8, 10, 12, 16)  # MATWI sets whose photos were looked at while the method was designed
 SHAPE = dict(matwi=(28, 42), nonastreda=(36, 74))  # tokens: rows, columns
 TILES = dict(matwi=1, nonastreda=2)
-PER_TOOL = 40  # MATWI: evenly spaced photos that are encoded, besides those of the first passes; the others stay zero
+PER_TOOL = dict(matwi=40, nonastreda=20)  # evenly spaced photos that are encoded, besides those of the first passes; the others stay zero
 MEAN, SD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 
 
@@ -57,12 +57,12 @@ def pixels(dataset, item):
     return ((x - MEAN) / SD).transpose(2, 0, 1)
 
 
-def chosen(tools):
+def chosen(tools, dataset="matwi"):
     """Index of the photos to encode, in order: a tool's first photos are its reference, so they are always there."""
     out = []
     for t in dict.fromkeys(tools):
         i = np.flatnonzero(np.asarray(tools) == t)
-        out.extend(i[np.union1d(np.arange(common.FIRST["matwi"]), np.linspace(0, len(i) - 1, min(PER_TOOL, len(i))).astype(int))] if t.startswith("set") else i)
+        out.extend(i[np.union1d(np.arange(common.FIRST[dataset]), np.linspace(0, len(i) - 1, min(PER_TOOL[dataset], len(i))).astype(int))])
     return out
 
 
@@ -78,7 +78,7 @@ def main(dataset):
         out = np.lib.format.open_memmap(path, "r+")  # go on where an earlier run stopped
     else:
         out = np.lib.format.open_memmap(path, "w+", np.float16, shape)
-    todo = [i for i in chosen([j[0] for j in jobs]) if not out[i, 0, 0].any()]
+    todo = [i for i in chosen([j[0] for j in jobs], dataset) if not out[i, 0, 0].any()]
     with torch.inference_mode():
         for n, i in enumerate(todo):
             x = torch.from_numpy(pixels(dataset, jobs[i][2]))

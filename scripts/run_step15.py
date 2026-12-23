@@ -1,6 +1,6 @@
 """Trust in readings, measured wear bands and synthetic tools (D-119 to D-122).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|synthetic|develop|measure|transfer ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step15 [trust|synthetic|develop|measure|transfer|life ...]
 
 Writes docs/hcdg/results/step-15-<part>.json.
 """
@@ -373,8 +373,106 @@ def measure():
     return dict(gate=dict(M=bool(c["ratio"] <= 0.8 and c["better"] >= MOST)), alpha=alpha, **r)
 
 
+def transferred(y, height, layer, tools):
+    """Log wear of new photos when only the size of a token is learned, from `tools`: one constant for each of the two readings (D-123)."""
+    rows, _ = sensors.load()
+    i = sensors.labelled(rows, y, tools)
+    i = i[np.isfinite(height[i])]
+    w, v = bands.weights(rows.number[i]), []
+    for x in (np.log(height + bands.OFFSET), layer):
+        v.append(x + np.average(np.log(y[i]) - x[i], weights=w))
+    return sensors.carried_forward(rows, bands.together(*v, rows.number, rows.order))
+
+
+def transfer_tool(index):
+    rows, y = sensors.load()
+    name, tools = "nonastreda", data.load("nonastreda")
+    t, pool = tools[index], [r for i, r in enumerate(tools) if i != index]
+    h, layer, out = heights(name), layer_reading("matwi", DEVELOPMENT, name), []
+    i = np.flatnonzero((rows.tool == full_name(t)) & np.isfinite(h) & np.isfinite(y) & (rows.order >= extract_common.FIRST[name]))
+    for k in (1, 2):
+        for d in range(TRANSFER_DRAWS):
+            chosen = [full_name(pool[q]) for q in np.random.default_rng([15, index, k, d]).choice(len(pool), k, replace=False)]
+            train = sensors.labelled(rows, y, chosen)
+            readers = {"band from matwi": transferred(y, h, layer, chosen), "own": np.log(step13_reader(chosen)), "own, three": np.log(step13_reader(chosen, "three")),
+                       "constant": np.full(len(y), np.average(np.log(y[train]), weights=bands.weights(rows.number[train])))}
+            out += [dict(tool=t.name, k=k, draw=d, arm=a, error=float(np.abs(v[i] - np.log(y[i])).mean()), bias=float((v[i] - np.log(y[i])).mean())) for a, v in readers.items()]
+    return out, float(spearmanr(h[i], y[i])[0]), float(spearmanr(layer[i], y[i])[0])
+
+
+TRANSFER_DRAWS = 5
+
+
+def transfer():
+    """Gate M2: the band learned on MATWI, with only the size of a token learned from one or two labelled Nonastreda tools."""
+    heights("nonastreda")
+    learned_layer(("matwi", tuple(DEVELOPMENT)))
+    with ProcessPoolExecutor(2) as pool:
+        done = list(pool.map(transfer_tool, range(len(data.load("nonastreda")))))
+    rows, s = [r for v, _, _ in done for r in v], {}
+    names = list(dict.fromkeys(r["tool"] for r in rows))
+    by_tool = lambda k, a, what="error": {t: float(np.mean([r[what] for r in rows if (r["tool"], r["k"], r["arm"]) == (t, k, a)])) for t in names}
+    for k in (1, 2):
+        s[k] = {a: dict(error=float(np.mean(list(by_tool(k, a).values()))), tool_level=float(np.mean(np.abs(list(by_tool(k, a, "bias").values()))))) for a in dict.fromkeys(r["arm"] for r in rows)}
+        s[k] |= {f"band from matwi against {a}": compare(by_tool(k, "band from matwi"), by_tool(k, a)) for a in ("own", "own, three", "constant")}
+    return dict(gate=dict(M2=all(s[k]["band from matwi against own"]["ratio"] <= 1 - MARGIN for k in (1, 2))), summary=s,
+                rank_with_wear={t: dict(measured=a, learned=b) for t, (_, a, b) in zip(names, done)}, rows=rows)
+
+
+def unseen_layer(tool, dataset="matwi"):
+    """Log readings of all rows, every tool read by a layer that was trained without it and without `tool`."""
+    rows, _ = sensors.load()
+    out = layer_reading(dataset, [u for u in DEVELOPMENT if u != tool])
+    for r in DEVELOPMENT:
+        if r != tool:
+            i = rows.tool == r
+            out[i] = layer_reading(dataset, [u for u in DEVELOPMENT if u not in (tool, r)])[i]
+    return out
+
+
+def life_tool(job):
+    index, errors = job
+    rows, y = sensors.load()
+    dataset, g = "matwi", model.grid()
+    t = data.load(dataset)[index]
+    n = sum(s < t.endpoint for s in t.exposure)
+    layer, s, fits, evidences, keys = unseen_layer(full_name(t)), t.exposure[:n], [], [], []
+    for k in KS:
+        for d, chosen, fit in references(dataset, index, k):
+            names = [full_name(c) for c in chosen]
+            readers = {"none": None, "three": sensors.read(rows, y, "three", "own", dataset, names, ())}
+            readers["photo"], readers["photo + three"] = sensors.read_measured(rows, y, "three", sensors.photo_reading(rows, y, heights(dataset), lambda _: layer), names)
+            for arm, r in readers.items():
+                law = r and error_law([(c, between(rows, c, r.left_out)) for c in chosen] + errors, dataset, FOREIGN)
+                fits.append(fit), keys.append((k, d, arm)), evidences.append(r and life.evidence(law, between(rows, t, r.log_wear, n), dataset, g.wear))
+    hidden = dataclasses.replace(t, exposure=(), wear=(), endpoint=None)
+    return [dict(dataset=dataset, tool=t.name, k=k, draw=d, arm=arm, **run_fleet.scores(v, s, t.endpoint)) for (k, d, arm), v in zip(keys, life.forecast(hidden, fits, s, evidences))]
+
+
+def life_with_photo():
+    """Gate L: does the measured band also make life forecasts in MATWI better?"""
+    heights("matwi")
+    alpha = source_alpha(("matwi", "three"))
+    errors = source_errors(("matwi", alpha, "three"))[1]
+    with ProcessPoolExecutor(2) as pool:
+        rows = [r for v in pool.map(life_tool, [(i, errors) for i, t in enumerate(data.load("matwi")) if t.testable], chunksize=1) for r in v]
+    s, arms = {}, ("none", "three", "photo", "photo + three")
+    for k in KS:
+        b = s[f"matwi, {k}"] = {}
+        for arm in arms:
+            cover = life_by_tool(rows, "matwi", k, arm, "coverage")
+            b[arm] = {w: float(np.mean(list(life_by_tool(rows, "matwi", k, arm, w).values()))) for w in ("error", "bias", "coverage", "width", "interval_score")}
+            b[arm] |= dict(worst_coverage=min(cover.values()), worst_tool=min(cover, key=cover.get))
+        for arm in arms[1:]:
+            b[f"{arm} against none"] = compare(life_by_tool(rows, "matwi", k, arm), life_by_tool(rows, "matwi", k, "none"))
+        b["photo + three against three"] = compare(life_by_tool(rows, "matwi", k, "photo + three"), life_by_tool(rows, "matwi", k, "three"))
+        c = b["photo + three against none"]
+        b["passed"] = bool(c["ratio"] <= 1.02) if k == 2 else bool(c["ratio"] <= 1 - MARGIN and c["better"] >= MOST)
+    return dict(gate=dict(L=all(b.pop("passed") for b in s.values())), summary=s, rows=rows)
+
+
 BEST = "photo"
-PARTS = dict(trust=trust, synthetic=synthetic_tools, develop=develop, measure=measure)
+PARTS = dict(trust=trust, synthetic=synthetic_tools, develop=develop, measure=measure, transfer=transfer, life=life_with_photo)
 
 
 def show_synthetic(r):
@@ -385,8 +483,8 @@ def show_synthetic(r):
 
 
 def show(part, r):
-    if part in ("develop", "measure"):
-        return print(json.dumps(r, indent=1))
+    if part in ("develop", "measure", "transfer"):
+        return print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "tools")}, indent=1))
     if part == "synthetic":
         return show_synthetic(r)
     print(json.dumps(r["gate"]))
