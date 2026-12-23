@@ -33,7 +33,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | 6. Exposure-only model, inspection baseline | Section 20 | done | `results/step-06-no-sensor.json`, `tests/test_step06_no_sensor.py` |
 | 7. Heads one at a time, out-of-fold calibration | I.4, 5.5 | done | `results/step-07-*.json`, `tests/test_hcdg_calibration.py` |
 | 8. Lineage, filter, five fixtures | Sections 6, 7, 21 | done | `tests/test_hcdg_lineage.py`, `tests/test_hcdg_filter.py` |
-| 9. Combinations, robustness training, variants | I.7, I.8 | done | `progress/step-09.md`, `CANDIDATES.md`. Pretraining, alignment, attention and joint training not run: the adapters they build on were not admitted (D-057) |
+| 9. Combinations, robustness training, variants | I.7, I.8 | partly | `progress/step-09.md`, `CANDIDATES.md`. The adapter saw photo tokens only, not the force and text tokens of I.7 A; the variants after it were not run (D-057). See the review below |
 | G3 and G4 | 13.4 | passed on inner splits | D-075, D-078. G4 uses a documented new set of 27 views; WP09 cannot be rerun on it |
 | Every graph and algorithm the owner listed | Owner, D-048 | done | `CANDIDATES.md`, 32 rows with a result each |
 | 10. Sealed predictions, independent recomputation | Section 22 | done | `data/predictions/SEAL.json`, `tests/test_step10_release.py`, `results/step-10-recomputed.json` |
@@ -47,10 +47,30 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | done | `release/README.md` |
 | G5 discovery | 13.4 | not passed | Reported as an exploratory negative (D-064) |
-| G6 transfer, G7 new tools | 13.4 | G6 tried for measured wear in step 11, not passed; G7 open | Sensor transfer untested |
+| G6 transfer, G7 new tools | 13.4 | G6 tried for measured wear in step 11, not passed; sensors in step 13; G7 open | |
 | Step 11, owner's request: hierarchical model across datasets | Owner, 23 Dec | done; gate H1 not passed | `progress/step-11.md`, D-082 to D-086, D-098, D-099 |
 | Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
 | Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
+
+## Review of steps 0 to 12 against the whole handbook (23 December, D-100)
+
+What follows was missing or different from the handbook. Earlier versions of this file did not say so clearly.
+
+| Handbook | What was done instead | Consequence |
+|---|---|---|
+| 5.1 common sensor features in physical time, usable across datasets | WP02's 1 kHz descriptors, Nonastreda only | Sensor side could not transfer. Built in step 13 |
+| 5.1, I.7 A Mantis force tokens (12 + 4) | Never computed or tested | D-057 covers photo tokens only. Tested in step 13 |
+| I.7 A text tokens in the adapter | Not used | Same limit on D-057 |
+| I.7 B to H pretraining, alignment, attention, joint training | Not run, by the rule of D-037 | Untested, not refuted |
+| 3.3 every sensor informs wear or rate inside the filter | Force informs total life after the filter (D-051) | A departure from the factorisation; stated in the release |
+| 5.2 geometry and registration of tool photos | Centre crop only | Step 13 aligns the edge between datasets; no measured band width |
+| 5.2, 5.5 error scale depending on quality | One scale per head plus support guards | Not tested |
+| 11.1 sensor transfer between datasets, 1/2/4 target tools, pooled comparator | Step 11 transferred measured wear only | Built in step 13 |
+| 13.1 comparators: discrete hazard, GRU-D, Kaplan-Meier, robust slope, naive product, CT-HMM | Not run | The comparison set is smaller than planned |
+| 13.2 delayed evidence: refilter against carry-forward | Refilter is used and tested; the comparison was not run | Its benefit is not measured |
+| 8 per-query covariance of wear and rate in the output | Not stored | No effect on scores |
+| 11.1 MATWI at 200 um | 150 um in step 11 (D-083) | Wear readings in step 13 need no limit; life forecasts keep 150 um |
+| PHM2010 | Not on this computer | Not used |
 
 ## Unit tests listed in section 15
 
