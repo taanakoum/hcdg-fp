@@ -168,3 +168,19 @@ forecast was scored.
 
 Gates: N missed, M passed, M2 missed, L missed, S missed (D-125). `develop` was scored twice: first with the measured band as
 the only photo reading, then with both readings; the file holds the second run and lists the measured band on its own as well. `life` was run twice, because the first run failed while printing; both runs give the same numbers. No outer score was computed.
+
+### 2026-12-23, step 16: the final model consolidated (inner splits, after the outer test)
+
+| Run | Output (`results/`) | Splits | Seed |
+|---|---|---|---|
+| `forecast --check` | `step-16-reproduced.json` | the 10 outer models, compared with the seal; no outcome read, no score | none |
+| `run_step16 errors` | `step-16-errors.json` | 90 inner | none |
+| `run_step16 comparators` | `step-16-comparators.json` | 90 inner | none |
+| `run_step16 slope` | `step-16-slope.json` | 90 inner | none |
+| `run_step16 records` | `step-16-records.json` | 40 paired inner | none |
+| `run_step16 rates` | `step-16-rates.json` | 40 paired inner | none |
+| `run_step16 ahead` | `step-16-ahead.json` | 40 paired inner, from the stored runs of `records` and `rates` | none |
+| `run_step16 late` | `step-16-late.json` | 40 paired inner | view draws of step 9 |
+
+Rules in D-126 to D-130 and D-133, results in D-131, D-132, D-134 and D-135. `rates` failed a unit test before its first run (one value on a grid that needs two) and
+was corrected before anything was scored. `plot_model` draws stored outer forecasts and outcomes; it computes no score.

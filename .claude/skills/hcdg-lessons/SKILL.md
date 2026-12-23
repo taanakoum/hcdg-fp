@@ -123,6 +123,15 @@ someone does.
 38. **An average near chance hid large deviations in both directions** (step 15: classifier real against synthetic 0.52 on average, 0.03 to 0.74 per
     tool). Rule: for scores around a neutral value report the distance from it as well.
 
+39. **The test of the central idea was never run** (step 16: a speed for each tool against one fleet speed; nobody checked until after the
+    outer tests). Two reviews had missed it, and the first version of the test measured remaining life although the handbook names future
+    wear, which gave a different answer. Rule: before freezing, list for each part of
+    the model the test that decides whether it stays, and the file with its result. A part without a file is not decided.
+40. **A comparator was weaker than the handbook meant** (step 16: a slope without the shrinkage that section 13.1 names). Rule: copy the exact
+    words of the requirement into the decision before coding it.
+41. **Plausible warnings did not mark bad forecasts** (step 16: 350 s with a warning, 365 s without). Rule: score a warning like a forecast
+    before calling it a measure of trust.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and

@@ -52,7 +52,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
 | Step 13, owner's request: time series, vision and text for every dataset | Owner, 23 Dec; 5.1, 5.2, 5.4, 11.1 | done; H3a passed in round two, H3b not passed, H3c (life) not passed | `progress/step-13.md`, D-100 to D-108, D-113 to D-115, D-117 |
 | Step 14, owner's request: causes learned from MATWI and NASA, used for Nonastreda | Owner, 23 Dec; section 9 | done; H4a passed for depth and steel, H4c for one target of five, no edge from load to wear found | `progress/step-14.md`, D-109 to D-112, D-116 |
-| Step 16, owner's request: consolidate and explain the final model, check it against the plan | Owner, 23 Dec | done | `MODEL.md`, `progress/step-16.md`, D-126 to D-130 |
+| Step 16, owner's request: consolidate and explain the final model, check it against the plan | Owner, 23 Dec | done | `MODEL.md`, `progress/step-16.md`, D-126 to D-135 |
 | Step 15, owner's request: the suitable dataset, a new approach for the other, synthetic data, three modalities | Owner, 23 Dec; 5.2, 11.1 | done; gate M (reading wear in MATWI) passed, N, M2, L and S missed | `progress/step-15.md`, D-119 to D-125 |
 | Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
 
@@ -87,7 +87,7 @@ Step 16, for the frozen model of step 10. **Conforms**: built as described. **De
 | I.3 Estimand | Conforms, one gap | 357 registered queries, mean and median, risk within 300 and 600 s, alarm curves. A1rwW+M3 cannot be paired |
 | I.4 Heads | Departs | Photos and text as described. Force reads total life, not wear (D-051), with 36 of the 60 descriptors: with the 24 relative to the tool's start the error was larger (D-046) |
 | I.4 No clock in the heads | Departs for force | Wear heads never see cutting time. The force regression does; its calibration is conditional on time, and exchanging force between tools destroys the gain (D-056) |
-| I.4 State, inference, output | Conforms, but its test fails | Lognormal speed, start wear above zero, clock exponent chosen by fold, float64 grid, first passage. The handbook keeps the individual speed if it beats a fleet speed; tested only in step 16, and on average it does not (D-132) |
+| I.4 State, inference, output | Conforms, tested late | Lognormal speed, start wear above zero, clock exponent chosen by fold, float64 grid, first passage. The individual speed was compared with a fleet speed only in step 16: better for wear 16 passes ahead, equal for remaining life (D-132, D-134) |
 | I.4 Observation law | Conforms | Student-t with constant scale. Compared in step 16 with a Gaussian (fits slightly better) and a scale that grows with distance (no gain) |
 | I.5 Order of a query | Conforms | Five fixtures of section 21 as tests |
 | I.6 Learning from differences | Departs slightly | Same-B differences over one and two runs, squared instead of Huber loss |

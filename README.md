@@ -3,7 +3,8 @@
 A small probabilistic model of cutting-tool wear and tool-specific wear rate (HCDG-FP, Project 14). It is
 compared with the existing WP09 pipeline, which is included as a read-only submodule.
 
-- **Result and release package: [docs/hcdg/release/README.md](docs/hcdg/release/README.md)**
+- **The final model, its results and how it relates to the plan: [docs/hcdg/MODEL.md](docs/hcdg/MODEL.md)**
+- Release package of the outer tests: [docs/hcdg/release/README.md](docs/hcdg/release/README.md)
 - After the release, other datasets and three modalities: [step 11](docs/hcdg/progress/step-11.md) (wear), [step 13](docs/hcdg/progress/step-13.md)
   (sensors, photos, text), [step 14](docs/hcdg/progress/step-14.md) (causes),
   [step 15](docs/hcdg/progress/step-15.md) (measured wear bands, synthetic tools)

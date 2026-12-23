@@ -103,3 +103,17 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Synthetic tools repair the shortage of tools in Nonastreda | Not supported: 1%, 0% and 5% more error with 2, 4 and 8 real tools; a broken generator does as well |
 | Synthetic tools look like real ones | Not supported: a classifier tells an unseen tool from synthetic ones (0.75, chance 0.5) |
 | With eight labelled tools life can be read directly from the three modalities | Exploratory, found afterwards: 33% less error than without sensors, [21%, 49%], 9 of 10 tools |
+
+### 2026-12-23, after step 16 (inner splits, after the outer test)
+
+| Claim | Status |
+|---|---|
+| The code still gives the sealed forecasts | Shown: 512 forecasts, same evidence, curves equal to the stored nine decimals (`step-16-reproduced.json`) |
+| A speed of wear for each tool improves wear forecasts | Supported 16 passes ahead: 17.6 against 19.3 um, -1.7 [-3.8, -0.4], half of it from T10; not shown 8 passes ahead (`step-16-ahead.json`) |
+| A speed of wear for each tool improves life forecasts | **Not supported on average:** 371 against 370 s with one speed for all, [-78, +82], 4 of 10 tools (`step-16-rates.json`) |
+| An individual speed helps on tools with very short or very long lives | Exploratory, seen afterwards: better on the four most extreme tools, worse on the other six |
+| Force improves the estimate of current wear | Supported on inner splits, small: 10.0 against 11.1 um, -1.1 [-1.6, -0.5], 9 of 10 tools (`step-16-records.json`) |
+| Counting readings as independent makes forecasts falsely certain | Supported: 90% intervals cover 40%, error 573 against 367 s (`step-16-comparators.json`) |
+| The model beats a discrete hazard, Kaplan-Meier and a straight line | Supported on inner splits: 367 against 505, 701 and 1,701 s |
+| Heavy-tailed errors suit the readings | Not supported: a Gaussian fits slightly better on 10 of 10 tools (`step-16-errors.json`) |
+| Warnings mark forecasts that should not be trusted | Not supported: 350 s with a warning, 365 s without |
