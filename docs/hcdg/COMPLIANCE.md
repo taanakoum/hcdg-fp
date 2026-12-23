@@ -47,9 +47,11 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | done | `release/README.md` |
 | G5 discovery | 13.4 | not passed | Reported as an exploratory negative (D-064) |
-| G6 transfer, G7 new tools | 13.4 | G6 tried for measured wear in step 11, not passed; sensors in step 13; G7 open | |
+| G6 transfer, G7 new tools | 13.4 | G6 not passed: measured wear in step 11, sensors in step 13 (H3b); G7 open | `progress/step-11.md`, `progress/step-13.md` |
 | Step 11, owner's request: hierarchical model across datasets | Owner, 23 Dec | done; gate H1 not passed | `progress/step-11.md`, D-082 to D-086, D-098, D-099 |
 | Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
+| Step 13, owner's request: time series, vision and text for every dataset | Owner, 23 Dec; 5.1, 5.2, 5.4, 11.1 | done; H3a passed in round two, H3b not passed, H3c (life) not passed | `progress/step-13.md`, D-100 to D-108, D-113 to D-115, D-117 |
+| Step 14, owner's request: causes learned from MATWI and NASA, used for Nonastreda | Owner, 23 Dec; section 9 | done; H4a passed for depth and steel, H4c for one target of five, no edge from load to wear found | `progress/step-14.md`, D-109 to D-112, D-116 |
 | Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
 
 ## Review of steps 0 to 12 against the whole handbook (23 December, D-100)

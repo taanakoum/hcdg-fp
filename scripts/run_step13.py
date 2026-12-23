@@ -1,6 +1,6 @@
-"""Three modalities across datasets (D-101 to D-108, D-113, D-114).
+"""Three modalities across datasets (D-101 to D-108, D-113 to D-117).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|read-2|gate-2|forecast-2|text|mantis ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|read-2|gate-2|forecast-2|reading-error|text|mantis ...]
 
 Writes docs/hcdg/results/step-13-<part>.json.
 """
@@ -298,6 +298,18 @@ def forecast(part="read", inputs="all", arm="shared"):
 
 def forecast_2():
     return forecast("read-2", "all + look", "guarded")
+
+
+def reading_error():
+    """Diagnosis after round two: the error per tool that the forecasts assumed, against the one that the readings had (log units)."""
+    read, life_rows = (json.loads((RESULTS / f"step-13-{p}.json").read_text(encoding="utf-8")) for p in ("read-2", "forecast-2"))
+    out = {}
+    for d in DATASETS:
+        for k in (2, 4):
+            actual = by_tool([dict(r, square=r["bias"] ** 2) for r in read["rows"]], d, k, "all + look", "own", "square")
+            assumed = [r["shift_sd"] for r in life_rows["error_laws"] if (r["dataset"], r["k"], r["arm"]) == (d, k, "own")]
+            out[f"{d}, {k}"] = dict(assumed=float(np.median(assumed)), actual=float(np.sqrt(np.mean(list(actual.values())))), tools=len(actual))
+    return out
 
 
 def life_by_tool(rows, dataset, k, arm, what="error"):
