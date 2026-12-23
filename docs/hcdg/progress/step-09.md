@@ -59,6 +59,7 @@ noise of ten tools, not a benefit.
 ## Limits
 
 - 16 variants were scored on the same ten tools, so the inner scores are optimistic. Only step 10 is a held-out check.
+- **Overlooked at the time, added in step 10:** on T10, the longest-lived tool, the 90% interval covers only 41% of the queries.
 - One in five dark tool photos passes the guard, and the last 600 s stay poor in that view (462 s).
 - Discovery and latent methods brought nothing: ten tools are too few for them, as the simulations show (`CANDIDATES.md`).
 
