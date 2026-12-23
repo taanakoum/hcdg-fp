@@ -19,7 +19,8 @@ def world(rng, tools=6, passes=30, weights=None, level=(4.0, 4.6), noise=0.1, ph
     dataset, tool, order, x = (np.concatenate([p[j] for p in parts]) for j in range(4))
     token = x @ rng.normal(size=(len(beta), 40))
     has = np.full(len(x), photos)
-    plain = dict(series=x, surfaces=np.full((len(x), 7), np.nan), figures=np.full((len(x), 12), np.nan), exposure=np.stack([order, order ** 2.0], 1))
+    level = x + np.repeat(np.log(np.concatenate(wear).reshape(-1, passes)[:, 0]), passes)[:, None]  # shows how worn a tool is
+    plain = {"series level": level, "surfaces level": np.full((len(x), 7), np.nan)} | dict(series=x, surfaces=np.full((len(x), 7), np.nan), figures=np.full((len(x), 12), np.nan), exposure=np.stack([order, order ** 2.0], 1))
     rows = sensors.Rows(dataset, tool, order, order.astype(float), order >= 3, plain, {k: token @ token.T for k in sensors.TOKENS},
                         {k: has for k in sensors.TOKENS})
     return rows, np.concatenate(wear), token
@@ -85,6 +86,39 @@ def test_a_free_correction_is_the_own_fit_and_a_stiff_one_is_pooling(monkeypatch
     assert np.allclose(free[new], alone[new], atol=1e-3)
     monkeypatch.setattr(sensors, "ALPHAS", np.array([1.0]))
     assert np.allclose(stiff, sensors.fit_predict(rows, y, "series", train, "new")[0], atol=1e-3)
+
+
+def test_the_absolute_look_shows_the_level_of_a_tool():
+    gain = []
+    for seed in range(5):
+        rng = np.random.default_rng(20 + seed)
+        rows, y, _ = world(rng)
+        start = {t: rng.normal(0, 0.5) for t in tools("new")}
+        shift = np.array([start.get(t, 0.0) for t in rows.tool])
+        y = y * np.exp(shift)
+        rows.plain["series level"][:] = rows.plain["series"] + shift[:, None]
+        test = sensors.labelled(rows, y, tools("new")[4:])
+        e = [sensors.error_by_tool(rows, y, sensors.read(rows, y, k, "own", "new", tools("new")[:4], ()).log_wear, test).mean() for k in ("all", "all + look")]
+        gain.append(e[1] / e[0])
+    assert np.mean(gain) < 0.7
+
+
+def test_absolute_inputs_of_other_datasets_are_never_used():
+    rows, y, _ = world(np.random.default_rng(5))
+    train = sensors.labelled(rows, y, tools("old") + tools("new")[:3])
+    a = sensors.fit_predict(rows, y, "all + look", train, "new", 1.0)
+    rows.plain["series level"][rows.dataset == "old"] += 50
+    assert np.array_equal(a, sensors.fit_predict(rows, y, "all + look", train, "new", 1.0))
+
+
+def test_the_guard_rejects_harmful_sources():
+    used = []
+    for seed in range(5):
+        rows, y, _ = world(np.random.default_rng(30 + seed))
+        y = np.where(rows.dataset == "old", np.exp(9.2 - np.log(y)), y)  # wear falls where it should rise
+        r = {arm: sensors.read(rows, y, "series", arm, "new", tools("new")[:3], tools("old"), 0.1).log_wear for arm in ("own", "guarded")}
+        used.append(not np.array_equal(r["own"], r["guarded"]))
+    assert np.mean(used) <= 0.2
 
 
 def test_missing_photos_leave_the_other_inputs_in_use():

@@ -1,6 +1,6 @@
-"""Three modalities across datasets (D-101 to D-105).
+"""Three modalities across datasets (D-101 to D-108, D-113, D-114).
 
-    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|text|mantis ...]
+    .venv/Scripts/python.exe -B -m scripts.run_step13 [audit|read|gate|forecast|read-2|gate-2|forecast-2|text|mantis ...]
 
 Writes docs/hcdg/results/step-13-<part>.json.
 """
@@ -9,7 +9,6 @@ import dataclasses
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from functools import lru_cache
 
 import numpy as np
 from scipy.stats import spearmanr
@@ -27,7 +26,6 @@ EVIDENCE = ("series", "vision", "all")
 TEXT, MANTIS = ("text", "all", "all + text"), ("series", "series + mantis")
 VISUAL = ("nonastreda", "matwi")  # datasets with all three modalities
 MARGIN, MOST = 0.05, 0.6
-LIFE = ("none", "own", "shared", "swapped", "measured")  # what the forecast knows about the new tool
 
 
 def write(part, r):
@@ -93,7 +91,7 @@ def swapped(rows, y, inputs, tools, test, donor):
 
 
 def one_tool(job):
-    dataset, test, alphas, kinds = job
+    dataset, test, alphas, kinds, arms = job
     rows, y = sensors.load()
     names = tools_of(dataset)
     pool, sources, index = [t for t in names if t != test], source_tools(dataset), names.index(test)
@@ -108,12 +106,12 @@ def one_tool(job):
             add(k, d, "constant", "own", np.full(len(y), level))
             add(k, d, "exposure", "own", sensors.read(rows, y, "exposure", "own", dataset, chosen, ()).log_wear)
             for inputs in kinds:
-                for arm in ("own", "pooled", "shared"):
+                for arm in arms:
                     r = sensors.read(rows, y, inputs, arm, dataset, chosen, sources, alphas[dataset, inputs])
                     add(k, d, inputs, arm, r.log_wear, alpha=r.alpha)
-            if k == 8 and "all" in kinds:
+            if k == 8 and kinds[-1] in ("all", "all + look"):
                 donor = pool[index % len(pool)]
-                add(k, d, "all, swapped", "own", swapped(rows, y, "all", chosen, test, donor), donor=donor)
+                add(k, d, f"{kinds[-1]}, swapped", "own", swapped(rows, y, kinds[-1], chosen, test, donor), donor=donor)
     return out
 
 
@@ -139,10 +137,10 @@ def mantis():
     return added(MANTIS, "series + mantis", "series", VISUAL)
 
 
-def read(kinds=EVIDENCE, targets=DATASETS):
+def read(kinds=EVIDENCE, targets=DATASETS, arms=("own", "pooled", "shared")):
     with ProcessPoolExecutor(WORKERS) as pool:
         alphas = dict(pool.map(source_alpha, [(d, i) for d in targets for i in kinds]))
-        jobs = [(d, t, alphas, kinds) for d in targets for t in tools_of(d)]
+        jobs = [(d, t, alphas, kinds, arms) for d in targets for t in tools_of(d)]
         rows = [r for v in pool.map(one_tool, jobs, chunksize=1) for r in v]
     return dict(source_alpha={f"{d}, {i}": a for (d, i), a in alphas.items()}, summary=summarise(rows), rows=rows)
 
@@ -172,22 +170,26 @@ def compare(a, b):
                 interval=np.quantile(x[i].mean(axis=1) / y[i].mean(axis=1), [0.05, 0.95]).tolist())
 
 
-@lru_cache(maxsize=1)
-def stored():
-    return json.loads((RESULTS / "step-13-read.json").read_text(encoding="utf-8"))["rows"]
+def read_2():
+    """Round two: absolute look in the own part, and the guard."""
+    return read(("all + look",), arms=("own", "pooled", "shared", "guarded"))
 
 
-def gate():
-    rows, out = stored(), {}
+def gate_2():
+    return gate("read-2", "all + look", "guarded")
+
+
+def gate(part="read", inputs="all", arm="shared"):
+    rows, out = json.loads((RESULTS / f"step-13-{part}.json").read_text(encoding="utf-8"))["rows"], {}
     e = lambda *key: by_tool(rows, *key)
     good = lambda c: c["ratio"] <= 1 - MARGIN and c["better"] >= MOST
     for d in DATASETS:
-        a = compare(e(d, 8, "all", "own"), e(d, 8, "exposure", "own"))
-        swap = compare(e(d, 8, "all", "own"), e(d, 8, "all, swapped", "own"))
+        a = compare(e(d, 8, inputs, "own"), e(d, 8, "exposure", "own"))
+        swap = compare(e(d, 8, inputs, "own"), e(d, 8, f"{inputs}, swapped", "own"))
         out[d] = dict(information=a, against_swapped=swap, H3a=good(a), transfer={})
         for k in (1, 2, 4, 8):
-            own, erm = (compare(e(d, k, "all", "shared"), e(d, k, "all", arm)) for arm in ("own", "pooled"))
-            clock = compare(e(d, k, "all", "shared"), e(d, k, "exposure", "own"))
+            own, erm = (compare(e(d, k, inputs, arm), e(d, k, inputs, other)) for other in ("own", "pooled"))
+            clock = compare(e(d, k, inputs, arm), e(d, k, "exposure", "own"))
             out[d]["transfer"][k] = dict(against_own=own, against_pooled=erm, against_exposure=clock, passed=good(own) and erm["ratio"] <= 1)
         out[d]["H3b"] = all(out[d]["transfer"][k]["passed"] for k in (2, 4))
     return dict(H3a=all(out[d]["H3a"] for d in VISUAL), H3b=all(out[d]["H3b"] for d in VISUAL), datasets=out)
@@ -207,7 +209,7 @@ def between(rows, tool, log_wear, n=None):
 
 def source_errors(job):
     """Readings of every source tool by a head that did not see it, for the error law."""
-    target, alpha = job
+    target, alpha, inputs = job
     rows, y = sensors.load()
     sources, out = source_tools(target), []
     fleet = {full_name(t): t for d in DATASETS if d != target for t in data.load(d)}
@@ -215,7 +217,7 @@ def source_errors(job):
     for name in sources:
         if name in fleet:
             train = sensors.labelled(rows, y, [u for u in sources if u != name])
-            out.append((fleet[name], between(rows, fleet[name], sensors.fit_predict(rows, y, "all", train)[a])))
+            out.append((fleet[name], between(rows, fleet[name], sensors.fit_predict(rows, y, inputs, train)[a])))
     return target, out
 
 
@@ -233,7 +235,7 @@ def error_law(pairs, target):
 
 
 def life_tool(job):
-    dataset, index, alpha, errors = job
+    dataset, index, alpha, errors, inputs, borrowed = job
     rows, y = sensors.load()
     everything = data.load(dataset)
     t = everything[index]
@@ -247,15 +249,15 @@ def life_tool(job):
             seed = [13, DATASETS.index(dataset), index, k, d]  # the draws of step 11
             chosen = [pool[i] for i in np.random.default_rng(seed).choice(len(pool), min(k, len(pool)), replace=False)]
             fit = model.fit(chosen, run_fleet.population(dataset, True), np.random.default_rng(seed))
-            for arm in ("none", "own", "shared"):
+            for arm in ("none", "own", borrowed):
                 if arm == "none":
                     fits.append(fit), evidences.append(None), keys.append((k, d, "none"))
                     continue
-                r = sensors.read(rows, y, "all", arm, dataset, [full_name(c) for c in chosen], source_tools(dataset), alpha)
+                r = sensors.read(rows, y, inputs, arm, dataset, [full_name(c) for c in chosen], source_tools(dataset), alpha)
                 law = error_law([(c, between(rows, c, r.left_out)) for c in chosen] + errors, dataset)
                 laws.append(dict(k=k, draw=d, arm=arm, **law.record()))
                 fits.append(fit), evidences.append(life.evidence(law, between(rows, t, r.log_wear, n), dataset, g.wear)), keys.append((k, d, arm))
-                if arm == "shared":
+                if arm == borrowed:
                     v = between(rows, donor, r.log_wear)
                     v = np.concatenate([v, np.full(max(n - len(v), 0), np.nan)])[:n]
                     fits.append(fit), evidences.append(life.evidence(law, v, dataset, g.wear)), keys.append((k, d, "swapped"))
@@ -268,14 +270,18 @@ def life_tool(job):
     return out, [dict(dataset=dataset, tool=t.name, **v) for v in laws]
 
 
-def forecast():
-    alphas = json.loads((RESULTS / "step-13-read.json").read_text(encoding="utf-8"))["source_alpha"]
+def forecast(part="read", inputs="all", arm="shared"):
+    alphas = json.loads((RESULTS / f"step-13-{part}.json").read_text(encoding="utf-8"))["source_alpha"]
     with ProcessPoolExecutor(WORKERS) as pool:
-        errors = dict(pool.map(source_errors, [(d, alphas[f"{d}, all"]) for d in DATASETS]))
-        jobs = [(d, i, alphas[f"{d}, all"], errors[d]) for d in DATASETS for i, t in enumerate(data.load(d)) if t.testable]
+        errors = dict(pool.map(source_errors, [(d, alphas[f"{d}, {inputs}"], inputs) for d in DATASETS]))
+        jobs = [(d, i, alphas[f"{d}, {inputs}"], errors[d], inputs, arm) for d in DATASETS for i, t in enumerate(data.load(d)) if t.testable]
         done = list(pool.map(life_tool, jobs, chunksize=1))
     rows = [r for v, _ in done for r in v]
-    return dict(summary=life_summary(rows), gate=life_gate(rows), rows=rows, error_laws=[r for _, v in done for r in v])
+    return dict(summary=life_summary(rows, arm), gate=life_gate(rows, arm), rows=rows, error_laws=[r for _, v in done for r in v])
+
+
+def forecast_2():
+    return forecast("read-2", "all + look", "guarded")
 
 
 def life_by_tool(rows, dataset, k, arm, what="error"):
@@ -286,36 +292,37 @@ def life_by_tool(rows, dataset, k, arm, what="error"):
     return {t: float(np.mean(v)) for t, v in out.items()}
 
 
-def life_summary(rows):
+def life_summary(rows, main="shared"):
     out = {}
     for d in DATASETS:
         for k in (2, 4):
             b = out[f"{d}, {k}"] = {}
-            for arm in LIFE:
+            for arm in ("none", "own", main, "swapped", "measured"):
                 cover = life_by_tool(rows, d, k, arm, "coverage")
                 b[arm] = {w: float(np.mean(list(life_by_tool(rows, d, k, arm, w).values()))) for w in ("error", "bias", "coverage", "width", "interval_score")}
                 b[arm] |= dict(worst_coverage=min(cover.values()), worst_tool=min(cover, key=cover.get))
             for other in ("none", "own", "swapped", "measured"):
-                b[f"shared against {other}"] = compare(life_by_tool(rows, d, k, "shared"), life_by_tool(rows, d, k, other))
+                b[f"{main} against {other}"] = compare(life_by_tool(rows, d, k, main), life_by_tool(rows, d, k, other))
     return out
 
 
-def life_gate(rows):
-    s, out = life_summary(rows), {}
+def life_gate(rows, main="shared"):
+    s, out = life_summary(rows, main), {}
     for d in DATASETS:
         for k in (2, 4):
             b = s[f"{d}, {k}"]
-            out[f"{d}, {k}"] = dict(better=b["shared against none"]["ratio"] <= 1 - MARGIN, coverage=b["shared"]["worst_coverage"] >= 0.5)
+            out[f"{d}, {k}"] = dict(better=b[f"{main} against none"]["ratio"] <= 1 - MARGIN, coverage=b[main]["worst_coverage"] >= 0.5)
     return dict(H3c=all(all(out[f"{d}, {k}"].values()) for d in VISUAL for k in (2, 4)), checks=out)
 
 
 def show(part, r):
+    part = part.removesuffix("-2")
     if "with_against_without" in r:
         print(json.dumps({k: (round(v["ratio"], 3), round(v["better"], 2)) for k, v in r["with_against_without"].items()}))
         part = "read"
     if part == "forecast":
         for key, b in r["summary"].items():
-            print(key, {a: {w: v if isinstance(v, str) else round(v, 3) for w, v in b[a].items()} for a in LIFE})
+            print(key, {a: {w: v if isinstance(v, str) else round(v, 3) for w, v in b[a].items()} for a in b if " against " not in a})
             print("   ", {a: (round(v["ratio"], 3), f"{v['better']:.0%} of {v['tools']}") for a, v in b.items() if " against " in a})
         print(json.dumps(r["gate"]))
     elif part == "read":
@@ -329,6 +336,6 @@ def show(part, r):
 
 if __name__ == "__main__":
     for part in sys.argv[1:] or ("audit", "read", "gate"):
-        r = globals()[part]()
+        r = globals()[part.replace("-", "_")]()
         write(part, r)
         show(part, r)

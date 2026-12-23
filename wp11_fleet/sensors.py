@@ -17,7 +17,10 @@ ALPHAS = np.geomspace(0.01, 100, 13)  # in tools: a penalty of 1 weighs as much 
 INPUTS = {"series": ("series",), "series + mantis": ("series", "mantis"), "vision": ("vision", "surfaces"),
           "text": ("text", "figures"), "all": ("series", "vision", "surfaces"),
           "all + text": ("series", "vision", "surfaces", "text", "figures"), "exposure": ("exposure",)}
-TOKENS = ("mantis", "vision", "text")
+INPUTS["all + look"] = INPUTS["all"]
+OWN = {"all + look": ("series level", "look", "surfaces level")}  # absolute inputs, for the new dataset's own part only (D-114)
+TOKENS = ("mantis", "vision", "text", "look")
+GUARD = 0.95  # error of the shared fit relative to the own one, on left-out labelled tools, that lets it be used
 LEFT_OUT = ("matwi/set17",)  # two inserts share a recording
 
 
@@ -45,7 +48,7 @@ class Rows:
 
 def relative_tokens(dataset, name, tool, first):
     from scripts.extract_common import OUT, load
-    if name != "vision" and not (OUT / f"{dataset}-{name}.npz").exists():
+    if name not in ("vision", "look") and not (OUT / f"{dataset}-{name}.npz").exists():
         return None  # not extracted yet, or no force: the inputs that use it have nothing
     if name == "text":
         v = load(dataset, "text")["vectors"].astype(np.float32)
@@ -56,6 +59,8 @@ def relative_tokens(dataset, name, tool, first):
     else:  # class token, the row of regions along the edge, the row on the flank
         t = load(dataset, "photos")["tokens"].astype(np.float32)
         v = np.concatenate([t[:, 0], t[:, 1:5].mean(axis=1), t[:, 5:].mean(axis=1)], axis=1)
+        if name == "look":
+            return v
     return signals.relative(v, tool, first)[0].astype(np.float32)
 
 
@@ -99,6 +104,8 @@ def load():
         text = common.OUT / f"{d}-text.npz"
         plain = dict(series=change, figures=common.load(d, "text")["numbers"] if text.exists() else np.full((n, 12), np.nan), exposure=np.stack([np.log(np.maximum(exposure, 1e-3)), np.zeros(n)], axis=1))
         plain["surfaces"] = signals.relative(common.load(d, "photos")["surfaces"], tool, first)[0] if d == "nonastreda" else np.full((n, 7), np.nan)
+        plain["surfaces level"] = common.load(d, "photos")["surfaces"] if d == "nonastreda" else np.full((n, 7), np.nan)
+        plain["series level"] = s["values"].reshape(n, -1)
         order = np.concatenate([np.arange((tool == t).sum()) for t in dict.fromkeys(tool)])
         parts.append((np.full(n, d), np.char.add(d + "/", tool), order, exposure, after, plain, {k: relative_tokens(d, k, tool, first) for k in TOKENS}))
         y.append(wear)
@@ -146,10 +153,10 @@ def _components(rows, block, train):
     return products.T @ (w[:, None] * vector[:, good] / np.sqrt(value[good]))
 
 
-def design(rows, inputs, train):
+def design(rows, blocks, train):
     """Columns for all rows, standardised on the training rows; a missing part is zero and has a mask column."""
     parts = []
-    for block in INPUTS[inputs]:
+    for block in blocks:
         if block in TOKENS:
             parts.append(np.where(rows.has[block][:, None], components(rows, block, train), np.nan))
         else:
@@ -181,20 +188,22 @@ def fit_predict(rows, y, inputs, train, target=None, shared_alpha=None):
     target: dataset with a level of its own. shared_alpha: also give it a correction of the weights; then this is the
     penalty of the common weights and ALPHAS are the penalties of the correction (D-108).
     """
-    z, t = design(rows, inputs, train), (rows.dataset == target).astype(float)
-    own = t[train].min() < t[train].max()
+    z, t = design(rows, INPUTS[inputs], train), (rows.dataset == target).astype(float)
+    own, mine = t[train].min() < t[train].max(), train[t[train] > 0]
+    extra = np.zeros((len(z), 0))
+    if inputs in OWN and len(mine):
+        extra = design(rows, OWN[inputs], mine) * t[:, None]
     f = np.stack([np.ones(len(z)), t], axis=1) if own else np.ones((len(z), 1))
     w, log = tool_weights(rows.number[train]), np.log(y[train])
     correct = own and shared_alpha is not None
-    columns = np.concatenate([z / np.sqrt(shared_alpha), z * t[:, None]], axis=1) if correct else z
+    columns = np.concatenate([z / np.sqrt(shared_alpha), z * t[:, None], extra], axis=1) if correct else np.concatenate([z, extra], axis=1)
     # levels carry no penalty: remove them from the columns and from the target first
     fw = f[train] * w[:, None]
     level = np.linalg.solve(fw.T @ f[train], np.concatenate([fw.T @ columns[train], (fw.T @ log)[:, None]], axis=1))
     a, b = columns - f @ level[:, :-1], log - f[train] @ level[:, -1]
     gram, cross = (a[train] * w[:, None]).T @ a[train], (a[train] * w[:, None]).T @ b
     if correct:
-        n = z.shape[1]
-        beta = np.stack([np.linalg.solve(gram + np.diag(np.repeat([1.0, q], n)), cross) for q in ALPHAS], axis=1)
+        beta = np.stack([np.linalg.solve(gram + np.diag(np.where(np.arange(len(gram)) < z.shape[1], 1.0, q)), cross) for q in ALPHAS], axis=1)
     else:
         value, vector = np.linalg.eigh(gram)
         beta = vector @ ((vector.T @ cross)[:, None] / (np.maximum(value, 0)[:, None] + ALPHAS))
@@ -219,8 +228,15 @@ def error_by_tool(rows, y, log_wear, i):
 
 
 def read(rows, y, inputs, arm, target, tools, sources, source_alpha=None):
-    """arm: own, zero, pooled or shared. tools: labelled tools of the target dataset. sources: tools of the others.
+    """arm: own, zero, pooled, shared or guarded. tools: labelled tools of the target dataset. sources: tools of the others.
     source_alpha: penalty chosen on the sources; used by zero and as the penalty of the common weights in shared."""
+    if arm == "guarded":
+        own = read(rows, y, inputs, "own", target, tools, sources)
+        if len(tools) < 2:
+            return own
+        shared, i = read(rows, y, inputs, "shared", target, tools, sources, source_alpha), labelled(rows, y, tools)
+        ours, theirs = (error_by_tool(rows, y, r.left_out, i).mean() for r in (own, shared))
+        return shared if theirs <= GUARD * ours else own
     use = dict(own=tools, zero=sources, pooled=(*sources, *tools), shared=(*sources, *tools))[arm]
     fit = lambda train: fit_predict(rows, y, inputs, train, target, source_alpha if arm == "shared" else None)
     whole = fit(labelled(rows, y, use))
