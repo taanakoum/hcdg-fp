@@ -13,11 +13,13 @@ hcdg-fp results. Paths are inside `external/HMM-model` unless marked `d82e40c`.
 1. **Wear level was learned, wear rate was not.** Forecasts gave every tool about the fleet's average life. 49% of the
    squared error was a constant offset per tool (`docs/final/ROOT_CAUSE.md`).
    Do: judge a head by within-tool error and wear changes, not only by average wear error.
+   Confirmed here, with a way out: force does not measure wear, but it predicts total life (606 to 388 s, D-052).
 2. **Reading noise destroys the rate.** Adding 10 µm of noise to measured wear raised life error from 497 to 612 s;
    20 µm made it as bad as elapsed life. A constant offset did little harm.
    Do: report noise within a tool separately from offset between tools.
 3. **Neural heads overfit ten tools.** Held-out wear error: MLP 81 µm (force) and 50 µm (photo), ridge 42 and 34 µm
    (`d82e40c`, `hdp_lab/results/l2b.log`). Do: ridge first; a neural head must beat it on inner data.
+   Confirmed here for a small network, token adapters and a graph network (D-038, D-057, D-059).
 4. **Ridge strength chosen on one monitor tool is unstable.** Force ridge reached 215 µm error on T1. Do: choose
    strength by cross-validation over all fit tools, and limit predictions to the supported range.
 5. **Contrastive alignment made wear prediction worse** (22.5 to 25-26 µm) and hardly reduced tool identity
@@ -35,7 +37,10 @@ hcdg-fp results. Paths are inside `external/HMM-model` unless marked `d82e40c`.
 9. **Treating dependent readings as independent gave overconfident intervals.** Label-free gamma-process coverage was
    73-80% against 90% nominal before calibration. Do: model persistent offsets and correlation, and report coverage
    with width.
-10. **Outage training matters.** Without it, mean outage error rose by 53-91 s (`docs/baseline/IT001_DROPOUT_ABLATION.md`).
+10. **Outage training matters for a learned fusion.** Without it, mean outage error rose by 53-91 s
+    (`docs/baseline/IT001_DROPOUT_ABLATION.md`). Not so here: the filter leaves out what is missing, and training heads on a mix
+    with outages changed the log score by 0.02 (D-075). Do: stand-in heads and input guards first, outage training only for a
+    network that fuses sources.
 
 ## Comparison and scoring
 

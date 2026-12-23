@@ -83,7 +83,7 @@ def run():
     alarms |= {f"mean, {n}": ev.alarm_curve({k: (v["events"], -np.array(v["mean"])) for k, v in f[n].items()}, y, -POINTS[::-1])
                for n in ("final", "A1rwWF", "elapsed life")}
     complete = {n: ev.equal_tool({k: v for k, v in d.items() if k[1] not in INCOMPLETE}) for n, d in scores.items()}
-    views = {v: ev.equal_tool({k: ev.tool_scores(d["views"][v], y[k[1]]) for k, d in files.items()}) for v in next(iter(files.values()))["views"]}
+    views = {v: ev.equal_tool({k: ev.tool_scores(dict(d["views"][v], events=d["models"]["final"]["events"]), y[k[1]]) for k, d in files.items()}) for v in next(iter(files.values()))["views"]}
     excluded = [q for d in files.values() for q in d["models"]["final"]["events"] if q not in y[d["tool"]]]
     return dict(scope="10 outer tests, 357 queries", models=models, minus=minus, near_end_bias_s=late, G3=gate(models, late["final"]),
                 without_T1_T2_T4=complete, other_protocols=other, alarms=alarms, views=views,
