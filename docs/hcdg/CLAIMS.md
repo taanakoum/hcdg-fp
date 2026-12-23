@@ -65,3 +65,15 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | Other datasets improve forecasts for a new one | Intervals: supported on Nonastreda and with 2 references on NASA. Error: supported on Nonastreda only |
 | Effects of cutting conditions transfer between datasets | Not supported: they help NASA and harm MATWI |
 | Sensor forecasts transfer between datasets | Not tested |
+
+### 2026-12-23, after step 14 (causes where the settings vary)
+
+| Claim | Status |
+|---|---|
+| Deeper cuts and steel speed up wear in NASA | Supported: planned experiment, exact p = 0.005 and 0.006, 13 tools |
+| Feed speeds up wear in NASA | Not supported: p = 0.28 |
+| MATWI confirms these effects | Not supported and not refuted: its settings go together, intervals include zero and NASA's effects |
+| Effects of the settings learned in NASA help forecasts for MATWI | Exploratory: 13% to 14% less error, intervals include no gain, eight tools |
+| Effects of the settings help Nonastreda | Impossible with these data: all its tools have one setting |
+| The effect of load on wear carries over to Nonastreda | Not supported: borrowing it raises the error by 84% and 43% |
+| Causal discovery finds load as a cause of wear on real readings | Not supported: found in 1 of 18 runs, by a method with low power for this edge |

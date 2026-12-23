@@ -120,3 +120,15 @@ No candidate passed H2. No outer score was computed.
 
 Gate H1 not passed: NASA with 4 references (error), MATWI (coverage of set 5). Nonastreda grades of all ten tools were used as measured wear; no
 forecast of the frozen model was scored.
+
+### 2026-12-23, step 14: effects of the settings, their transport, discovery on MATWI and NASA
+
+| Command | Output | Data | Seed |
+|---|---|---|---|
+| `run_step14 effects` | `results/step-14-effects.json` | NASA, MATWI, Nonastreda; settings, first-pass load, measured wear | exact permutations, none |
+| `run_step14 transport` | `results/step-14-transport.json` | target dataset left out of every effect | draws of step 11: [13, dataset, tool, references, draw] |
+| `run_step14 screen` | `results/step-14-screen.json` | 480 simulated datasets, 40 per cell | fixed in script |
+| `run_step14 graph` | `results/step-14-graph.json` | 238 readings of 18 MATWI and NASA tools, each tool left out in turn | none |
+
+H4a: depth and steel pass, feed does not. H4b: not replicated in MATWI. H4c: passed for MATWI (settings from NASA), not for the other four
+targets. H4d: one method passes the screen; the load edge is not found. No outer score was computed.
