@@ -11,9 +11,9 @@ from wp10_hcdg.discovery import Graph
 
 def test_no_forecast_uses_discovery():
     assert discovery.ENABLED is False
-    for folder in ("wp10_hcdg", "scripts"):
+    for folder in ("wp10_hcdg", "wp11_fleet", "scripts"):
         for p in (source.ROOT / folder).rglob("*.py"):
-            assert p.name in ("discovery.py", "run_discovery.py") or not re.search(r"import.*\bdiscovery\b", p.read_text(encoding="utf-8")), p
+            assert p.name in ("discovery.py", "run_discovery.py") or not re.search(r"import.*\b(run_)?discovery\b", p.read_text(encoding="utf-8")), p
 
 
 def test_candidates_are_admissible():

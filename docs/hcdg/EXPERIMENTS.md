@@ -132,3 +132,6 @@ forecast of the frozen model was scored.
 
 H4a: depth and steel pass, feed does not. H4b: not replicated in MATWI. H4c: passed for MATWI (settings from NASA), not for the other four
 targets. H4d: one method passes the screen; the load edge is not found. No outer score was computed.
+
+Note: `screen` and `graph` were run from `run_step14` at `f824fc3`. They are now parts of `run_discovery`, because no script that makes forecasts may
+import the discovery code; `graph` was run again from there with the same result. Seeds of the simulated datasets: [replicate, length of graph and version name].
