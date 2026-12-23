@@ -43,7 +43,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Equal-tool metrics with both controls | 13.3 | done | `eval.py` |
 | First passage reported separately from mixture | 13.3 | partly | Ours is one distribution; WP09's stored files hold the mixture only |
 | Package modules named as in section 15 | Task 2 | done | `wp10_hcdg/` |
-| Every unit test listed in section 15 | Task 2 | partly | Table below |
+| Every unit test listed in section 15 | Task 2 | done | Table below; all 23 exist |
 | Append-only logs | Task 3 | done | |
 | Release package, I.10 checklist, section 18 comparison | Task 6 | done | `release/README.md` |
 | G5 discovery | 13.4 | not passed | Reported as an exploratory negative (D-064) |
@@ -52,6 +52,7 @@ Status: **done**, **partly**, **open** (its step has not come yet), **cannot** (
 | Step 12, owner's request after the outer test: repair on inner data only, coverage gate per tool, force in the rate, four-edge test | Owner, 23 Dec | done; gate H2 not passed | `progress/step-12.md`, D-087 to D-097 |
 | Step 13, owner's request: time series, vision and text for every dataset | Owner, 23 Dec; 5.1, 5.2, 5.4, 11.1 | done; H3a passed in round two, H3b not passed, H3c (life) not passed | `progress/step-13.md`, D-100 to D-108, D-113 to D-115, D-117 |
 | Step 14, owner's request: causes learned from MATWI and NASA, used for Nonastreda | Owner, 23 Dec; section 9 | done; H4a passed for depth and steel, H4c for one target of five, no edge from load to wear found | `progress/step-14.md`, D-109 to D-112, D-116 |
+| Step 16, owner's request: consolidate and explain the final model, check it against the plan | Owner, 23 Dec | done | `MODEL.md`, `progress/step-16.md`, D-126 to D-130 |
 | Step 15, owner's request: the suitable dataset, a new approach for the other, synthetic data, three modalities | Owner, 23 Dec; 5.2, 11.1 | done; gate M (reading wear in MATWI) passed, N, M2, L and S missed | `progress/step-15.md`, D-119 to D-125 |
 | Product survival of the first edge | I.2 | done, separate task | `scripts/run_edges.py`, `test_step12_edges.py` |
 
@@ -65,15 +66,53 @@ What follows was missing or different from the handbook. Earlier versions of thi
 | 5.1, I.7 A Mantis force tokens (12 + 4) | Never computed or tested | D-057 covers photo tokens only. Tested in step 13 |
 | I.7 A text tokens in the adapter | Not used | Same limit on D-057 |
 | I.7 B to H pretraining, alignment, attention, joint training | Not run, by the rule of D-037 | Untested, not refuted |
-| 3.3 every sensor informs wear or rate inside the filter | Force informs total life after the filter (D-051) | A departure from the factorisation; stated in the release |
+| 3.3 every sensor informs wear or rate inside the filter | Force informs total life after the filter (D-051) | A departure; since step 16 force also updates the reported wear and rate, in one joint posterior |
 | 5.2 geometry and registration of tool photos | Centre crop only | Step 13 aligns the edge between datasets; no measured band width |
-| 5.2, 5.5 error scale depending on quality | One scale per head plus support guards | Not tested |
+| 5.2, 5.5 error scale depending on quality | One scale per head plus support guards | Tested in step 16: no gain |
 | 11.1 sensor transfer between datasets, 1/2/4 target tools, pooled comparator | Step 11 transferred measured wear only | Built in step 13 |
-| 13.1 comparators: discrete hazard, GRU-D, Kaplan-Meier, robust slope, naive product, CT-HMM | Not run | The comparison set is smaller than planned |
-| 13.2 delayed evidence: refilter against carry-forward | Refilter is used and tested; the comparison was not run | Its benefit is not measured |
-| 8 per-query covariance of wear and rate in the output | Not stored | No effect on scores |
+| 13.1 comparators: discrete hazard, GRU-D, Kaplan-Meier, robust slope, naive product, CT-HMM | Not run | Closed in step 16, except GRU-D and CT-HMM |
+| 13.2 delayed evidence: refilter against carry-forward | Refilter is used and tested; the comparison was not run | Closed in step 16 |
+| 8 per-query covariance of wear and rate in the output | Not stored | Closed in step 16 |
 | 11.1 MATWI at 200 um | 150 um in step 11 (D-083) | Wear readings in step 13 need no limit; life forecasts keep 150 um |
 | PHM2010 | Not on this computer | Not used |
+
+## Final review: the final model against the handbook
+
+Step 16, for the frozen model of step 10. **Conforms**: built as described. **Departs**: built differently, with the reason. **Open**: not done.
+
+| Section | Verdict | The final model |
+|---|---|---|
+| I.1 Meaning of B | Conforms | Audited; unresolved, so claims stay limited. B is used only to pair photos of the same position |
+| I.2 Conflicts between plans | Conforms | Later clock, registered 110 um label, query before the inspection, one predictive distribution |
+| I.3 Estimand | Conforms, one gap | 357 registered queries, mean and median, risk within 300 and 600 s, alarm curves. A1rwW+M3 cannot be paired |
+| I.4 Heads | Departs | Photos and text as described. Force reads total life, not wear (D-051), with 36 of the 60 descriptors: with the 24 relative to the tool's start the error was larger (D-046) |
+| I.4 No clock in the heads | Departs for force | Wear heads never see cutting time. The force regression does; its calibration is conditional on time, and exchanging force between tools destroys the gain (D-056) |
+| I.4 State, inference, output | Conforms, but its test fails | Lognormal speed, start wear above zero, clock exponent chosen by fold, float64 grid, first passage. The handbook keeps the individual speed if it beats a fleet speed; tested only in step 16, and on average it does not (D-132) |
+| I.4 Observation law | Conforms | Student-t with constant scale. Compared in step 16 with a Gaussian (fits slightly better) and a scale that grows with distance (no gain) |
+| I.5 Order of a query | Conforms | Five fixtures of section 21 as tests |
+| I.6 Learning from differences | Departs slightly | Same-B differences over one and two runs, squared instead of Huber loss |
+| I.7 Neural variants | Partly | A tested and refused. B to H not run, by the rule of D-037 |
+| I.8 Training with lost data | Departs | The training mix gained less than the admission threshold (D-075). Copies of the head without one photo, and masking of unsupported inputs, take its place |
+| I.9 Falsification | Conforms | Block and time control, another tool's evidence. One fleet speed against own speed was missed until step 16 (D-129) |
+| 2 Data and time | Conforms | Event tables, parent links, separate outcome store |
+| 3 Causal structure | Conforms, one departure | Three separate graphs. The structure is assumed, not discovered. Force: see I.4 |
+| 4 Degradation model | Conforms | Clocks 1 to 2; the optional clock below 1 was not run |
+| 5 Heads and calibration | Conforms, simpler | Frozen encoders with small heads, left-out calibration, repeated errors discounted (generalised Bayes, disclosed). No measured band width; tool photos cropped at the centre |
+| 6 Provenance | Conforms | Each recording once, raw before text, late data at its own date |
+| 7 Inference | Conforms | Moment-preserving kernel, particle filter as a check, replay equals a fresh run |
+| 8 Output | Conforms since step 16 | Every field of the list is in the record of `scripts.forecast` |
+| 9 Discovery | Conforms | Off. G5 not passed, reported as a negative result |
+| 10 Losses | Departs | Exact ridge and marginal likelihood instead of gradient training; Student-t likelihood in the calibration |
+| 11 Transfer | Not achieved | Steps 11, 13 and 15; not part of the final model |
+| 12 Protocol | Departs by the owner's decision | Leave one out inside nine tools (D-005); deterministic, so no seeds |
+| 13.1 Comparators | Partly | Missing: A1rwW+M3, GRU-D, CT-HMM, a learned fusion network |
+| 13.2 Ablations | Conforms since step 16 | Artificial synchronisation was not run: it would use photos before they exist |
+| 13.3 Metrics | Conforms | Equal-tool scores, tool bootstrap, single tools, influence of each tool. CRPS and C-index not computed |
+| 13.4 Gates | G0 to G4 passed | G2 with one target missed. G3 passed on the inner splits and the outer tests. G5 and G6 not passed, G7 open |
+| 15 Repository | Conforms, one gap | Modules as named, every listed unit test, model card in [MODEL.md](MODEL.md); [forecasts cannot import discovery](../../tests/test_discovery_disabled.py). A preregistration for new tools is not written |
+| 18, 22 Claims and release | Conforms | [Release package](release/README.md), sealed before scoring, recomputed by a separate process |
+
+**Against [PLAN.md](../../PLAN.md):** every step from 0 to 10 was built and its gate reported. The stop rule after step 8 was not triggered.
 
 ## Unit tests listed in section 15
 
