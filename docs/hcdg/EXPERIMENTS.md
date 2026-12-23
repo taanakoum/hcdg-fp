@@ -108,3 +108,15 @@ Exposure record: this is the first and only time outer scores of HCDG-FP were co
 | `run_edges worst` | `results/step-12-worst.json` | 90 inner splits, measured wear | none |
 
 No candidate passed H2. No outer score was computed.
+
+### 2026-12-23, step 11: one wear model across datasets (measured wear)
+
+| Command | Output | Data | Seed |
+|---|---|---|---|
+| `run_fleet sources` | `results/step-11-sources.json` | Nonastreda, NASA, MATWI | fixed in script |
+| `run_fleet simulation` | `results/step-11-simulation.json` | 63 simulated datasets | [15, population] |
+| `run_fleet score` | `results/step-11-score.json` | 29 tools, each dataset left out | [13, dataset, tool, references, draw] |
+| `run_fleet no-conditions` | `results/step-11-no-conditions.json` | NASA and MATWI | same |
+
+Gate H1 not passed: NASA with 4 references (error), MATWI (coverage of set 5). Nonastreda grades of all ten tools were used as measured wear; no
+forecast of the frozen model was scored.

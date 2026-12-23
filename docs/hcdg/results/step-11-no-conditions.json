@@ -1,0 +1,10573 @@
+{
+ "summary": {
+  "nasa, 2": {
+   "own": {
+    "error": 0.3722396108626816,
+    "bias": 0.21282375860860633,
+    "coverage": 0.8875975665748395,
+    "width": 1.6715320459956948,
+    "interval_score": 2.1422755947225927,
+    "worst_coverage": 0.75,
+    "worst_tool": "case13"
+   },
+   "fleet": {
+    "error": 0.3968078398705852,
+    "bias": 0.2384776714571114,
+    "coverage": 0.7392102846648302,
+    "width": 1.30814680337606,
+    "interval_score": 2.232145440299593,
+    "worst_coverage": 0.5833333333333333,
+    "worst_tool": "case14"
+   },
+   "lives": {
+    "error": 0.7044814080636367,
+    "bias": 0.36138501875528084
+   },
+   "fleet minus own, error": {
+    "mean": 0.024568229007903494,
+    "better": 3,
+    "tools": 11,
+    "interval": [
+     -0.0016924765568672477,
+     0.05000256199756264
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": 0.08986984557699979,
+    "better": 5,
+    "tools": 11,
+    "interval": [
+     -0.0988424600770292,
+     0.27548429806350017
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.30767356819305147,
+    "better": 11,
+    "tools": 11,
+    "interval": [
+     -0.4893665332350398,
+     -0.17385795782046073
+    ]
+   }
+  },
+  "nasa, 4": {
+   "own": {
+    "error": 0.2740340943834096,
+    "bias": 0.12580235706753504,
+    "coverage": 0.894570707070707,
+    "width": 1.4320791369138406,
+    "interval_score": 1.6323034540943389,
+    "worst_coverage": 0.6666666666666666,
+    "worst_tool": "case13"
+   },
+   "fleet": {
+    "error": 0.2936338379127123,
+    "bias": 0.15165953191237905,
+    "coverage": 0.8721590909090907,
+    "width": 1.227805203289637,
+    "interval_score": 1.4840900571973479,
+    "worst_coverage": 0.6666666666666666,
+    "worst_tool": "case13"
+   },
+   "lives": {
+    "error": 0.6390814739392442,
+    "bias": 0.39405521383222536
+   },
+   "fleet minus own, error": {
+    "mean": 0.019599743529302664,
+    "better": 6,
+    "tools": 11,
+    "interval": [
+     -0.002152917009185604,
+     0.043125913100517214
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": -0.1482133968969909,
+    "better": 10,
+    "tools": 11,
+    "interval": [
+     -0.2742535049596269,
+     -0.05119894527736233
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.3454476360265319,
+    "better": 11,
+    "tools": 11,
+    "interval": [
+     -0.5036184732850658,
+     -0.19917108697493036
+    ]
+   }
+  },
+  "nasa, 8": {
+   "own": {
+    "error": 0.27032016991276964,
+    "bias": 0.13339996782390953,
+    "coverage": 0.8762626262626263,
+    "width": 1.4222201785587691,
+    "interval_score": 1.6839144847198413,
+    "worst_coverage": 0.5,
+    "worst_tool": "case1"
+   },
+   "fleet": {
+    "error": 0.2879641501785273,
+    "bias": 0.15779000729187664,
+    "coverage": 0.856060606060606,
+    "width": 1.2342768069059848,
+    "interval_score": 1.5614818620888264,
+    "worst_coverage": 0.5,
+    "worst_tool": "case1"
+   },
+   "lives": {
+    "error": 0.5460591158903287,
+    "bias": 0.29799948188740655
+   },
+   "fleet minus own, error": {
+    "mean": 0.0176439802657576,
+    "better": 6,
+    "tools": 11,
+    "interval": [
+     -0.01188976345322873,
+     0.05012007723689899
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": -0.12243262263101466,
+    "better": 8,
+    "tools": 11,
+    "interval": [
+     -0.24187467238311383,
+     -0.009970366040515915
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.2580949657118015,
+    "better": 10,
+    "tools": 11,
+    "interval": [
+     -0.40588817436388164,
+     -0.12689974831018433
+    ]
+   }
+  },
+  "matwi, 2": {
+   "own": {
+    "error": 0.6370826699538495,
+    "bias": 0.5018955114800858,
+    "coverage": 0.8953135941876751,
+    "width": 3.1948880779581295,
+    "interval_score": 3.445897911508014,
+    "worst_coverage": 0.75,
+    "worst_tool": "set12"
+   },
+   "fleet": {
+    "error": 0.520773398798011,
+    "bias": 0.33854731680097955,
+    "coverage": 0.8418898809523809,
+    "width": 2.1774572898890945,
+    "interval_score": 2.6801299450661435,
+    "worst_coverage": 0.75,
+    "worst_tool": "set3"
+   },
+   "lives": {
+    "error": 0.7859887572614362,
+    "bias": 0.4684958743570682
+   },
+   "fleet minus own, error": {
+    "mean": -0.1163092711558386,
+    "better": 6,
+    "tools": 8,
+    "interval": [
+     -0.23589596107247363,
+     -0.01674590124996383
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": -0.7657679664418705,
+    "better": 6,
+    "tools": 8,
+    "interval": [
+     -1.4805132326885018,
+     -0.1657986500233367
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.2652153584634253,
+    "better": 5,
+    "tools": 8,
+    "interval": [
+     -0.5640468251584851,
+     0.005889948301823258
+    ]
+   }
+  },
+  "matwi, 4": {
+   "own": {
+    "error": 0.6061314333013713,
+    "bias": 0.5062498808838108,
+    "coverage": 0.9427083333333333,
+    "width": 3.256195189027692,
+    "interval_score": 3.316848384828858,
+    "worst_coverage": 0.75,
+    "worst_tool": "set12"
+   },
+   "fleet": {
+    "error": 0.48367458452244827,
+    "bias": 0.31893190571366314,
+    "coverage": 0.9186143207282913,
+    "width": 2.1540603523567037,
+    "interval_score": 2.2699964416466676,
+    "worst_coverage": 0.75,
+    "worst_tool": "set12"
+   },
+   "lives": {
+    "error": 0.7477513820426096,
+    "bias": 0.5880597976345906
+   },
+   "fleet minus own, error": {
+    "mean": -0.12245684877892313,
+    "better": 6,
+    "tools": 8,
+    "interval": [
+     -0.24139666890524633,
+     -0.022195008288026643
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": -1.0468519431821899,
+    "better": 8,
+    "tools": 8,
+    "interval": [
+     -1.4356742480786409,
+     -0.6910333589001945
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.26407679752016144,
+    "better": 3,
+    "tools": 8,
+    "interval": [
+     -0.621320343501136,
+     0.04153954766094743
+    ]
+   }
+  },
+  "matwi, 8": {
+   "own": {
+    "error": 0.5990742712224527,
+    "bias": 0.5408053179472109,
+    "coverage": 0.953125,
+    "width": 3.278986977532387,
+    "interval_score": 3.3301996300986416,
+    "worst_coverage": 0.75,
+    "worst_tool": "set12"
+   },
+   "fleet": {
+    "error": 0.6188624255334738,
+    "bias": 0.521900113984225,
+    "coverage": 0.9338235294117647,
+    "width": 3.053523832628745,
+    "interval_score": 3.209562419001358,
+    "worst_coverage": 0.75,
+    "worst_tool": "set3"
+   },
+   "lives": {
+    "error": 0.7613180753206563,
+    "bias": 0.6613494300591356
+   },
+   "fleet minus own, error": {
+    "mean": 0.019788154311021145,
+    "better": 5,
+    "tools": 8,
+    "interval": [
+     -0.06575459895269768,
+     0.1417360585451521
+    ]
+   },
+   "fleet minus own, interval_score": {
+    "mean": -0.12063721109728381,
+    "better": 7,
+    "tools": 8,
+    "interval": [
+     -0.8492914532987003,
+     1.0612639613552424
+    ]
+   },
+   "fleet minus lives, error": {
+    "mean": -0.14245564978718234,
+    "better": 3,
+    "tools": 8,
+    "interval": [
+     -0.5051980200986176,
+     0.19174519126078307
+    ]
+   }
+  }
+ },
+ "gate": null,
+ "rows": [
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case2"
+   ],
+   "error": 0.13874023450312556,
+   "bias": 0.03791961306170039,
+   "coverage": 0.8333333333333334,
+   "width": 0.6453014974303684,
+   "interval_score": 0.6749901179277569,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case2"
+   ],
+   "error": 0.16715766014877215,
+   "bias": 0.08481210113073338,
+   "coverage": 1.0,
+   "width": 0.6312228056157223,
+   "interval_score": 0.6312228056157223,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case2"
+   ],
+   "error": 0.6977272727272728,
+   "bias": 0.6977272727272728,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.20740061394711173,
+   "bias": -0.20740061394711173,
+   "coverage": 0.8333333333333334,
+   "width": 0.32797636901274474,
+   "interval_score": 0.6961369014800419,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.18679185092194928,
+   "bias": -0.18679185092194928,
+   "coverage": 0.6666666666666666,
+   "width": 0.2973635397549287,
+   "interval_score": 0.7586327868776872,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.3295454545454545,
+   "bias": -0.3295454545454545,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case12"
+   ],
+   "error": 0.09975483582717702,
+   "bias": -0.09975483582717702,
+   "coverage": 1.0,
+   "width": 0.732157673634066,
+   "interval_score": 0.732157673634066,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case12"
+   ],
+   "error": 0.08912234328666334,
+   "bias": -0.07727018875941308,
+   "coverage": 0.8333333333333334,
+   "width": 0.657200386355633,
+   "interval_score": 0.6984114397907928,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case12"
+   ],
+   "error": 0.3806818181818183,
+   "bias": 0.3806818181818183,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 0.16999256988629402,
+   "bias": 0.07234946610498048,
+   "coverage": 1.0,
+   "width": 0.8170121214563397,
+   "interval_score": 0.8170121214563397,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 0.18066839348605307,
+   "bias": 0.1017689718618518,
+   "coverage": 1.0,
+   "width": 0.766426428951061,
+   "interval_score": 0.766426428951061,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 0.7028409090909092,
+   "bias": 0.7028409090909092,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case12",
+    "case5",
+    "case11"
+   ],
+   "error": 0.13496070276360456,
+   "bias": -0.13264818801862102,
+   "coverage": 0.6666666666666666,
+   "width": 0.40355605608619366,
+   "interval_score": 0.8424186404308326,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case12",
+    "case5",
+    "case11"
+   ],
+   "error": 0.09761438481279676,
+   "bias": -0.0943138885157483,
+   "coverage": 0.8333333333333334,
+   "width": 0.43604370408693316,
+   "interval_score": 0.7806818693665938,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case12",
+    "case5",
+    "case11"
+   ],
+   "error": 0.5110795454545455,
+   "bias": 0.5110795454545455,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case4",
+    "case7",
+    "case11"
+   ],
+   "error": 0.13680901686319355,
+   "bias": -0.13568471913053876,
+   "coverage": 0.6666666666666666,
+   "width": 0.36563642711299305,
+   "interval_score": 0.792324050024632,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case4",
+    "case7",
+    "case11"
+   ],
+   "error": 0.13341494733507986,
+   "bias": -0.13119672880854633,
+   "coverage": 0.6666666666666666,
+   "width": 0.33418775054309263,
+   "interval_score": 0.812998581469025,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case4",
+    "case7",
+    "case11"
+   ],
+   "error": 0.4659090909090909,
+   "bias": 0.2536157024793389,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case4",
+    "case15",
+    "case12"
+   ],
+   "error": 0.14781550656856873,
+   "bias": -0.14781550656856873,
+   "coverage": 0.8333333333333334,
+   "width": 0.4330595800790253,
+   "interval_score": 0.7321375212582156,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case4",
+    "case15",
+    "case12"
+   ],
+   "error": 0.1493024684904209,
+   "bias": -0.1493024684904209,
+   "coverage": 0.8333333333333334,
+   "width": 0.38627490583372776,
+   "interval_score": 0.7543874301739246,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case4",
+    "case15",
+    "case12"
+   ],
+   "error": 0.2098398760330579,
+   "bias": 0.2098398760330579,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case8",
+    "case9",
+    "case5"
+   ],
+   "error": 0.14164517008015115,
+   "bias": -0.14164517008015115,
+   "coverage": 0.6666666666666666,
+   "width": 0.3862908243433386,
+   "interval_score": 0.9129307649848677,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case8",
+    "case9",
+    "case5"
+   ],
+   "error": 0.11601779610273434,
+   "bias": -0.11442174399774555,
+   "coverage": 0.8333333333333334,
+   "width": 0.4574881476945422,
+   "interval_score": 0.86196197733142,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case8",
+    "case9",
+    "case5"
+   ],
+   "error": 0.5367768595041323,
+   "bias": 0.5367768595041323,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case9",
+    "case4",
+    "case10",
+    "case5",
+    "case15",
+    "case16",
+    "case13"
+   ],
+   "error": 0.1631887430858856,
+   "bias": -0.1631887430858856,
+   "coverage": 0.6666666666666666,
+   "width": 0.374718047683525,
+   "interval_score": 0.9444899993317878,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case9",
+    "case4",
+    "case10",
+    "case5",
+    "case15",
+    "case16",
+    "case13"
+   ],
+   "error": 0.15508733206651965,
+   "bias": -0.15508733206651965,
+   "coverage": 0.6666666666666666,
+   "width": 0.3640926383849104,
+   "interval_score": 0.9169532641923185,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case9",
+    "case4",
+    "case10",
+    "case5",
+    "case15",
+    "case16",
+    "case13"
+   ],
+   "error": 0.2930957300275482,
+   "bias": 0.0356921487603306,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case5",
+    "case4",
+    "case14",
+    "case16",
+    "case11",
+    "case15",
+    "case10"
+   ],
+   "error": 0.17029584466253375,
+   "bias": -0.17029584466253375,
+   "coverage": 0.3333333333333333,
+   "width": 0.28491394588236846,
+   "interval_score": 1.3614133998723204,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case5",
+    "case4",
+    "case14",
+    "case16",
+    "case11",
+    "case15",
+    "case10"
+   ],
+   "error": 0.1481902238745087,
+   "bias": -0.1481902238745087,
+   "coverage": 0.3333333333333333,
+   "width": 0.25497724129688293,
+   "interval_score": 1.1729067312442074,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case1",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case5",
+    "case4",
+    "case14",
+    "case16",
+    "case11",
+    "case15",
+    "case10"
+   ],
+   "error": 0.42920110192837463,
+   "bias": 0.17231404958677687,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.31918368439450545,
+   "bias": -0.16392042019628766,
+   "coverage": 0.75,
+   "width": 0.7225294524729816,
+   "interval_score": 2.5401785922134077,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.31494682650340516,
+   "bias": -0.19566987190589613,
+   "coverage": 0.625,
+   "width": 0.4444993557329827,
+   "interval_score": 3.4175607534730656,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case5"
+   ],
+   "error": 0.5335806697108066,
+   "bias": -0.5335806697108066,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case12"
+   ],
+   "error": 0.2578105115991511,
+   "bias": -0.07563726647033578,
+   "coverage": 1.0,
+   "width": 1.1377837385887641,
+   "interval_score": 1.1377837385887641,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case12"
+   ],
+   "error": 0.20802633578216692,
+   "bias": -0.10358434571679659,
+   "coverage": 1.0,
+   "width": 0.9013558466986767,
+   "interval_score": 0.9013558466986767,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case12"
+   ],
+   "error": 0.12428652968036523,
+   "bias": -0.12428652968036523,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case9"
+   ],
+   "error": 0.2738717062749933,
+   "bias": -0.156706336078165,
+   "coverage": 0.875,
+   "width": 0.8693604865607741,
+   "interval_score": 1.0170845588682154,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case9"
+   ],
+   "error": 0.25754814810603144,
+   "bias": -0.1700746910717207,
+   "coverage": 0.75,
+   "width": 0.7344608256002796,
+   "interval_score": 1.2129710461588887,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case9"
+   ],
+   "error": 0.40506953092569525,
+   "bias": -0.40506953092569525,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case5"
+   ],
+   "error": 0.45141772467539226,
+   "bias": -0.029297710917276426,
+   "coverage": 0.75,
+   "width": 1.4086696599077446,
+   "interval_score": 3.0808603122849925,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case5"
+   ],
+   "error": 0.3600900261987896,
+   "bias": -0.06680751168880156,
+   "coverage": 0.375,
+   "width": 0.7576085600671146,
+   "interval_score": 2.9875225507902394,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case5"
+   ],
+   "error": 0.5345319634703196,
+   "bias": -0.5345319634703196,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case8",
+    "case10",
+    "case9"
+   ],
+   "error": 0.2626778918650065,
+   "bias": -0.1995652144209791,
+   "coverage": 0.625,
+   "width": 0.6932583639758623,
+   "interval_score": 1.7231138065465303,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case8",
+    "case10",
+    "case9"
+   ],
+   "error": 0.23748542501214112,
+   "bias": -0.21373904580067773,
+   "coverage": 0.625,
+   "width": 0.5027577611966806,
+   "interval_score": 1.8320626470906698,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case8",
+    "case10",
+    "case9"
+   ],
+   "error": 0.3845994188459941,
+   "bias": -0.3845994188459941,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case7",
+    "case3",
+    "case12"
+   ],
+   "error": 0.20106276707558263,
+   "bias": -0.10582599485256726,
+   "coverage": 1.0,
+   "width": 0.8560026351506012,
+   "interval_score": 0.8560026351506012,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case7",
+    "case3",
+    "case12"
+   ],
+   "error": 0.17620006100073987,
+   "bias": -0.07028972631938278,
+   "coverage": 1.0,
+   "width": 0.8146945073162624,
+   "interval_score": 0.8146945073162624,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case7",
+    "case3",
+    "case12"
+   ],
+   "error": 0.21561073059360736,
+   "bias": -0.07519977168949768,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case3",
+    "case14",
+    "case8",
+    "case9"
+   ],
+   "error": 0.2530734878752837,
+   "bias": -0.08293214032061738,
+   "coverage": 1.0,
+   "width": 0.937882562097582,
+   "interval_score": 0.937882562097582,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case3",
+    "case14",
+    "case8",
+    "case9"
+   ],
+   "error": 0.2483840769276373,
+   "bias": -0.08207195541876933,
+   "coverage": 0.875,
+   "width": 0.8503323270821268,
+   "interval_score": 0.8995440674744957,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case3",
+    "case14",
+    "case8",
+    "case9"
+   ],
+   "error": 0.2867372353673724,
+   "bias": -0.019613947696139444,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case4",
+    "case12",
+    "case16"
+   ],
+   "error": 0.2627129180214775,
+   "bias": -0.15729742438424807,
+   "coverage": 0.875,
+   "width": 0.8020131324035955,
+   "interval_score": 1.0404274266644602,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case4",
+    "case12",
+    "case16"
+   ],
+   "error": 0.23092564177274502,
+   "bias": -0.16742015539873603,
+   "coverage": 0.875,
+   "width": 0.673825618250303,
+   "interval_score": 0.9661927605722094,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case4",
+    "case12",
+    "case16"
+   ],
+   "error": 0.31147952123979517,
+   "bias": -0.31147952123979517,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case11",
+    "case13",
+    "case10",
+    "case15",
+    "case8",
+    "case1",
+    "case7"
+   ],
+   "error": 0.26669573309253325,
+   "bias": -0.1748837476180863,
+   "coverage": 0.625,
+   "width": 0.5486615805619904,
+   "interval_score": 1.563512407845601,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case11",
+    "case13",
+    "case10",
+    "case15",
+    "case8",
+    "case1",
+    "case7"
+   ],
+   "error": 0.268066503930268,
+   "bias": -0.17698038042474062,
+   "coverage": 0.625,
+   "width": 0.5367302860343622,
+   "interval_score": 1.7793807440068616,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case11",
+    "case13",
+    "case10",
+    "case15",
+    "case8",
+    "case1",
+    "case7"
+   ],
+   "error": 0.3719904524699045,
+   "bias": -0.23500415110004147,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case9",
+    "case13",
+    "case3",
+    "case5",
+    "case8",
+    "case15",
+    "case1"
+   ],
+   "error": 0.24869842161111566,
+   "bias": -0.12009786462725949,
+   "coverage": 0.875,
+   "width": 0.728604038568293,
+   "interval_score": 0.7908620159752002,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case9",
+    "case13",
+    "case3",
+    "case5",
+    "case8",
+    "case15",
+    "case1"
+   ],
+   "error": 0.2543437569311933,
+   "bias": -0.12847019594478137,
+   "coverage": 0.875,
+   "width": 0.706585414982996,
+   "interval_score": 0.9698091987633153,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case2",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case9",
+    "case13",
+    "case3",
+    "case5",
+    "case8",
+    "case15",
+    "case1"
+   ],
+   "error": 0.3762626262626262,
+   "bias": -0.19494603569946028,
+   "n": 8
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case8"
+   ],
+   "error": 0.24640748307776797,
+   "bias": -0.14075708959165212,
+   "coverage": 0.8888888888888888,
+   "width": 0.7742229671545712,
+   "interval_score": 1.7520625494643804,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case8"
+   ],
+   "error": 0.23194848905145735,
+   "bias": -0.1661051393490957,
+   "coverage": 0.7777777777777778,
+   "width": 0.5725872402791155,
+   "interval_score": 2.1902513115845905,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case8"
+   ],
+   "error": 0.4263340475461688,
+   "bias": -0.4263340475461688,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case11"
+   ],
+   "error": 0.14969104471329228,
+   "bias": -0.044449433090688543,
+   "coverage": 0.8888888888888888,
+   "width": 0.8794152850157944,
+   "interval_score": 0.8837283992150602,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case11"
+   ],
+   "error": 0.1589009606248851,
+   "bias": -0.08248152402610316,
+   "coverage": 0.8888888888888888,
+   "width": 0.5851246310360668,
+   "interval_score": 0.9554099526599685,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case11"
+   ],
+   "error": 0.10431475246290063,
+   "bias": -0.10431475246290063,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case8"
+   ],
+   "error": 0.23044959819839794,
+   "bias": -0.18324142285325362,
+   "coverage": 0.8888888888888888,
+   "width": 0.6632525375714806,
+   "interval_score": 1.5183630151301832,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case8"
+   ],
+   "error": 0.2358697212063784,
+   "bias": -0.18330643033108387,
+   "coverage": 0.7777777777777778,
+   "width": 0.5144982234372812,
+   "interval_score": 2.1188586611066045,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case8"
+   ],
+   "error": 0.41247491752542254,
+   "bias": -0.41247491752542254,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case13"
+   ],
+   "error": 0.2623156274728118,
+   "bias": -0.21449882257716624,
+   "coverage": 0.7777777777777778,
+   "width": 0.4730463894814332,
+   "interval_score": 2.5694196675795298,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case13"
+   ],
+   "error": 0.25010381649405394,
+   "bias": -0.20165649879448738,
+   "coverage": 0.7777777777777778,
+   "width": 0.45416691438228723,
+   "interval_score": 2.4591842856316832,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case13"
+   ],
+   "error": 0.44076001315058555,
+   "bias": -0.44076001315058555,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case1",
+    "case7",
+    "case8"
+   ],
+   "error": 0.1912514861884815,
+   "bias": -0.11440696179948985,
+   "coverage": 0.8888888888888888,
+   "width": 0.6861099305177468,
+   "interval_score": 1.3655160780543736,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case1",
+    "case7",
+    "case8"
+   ],
+   "error": 0.19593930510982496,
+   "bias": -0.14716481473521334,
+   "coverage": 0.8888888888888888,
+   "width": 0.5534969704021174,
+   "interval_score": 1.2609763207611497,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case1",
+    "case7",
+    "case8"
+   ],
+   "error": 0.2210375358523507,
+   "bias": -0.2210375358523507,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case5",
+    "case1",
+    "case13"
+   ],
+   "error": 0.1969002921014504,
+   "bias": -0.13854042242735432,
+   "coverage": 0.8888888888888888,
+   "width": 0.725289644010331,
+   "interval_score": 1.1280836834591976,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case5",
+    "case1",
+    "case13"
+   ],
+   "error": 0.20616718122245414,
+   "bias": -0.16379117698067527,
+   "coverage": 0.8888888888888888,
+   "width": 0.6001291881859064,
+   "interval_score": 1.1569710096096488,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case5",
+    "case1",
+    "case13"
+   ],
+   "error": 0.3164983164983165,
+   "bias": -0.3164983164983165,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case15",
+    "case11",
+    "case7"
+   ],
+   "error": 0.20806610473465614,
+   "bias": -0.15840856783297003,
+   "coverage": 0.8888888888888888,
+   "width": 0.4008427228296742,
+   "interval_score": 1.9020408828397208,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case15",
+    "case11",
+    "case7"
+   ],
+   "error": 0.1747608044066831,
+   "bias": -0.10524098513163971,
+   "coverage": 0.7777777777777778,
+   "width": 0.497640198111708,
+   "interval_score": 1.713984931693653,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case15",
+    "case11",
+    "case7"
+   ],
+   "error": 0.21732476277930826,
+   "bias": -0.21732476277930826,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case16",
+    "case4",
+    "case14"
+   ],
+   "error": 0.2334456950730069,
+   "bias": -0.20011156693216062,
+   "coverage": 0.7777777777777778,
+   "width": 0.4537247018966104,
+   "interval_score": 2.2616094758348466,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case16",
+    "case4",
+    "case14"
+   ],
+   "error": 0.2441811757831282,
+   "bias": -0.20238391893724084,
+   "coverage": 0.7777777777777778,
+   "width": 0.4291387088997441,
+   "interval_score": 2.554492210791994,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case16",
+    "case4",
+    "case14"
+   ],
+   "error": 0.43636703737713833,
+   "bias": -0.43636703737713833,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case12",
+    "case5",
+    "case10",
+    "case14",
+    "case2",
+    "case4",
+    "case9"
+   ],
+   "error": 0.218040320866017,
+   "bias": -0.20443303000516466,
+   "coverage": 0.8888888888888888,
+   "width": 0.38814933087873676,
+   "interval_score": 1.2288902992220847,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case12",
+    "case5",
+    "case10",
+    "case14",
+    "case2",
+    "case4",
+    "case9"
+   ],
+   "error": 0.22043030259099178,
+   "bias": -0.189572860807221,
+   "coverage": 0.7777777777777778,
+   "width": 0.41723147225325347,
+   "interval_score": 1.7075200578531007,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case12",
+    "case5",
+    "case10",
+    "case14",
+    "case2",
+    "case4",
+    "case9"
+   ],
+   "error": 0.3317518620548923,
+   "bias": -0.3317518620548923,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case15",
+    "case11",
+    "case16",
+    "case1",
+    "case5",
+    "case13",
+    "case4"
+   ],
+   "error": 0.20789549725325449,
+   "bias": -0.16341522017054996,
+   "coverage": 0.8888888888888888,
+   "width": 0.4566703398144741,
+   "interval_score": 1.7056982056228647,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case15",
+    "case11",
+    "case16",
+    "case1",
+    "case5",
+    "case13",
+    "case4"
+   ],
+   "error": 0.19732401338686492,
+   "bias": -0.1571121812016928,
+   "coverage": 0.8888888888888888,
+   "width": 0.4728234888508135,
+   "interval_score": 1.4620727653940249,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case3",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case15",
+    "case11",
+    "case16",
+    "case1",
+    "case5",
+    "case13",
+    "case4"
+   ],
+   "error": 0.2636919135235634,
+   "bias": -0.2636919135235634,
+   "n": 9
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 0.964402557671307,
+   "bias": 0.964402557671307,
+   "coverage": 0.3333333333333333,
+   "width": 2.596090189005312,
+   "interval_score": 4.833818144988678,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 1.1205335424544536,
+   "bias": 1.1205335424544536,
+   "coverage": 0.0,
+   "width": 2.2800298227395546,
+   "interval_score": 7.526012659583455,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case3",
+    "case12"
+   ],
+   "error": 1.4420000000000004,
+   "bias": 1.4420000000000004,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case7",
+    "case13"
+   ],
+   "error": 0.11379247038752711,
+   "bias": -0.08809782802218576,
+   "coverage": 1.0,
+   "width": 0.8750665392114629,
+   "interval_score": 0.8750665392114629,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case7",
+    "case13"
+   ],
+   "error": 0.08533988051117777,
+   "bias": -0.03721829857390708,
+   "coverage": 1.0,
+   "width": 0.8416267632098569,
+   "interval_score": 0.8416267632098569,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case7",
+    "case13"
+   ],
+   "error": 0.26883950617283947,
+   "bias": -0.26883950617283947,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case16"
+   ],
+   "error": 0.3087108577091896,
+   "bias": 0.3087108577091896,
+   "coverage": 1.0,
+   "width": 2.690468211340288,
+   "interval_score": 2.690468211340288,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case16"
+   ],
+   "error": 0.31290544307569157,
+   "bias": 0.31290544307569157,
+   "coverage": 1.0,
+   "width": 2.0766785159112597,
+   "interval_score": 2.0766785159112597,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case16"
+   ],
+   "error": 0.6836111111111112,
+   "bias": 0.6836111111111112,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case11"
+   ],
+   "error": 0.3578226026026332,
+   "bias": 0.3578226026026332,
+   "coverage": 1.0,
+   "width": 1.6773625239011472,
+   "interval_score": 1.6773625239011472,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case11"
+   ],
+   "error": 0.6303301734474702,
+   "bias": 0.6303301734474702,
+   "coverage": 0.3333333333333333,
+   "width": 1.8241307012576948,
+   "interval_score": 2.0279127167751714,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case11"
+   ],
+   "error": 0.9440000000000002,
+   "bias": 0.9440000000000002,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case7",
+    "case1",
+    "case12",
+    "case5"
+   ],
+   "error": 0.1843687167642684,
+   "bias": 0.1843687167642684,
+   "coverage": 1.0,
+   "width": 1.6500711846386256,
+   "interval_score": 1.6500711846386256,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case7",
+    "case1",
+    "case12",
+    "case5"
+   ],
+   "error": 0.2612871987844457,
+   "bias": 0.2612871987844457,
+   "coverage": 1.0,
+   "width": 1.5831027238458952,
+   "interval_score": 1.5831027238458952,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case7",
+    "case1",
+    "case12",
+    "case5"
+   ],
+   "error": 0.4017530864197531,
+   "bias": 0.4017530864197531,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case7",
+    "case10",
+    "case5"
+   ],
+   "error": 0.14627854700837897,
+   "bias": -0.09597844188977658,
+   "coverage": 1.0,
+   "width": 0.8017018402389342,
+   "interval_score": 0.8017018402389342,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case7",
+    "case10",
+    "case5"
+   ],
+   "error": 0.14211933502524104,
+   "bias": -0.08473887250409844,
+   "coverage": 1.0,
+   "width": 0.7361458719133851,
+   "interval_score": 0.7361458719133851,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case7",
+    "case10",
+    "case5"
+   ],
+   "error": 0.24093827160493825,
+   "bias": -0.13427160493827156,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case11",
+    "case8",
+    "case5"
+   ],
+   "error": 0.15990806676404573,
+   "bias": 0.033462130276277806,
+   "coverage": 1.0,
+   "width": 1.1599904715599116,
+   "interval_score": 1.1599904715599116,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case11",
+    "case8",
+    "case5"
+   ],
+   "error": 0.18588177334497907,
+   "bias": -0.02903483539445559,
+   "coverage": 1.0,
+   "width": 0.7776845598173755,
+   "interval_score": 0.7776845598173755,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case11",
+    "case8",
+    "case5"
+   ],
+   "error": 0.7188148148148149,
+   "bias": 0.5398518518518518,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case1",
+    "case3",
+    "case12"
+   ],
+   "error": 0.5417869241998963,
+   "bias": 0.5417869241998963,
+   "coverage": 1.0,
+   "width": 2.6735133843372867,
+   "interval_score": 2.6735133843372867,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case1",
+    "case3",
+    "case12"
+   ],
+   "error": 0.6096846696982945,
+   "bias": 0.6096846696982945,
+   "coverage": 1.0,
+   "width": 2.2415421414675234,
+   "interval_score": 2.2415421414675234,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case1",
+    "case3",
+    "case12"
+   ],
+   "error": 0.7980246913580247,
+   "bias": 0.7980246913580247,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case1",
+    "case10",
+    "case3",
+    "case5",
+    "case7",
+    "case14",
+    "case2"
+   ],
+   "error": 0.2822083315131596,
+   "bias": 0.2822083315131596,
+   "coverage": 1.0,
+   "width": 2.0958324799417736,
+   "interval_score": 2.0958324799417736,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case1",
+    "case10",
+    "case3",
+    "case5",
+    "case7",
+    "case14",
+    "case2"
+   ],
+   "error": 0.36079798745650654,
+   "bias": 0.36079798745650654,
+   "coverage": 1.0,
+   "width": 1.8168259572640875,
+   "interval_score": 1.8168259572640875,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case1",
+    "case10",
+    "case3",
+    "case5",
+    "case7",
+    "case14",
+    "case2"
+   ],
+   "error": 0.6241481481481481,
+   "bias": 0.6241481481481481,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case12",
+    "case8",
+    "case14",
+    "case13",
+    "case7",
+    "case3",
+    "case5"
+   ],
+   "error": 0.14112216381989948,
+   "bias": 0.14112216381989948,
+   "coverage": 1.0,
+   "width": 1.7285506480792863,
+   "interval_score": 1.7285506480792863,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case12",
+    "case8",
+    "case14",
+    "case13",
+    "case7",
+    "case3",
+    "case5"
+   ],
+   "error": 0.10339940568464519,
+   "bias": 0.0778848705312933,
+   "coverage": 1.0,
+   "width": 1.2433503006767335,
+   "interval_score": 1.2433503006767335,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case4",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case12",
+    "case8",
+    "case14",
+    "case13",
+    "case7",
+    "case3",
+    "case5"
+   ],
+   "error": 0.6656296296296297,
+   "bias": 0.48024691358024696,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case14"
+   ],
+   "error": 0.3463574606599657,
+   "bias": 0.3463574606599657,
+   "coverage": 1.0,
+   "width": 2.127512634638075,
+   "interval_score": 2.127512634638075,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case14"
+   ],
+   "error": 0.5065178947496821,
+   "bias": 0.5065178947496821,
+   "coverage": 0.75,
+   "width": 1.801620553639702,
+   "interval_score": 1.8405737000402183,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case14"
+   ],
+   "error": 1.0634603072983355,
+   "bias": 1.0634603072983355,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case2"
+   ],
+   "error": 0.6825016979510196,
+   "bias": 0.6825016979510196,
+   "coverage": 0.75,
+   "width": 3.423929335249388,
+   "interval_score": 3.450549322602173,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case2"
+   ],
+   "error": 0.7386576291056349,
+   "bias": 0.7386576291056349,
+   "coverage": 0.75,
+   "width": 2.7097133697672176,
+   "interval_score": 2.786350448187945,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case2"
+   ],
+   "error": 1.7517605633802815,
+   "bias": 1.7517605633802815,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case10"
+   ],
+   "error": 0.07404851705500766,
+   "bias": 0.06944891536008646,
+   "coverage": 1.0,
+   "width": 1.3712677304710537,
+   "interval_score": 1.3712677304710537,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case10"
+   ],
+   "error": 0.13123774180122041,
+   "bias": 0.13123774180122041,
+   "coverage": 1.0,
+   "width": 1.0909510424927404,
+   "interval_score": 1.0909510424927404,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case10"
+   ],
+   "error": 0.508022567221511,
+   "bias": 0.4983794814340589,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case9"
+   ],
+   "error": 0.33884295237807316,
+   "bias": 0.33884295237807316,
+   "coverage": 1.0,
+   "width": 1.1584012396779868,
+   "interval_score": 1.1584012396779868,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case9"
+   ],
+   "error": 0.37794248046163526,
+   "bias": 0.37794248046163526,
+   "coverage": 0.5,
+   "width": 1.002131114193338,
+   "interval_score": 1.3833626417808371,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case9"
+   ],
+   "error": 0.6677336747759284,
+   "bias": 0.6677336747759284,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case3",
+    "case13",
+    "case11"
+   ],
+   "error": 0.5683387706401286,
+   "bias": 0.5683387706401286,
+   "coverage": 1.0,
+   "width": 3.1403479693613825,
+   "interval_score": 3.1403479693613825,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case3",
+    "case13",
+    "case11"
+   ],
+   "error": 0.7929970901467693,
+   "bias": 0.7929970901467693,
+   "coverage": 0.25,
+   "width": 2.789306690240469,
+   "interval_score": 3.3289493408465702,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case3",
+    "case13",
+    "case11"
+   ],
+   "error": 2.2171361502347415,
+   "bias": 2.2171361502347415,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case11",
+    "case16",
+    "case9"
+   ],
+   "error": 0.18882730818531085,
+   "bias": 0.18882730818531085,
+   "coverage": 0.75,
+   "width": 1.5532501919663186,
+   "interval_score": 1.572179630434012,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case11",
+    "case16",
+    "case9"
+   ],
+   "error": 0.24338497858134536,
+   "bias": 0.24338497858134536,
+   "coverage": 0.75,
+   "width": 1.4695623594016352,
+   "interval_score": 1.5109781870626005,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case11",
+    "case16",
+    "case9"
+   ],
+   "error": 1.0814127187366624,
+   "bias": 1.0814127187366624,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case14",
+    "case13",
+    "case2"
+   ],
+   "error": 0.24589843440102901,
+   "bias": 0.24589843440102901,
+   "coverage": 1.0,
+   "width": 1.8003097887719823,
+   "interval_score": 1.8003097887719823,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case14",
+    "case13",
+    "case2"
+   ],
+   "error": 0.26730211487392025,
+   "bias": 0.26730211487392025,
+   "coverage": 1.0,
+   "width": 1.610560463345749,
+   "interval_score": 1.610560463345749,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case14",
+    "case13",
+    "case2"
+   ],
+   "error": 0.331839521980367,
+   "bias": 0.2890524967989756,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case8",
+    "case13",
+    "case15"
+   ],
+   "error": 0.11584242667483562,
+   "bias": 0.11584242667483562,
+   "coverage": 0.75,
+   "width": 1.176429566819059,
+   "interval_score": 1.1908875586397742,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case8",
+    "case13",
+    "case15"
+   ],
+   "error": 0.11167234911554744,
+   "bias": 0.11167234911554744,
+   "coverage": 0.75,
+   "width": 1.0319375091918381,
+   "interval_score": 1.0679305946126898,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case8",
+    "case13",
+    "case15"
+   ],
+   "error": 0.8286384976525821,
+   "bias": 0.7159624413145539,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case5",
+    "case11",
+    "case13",
+    "case3",
+    "case2",
+    "case1",
+    "case10"
+   ],
+   "error": 0.4200626216755261,
+   "bias": 0.4200626216755261,
+   "coverage": 1.0,
+   "width": 2.1696867503045763,
+   "interval_score": 2.1696867503045763,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case5",
+    "case11",
+    "case13",
+    "case3",
+    "case2",
+    "case1",
+    "case10"
+   ],
+   "error": 0.5380131716466564,
+   "bias": 0.5380131716466564,
+   "coverage": 1.0,
+   "width": 2.091241736490412,
+   "interval_score": 2.091241736490412,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case5",
+    "case11",
+    "case13",
+    "case3",
+    "case2",
+    "case1",
+    "case10"
+   ],
+   "error": 0.9670294494238157,
+   "bias": 0.9670294494238157,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case3",
+    "case13",
+    "case11",
+    "case9",
+    "case8",
+    "case4",
+    "case16"
+   ],
+   "error": 0.25873741961615376,
+   "bias": 0.25795089912009944,
+   "coverage": 1.0,
+   "width": 1.9343549835950935,
+   "interval_score": 1.9343549835950935,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case3",
+    "case13",
+    "case11",
+    "case9",
+    "case8",
+    "case4",
+    "case16"
+   ],
+   "error": 0.2875900952091049,
+   "bias": 0.2875900952091049,
+   "coverage": 1.0,
+   "width": 1.6333982062815964,
+   "interval_score": 1.6333982062815964,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case7",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case3",
+    "case13",
+    "case11",
+    "case9",
+    "case8",
+    "case4",
+    "case16"
+   ],
+   "error": 0.5354246692274862,
+   "bias": 0.5354246692274862,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case10"
+   ],
+   "error": 0.2470343307098941,
+   "bias": 0.2470343307098941,
+   "coverage": 1.0,
+   "width": 1.3941353263481733,
+   "interval_score": 1.3941353263481733,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case10"
+   ],
+   "error": 0.27521058275896787,
+   "bias": 0.27521058275896787,
+   "coverage": 1.0,
+   "width": 1.1966393740585286,
+   "interval_score": 1.1966393740585286,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case10"
+   ],
+   "error": 0.4284615384615384,
+   "bias": 0.4284615384615384,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case10"
+   ],
+   "error": 0.11378314149786137,
+   "bias": 0.11378314149786137,
+   "coverage": 1.0,
+   "width": 0.9809193475157744,
+   "interval_score": 0.9809193475157744,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case10"
+   ],
+   "error": 0.1769133320462034,
+   "bias": 0.1769133320462034,
+   "coverage": 1.0,
+   "width": 0.9372543147115351,
+   "interval_score": 0.9372543147115351,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case10"
+   ],
+   "error": 0.3586538461538461,
+   "bias": 0.3586538461538461,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case16"
+   ],
+   "error": 0.29206776569075477,
+   "bias": -0.05748047263644158,
+   "coverage": 0.75,
+   "width": 1.1800274983935537,
+   "interval_score": 1.3880987615177438,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case16"
+   ],
+   "error": 0.2566653661516368,
+   "bias": -0.07895045196668306,
+   "coverage": 0.75,
+   "width": 0.6803669170936587,
+   "interval_score": 1.9329460176184605,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case16"
+   ],
+   "error": 0.44933894230769234,
+   "bias": -0.44933894230769234,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.21387903921689524,
+   "bias": -0.1494260986444295,
+   "coverage": 1.0,
+   "width": 0.7204573417986686,
+   "interval_score": 0.7204573417986686,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.20116779740597196,
+   "bias": -0.11594911622366318,
+   "coverage": 1.0,
+   "width": 0.6479259596793311,
+   "interval_score": 0.6479259596793311,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.34,
+   "bias": -0.34,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case3",
+    "case8",
+    "case15",
+    "case5"
+   ],
+   "error": 0.19886700102523208,
+   "bias": 0.10054713897776765,
+   "coverage": 0.75,
+   "width": 1.2486040556622091,
+   "interval_score": 1.3048935003815632,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case3",
+    "case8",
+    "case15",
+    "case5"
+   ],
+   "error": 0.18095275128100669,
+   "bias": 0.026686804489631254,
+   "coverage": 1.0,
+   "width": 1.033640004933367,
+   "interval_score": 1.033640004933367,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case3",
+    "case8",
+    "case15",
+    "case5"
+   ],
+   "error": 1.3167628205128206,
+   "bias": 0.9528525641025641,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case11",
+    "case14",
+    "case4"
+   ],
+   "error": 0.12948089301401558,
+   "bias": 0.12948089301401558,
+   "coverage": 1.0,
+   "width": 1.2068813535869063,
+   "interval_score": 1.2068813535869063,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case11",
+    "case14",
+    "case4"
+   ],
+   "error": 0.24320225511275373,
+   "bias": 0.24320225511275373,
+   "coverage": 1.0,
+   "width": 1.2093737710736692,
+   "interval_score": 1.2093737710736692,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case11",
+    "case14",
+    "case4"
+   ],
+   "error": 0.6696153846153845,
+   "bias": 0.6696153846153845,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case16",
+    "case5",
+    "case2"
+   ],
+   "error": 0.15980311519345874,
+   "bias": 0.007252427103604223,
+   "coverage": 1.0,
+   "width": 1.192817478207322,
+   "interval_score": 1.192817478207322,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case16",
+    "case5",
+    "case2"
+   ],
+   "error": 0.15611086053389148,
+   "bias": 0.01134503026496665,
+   "coverage": 1.0,
+   "width": 1.055452515192607,
+   "interval_score": 1.055452515192607,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case16",
+    "case5",
+    "case2"
+   ],
+   "error": 0.6253846153846152,
+   "bias": 0.3531410256410255,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case11",
+    "case4",
+    "case8"
+   ],
+   "error": 0.18090988662561186,
+   "bias": -0.004738461564386124,
+   "coverage": 1.0,
+   "width": 0.8383617491160665,
+   "interval_score": 0.8383617491160665,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case11",
+    "case4",
+    "case8"
+   ],
+   "error": 0.18124167143644998,
+   "bias": 0.01051657959156794,
+   "coverage": 1.0,
+   "width": 0.8307199096956808,
+   "interval_score": 0.8307199096956808,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case11",
+    "case4",
+    "case8"
+   ],
+   "error": 0.7533012820512819,
+   "bias": 0.5401602564102562,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case13",
+    "case11",
+    "case5",
+    "case3",
+    "case4",
+    "case7",
+    "case2"
+   ],
+   "error": 0.122159256039854,
+   "bias": 0.06314203485457509,
+   "coverage": 1.0,
+   "width": 1.1729676117225853,
+   "interval_score": 1.1729676117225853,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case13",
+    "case11",
+    "case5",
+    "case3",
+    "case4",
+    "case7",
+    "case2"
+   ],
+   "error": 0.12063761359635898,
+   "bias": 0.0775344121201357,
+   "coverage": 1.0,
+   "width": 1.1056241389107495,
+   "interval_score": 1.1056241389107495,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case13",
+    "case11",
+    "case5",
+    "case3",
+    "case4",
+    "case7",
+    "case2"
+   ],
+   "error": 0.7674679487179485,
+   "bias": 0.6459935897435896,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case14",
+    "case10",
+    "case13",
+    "case15",
+    "case11",
+    "case3",
+    "case4"
+   ],
+   "error": 0.13451550359564768,
+   "bias": -0.001366998101059453,
+   "coverage": 1.0,
+   "width": 0.917257220291598,
+   "interval_score": 0.917257220291598,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case14",
+    "case10",
+    "case13",
+    "case15",
+    "case11",
+    "case3",
+    "case4"
+   ],
+   "error": 0.09784204669640395,
+   "bias": 0.0348299254088508,
+   "coverage": 1.0,
+   "width": 0.7961917083467985,
+   "interval_score": 0.7961917083467985,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case9",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case14",
+    "case10",
+    "case13",
+    "case15",
+    "case11",
+    "case3",
+    "case4"
+   ],
+   "error": 0.587852564102564,
+   "bias": 0.4336858974358973,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case13"
+   ],
+   "error": 0.11170175943351418,
+   "bias": -0.02311412581328644,
+   "coverage": 1.0,
+   "width": 1.2693329405960687,
+   "interval_score": 1.2693329405960687,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case13"
+   ],
+   "error": 0.09671074334757078,
+   "bias": -0.03265759144902516,
+   "coverage": 1.0,
+   "width": 0.8665568782886415,
+   "interval_score": 0.8665568782886415,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case13"
+   ],
+   "error": 0.34217752234993615,
+   "bias": -0.34217752234993615,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case11"
+   ],
+   "error": 0.5020164515094825,
+   "bias": 0.5020164515094825,
+   "coverage": 1.0,
+   "width": 2.4846053213182597,
+   "interval_score": 2.4846053213182597,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case11"
+   ],
+   "error": 0.7308439053085936,
+   "bias": 0.7308439053085936,
+   "coverage": 0.25,
+   "width": 1.6571454777779009,
+   "interval_score": 5.328183420171606,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case11"
+   ],
+   "error": 0.8758620689655172,
+   "bias": 0.8758620689655172,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case3"
+   ],
+   "error": 0.6915944332887085,
+   "bias": 0.6915944332887085,
+   "coverage": 0.75,
+   "width": 2.592039215101328,
+   "interval_score": 2.919330909903553,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case3"
+   ],
+   "error": 0.6814454806243744,
+   "bias": 0.6814454806243744,
+   "coverage": 0.5,
+   "width": 2.1020724990824196,
+   "interval_score": 3.3309201217496613,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case3"
+   ],
+   "error": 0.7498084291187739,
+   "bias": 0.7498084291187739,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case4"
+   ],
+   "error": 0.5289483917266282,
+   "bias": 0.5289483917266282,
+   "coverage": 1.0,
+   "width": 2.3405146475273653,
+   "interval_score": 2.3405146475273653,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case4"
+   ],
+   "error": 0.5579800958707896,
+   "bias": 0.5579800958707896,
+   "coverage": 0.75,
+   "width": 1.8069514522472743,
+   "interval_score": 2.0133411579570777,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case4"
+   ],
+   "error": 0.47701149425287354,
+   "bias": 0.47701149425287354,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case2",
+    "case12",
+    "case14"
+   ],
+   "error": 0.5550687005346338,
+   "bias": 0.5550687005346338,
+   "coverage": 1.0,
+   "width": 3.5063376073404964,
+   "interval_score": 3.5063376073404964,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case2",
+    "case12",
+    "case14"
+   ],
+   "error": 0.5029626449341474,
+   "bias": 0.5029626449341474,
+   "coverage": 1.0,
+   "width": 2.284474516815035,
+   "interval_score": 2.284474516815035,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case2",
+    "case12",
+    "case14"
+   ],
+   "error": 0.5843390804597701,
+   "bias": 0.5843390804597701,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case1",
+    "case12",
+    "case15"
+   ],
+   "error": 0.5640892363942862,
+   "bias": 0.5640892363942862,
+   "coverage": 1.0,
+   "width": 2.6556044727243275,
+   "interval_score": 2.6556044727243275,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case1",
+    "case12",
+    "case15"
+   ],
+   "error": 0.5395280493472235,
+   "bias": 0.5395280493472235,
+   "coverage": 0.75,
+   "width": 1.654927745007756,
+   "interval_score": 1.994723557098524,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case1",
+    "case12",
+    "case15"
+   ],
+   "error": 0.6480683269476373,
+   "bias": 0.6480683269476373,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case4",
+    "case13",
+    "case12"
+   ],
+   "error": 0.38923404771264786,
+   "bias": 0.38923404771264786,
+   "coverage": 1.0,
+   "width": 1.6816548893521626,
+   "interval_score": 1.6816548893521626,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case4",
+    "case13",
+    "case12"
+   ],
+   "error": 0.4232821814757918,
+   "bias": 0.4232821814757918,
+   "coverage": 1.0,
+   "width": 1.4557480213512322,
+   "interval_score": 1.4557480213512322,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case4",
+    "case13",
+    "case12"
+   ],
+   "error": 0.4074712643678161,
+   "bias": 0.4074712643678161,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case14",
+    "case2",
+    "case5"
+   ],
+   "error": 0.2809510888477166,
+   "bias": 0.2809510888477166,
+   "coverage": 1.0,
+   "width": 2.0381240502413287,
+   "interval_score": 2.0381240502413287,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case14",
+    "case2",
+    "case5"
+   ],
+   "error": 0.25697186079333023,
+   "bias": 0.25697186079333023,
+   "coverage": 1.0,
+   "width": 1.5611185885910814,
+   "interval_score": 1.5611185885910814,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case14",
+    "case2",
+    "case5"
+   ],
+   "error": 0.42068965517241375,
+   "bias": 0.17931034482758618,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case4",
+    "case14",
+    "case1",
+    "case11",
+    "case13",
+    "case5",
+    "case12"
+   ],
+   "error": 0.3257261925265237,
+   "bias": 0.3257261925265237,
+   "coverage": 1.0,
+   "width": 1.654141201442657,
+   "interval_score": 1.654141201442657,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case4",
+    "case14",
+    "case1",
+    "case11",
+    "case13",
+    "case5",
+    "case12"
+   ],
+   "error": 0.3076065061916691,
+   "bias": 0.3076065061916691,
+   "coverage": 1.0,
+   "width": 1.3576035692692157,
+   "interval_score": 1.3576035692692157,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case4",
+    "case14",
+    "case1",
+    "case11",
+    "case13",
+    "case5",
+    "case12"
+   ],
+   "error": 0.16562899106002552,
+   "bias": 0.12827266922094513,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case1",
+    "case5",
+    "case14",
+    "case7",
+    "case16",
+    "case9",
+    "case15",
+    "case2"
+   ],
+   "error": 0.3992293884792088,
+   "bias": 0.3992293884792088,
+   "coverage": 1.0,
+   "width": 2.250287781372438,
+   "interval_score": 2.250287781372438,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case1",
+    "case5",
+    "case14",
+    "case7",
+    "case16",
+    "case9",
+    "case15",
+    "case2"
+   ],
+   "error": 0.28499754566581376,
+   "bias": 0.28499754566581376,
+   "coverage": 1.0,
+   "width": 1.499393208701526,
+   "interval_score": 1.499393208701526,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case10",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case1",
+    "case5",
+    "case14",
+    "case7",
+    "case16",
+    "case9",
+    "case15",
+    "case2"
+   ],
+   "error": 0.23825031928480203,
+   "bias": -0.001979565772669217,
+   "n": 4
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case1",
+    "case12"
+   ],
+   "error": 0.10763127071312707,
+   "bias": -0.08869217799099015,
+   "coverage": 1.0,
+   "width": 0.8288786050906618,
+   "interval_score": 0.8288786050906618,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case1",
+    "case12"
+   ],
+   "error": 0.10234089078884204,
+   "bias": -0.08099440189120573,
+   "coverage": 1.0,
+   "width": 0.7302816559093865,
+   "interval_score": 0.7302816559093865,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case1",
+    "case12"
+   ],
+   "error": 0.31342999891386986,
+   "bias": -0.31342999891386986,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.16849327282816517,
+   "bias": -0.12266170624382096,
+   "coverage": 0.9090909090909091,
+   "width": 1.064456391205461,
+   "interval_score": 1.3503398612539432,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.2201062676672312,
+   "bias": -0.19664800837234786,
+   "coverage": 0.9090909090909091,
+   "width": 0.7055111149588151,
+   "interval_score": 1.3635400988127078,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.5280764635603347,
+   "bias": -0.5280764635603347,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case13"
+   ],
+   "error": 0.22906742750876236,
+   "bias": -0.21812049385684876,
+   "coverage": 0.9090909090909091,
+   "width": 0.633386765058442,
+   "interval_score": 0.9935343072197661,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case13"
+   ],
+   "error": 0.26877463521529654,
+   "bias": -0.2559133180815962,
+   "coverage": 0.7272727272727273,
+   "width": 0.48099806109272747,
+   "interval_score": 1.4719582980446602,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case13"
+   ],
+   "error": 0.49815851575382375,
+   "bias": -0.49815851575382375,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case1",
+    "case3"
+   ],
+   "error": 0.0919164548132746,
+   "bias": 0.08130544194010943,
+   "coverage": 1.0,
+   "width": 1.6411603871124392,
+   "interval_score": 1.6411603871124392,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case1",
+    "case3"
+   ],
+   "error": 0.08610539713864149,
+   "bias": 0.08558481322341606,
+   "coverage": 1.0,
+   "width": 1.0625124886421242,
+   "interval_score": 1.0625124886421242,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case1",
+    "case3"
+   ],
+   "error": 0.15385033126968606,
+   "bias": -0.1069295101553166,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case12",
+    "case4",
+    "case15"
+   ],
+   "error": 0.1275726099563053,
+   "bias": -0.1108954460479418,
+   "coverage": 1.0,
+   "width": 0.7467742198398988,
+   "interval_score": 0.7467742198398988,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case12",
+    "case4",
+    "case15"
+   ],
+   "error": 0.14904396591487917,
+   "bias": -0.13592397977175152,
+   "coverage": 1.0,
+   "width": 0.6373872924459589,
+   "interval_score": 0.6373872924459589,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case12",
+    "case4",
+    "case15"
+   ],
+   "error": 0.4034553748629995,
+   "bias": -0.4034553748629995,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case3",
+    "case7",
+    "case5"
+   ],
+   "error": 0.1319895987278255,
+   "bias": -0.12221242448017913,
+   "coverage": 1.0,
+   "width": 0.6930733433566875,
+   "interval_score": 0.6930733433566875,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case3",
+    "case7",
+    "case5"
+   ],
+   "error": 0.0908038858286235,
+   "bias": -0.054375835446936006,
+   "coverage": 1.0,
+   "width": 0.7725981851007894,
+   "interval_score": 0.7725981851007894,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case3",
+    "case7",
+    "case5"
+   ],
+   "error": 0.2924849669717705,
+   "bias": -0.23383394057880863,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case12",
+    "case9",
+    "case4"
+   ],
+   "error": 0.15297414386084818,
+   "bias": -0.14290590396805766,
+   "coverage": 1.0,
+   "width": 0.7240020361363299,
+   "interval_score": 0.7240020361363299,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case12",
+    "case9",
+    "case4"
+   ],
+   "error": 0.13934534266388882,
+   "bias": -0.11416700928469015,
+   "coverage": 1.0,
+   "width": 0.6620101554460521,
+   "interval_score": 0.6620101554460521,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case12",
+    "case9",
+    "case4"
+   ],
+   "error": 0.4034553748629995,
+   "bias": -0.4034553748629995,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case12",
+    "case5",
+    "case2"
+   ],
+   "error": 0.07842723959292609,
+   "bias": -0.03740082400464348,
+   "coverage": 1.0,
+   "width": 1.0575205097142166,
+   "interval_score": 1.0575205097142166,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case12",
+    "case5",
+    "case2"
+   ],
+   "error": 0.08171490749441379,
+   "bias": -0.052400951412298565,
+   "coverage": 1.0,
+   "width": 0.8649875059996457,
+   "interval_score": 0.8649875059996457,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case12",
+    "case5",
+    "case2"
+   ],
+   "error": 0.2553541277881454,
+   "bias": -0.2553541277881454,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case3",
+    "case12",
+    "case2",
+    "case8",
+    "case1",
+    "case10",
+    "case5",
+    "case15"
+   ],
+   "error": 0.09347228504397445,
+   "bias": 0.004849755782963934,
+   "coverage": 1.0,
+   "width": 1.0978463785711843,
+   "interval_score": 1.0978463785711843,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case3",
+    "case12",
+    "case2",
+    "case8",
+    "case1",
+    "case10",
+    "case5",
+    "case15"
+   ],
+   "error": 0.09612684507787754,
+   "bias": 0.03011568469662802,
+   "coverage": 1.0,
+   "width": 1.1394680576480658,
+   "interval_score": 1.1394680576480658,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case3",
+    "case12",
+    "case2",
+    "case8",
+    "case1",
+    "case10",
+    "case5",
+    "case15"
+   ],
+   "error": 0.24538888395193378,
+   "bias": -0.22192847339474908,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case1",
+    "case9",
+    "case16",
+    "case3",
+    "case2",
+    "case5",
+    "case14"
+   ],
+   "error": 0.11540620597766946,
+   "bias": 0.028307822263390413,
+   "coverage": 1.0,
+   "width": 1.3216884221345542,
+   "interval_score": 1.3216884221345542,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case1",
+    "case9",
+    "case16",
+    "case3",
+    "case2",
+    "case5",
+    "case14"
+   ],
+   "error": 0.10656432797288072,
+   "bias": 0.02679982473394382,
+   "coverage": 1.0,
+   "width": 0.9843998763775754,
+   "interval_score": 0.9843998763775754,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case11",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case1",
+    "case9",
+    "case16",
+    "case3",
+    "case2",
+    "case5",
+    "case14"
+   ],
+   "error": 0.27641517817470895,
+   "bias": -0.2529547676175242,
+   "n": 11
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.29327538074206644,
+   "bias": -0.07831877255732367,
+   "coverage": 1.0,
+   "width": 0.9859292079229947,
+   "interval_score": 0.9859292079229947,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.23511275126019499,
+   "bias": -0.13097921683304328,
+   "coverage": 0.6666666666666666,
+   "width": 0.7344885831392782,
+   "interval_score": 1.3571144353269173,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case13"
+   ],
+   "error": 0.4444444444444444,
+   "bias": -0.4444444444444444,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.3084943860165251,
+   "bias": -0.0812179880588091,
+   "coverage": 0.8333333333333334,
+   "width": 0.8795654941066222,
+   "interval_score": 0.9009146756966371,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.27754631731235246,
+   "bias": -0.10168787332658417,
+   "coverage": 0.5,
+   "width": 0.6851053974683216,
+   "interval_score": 1.46809877037301,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case7"
+   ],
+   "error": 0.4674897119341564,
+   "bias": -0.4674897119341564,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case2"
+   ],
+   "error": 0.17300235390837537,
+   "bias": 0.1279289961693173,
+   "coverage": 1.0,
+   "width": 1.6949176280942306,
+   "interval_score": 1.6949176280942306,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case2"
+   ],
+   "error": 0.1530504261955002,
+   "bias": 0.07588106420423472,
+   "coverage": 1.0,
+   "width": 1.1013232792644287,
+   "interval_score": 1.1013232792644287,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case2"
+   ],
+   "error": 0.16363636363636358,
+   "bias": -0.0549943883277217,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case1",
+    "case5"
+   ],
+   "error": 0.2775296391316643,
+   "bias": 0.08147905557342285,
+   "coverage": 1.0,
+   "width": 1.4673882941026728,
+   "interval_score": 1.4673882941026728,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case1",
+    "case5"
+   ],
+   "error": 0.21927088670343878,
+   "bias": -0.006462099821217564,
+   "coverage": 1.0,
+   "width": 1.0381917191828232,
+   "interval_score": 1.0381917191828232,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case1",
+    "case5"
+   ],
+   "error": 0.3407407407407408,
+   "bias": -0.3407407407407408,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case11",
+    "case10",
+    "case1"
+   ],
+   "error": 0.15511216788399307,
+   "bias": 0.0015794075668434907,
+   "coverage": 1.0,
+   "width": 0.7471443278917246,
+   "interval_score": 0.7471443278917246,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case11",
+    "case10",
+    "case1"
+   ],
+   "error": 0.14286771790048755,
+   "bias": -0.014528306591640068,
+   "coverage": 1.0,
+   "width": 0.6941545133004086,
+   "interval_score": 0.6941545133004086,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case11",
+    "case10",
+    "case1"
+   ],
+   "error": 0.3068961217109365,
+   "bias": -0.03803466766429732,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case10",
+    "case4",
+    "case1"
+   ],
+   "error": 0.17515206566278582,
+   "bias": -0.09409896772855422,
+   "coverage": 1.0,
+   "width": 0.6548626019313887,
+   "interval_score": 0.6548626019313887,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case10",
+    "case4",
+    "case1"
+   ],
+   "error": 0.1544716036674994,
+   "bias": -0.07418748091711137,
+   "coverage": 1.0,
+   "width": 0.6223421258345221,
+   "interval_score": 0.6223421258345221,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case10",
+    "case4",
+    "case1"
+   ],
+   "error": 0.32822047636862456,
+   "bias": -0.32822047636862456,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case11",
+    "case3",
+    "case14"
+   ],
+   "error": 0.13692799622236687,
+   "bias": 0.07452149915697201,
+   "coverage": 0.8333333333333334,
+   "width": 1.0987489240432773,
+   "interval_score": 1.1163017340929695,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case11",
+    "case3",
+    "case14"
+   ],
+   "error": 0.1606063924603991,
+   "bias": 0.15049868374899472,
+   "coverage": 0.8333333333333334,
+   "width": 1.011132607841522,
+   "interval_score": 1.0476695997518517,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case11",
+    "case3",
+    "case14"
+   ],
+   "error": 0.28013468013468007,
+   "bias": 0.2680134680134679,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case1",
+    "case5",
+    "case4"
+   ],
+   "error": 0.27093555542790626,
+   "bias": 0.028832334634006883,
+   "coverage": 0.8333333333333334,
+   "width": 1.212757881880058,
+   "interval_score": 1.2204825053885036,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case1",
+    "case5",
+    "case4"
+   ],
+   "error": 0.26145070625127215,
+   "bias": -0.008218500472627918,
+   "coverage": 0.8333333333333334,
+   "width": 0.9125683983242971,
+   "interval_score": 0.9150495675106374,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case1",
+    "case5",
+    "case4"
+   ],
+   "error": 0.3662177328843996,
+   "bias": -0.3662177328843996,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case1",
+    "case10",
+    "case4",
+    "case14",
+    "case11",
+    "case15",
+    "case7"
+   ],
+   "error": 0.21180332455499756,
+   "bias": -0.03759438781063588,
+   "coverage": 0.8333333333333334,
+   "width": 0.6853969402546263,
+   "interval_score": 0.6991210425641535,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case1",
+    "case10",
+    "case4",
+    "case14",
+    "case11",
+    "case15",
+    "case7"
+   ],
+   "error": 0.2105834384113078,
+   "bias": -0.01643256031936713,
+   "coverage": 0.8333333333333334,
+   "width": 0.7340828719099115,
+   "interval_score": 0.7431971089368317,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case1",
+    "case10",
+    "case4",
+    "case14",
+    "case11",
+    "case15",
+    "case7"
+   ],
+   "error": 0.3779773039032298,
+   "bias": -0.10911584985659065,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case1",
+    "case15",
+    "case11",
+    "case16",
+    "case2",
+    "case4",
+    "case8",
+    "case7"
+   ],
+   "error": 0.23089741097038186,
+   "bias": 0.11058684447524181,
+   "coverage": 0.8333333333333334,
+   "width": 1.2373714994876028,
+   "interval_score": 1.308378253557179,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case1",
+    "case15",
+    "case11",
+    "case16",
+    "case2",
+    "case4",
+    "case8",
+    "case7"
+   ],
+   "error": 0.21226717841334602,
+   "bias": 0.05171286227483307,
+   "coverage": 0.8333333333333334,
+   "width": 0.9341984300109153,
+   "interval_score": 0.9525842366716806,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case12",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case1",
+    "case15",
+    "case11",
+    "case16",
+    "case2",
+    "case4",
+    "case8",
+    "case7"
+   ],
+   "error": 0.26589350293054,
+   "bias": -0.08564658935029312,
+   "n": 6
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case14",
+    "case10"
+   ],
+   "error": 0.16229468009305545,
+   "bias": 0.16229468009305545,
+   "coverage": 1.0,
+   "width": 1.1525240277775317,
+   "interval_score": 1.1525240277775317,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case14",
+    "case10"
+   ],
+   "error": 0.2605807801344155,
+   "bias": 0.2605807801344155,
+   "coverage": 0.6666666666666666,
+   "width": 1.0999489567283882,
+   "interval_score": 1.1939495325810896,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case14",
+    "case10"
+   ],
+   "error": 0.26284584980237163,
+   "bias": 0.26284584980237163,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case14"
+   ],
+   "error": 0.16052258132638006,
+   "bias": 0.16052258132638006,
+   "coverage": 1.0,
+   "width": 1.1427716755653539,
+   "interval_score": 1.1427716755653539,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case14"
+   ],
+   "error": 0.17457145378743077,
+   "bias": 0.17457145378743077,
+   "coverage": 0.6666666666666666,
+   "width": 1.0486157090465824,
+   "interval_score": 1.0798921146886997,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case14"
+   ],
+   "error": 0.12055335968379449,
+   "bias": 0.12055335968379449,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case7"
+   ],
+   "error": 0.616237047460444,
+   "bias": 0.616237047460444,
+   "coverage": 0.6666666666666666,
+   "width": 2.500702915469436,
+   "interval_score": 2.74683647223596,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case7"
+   ],
+   "error": 0.7139496638116595,
+   "bias": 0.7139496638116595,
+   "coverage": 0.6666666666666666,
+   "width": 2.039990769199906,
+   "interval_score": 2.7198466135934964,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case7"
+   ],
+   "error": 0.7836956521739133,
+   "bias": 0.7836956521739133,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case5",
+    "case3"
+   ],
+   "error": 1.3435444340986902,
+   "bias": 1.3435444340986902,
+   "coverage": 0.3333333333333333,
+   "width": 6.837769824074722,
+   "interval_score": 8.224083904337158,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case5",
+    "case3"
+   ],
+   "error": 1.271187927092694,
+   "bias": 1.271187927092694,
+   "coverage": 0.3333333333333333,
+   "width": 4.721340054062975,
+   "interval_score": 6.207011228730484,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case5",
+    "case3"
+   ],
+   "error": 2.2956521739130435,
+   "bias": 2.2956521739130435,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case11",
+    "case16",
+    "case15",
+    "case1"
+   ],
+   "error": 0.46242923801490754,
+   "bias": 0.46242923801490754,
+   "coverage": 0.6666666666666666,
+   "width": 2.383632567844885,
+   "interval_score": 2.9339896753781187,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case11",
+    "case16",
+    "case15",
+    "case1"
+   ],
+   "error": 0.5555285933854573,
+   "bias": 0.5555285933854573,
+   "coverage": 0.6666666666666666,
+   "width": 2.423134620602839,
+   "interval_score": 2.9061892367887756,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case11",
+    "case16",
+    "case15",
+    "case1"
+   ],
+   "error": 1.2420289855072462,
+   "bias": 1.2420289855072462,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case8",
+    "case1",
+    "case12"
+   ],
+   "error": 0.46670633817993695,
+   "bias": 0.46670633817993695,
+   "coverage": 0.6666666666666666,
+   "width": 2.3258351279836584,
+   "interval_score": 2.5135600149851167,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case8",
+    "case1",
+    "case12"
+   ],
+   "error": 0.48032382474368274,
+   "bias": 0.48032382474368274,
+   "coverage": 0.6666666666666666,
+   "width": 1.966808522631293,
+   "interval_score": 2.2808286405227367,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case8",
+    "case1",
+    "case12"
+   ],
+   "error": 0.9094202898550724,
+   "bias": 0.9094202898550724,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case15",
+    "case12",
+    "case5"
+   ],
+   "error": 0.6130769178821862,
+   "bias": 0.6130769178821862,
+   "coverage": 0.6666666666666666,
+   "width": 3.067391810500524,
+   "interval_score": 3.4374246048270387,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case15",
+    "case12",
+    "case5"
+   ],
+   "error": 0.7733740497596668,
+   "bias": 0.7733740497596668,
+   "coverage": 0.6666666666666666,
+   "width": 2.8684070884646147,
+   "interval_score": 3.398483077283145,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case15",
+    "case12",
+    "case5"
+   ],
+   "error": 1.3452898550724637,
+   "bias": 1.3452898550724637,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case2",
+    "case7",
+    "case10"
+   ],
+   "error": 0.49894049394804146,
+   "bias": 0.49894049394804146,
+   "coverage": 0.6666666666666666,
+   "width": 1.7814828943872687,
+   "interval_score": 2.0174628060597595,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case2",
+    "case7",
+    "case10"
+   ],
+   "error": 0.601353202124295,
+   "bias": 0.601353202124295,
+   "coverage": 0.6666666666666666,
+   "width": 1.7021174985956642,
+   "interval_score": 2.2309496321850837,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case2",
+    "case7",
+    "case10"
+   ],
+   "error": 0.5444664031620554,
+   "bias": 0.5444664031620554,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case3",
+    "case4",
+    "case16",
+    "case14",
+    "case5",
+    "case11",
+    "case7"
+   ],
+   "error": 0.4082295557212095,
+   "bias": 0.4082295557212095,
+   "coverage": 0.6666666666666666,
+   "width": 2.2274295039913174,
+   "interval_score": 2.7266793858516003,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case3",
+    "case4",
+    "case16",
+    "case14",
+    "case5",
+    "case11",
+    "case7"
+   ],
+   "error": 0.4878529136398469,
+   "bias": 0.4878529136398469,
+   "coverage": 0.6666666666666666,
+   "width": 1.9528228839995219,
+   "interval_score": 2.679722794435904,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case3",
+    "case4",
+    "case16",
+    "case14",
+    "case5",
+    "case11",
+    "case7"
+   ],
+   "error": 0.36976284584980246,
+   "bias": 0.36976284584980246,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case1",
+    "case14",
+    "case5",
+    "case2",
+    "case3",
+    "case4",
+    "case8"
+   ],
+   "error": 0.6255130429612409,
+   "bias": 0.6255130429612409,
+   "coverage": 0.6666666666666666,
+   "width": 3.0143432540962896,
+   "interval_score": 3.3744882069200073,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case1",
+    "case14",
+    "case5",
+    "case2",
+    "case3",
+    "case4",
+    "case8"
+   ],
+   "error": 0.7581782869451905,
+   "bias": 0.7581782869451905,
+   "coverage": 0.6666666666666666,
+   "width": 2.7826946849964025,
+   "interval_score": 3.455529642664057,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case13",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case1",
+    "case14",
+    "case5",
+    "case2",
+    "case3",
+    "case4",
+    "case8"
+   ],
+   "error": 1.18066534914361,
+   "bias": 1.18066534914361,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case2",
+    "case8"
+   ],
+   "error": 1.0079584986912355,
+   "bias": 1.0079584986912355,
+   "coverage": 1.0,
+   "width": 4.8645304258394715,
+   "interval_score": 4.8645304258394715,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case2",
+    "case8"
+   ],
+   "error": 1.0883024049671282,
+   "bias": 1.0883024049671282,
+   "coverage": 0.6666666666666666,
+   "width": 3.6632911768653713,
+   "interval_score": 4.5841987171121,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case2",
+    "case8"
+   ],
+   "error": 2.525641025641025,
+   "bias": 2.525641025641025,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case8",
+    "case9"
+   ],
+   "error": 0.44597623052988117,
+   "bias": 0.44597623052988117,
+   "coverage": 1.0,
+   "width": 2.4545174145721482,
+   "interval_score": 2.4545174145721482,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case8",
+    "case9"
+   ],
+   "error": 0.4231076084938317,
+   "bias": 0.4231076084938317,
+   "coverage": 1.0,
+   "width": 1.7008199555546284,
+   "interval_score": 1.7008199555546284,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case8",
+    "case9"
+   ],
+   "error": 0.9458689458689459,
+   "bias": 0.9458689458689459,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case15",
+    "case12"
+   ],
+   "error": 0.6165715369614596,
+   "bias": 0.6165715369614596,
+   "coverage": 1.0,
+   "width": 3.269801404063892,
+   "interval_score": 3.269801404063892,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case15",
+    "case12"
+   ],
+   "error": 0.7197070338671416,
+   "bias": 0.7197070338671416,
+   "coverage": 0.6666666666666666,
+   "width": 2.6478850059967964,
+   "interval_score": 2.913609459391162,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case15",
+    "case12"
+   ],
+   "error": 1.7473884140550806,
+   "bias": 1.7473884140550806,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case12",
+    "case2"
+   ],
+   "error": 1.6814876190764034,
+   "bias": 1.6814876190764034,
+   "coverage": 0.3333333333333333,
+   "width": 3.796251343373509,
+   "interval_score": 11.440379285710007,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case12",
+    "case2"
+   ],
+   "error": 1.7242538489382666,
+   "bias": 1.7242538489382666,
+   "coverage": 0.0,
+   "width": 3.2598459073722763,
+   "interval_score": 13.297007404419045,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case12",
+    "case2"
+   ],
+   "error": 2.9628205128205125,
+   "bias": 2.9628205128205125,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case9",
+    "case2",
+    "case16",
+    "case8"
+   ],
+   "error": 0.573992515569003,
+   "bias": 0.573992515569003,
+   "coverage": 1.0,
+   "width": 3.1342565590631004,
+   "interval_score": 3.1342565590631004,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case9",
+    "case2",
+    "case16",
+    "case8"
+   ],
+   "error": 0.5879347803872296,
+   "bias": 0.5879347803872296,
+   "coverage": 1.0,
+   "width": 2.7740398432704354,
+   "interval_score": 2.7740398432704354,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case9",
+    "case2",
+    "case16",
+    "case8"
+   ],
+   "error": 1.5777777777777777,
+   "bias": 1.5777777777777777,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case10",
+    "case13",
+    "case11",
+    "case8"
+   ],
+   "error": 0.27977641932637737,
+   "bias": 0.27977641932637737,
+   "coverage": 1.0,
+   "width": 1.747059244853692,
+   "interval_score": 1.747059244853692,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case10",
+    "case13",
+    "case11",
+    "case8"
+   ],
+   "error": 0.3047445198847573,
+   "bias": 0.3047445198847573,
+   "coverage": 1.0,
+   "width": 1.4834010349499214,
+   "interval_score": 1.4834010349499214,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case10",
+    "case13",
+    "case11",
+    "case8"
+   ],
+   "error": 1.0992402659069325,
+   "bias": 1.0992402659069325,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "case13",
+    "case3",
+    "case16",
+    "case5"
+   ],
+   "error": 0.4513512582433335,
+   "bias": 0.4513512582433335,
+   "coverage": 1.0,
+   "width": 3.630511071768911,
+   "interval_score": 3.630511071768911,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "case13",
+    "case3",
+    "case16",
+    "case5"
+   ],
+   "error": 0.3851202934172337,
+   "bias": 0.3851202934172337,
+   "coverage": 1.0,
+   "width": 2.230534639776394,
+   "interval_score": 2.230534639776394,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "case13",
+    "case3",
+    "case16",
+    "case5"
+   ],
+   "error": 0.9889838556505222,
+   "bias": 0.9889838556505222,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "case16",
+    "case4",
+    "case11",
+    "case1"
+   ],
+   "error": 0.5020613911753202,
+   "bias": 0.5020613911753202,
+   "coverage": 1.0,
+   "width": 2.5387622685855074,
+   "interval_score": 2.5387622685855074,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "case16",
+    "case4",
+    "case11",
+    "case1"
+   ],
+   "error": 0.7422300298140319,
+   "bias": 0.7422300298140319,
+   "coverage": 0.6666666666666666,
+   "width": 2.5364977326722227,
+   "interval_score": 3.088244385202918,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "case16",
+    "case4",
+    "case11",
+    "case1"
+   ],
+   "error": 1.6187084520417852,
+   "bias": 1.6187084520417852,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "case4",
+    "case2",
+    "case9",
+    "case3",
+    "case16",
+    "case10",
+    "case12",
+    "case8"
+   ],
+   "error": 0.5253068767664526,
+   "bias": 0.5253068767664526,
+   "coverage": 1.0,
+   "width": 2.9935251511266108,
+   "interval_score": 2.9935251511266108,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "case4",
+    "case2",
+    "case9",
+    "case3",
+    "case16",
+    "case10",
+    "case12",
+    "case8"
+   ],
+   "error": 0.6749257270564059,
+   "bias": 0.6749257270564059,
+   "coverage": 0.6666666666666666,
+   "width": 2.4162846103245186,
+   "interval_score": 2.9313586929047024,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "case4",
+    "case2",
+    "case9",
+    "case3",
+    "case16",
+    "case10",
+    "case12",
+    "case8"
+   ],
+   "error": 1.7549857549857548,
+   "bias": 1.7549857549857548,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "case7",
+    "case5",
+    "case4",
+    "case15",
+    "case8",
+    "case2",
+    "case12",
+    "case9"
+   ],
+   "error": 0.37783959824769336,
+   "bias": 0.37783959824769336,
+   "coverage": 1.0,
+   "width": 2.0064468184913458,
+   "interval_score": 2.0064468184913458,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "case7",
+    "case5",
+    "case4",
+    "case15",
+    "case8",
+    "case2",
+    "case12",
+    "case9"
+   ],
+   "error": 0.4443860814832393,
+   "bias": 0.4443860814832393,
+   "coverage": 1.0,
+   "width": 1.914068968920416,
+   "interval_score": 1.914068968920416,
+   "n": 3
+  },
+  {
+   "dataset": "nasa",
+   "tool": "case14",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "case7",
+    "case5",
+    "case4",
+    "case15",
+    "case8",
+    "case2",
+    "case12",
+    "case9"
+   ],
+   "error": 0.9247863247863247,
+   "bias": 0.9247863247863247,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.18136400839047265,
+   "bias": -0.041235503606187135,
+   "coverage": 1.0,
+   "width": 1.2805507742346884,
+   "interval_score": 1.2805507742346884,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.1792790520780798,
+   "bias": -0.07679671586521812,
+   "coverage": 1.0,
+   "width": 1.1930394364661787,
+   "interval_score": 1.1930394364661787,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.37487610428786894,
+   "bias": -0.37487610428786894,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set11"
+   ],
+   "error": 0.23176733044944237,
+   "bias": 0.14421305547660995,
+   "coverage": 1.0,
+   "width": 2.25495959466975,
+   "interval_score": 2.25495959466975,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set11"
+   ],
+   "error": 0.17713046027792526,
+   "bias": -0.0628385705884523,
+   "coverage": 1.0,
+   "width": 0.8943245553239025,
+   "interval_score": 0.8943245553239025,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set11"
+   ],
+   "error": 0.15555196437549376,
+   "bias": -0.15555196437549376,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.2933675417884569,
+   "bias": -0.01387629757883481,
+   "coverage": 1.0,
+   "width": 1.2462569069124547,
+   "interval_score": 1.2462569069124547,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.25314744423807994,
+   "bias": -0.15321054367704445,
+   "coverage": 0.7647058823529411,
+   "width": 0.8502676486762856,
+   "interval_score": 1.6866896116429915,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.43010127127774184,
+   "bias": -0.43010127127774184,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.3279995405851871,
+   "bias": 0.13855166009571265,
+   "coverage": 0.9411764705882353,
+   "width": 2.576272501686917,
+   "interval_score": 2.5775242224190746,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.203019578336862,
+   "bias": -0.16930112670276287,
+   "coverage": 0.8235294117647058,
+   "width": 1.09275888903041,
+   "interval_score": 1.3563550273769664,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set15"
+   ],
+   "error": 0.37487610428786894,
+   "bias": -0.37487610428786894,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set13",
+    "set4",
+    "set3"
+   ],
+   "error": 0.180758164799463,
+   "bias": 0.017579657710620696,
+   "coverage": 1.0,
+   "width": 1.6628673710233013,
+   "interval_score": 1.6628673710233013,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set13",
+    "set4",
+    "set3"
+   ],
+   "error": 0.18048822651808358,
+   "bias": -0.08521347554915609,
+   "coverage": 0.9411764705882353,
+   "width": 0.833979243169373,
+   "interval_score": 0.8392784247353374,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set13",
+    "set4",
+    "set3"
+   ],
+   "error": 0.08523665876607044,
+   "bias": -0.08523665876607044,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set15",
+    "set11",
+    "set12"
+   ],
+   "error": 0.19123368708368388,
+   "bias": -0.04277264140687318,
+   "coverage": 1.0,
+   "width": 1.2215844274818952,
+   "interval_score": 1.2215844274818952,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set15",
+    "set11",
+    "set12"
+   ],
+   "error": 0.18981171694169113,
+   "bias": -0.06400423216477358,
+   "coverage": 1.0,
+   "width": 0.9141193340498522,
+   "interval_score": 0.9141193340498522,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set15",
+    "set11",
+    "set12"
+   ],
+   "error": 0.12459599224305105,
+   "bias": -0.12459599224305105,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set15",
+    "set16",
+    "set12"
+   ],
+   "error": 0.23874394993865714,
+   "bias": 0.029171069009834634,
+   "coverage": 1.0,
+   "width": 1.7200725905057828,
+   "interval_score": 1.7200725905057828,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set15",
+    "set16",
+    "set12"
+   ],
+   "error": 0.20875106393185403,
+   "bias": -0.0912798612034823,
+   "coverage": 0.8823529411764706,
+   "width": 0.8617589317171,
+   "interval_score": 1.0435506953781237,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set15",
+    "set16",
+    "set12"
+   ],
+   "error": 0.26510091215973564,
+   "bias": -0.26510091215973564,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set3",
+    "set4",
+    "set11"
+   ],
+   "error": 0.17591097100212322,
+   "bias": 0.07907040675596327,
+   "coverage": 1.0,
+   "width": 1.6525377208053527,
+   "interval_score": 1.6525377208053527,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set3",
+    "set4",
+    "set11"
+   ],
+   "error": 0.14407704917353512,
+   "bias": -0.0288628215541031,
+   "coverage": 1.0,
+   "width": 1.0422282504286222,
+   "interval_score": 1.0422282504286222,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set3",
+    "set4",
+    "set11"
+   ],
+   "error": 0.09561516914458083,
+   "bias": -0.09561516914458083,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set16",
+    "set11",
+    "set4",
+    "set5",
+    "set15",
+    "set13",
+    "set12"
+   ],
+   "error": 0.18448157421896072,
+   "bias": 0.05899768749854509,
+   "coverage": 1.0,
+   "width": 1.7027695390457984,
+   "interval_score": 1.7027695390457984,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set16",
+    "set11",
+    "set4",
+    "set5",
+    "set15",
+    "set13",
+    "set12"
+   ],
+   "error": 0.19880929778069836,
+   "bias": -0.06553905934414683,
+   "coverage": 1.0,
+   "width": 0.9872708763715444,
+   "interval_score": 0.9872708763715444,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set16",
+    "set11",
+    "set4",
+    "set5",
+    "set15",
+    "set13",
+    "set12"
+   ],
+   "error": 0.12220785750197512,
+   "bias": -0.12220785750197512,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set15",
+    "set4",
+    "set16",
+    "set11",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.1920216443163677,
+   "bias": 0.06479135099656878,
+   "coverage": 1.0,
+   "width": 1.836148642776113,
+   "interval_score": 1.836148642776113,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set15",
+    "set4",
+    "set16",
+    "set11",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.21335481575394602,
+   "bias": 0.03217205226530614,
+   "coverage": 1.0,
+   "width": 1.3323289283264932,
+   "interval_score": 1.3323289283264932,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set2",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set15",
+    "set4",
+    "set16",
+    "set11",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.12220785750197512,
+   "bias": -0.12220785750197512,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set11"
+   ],
+   "error": 0.5274573425164558,
+   "bias": 0.4600525968364854,
+   "coverage": 0.8125,
+   "width": 3.2483622422803813,
+   "interval_score": 3.804954854785977,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set11"
+   ],
+   "error": 0.5161105540745892,
+   "bias": 0.35574839758487353,
+   "coverage": 0.6875,
+   "width": 2.3784169991607267,
+   "interval_score": 3.781694456696865,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set11"
+   ],
+   "error": 0.1702226345083489,
+   "bias": -0.1702226345083489,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set2"
+   ],
+   "error": 0.35437369470376257,
+   "bias": 0.2745816883326022,
+   "coverage": 0.875,
+   "width": 2.803677336209915,
+   "interval_score": 2.9471154158854946,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set2"
+   ],
+   "error": 0.22542978050691825,
+   "bias": 0.009618126159373536,
+   "coverage": 0.9375,
+   "width": 1.260497448547595,
+   "interval_score": 1.3123113010071468,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set2"
+   ],
+   "error": 0.09599180581323427,
+   "bias": -0.07651128633271503,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.5962231041514807,
+   "bias": 0.33881497459628396,
+   "coverage": 0.8125,
+   "width": 2.5414140344778815,
+   "interval_score": 3.055094300800481,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.533648395720635,
+   "bias": 0.25967159466536455,
+   "coverage": 0.5625,
+   "width": 1.2934423423004024,
+   "interval_score": 3.4232853629574986,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.40327380952380953,
+   "bias": -0.40327380952380953,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set11",
+    "set12"
+   ],
+   "error": 0.40565419842973044,
+   "bias": 0.23519998491439725,
+   "coverage": 0.8125,
+   "width": 2.3786146448435574,
+   "interval_score": 2.651722855142269,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set11",
+    "set12"
+   ],
+   "error": 0.32718395767845604,
+   "bias": 0.12279083366860356,
+   "coverage": 0.8125,
+   "width": 1.465686999114844,
+   "interval_score": 1.875793262930722,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set11",
+    "set12"
+   ],
+   "error": 0.1972209338280768,
+   "bias": -0.1972209338280768,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.37400016336232506,
+   "bias": 0.2707402819583564,
+   "coverage": 0.875,
+   "width": 2.4715064620710065,
+   "interval_score": 2.676689961548406,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.3618409791069587,
+   "bias": 0.14855724861362712,
+   "coverage": 0.8125,
+   "width": 1.7538905659761024,
+   "interval_score": 2.0130778689683666,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.09172077922077931,
+   "bias": -0.08847402597402611,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.3434079726519159,
+   "bias": 0.21901604363183652,
+   "coverage": 0.875,
+   "width": 2.379242117239528,
+   "interval_score": 2.526001963765001,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.2460001417492556,
+   "bias": -0.036601918426624566,
+   "coverage": 0.9375,
+   "width": 1.182048218753002,
+   "interval_score": 1.2431329637882367,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.09066751700680281,
+   "bias": -0.0874207637600496,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set4",
+    "set11",
+    "set2"
+   ],
+   "error": 0.27999161455325644,
+   "bias": 0.2578153673814326,
+   "coverage": 0.875,
+   "width": 2.123704372678302,
+   "interval_score": 2.28920924889288,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set4",
+    "set11",
+    "set2"
+   ],
+   "error": 0.4014983080485762,
+   "bias": 0.3841557716041839,
+   "coverage": 0.75,
+   "width": 1.9566583411583318,
+   "interval_score": 2.6935617261044524,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set4",
+    "set11",
+    "set2"
+   ],
+   "error": 0.09131493506493513,
+   "bias": -0.08806818181818192,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set16",
+    "set15",
+    "set11"
+   ],
+   "error": 0.3875927211511696,
+   "bias": 0.2695243473282842,
+   "coverage": 0.875,
+   "width": 2.7495178696007607,
+   "interval_score": 2.9720946870356,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set16",
+    "set15",
+    "set11"
+   ],
+   "error": 0.4225248461035324,
+   "bias": 0.31058291903418306,
+   "coverage": 0.75,
+   "width": 1.9577957297371167,
+   "interval_score": 2.6359411797469465,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set16",
+    "set15",
+    "set11"
+   ],
+   "error": 0.1824462739641312,
+   "bias": -0.1824462739641312,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set11",
+    "set15",
+    "set5",
+    "set13",
+    "set2",
+    "set16",
+    "set12",
+    "set4"
+   ],
+   "error": 0.3158560813157595,
+   "bias": 0.21814870808639572,
+   "coverage": 0.875,
+   "width": 2.0393578454947794,
+   "interval_score": 2.1945776775334096,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set11",
+    "set15",
+    "set5",
+    "set13",
+    "set2",
+    "set16",
+    "set12",
+    "set4"
+   ],
+   "error": 0.6109638747908928,
+   "bias": 0.6074903789380773,
+   "coverage": 0.75,
+   "width": 3.3098020209333656,
+   "interval_score": 4.233760705458973,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set11",
+    "set15",
+    "set5",
+    "set13",
+    "set2",
+    "set16",
+    "set12",
+    "set4"
+   ],
+   "error": 0.1432629870129871,
+   "bias": -0.1400162337662339,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set2",
+    "set4",
+    "set5",
+    "set15",
+    "set11",
+    "set16",
+    "set12"
+   ],
+   "error": 0.3472418963280305,
+   "bias": 0.2653879153027126,
+   "coverage": 0.875,
+   "width": 2.2936499969673023,
+   "interval_score": 2.4756941843515134,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set2",
+    "set4",
+    "set5",
+    "set15",
+    "set11",
+    "set16",
+    "set12"
+   ],
+   "error": 0.8673903290794388,
+   "bias": 0.830123773734742,
+   "coverage": 0.75,
+   "width": 6.884893577999974,
+   "interval_score": 7.991235088078017,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set3",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set2",
+    "set4",
+    "set5",
+    "set15",
+    "set11",
+    "set16",
+    "set12"
+   ],
+   "error": 0.1432629870129871,
+   "bias": -0.1400162337662339,
+   "n": 16
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set3"
+   ],
+   "error": 0.31380661619574646,
+   "bias": 0.2875906258551743,
+   "coverage": 1.0,
+   "width": 3.4402188226083217,
+   "interval_score": 3.4402188226083217,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set3"
+   ],
+   "error": 0.2805972613366534,
+   "bias": 0.22047664660133975,
+   "coverage": 1.0,
+   "width": 1.9154622803877377,
+   "interval_score": 1.9154622803877377,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set3"
+   ],
+   "error": 0.15956084079722435,
+   "bias": -0.005602961349148612,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.44686027581958654,
+   "bias": 0.1582099778985216,
+   "coverage": 0.7058823529411765,
+   "width": 1.6588458074748833,
+   "interval_score": 2.0429237788360854,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.6026032093014597,
+   "bias": 0.3347050296497522,
+   "coverage": 0.47058823529411764,
+   "width": 1.9100227547768327,
+   "interval_score": 4.166316748512681,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set5"
+   ],
+   "error": 0.4813967562333576,
+   "bias": -0.4813967562333576,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set12"
+   ],
+   "error": 0.31696695892798943,
+   "bias": 0.09723593725030028,
+   "coverage": 1.0,
+   "width": 2.0891101919246498,
+   "interval_score": 2.0891101919246498,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set12"
+   ],
+   "error": 0.35461313393342814,
+   "bias": 0.09609033676478411,
+   "coverage": 0.9411764705882353,
+   "width": 1.8745228246922947,
+   "interval_score": 1.9638385642787006,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set12"
+   ],
+   "error": 0.3995713305898491,
+   "bias": -0.3995713305898491,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set11"
+   ],
+   "error": 0.4583638835454385,
+   "bias": 0.4583638835454385,
+   "coverage": 1.0,
+   "width": 3.2622218375653658,
+   "interval_score": 3.2622218375653658,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set11"
+   ],
+   "error": 0.2831665121611467,
+   "bias": 0.2831665121611467,
+   "coverage": 1.0,
+   "width": 2.0970967651273797,
+   "interval_score": 2.0970967651273797,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set11"
+   ],
+   "error": 0.03292181069958851,
+   "bias": 0.03292181069958851,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set16",
+    "set13",
+    "set5"
+   ],
+   "error": 0.45677319716928994,
+   "bias": 0.4542935373932808,
+   "coverage": 1.0,
+   "width": 3.7269103002832606,
+   "interval_score": 3.7269103002832606,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set16",
+    "set13",
+    "set5"
+   ],
+   "error": 0.2578195564959226,
+   "bias": 0.17562792592217885,
+   "coverage": 1.0,
+   "width": 1.6971278394242924,
+   "interval_score": 1.6971278394242924,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set16",
+    "set13",
+    "set5"
+   ],
+   "error": 0.10760106511740496,
+   "bias": -0.08008553215524894,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set5",
+    "set15",
+    "set12"
+   ],
+   "error": 0.3537270376197038,
+   "bias": 0.21143250810006603,
+   "coverage": 1.0,
+   "width": 3.9184061882685044,
+   "interval_score": 3.9184061882685044,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set5",
+    "set15",
+    "set12"
+   ],
+   "error": 0.25860584403391124,
+   "bias": -0.0627903384055618,
+   "coverage": 1.0,
+   "width": 1.3319571630006044,
+   "interval_score": 1.3319571630006044,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set5",
+    "set15",
+    "set12"
+   ],
+   "error": 0.25838174776083284,
+   "bias": -0.10442386831275713,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set13",
+    "set12",
+    "set15"
+   ],
+   "error": 0.2893209506460336,
+   "bias": 0.028798923834705167,
+   "coverage": 1.0,
+   "width": 1.8945128149074182,
+   "interval_score": 1.8945128149074182,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set13",
+    "set12",
+    "set15"
+   ],
+   "error": 0.35724302215834786,
+   "bias": 0.08474365905899335,
+   "coverage": 0.9411764705882353,
+   "width": 1.3688943990721951,
+   "interval_score": 1.5715591383259044,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set13",
+    "set12",
+    "set15"
+   ],
+   "error": 0.4295630597918179,
+   "bias": -0.4295630597918179,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set5",
+    "set13",
+    "set15"
+   ],
+   "error": 0.3783610646364165,
+   "bias": 0.31248323750176127,
+   "coverage": 1.0,
+   "width": 3.0319499410487336,
+   "interval_score": 3.0319499410487336,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set5",
+    "set13",
+    "set15"
+   ],
+   "error": 0.3620758510713137,
+   "bias": 0.28200923754170376,
+   "coverage": 1.0,
+   "width": 3.1269672861228472,
+   "interval_score": 3.1269672861228472,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set5",
+    "set13",
+    "set15"
+   ],
+   "error": 0.24620753651254737,
+   "bias": -0.1300129105139999,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set11",
+    "set13",
+    "set12",
+    "set16",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.2929616133901729,
+   "bias": 0.2756670149541825,
+   "coverage": 1.0,
+   "width": 2.6907298229125716,
+   "interval_score": 2.6907298229125716,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set11",
+    "set13",
+    "set12",
+    "set16",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.19361446171166427,
+   "bias": 0.08518362627663682,
+   "coverage": 1.0,
+   "width": 1.455993046417074,
+   "interval_score": 1.455993046417074,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set11",
+    "set13",
+    "set12",
+    "set16",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.0896272089082547,
+   "bias": -0.04968530622125392,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set11",
+    "set15",
+    "set13",
+    "set16",
+    "set3",
+    "set5",
+    "set2"
+   ],
+   "error": 0.3041758170529562,
+   "bias": 0.28496339002469956,
+   "coverage": 1.0,
+   "width": 2.839688838115467,
+   "interval_score": 2.839688838115467,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set11",
+    "set15",
+    "set13",
+    "set16",
+    "set3",
+    "set5",
+    "set2"
+   ],
+   "error": 0.39615803359386165,
+   "bias": 0.3859582628094388,
+   "coverage": 0.9411764705882353,
+   "width": 2.509656324961487,
+   "interval_score": 2.54676918579894,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set4",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set11",
+    "set15",
+    "set13",
+    "set16",
+    "set3",
+    "set5",
+    "set2"
+   ],
+   "error": 0.0896272089082547,
+   "bias": -0.04968530622125392,
+   "n": 17
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set12"
+   ],
+   "error": 1.6659514835780749,
+   "bias": 1.6659514835780749,
+   "coverage": 1.0,
+   "width": 9.149382006476012,
+   "interval_score": 9.149382006476012,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set12"
+   ],
+   "error": 1.2374578302907817,
+   "bias": 1.2374578302907817,
+   "coverage": 1.0,
+   "width": 4.844524385438961,
+   "interval_score": 4.844524385438961,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set12"
+   ],
+   "error": 1.8887741046831956,
+   "bias": 1.8887741046831956,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set12"
+   ],
+   "error": 1.3768061621065306,
+   "bias": 1.3768061621065306,
+   "coverage": 1.0,
+   "width": 5.761571828693597,
+   "interval_score": 5.761571828693597,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set12"
+   ],
+   "error": 0.9360615381991183,
+   "bias": 0.9360615381991183,
+   "coverage": 0.6666666666666666,
+   "width": 4.444106658680819,
+   "interval_score": 4.691644759498728,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set12"
+   ],
+   "error": 1.4851928374655645,
+   "bias": 1.4851928374655645,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set13"
+   ],
+   "error": 1.531498872802319,
+   "bias": 1.531498872802319,
+   "coverage": 0.6666666666666666,
+   "width": 4.715479487939627,
+   "interval_score": 5.908141702720495,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set13"
+   ],
+   "error": 1.0131180691380115,
+   "bias": 1.0131180691380115,
+   "coverage": 1.0,
+   "width": 3.4520962269606863,
+   "interval_score": 3.4520962269606863,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set13"
+   ],
+   "error": 2.060606060606061,
+   "bias": 2.060606060606061,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set2"
+   ],
+   "error": 2.4032939373598405,
+   "bias": 2.4032939373598405,
+   "coverage": 0.6666666666666666,
+   "width": 6.967189672715012,
+   "interval_score": 8.60280957874767,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set2"
+   ],
+   "error": 2.297373248246855,
+   "bias": 2.297373248246855,
+   "coverage": 0.6666666666666666,
+   "width": 8.528161413781161,
+   "interval_score": 9.268133794153634,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set2"
+   ],
+   "error": 3.2644628099173554,
+   "bias": 3.2644628099173554,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set13",
+    "set4",
+    "set2"
+   ],
+   "error": 1.5068627067894054,
+   "bias": 1.5068627067894054,
+   "coverage": 1.0,
+   "width": 5.65306339950711,
+   "interval_score": 5.65306339950711,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set13",
+    "set4",
+    "set2"
+   ],
+   "error": 1.263045578565519,
+   "bias": 1.263045578565519,
+   "coverage": 1.0,
+   "width": 3.979995347772991,
+   "interval_score": 3.979995347772991,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set13",
+    "set4",
+    "set2"
+   ],
+   "error": 2.060606060606061,
+   "bias": 2.060606060606061,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set3",
+    "set2",
+    "set13"
+   ],
+   "error": 1.8342877000718019,
+   "bias": 1.8342877000718019,
+   "coverage": 1.0,
+   "width": 7.909079134449539,
+   "interval_score": 7.909079134449539,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set3",
+    "set2",
+    "set13"
+   ],
+   "error": 1.5231686501558206,
+   "bias": 1.5231686501558206,
+   "coverage": 1.0,
+   "width": 5.6284552307948905,
+   "interval_score": 5.6284552307948905,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set3",
+    "set2",
+    "set13"
+   ],
+   "error": 2.2796143250688705,
+   "bias": 2.2796143250688705,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set11",
+    "set3",
+    "set4",
+    "set13"
+   ],
+   "error": 1.9179091817811222,
+   "bias": 1.9179091817811222,
+   "coverage": 0.6666666666666666,
+   "width": 6.430249469527241,
+   "interval_score": 6.57732591076266,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set11",
+    "set3",
+    "set4",
+    "set13"
+   ],
+   "error": 1.3361896910980515,
+   "bias": 1.3361896910980515,
+   "coverage": 1.0,
+   "width": 5.070362985325631,
+   "interval_score": 5.070362985325631,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set11",
+    "set3",
+    "set4",
+    "set13"
+   ],
+   "error": 2.929752066115702,
+   "bias": 2.929752066115702,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set4",
+    "set3",
+    "set16"
+   ],
+   "error": 1.927342614409226,
+   "bias": 1.927342614409226,
+   "coverage": 1.0,
+   "width": 7.471752423445493,
+   "interval_score": 7.471752423445493,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set4",
+    "set3",
+    "set16"
+   ],
+   "error": 1.458443661852733,
+   "bias": 1.458443661852733,
+   "coverage": 0.6666666666666666,
+   "width": 4.249324487018561,
+   "interval_score": 4.905478770021486,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set4",
+    "set3",
+    "set16"
+   ],
+   "error": 2.831955922865014,
+   "bias": 2.831955922865014,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set11",
+    "set13",
+    "set16",
+    "set12",
+    "set2",
+    "set15",
+    "set3"
+   ],
+   "error": 1.850230468376281,
+   "bias": 1.850230468376281,
+   "coverage": 1.0,
+   "width": 7.034917506298333,
+   "interval_score": 7.034917506298333,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set11",
+    "set13",
+    "set16",
+    "set12",
+    "set2",
+    "set15",
+    "set3"
+   ],
+   "error": 1.702541240600781,
+   "bias": 1.702541240600781,
+   "coverage": 1.0,
+   "width": 6.194579378750352,
+   "interval_score": 6.194579378750352,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set11",
+    "set13",
+    "set16",
+    "set12",
+    "set2",
+    "set15",
+    "set3"
+   ],
+   "error": 2.777777777777778,
+   "bias": 2.777777777777778,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set15",
+    "set13",
+    "set4",
+    "set11",
+    "set3",
+    "set16",
+    "set2"
+   ],
+   "error": 1.8429375505846861,
+   "bias": 1.8429375505846861,
+   "coverage": 1.0,
+   "width": 7.42119205416171,
+   "interval_score": 7.42119205416171,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set15",
+    "set13",
+    "set4",
+    "set11",
+    "set3",
+    "set16",
+    "set2"
+   ],
+   "error": 1.7112600833209137,
+   "bias": 1.7112600833209137,
+   "coverage": 1.0,
+   "width": 6.610120939238442,
+   "interval_score": 6.610120939238442,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set5",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set15",
+    "set13",
+    "set4",
+    "set11",
+    "set3",
+    "set16",
+    "set2"
+   ],
+   "error": 2.777777777777778,
+   "bias": 2.777777777777778,
+   "n": 3
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set4"
+   ],
+   "error": 0.2712189446730114,
+   "bias": 0.08272688780798557,
+   "coverage": 1.0,
+   "width": 1.5286709697180665,
+   "interval_score": 1.5286709697180665,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set4"
+   ],
+   "error": 0.25451926498713745,
+   "bias": -0.02259087949089033,
+   "coverage": 1.0,
+   "width": 1.031803830605324,
+   "interval_score": 1.031803830605324,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set4"
+   ],
+   "error": 0.1356886840757809,
+   "bias": -0.09697900665642593,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set16"
+   ],
+   "error": 0.22572631519515107,
+   "bias": 0.1557067769824861,
+   "coverage": 1.0,
+   "width": 1.7940688178809758,
+   "interval_score": 1.7940688178809758,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set16"
+   ],
+   "error": 0.20747278873171432,
+   "bias": 0.029221322789120898,
+   "coverage": 1.0,
+   "width": 1.208920556198136,
+   "interval_score": 1.208920556198136,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set16"
+   ],
+   "error": 0.0028673835125447604,
+   "bias": -0.0028673835125447604,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set13"
+   ],
+   "error": 0.37186449418935097,
+   "bias": 0.09255344187822558,
+   "coverage": 0.9285714285714286,
+   "width": 1.8965470884290303,
+   "interval_score": 1.8987144451393865,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set13"
+   ],
+   "error": 0.5569827903937239,
+   "bias": 0.2381730672718556,
+   "coverage": 0.5714285714285714,
+   "width": 1.4833033583485304,
+   "interval_score": 3.3272008792225045,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set13"
+   ],
+   "error": 0.38407578084997424,
+   "bias": -0.38407578084997424,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.351322748265145,
+   "bias": -0.008213584182513393,
+   "coverage": 1.0,
+   "width": 1.4776269176755725,
+   "interval_score": 1.4776269176755725,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.38549756646991934,
+   "bias": -0.010936505600724018,
+   "coverage": 0.5,
+   "width": 0.9337446064664486,
+   "interval_score": 1.9437817361517882,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set5"
+   ],
+   "error": 0.38927291346646176,
+   "bias": -0.38927291346646176,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set15",
+    "set5",
+    "set4"
+   ],
+   "error": 0.32542398799996375,
+   "bias": 0.13705693862757007,
+   "coverage": 1.0,
+   "width": 2.2132137970694408,
+   "interval_score": 2.2132137970694408,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set15",
+    "set5",
+    "set4"
+   ],
+   "error": 0.28793918096426124,
+   "bias": -0.021364278266884876,
+   "coverage": 1.0,
+   "width": 1.2516333177997443,
+   "interval_score": 1.2516333177997443,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set15",
+    "set5",
+    "set4"
+   ],
+   "error": 0.06236559139784942,
+   "bias": -0.06236559139784942,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set12",
+    "set15",
+    "set16"
+   ],
+   "error": 0.2789458263195829,
+   "bias": 0.04797458676532406,
+   "coverage": 1.0,
+   "width": 1.6979400657432018,
+   "interval_score": 1.6979400657432018,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set12",
+    "set15",
+    "set16"
+   ],
+   "error": 0.27162492279417194,
+   "bias": -0.08006521380597931,
+   "coverage": 1.0,
+   "width": 1.0516090781508076,
+   "interval_score": 1.0516090781508076,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set12",
+    "set15",
+    "set16"
+   ],
+   "error": 0.06322324628776238,
+   "bias": -0.06322324628776238,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.303642023895076,
+   "bias": 0.2127858349320244,
+   "coverage": 1.0,
+   "width": 2.738101545928008,
+   "interval_score": 2.738101545928008,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.2251553371228926,
+   "bias": 0.02638463839139898,
+   "coverage": 1.0,
+   "width": 1.6092599478654852,
+   "interval_score": 1.6092599478654852,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set5",
+    "set3",
+    "set13"
+   ],
+   "error": 0.15967741935483884,
+   "bias": 0.09685099846390183,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.317756046288984,
+   "bias": 0.21375530766918208,
+   "coverage": 1.0,
+   "width": 2.908460555283154,
+   "interval_score": 2.908460555283154,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.2287713235158486,
+   "bias": -0.00018816285064793736,
+   "coverage": 1.0,
+   "width": 1.5226439780633578,
+   "interval_score": 1.5226439780633578,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set2",
+    "set15",
+    "set12"
+   ],
+   "error": 0.17671530977982605,
+   "bias": 0.10577316948284701,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set3",
+    "set13",
+    "set12",
+    "set5",
+    "set4",
+    "set16",
+    "set2"
+   ],
+   "error": 0.28660420344974036,
+   "bias": 0.1920569251922045,
+   "coverage": 1.0,
+   "width": 2.6106428382628204,
+   "interval_score": 2.6106428382628204,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set3",
+    "set13",
+    "set12",
+    "set5",
+    "set4",
+    "set16",
+    "set2"
+   ],
+   "error": 0.2590907355221344,
+   "bias": -0.028553686252119636,
+   "coverage": 1.0,
+   "width": 1.129391784019858,
+   "interval_score": 1.129391784019858,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set3",
+    "set13",
+    "set12",
+    "set5",
+    "set4",
+    "set16",
+    "set2"
+   ],
+   "error": 0.09344598054275476,
+   "bias": 0.013466461853558704,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set4",
+    "set5",
+    "set15",
+    "set2",
+    "set12",
+    "set16",
+    "set13"
+   ],
+   "error": 0.25356660008196175,
+   "bias": 0.15104277878809652,
+   "coverage": 1.0,
+   "width": 2.1889129094066897,
+   "interval_score": 2.1889129094066897,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set4",
+    "set5",
+    "set15",
+    "set2",
+    "set12",
+    "set16",
+    "set13"
+   ],
+   "error": 0.18160207320434868,
+   "bias": -0.06614108696764609,
+   "coverage": 1.0,
+   "width": 1.1242704546123903,
+   "interval_score": 1.1242704546123903,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set11",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set4",
+    "set5",
+    "set15",
+    "set2",
+    "set12",
+    "set16",
+    "set13"
+   ],
+   "error": 0.09344598054275476,
+   "bias": 0.013466461853558704,
+   "n": 14
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set2"
+   ],
+   "error": 1.7004463395055887,
+   "bias": 1.7004463395055887,
+   "coverage": 0.75,
+   "width": 6.749773141716835,
+   "interval_score": 7.121375631684565,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set2"
+   ],
+   "error": 1.1745066168701157,
+   "bias": 1.1745066168701157,
+   "coverage": 0.75,
+   "width": 4.188280705686053,
+   "interval_score": 4.343240390227075,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set2"
+   ],
+   "error": 2.083810515356585,
+   "bias": 2.083810515356585,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set2"
+   ],
+   "error": 1.7257798957480797,
+   "bias": 1.7257798957480797,
+   "coverage": 0.75,
+   "width": 7.979301747259436,
+   "interval_score": 8.307744836865917,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set2"
+   ],
+   "error": 1.427243978048473,
+   "bias": 1.427243978048473,
+   "coverage": 0.75,
+   "width": 4.0900336666895685,
+   "interval_score": 4.348405859255556,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set2"
+   ],
+   "error": 2.3888599687662673,
+   "bias": 2.3888599687662673,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set4"
+   ],
+   "error": 0.5991787729066272,
+   "bias": 0.5991787729066272,
+   "coverage": 0.75,
+   "width": 2.7126128198702784,
+   "interval_score": 2.742912220278604,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set4"
+   ],
+   "error": 0.4122491068819592,
+   "bias": 0.4122491068819592,
+   "coverage": 1.0,
+   "width": 2.262021850625174,
+   "interval_score": 2.262021850625174,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set4"
+   ],
+   "error": 1.1808953669963562,
+   "bias": 1.1808953669963562,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set13",
+    "set2"
+   ],
+   "error": 1.196633244456966,
+   "bias": 1.196633244456966,
+   "coverage": 0.75,
+   "width": 5.74938471508643,
+   "interval_score": 5.979110463136598,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set13",
+    "set2"
+   ],
+   "error": 0.6892638589068946,
+   "bias": 0.6892638589068946,
+   "coverage": 0.75,
+   "width": 2.588461948075042,
+   "interval_score": 2.6681915384987116,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set13",
+    "set2"
+   ],
+   "error": 1.5007808433107754,
+   "bias": 1.5007808433107754,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set11",
+    "set4",
+    "set2",
+    "set15"
+   ],
+   "error": 1.3216911341349447,
+   "bias": 1.3216911341349447,
+   "coverage": 0.75,
+   "width": 5.0949860422537325,
+   "interval_score": 5.388010855676731,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set11",
+    "set4",
+    "set2",
+    "set15"
+   ],
+   "error": 1.0460156481240674,
+   "bias": 1.0460156481240674,
+   "coverage": 0.75,
+   "width": 4.087835284006057,
+   "interval_score": 4.269320479859046,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set11",
+    "set4",
+    "set2",
+    "set15"
+   ],
+   "error": 2.003123373243102,
+   "bias": 2.003123373243102,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set11",
+    "set16",
+    "set13"
+   ],
+   "error": 1.4723799932590393,
+   "bias": 1.4723799932590393,
+   "coverage": 0.75,
+   "width": 5.638111768427891,
+   "interval_score": 5.957143352474694,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set11",
+    "set16",
+    "set13"
+   ],
+   "error": 0.8620749216209509,
+   "bias": 0.8620749216209509,
+   "coverage": 0.75,
+   "width": 3.9460776613062194,
+   "interval_score": 4.008845637437308,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set11",
+    "set16",
+    "set13"
+   ],
+   "error": 1.8308172826652784,
+   "bias": 1.8308172826652784,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set3",
+    "set13",
+    "set5"
+   ],
+   "error": 1.1916832003631541,
+   "bias": 1.1916832003631541,
+   "coverage": 0.75,
+   "width": 5.772812363255569,
+   "interval_score": 5.9657974197306745,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set3",
+    "set13",
+    "set5"
+   ],
+   "error": 0.867227768888675,
+   "bias": 0.867227768888675,
+   "coverage": 0.75,
+   "width": 3.1837443278648743,
+   "interval_score": 3.3310866123595835,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set3",
+    "set13",
+    "set5"
+   ],
+   "error": 1.3196251952108276,
+   "bias": 1.3196251952108276,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set5",
+    "set4",
+    "set11"
+   ],
+   "error": 1.248931623419286,
+   "bias": 1.248931623419286,
+   "coverage": 0.75,
+   "width": 4.599337521454695,
+   "interval_score": 4.848096852259402,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set5",
+    "set4",
+    "set11"
+   ],
+   "error": 0.972501263706746,
+   "bias": 0.972501263706746,
+   "coverage": 0.75,
+   "width": 3.784478226868513,
+   "interval_score": 3.9735686250342543,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set5",
+    "set4",
+    "set11"
+   ],
+   "error": 1.9867256637168136,
+   "bias": 1.9867256637168136,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set3",
+    "set5",
+    "set4",
+    "set16",
+    "set15",
+    "set13",
+    "set11"
+   ],
+   "error": 1.3613485741936668,
+   "bias": 1.3613485741936668,
+   "coverage": 0.75,
+   "width": 5.339492739934606,
+   "interval_score": 5.602074447917614,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set3",
+    "set5",
+    "set4",
+    "set16",
+    "set15",
+    "set13",
+    "set11"
+   ],
+   "error": 1.1113811812043066,
+   "bias": 1.1113811812043066,
+   "coverage": 0.75,
+   "width": 4.333596397794048,
+   "interval_score": 4.516601724767872,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set3",
+    "set5",
+    "set4",
+    "set16",
+    "set15",
+    "set13",
+    "set11"
+   ],
+   "error": 1.8841749089016138,
+   "bias": 1.8841749089016138,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set4",
+    "set13",
+    "set11",
+    "set5",
+    "set15",
+    "set3",
+    "set16"
+   ],
+   "error": 1.2229173618935283,
+   "bias": 1.2229173618935283,
+   "coverage": 0.75,
+   "width": 4.966880562483653,
+   "interval_score": 5.186437276137878,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set4",
+    "set13",
+    "set11",
+    "set5",
+    "set15",
+    "set3",
+    "set16"
+   ],
+   "error": 1.3123742302259556,
+   "bias": 1.3123742302259556,
+   "coverage": 0.75,
+   "width": 4.540385238152474,
+   "interval_score": 4.786584237699358,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set12",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set4",
+    "set13",
+    "set11",
+    "set5",
+    "set15",
+    "set3",
+    "set16"
+   ],
+   "error": 1.8841749089016138,
+   "bias": 1.8841749089016138,
+   "n": 4
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set3"
+   ],
+   "error": 0.5458832860384502,
+   "bias": 0.5458832860384502,
+   "coverage": 1.0,
+   "width": 4.001854434856478,
+   "interval_score": 4.001854434856478,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set3"
+   ],
+   "error": 0.3643341316283315,
+   "bias": 0.35632652310944724,
+   "coverage": 1.0,
+   "width": 2.5618718079869995,
+   "interval_score": 2.5618718079869995,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set3"
+   ],
+   "error": 1.1302356020942408,
+   "bias": 1.1302356020942408,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set11",
+    "set2"
+   ],
+   "error": 0.4139107395952994,
+   "bias": 0.41038648515301185,
+   "coverage": 1.0,
+   "width": 3.0112262204562774,
+   "interval_score": 3.0112262204562774,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set11",
+    "set2"
+   ],
+   "error": 0.2769872382593199,
+   "bias": 0.1825550503527337,
+   "coverage": 1.0,
+   "width": 2.0710045593402637,
+   "interval_score": 2.0710045593402637,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set11",
+    "set2"
+   ],
+   "error": 0.9849476439790573,
+   "bias": 0.9849476439790573,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set11"
+   ],
+   "error": 0.31823839471201976,
+   "bias": 0.28553622557141506,
+   "coverage": 1.0,
+   "width": 1.9541579500330417,
+   "interval_score": 1.9541579500330417,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set11"
+   ],
+   "error": 0.27040118665110496,
+   "bias": 0.208238599189604,
+   "coverage": 1.0,
+   "width": 1.5802089709418765,
+   "interval_score": 1.5802089709418765,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set11"
+   ],
+   "error": 0.8671465968586386,
+   "bias": 0.8671465968586386,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set15"
+   ],
+   "error": 0.31554488542396864,
+   "bias": 0.28941691673016495,
+   "coverage": 1.0,
+   "width": 3.403594952123181,
+   "interval_score": 3.403594952123181,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set15"
+   ],
+   "error": 0.2486580204107487,
+   "bias": 0.13978563732627275,
+   "coverage": 1.0,
+   "width": 2.3927283506423045,
+   "interval_score": 2.3927283506423045,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set15"
+   ],
+   "error": 0.8635003739715782,
+   "bias": 0.8635003739715782,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set16",
+    "set12",
+    "set3",
+    "set2"
+   ],
+   "error": 0.4737310858476601,
+   "bias": 0.4737310858476601,
+   "coverage": 1.0,
+   "width": 3.689969175720693,
+   "interval_score": 3.689969175720693,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set16",
+    "set12",
+    "set3",
+    "set2"
+   ],
+   "error": 0.30048160851350336,
+   "bias": 0.2902846362150613,
+   "coverage": 1.0,
+   "width": 2.3133193893437407,
+   "interval_score": 2.3133193893437407,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set16",
+    "set12",
+    "set3",
+    "set2"
+   ],
+   "error": 0.9795250560957368,
+   "bias": 0.9795250560957368,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set5",
+    "set12",
+    "set2"
+   ],
+   "error": 0.23821909258781174,
+   "bias": 0.18639953062027598,
+   "coverage": 1.0,
+   "width": 2.1659573521347575,
+   "interval_score": 2.1659573521347575,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set5",
+    "set12",
+    "set2"
+   ],
+   "error": 0.11150025079346837,
+   "bias": -0.03643837613376304,
+   "coverage": 1.0,
+   "width": 1.1954927288002328,
+   "interval_score": 1.1954927288002328,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set5",
+    "set12",
+    "set2"
+   ],
+   "error": 0.6677963724756918,
+   "bias": 0.6677963724756918,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set2",
+    "set5",
+    "set4"
+   ],
+   "error": 0.24442858451608132,
+   "bias": 0.1947008286612578,
+   "coverage": 1.0,
+   "width": 2.4446392988655434,
+   "interval_score": 2.4446392988655434,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set2",
+    "set5",
+    "set4"
+   ],
+   "error": 0.12921289377261988,
+   "bias": -0.01802820041185645,
+   "coverage": 1.0,
+   "width": 1.307318029930076,
+   "interval_score": 1.307318029930076,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set2",
+    "set5",
+    "set4"
+   ],
+   "error": 0.7709424083769633,
+   "bias": 0.7709424083769633,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set4",
+    "set2",
+    "set11"
+   ],
+   "error": 0.34258318773503926,
+   "bias": 0.3247117118609855,
+   "coverage": 1.0,
+   "width": 2.4623177850582727,
+   "interval_score": 2.4623177850582727,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set4",
+    "set2",
+    "set11"
+   ],
+   "error": 0.28975679376351765,
+   "bias": 0.2097961532594336,
+   "coverage": 1.0,
+   "width": 1.823544720067279,
+   "interval_score": 1.823544720067279,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set4",
+    "set2",
+    "set11"
+   ],
+   "error": 0.8907068062827223,
+   "bias": 0.8907068062827223,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set2",
+    "set12",
+    "set16",
+    "set5",
+    "set4",
+    "set3",
+    "set15",
+    "set11"
+   ],
+   "error": 0.404779904681353,
+   "bias": 0.404779904681353,
+   "coverage": 1.0,
+   "width": 3.0183804162858245,
+   "interval_score": 3.0183804162858245,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set2",
+    "set12",
+    "set16",
+    "set5",
+    "set4",
+    "set3",
+    "set15",
+    "set11"
+   ],
+   "error": 0.39775582599086956,
+   "bias": 0.3935943168709327,
+   "coverage": 1.0,
+   "width": 3.1199142571988014,
+   "interval_score": 3.1199142571988014,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set2",
+    "set12",
+    "set16",
+    "set5",
+    "set4",
+    "set3",
+    "set15",
+    "set11"
+   ],
+   "error": 0.8479805534779356,
+   "bias": 0.8479805534779356,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set3",
+    "set11",
+    "set4",
+    "set15",
+    "set16",
+    "set2",
+    "set12"
+   ],
+   "error": 0.39167044932441947,
+   "bias": 0.39167044932441947,
+   "coverage": 1.0,
+   "width": 2.8687436739111654,
+   "interval_score": 2.8687436739111654,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set3",
+    "set11",
+    "set4",
+    "set15",
+    "set16",
+    "set2",
+    "set12"
+   ],
+   "error": 0.3293684028100987,
+   "bias": 0.3293684028100987,
+   "coverage": 1.0,
+   "width": 2.1954706839496105,
+   "interval_score": 2.1954706839496105,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set13",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set3",
+    "set11",
+    "set4",
+    "set15",
+    "set16",
+    "set2",
+    "set12"
+   ],
+   "error": 0.8479805534779356,
+   "bias": 0.8479805534779356,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set12",
+    "set15"
+   ],
+   "error": 0.2932246276996532,
+   "bias": -0.24315074008207632,
+   "coverage": 0.7142857142857143,
+   "width": 0.8902648174254759,
+   "interval_score": 2.027406227548087,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set12",
+    "set15"
+   ],
+   "error": 0.31168319529653016,
+   "bias": -0.2760297853041548,
+   "coverage": 0.7142857142857143,
+   "width": 0.6851108141356793,
+   "interval_score": 2.609425034657281,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set12",
+    "set15"
+   ],
+   "error": 0.4616017479499353,
+   "bias": -0.4616017479499353,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set3"
+   ],
+   "error": 0.14575909336814988,
+   "bias": 0.07554200666237992,
+   "coverage": 1.0,
+   "width": 1.8008562609772747,
+   "interval_score": 1.8008562609772747,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set3"
+   ],
+   "error": 0.16483416387878946,
+   "bias": -0.046365960135601555,
+   "coverage": 1.0,
+   "width": 1.336507791324276,
+   "interval_score": 1.336507791324276,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set3"
+   ],
+   "error": 0.1612537764350454,
+   "bias": 0.1612537764350454,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set15"
+   ],
+   "error": 0.2851516327830113,
+   "bias": -0.21937866811640747,
+   "coverage": 0.7142857142857143,
+   "width": 0.9159748239696495,
+   "interval_score": 2.1484790209909237,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set15"
+   ],
+   "error": 0.2687626030168419,
+   "bias": -0.19665266056620617,
+   "coverage": 0.7142857142857143,
+   "width": 0.7817636664225669,
+   "interval_score": 2.900783838848931,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set15"
+   ],
+   "error": 0.4805783340526544,
+   "bias": -0.4805783340526544,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set5"
+   ],
+   "error": 0.19500707261219755,
+   "bias": -0.1436439591609079,
+   "coverage": 1.0,
+   "width": 0.996375126469114,
+   "interval_score": 0.996375126469114,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set5"
+   ],
+   "error": 0.23141222558574578,
+   "bias": -0.17560503831408067,
+   "coverage": 0.8571428571428571,
+   "width": 0.988439164496565,
+   "interval_score": 1.2554547088296115,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 2,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set5"
+   ],
+   "error": 0.1615235217954251,
+   "bias": -0.016940008631851536,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set12",
+    "set2",
+    "set5"
+   ],
+   "error": 0.23145901790190967,
+   "bias": -0.004155725337008433,
+   "coverage": 1.0,
+   "width": 2.1868573471023365,
+   "interval_score": 2.1868573471023365,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set12",
+    "set2",
+    "set5"
+   ],
+   "error": 0.22441070055566145,
+   "bias": -0.1041131536377243,
+   "coverage": 1.0,
+   "width": 1.6507542462606855,
+   "interval_score": 1.6507542462606855,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set12",
+    "set2",
+    "set5"
+   ],
+   "error": 0.35780373327578757,
+   "bias": -0.019003560638757078,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set3",
+    "set5",
+    "set15"
+   ],
+   "error": 0.1992500390870409,
+   "bias": 0.004132004755924522,
+   "coverage": 1.0,
+   "width": 1.960205195038889,
+   "interval_score": 1.960205195038889,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set3",
+    "set5",
+    "set15"
+   ],
+   "error": 0.23701884387998828,
+   "bias": -0.21254494545524172,
+   "coverage": 0.8571428571428571,
+   "width": 0.7134646638871747,
+   "interval_score": 0.7576102120136416,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set3",
+    "set5",
+    "set15"
+   ],
+   "error": 0.1742555028053518,
+   "bias": 0.08502373759171343,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 2,
+   "model": "own",
+   "chosen": [
+    "set15",
+    "set4",
+    "set13",
+    "set11"
+   ],
+   "error": 0.16125685255318453,
+   "bias": 0.001964870422060324,
+   "coverage": 1.0,
+   "width": 1.4455817632402836,
+   "interval_score": 1.4455817632402836,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 2,
+   "model": "fleet",
+   "chosen": [
+    "set15",
+    "set4",
+    "set13",
+    "set11"
+   ],
+   "error": 0.2092710316923302,
+   "bias": -0.055033374403030036,
+   "coverage": 1.0,
+   "width": 1.4197080544148815,
+   "interval_score": 1.4197080544148815,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 2,
+   "model": "lives",
+   "chosen": [
+    "set15",
+    "set4",
+    "set13",
+    "set11"
+   ],
+   "error": 0.0825420802762192,
+   "bias": 0.02977988778593003,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 3,
+   "model": "own",
+   "chosen": [
+    "set4",
+    "set5",
+    "set15",
+    "set13"
+   ],
+   "error": 0.2086004720695334,
+   "bias": -0.12130167997055563,
+   "coverage": 1.0,
+   "width": 1.162797869466433,
+   "interval_score": 1.162797869466433,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 3,
+   "model": "fleet",
+   "chosen": [
+    "set4",
+    "set5",
+    "set15",
+    "set13"
+   ],
+   "error": 0.24304002800453448,
+   "bias": -0.13846003854727784,
+   "coverage": 0.8571428571428571,
+   "width": 1.1134842672638787,
+   "interval_score": 1.417376871304661,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 4,
+   "draw": 3,
+   "model": "lives",
+   "chosen": [
+    "set4",
+    "set5",
+    "set15",
+    "set13"
+   ],
+   "error": 0.23181916271040137,
+   "bias": -0.14506905481225724,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 0,
+   "model": "own",
+   "chosen": [
+    "set5",
+    "set3",
+    "set15",
+    "set12",
+    "set13",
+    "set2",
+    "set4",
+    "set11"
+   ],
+   "error": 0.16104597592113745,
+   "bias": 0.029530793988345693,
+   "coverage": 1.0,
+   "width": 1.7799746523959523,
+   "interval_score": 1.7799746523959523,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 0,
+   "model": "fleet",
+   "chosen": [
+    "set5",
+    "set3",
+    "set15",
+    "set12",
+    "set13",
+    "set2",
+    "set4",
+    "set11"
+   ],
+   "error": 0.21649242903198437,
+   "bias": 0.05676666680206643,
+   "coverage": 1.0,
+   "width": 1.8754901121575496,
+   "interval_score": 1.8754901121575496,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 0,
+   "model": "lives",
+   "chosen": [
+    "set5",
+    "set3",
+    "set15",
+    "set12",
+    "set13",
+    "set2",
+    "set4",
+    "set11"
+   ],
+   "error": 0.13206732844195082,
+   "bias": 0.07930513595166164,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 1,
+   "model": "own",
+   "chosen": [
+    "set3",
+    "set13",
+    "set4",
+    "set12",
+    "set11",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.17334862443022236,
+   "bias": 0.03841421326968868,
+   "coverage": 1.0,
+   "width": 1.8323096020654097,
+   "interval_score": 1.8323096020654097,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 1,
+   "model": "fleet",
+   "chosen": [
+    "set3",
+    "set13",
+    "set4",
+    "set12",
+    "set11",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.19964179391368783,
+   "bias": -0.047578559547744134,
+   "coverage": 1.0,
+   "width": 1.2532173011764522,
+   "interval_score": 1.2532173011764522,
+   "n": 7
+  },
+  {
+   "dataset": "matwi",
+   "tool": "set16",
+   "references": 8,
+   "draw": 1,
+   "model": "lives",
+   "chosen": [
+    "set3",
+    "set13",
+    "set4",
+    "set12",
+    "set11",
+    "set2",
+    "set5",
+    "set15"
+   ],
+   "error": 0.13206732844195082,
+   "bias": 0.07930513595166164,
+   "n": 7
+  }
+ ]
+}

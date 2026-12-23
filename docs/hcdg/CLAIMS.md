@@ -56,3 +56,12 @@ Starting point: handbook section 18. A claim moves to "supported" only with a ru
 | B1 to B4 are four cutting edges | Likely, not confirmed: photos of 7 tools, period of four; the paper is silent |
 | The edges of a tool wear at different rates | Not supported: a common rate is preferred; low power for spreads below 0.4 |
 | Uneven load at the spindle line goes with shorter life | Exploratory: rank correlation -0.61, p = 0.033, ten tools |
+
+### 2026-12-23, after step 11 (three datasets, measured wear)
+
+| Claim | Status |
+|---|---|
+| One wear model works across three milling datasets | Partly: beats the reference tools' lives on average at 2 and 4 references everywhere; gate H1 not passed |
+| Other datasets improve forecasts for a new one | Intervals: supported on Nonastreda and with 2 references on NASA. Error: supported on Nonastreda only |
+| Effects of cutting conditions transfer between datasets | Not supported: they help NASA and harm MATWI |
+| Sensor forecasts transfer between datasets | Not tested |

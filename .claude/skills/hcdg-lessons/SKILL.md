@@ -96,6 +96,10 @@ someone does.
     failing tool before building on it; this needs no scores.
 28. **A failed test means little without its power** (step 12, E3: 12% to 50%). Rule: simulate the test at the fitted settings before scoring.
 
+29. **A covariate that helps one dataset can harm the next** (step 11: cutting conditions, NASA against MATWI). Rule: report every shared effect
+    with and without it per dataset, and check whether the new dataset lies inside the range where the effect was learned.
+30. **A guard against underflow stopped valid forecasts** (step 11). Rule: keep the scale of a long product of likelihoods in logs from the start.
+
 ## Maintaining this file
 
 At the end of each step: add mistakes that were repeated or serious, correct entries that turned out wrong, and
