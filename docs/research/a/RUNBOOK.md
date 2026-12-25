@@ -38,6 +38,7 @@ RUN with --config configs/research/a/fixture.yaml:
 | 3. Job lists (needs committed code) | `--stage prepare --out <lists>` | `primary`, `secondary`, `tuning`, `interventions` as `.jsonl` |
 | 4. One row: fit, forecast, seal | `--stage resume --manifest <lists>/primary.jsonl --row 0 --device cuda --require-cuda` | `runs/<run_id>` |
 | 5. All rows that are not finished | the same without `--row`; `--minutes 60` starts no new row after an hour | |
+| 5b. The same on one computer, side by side | `<python> -B scripts/research/a/local_queue.py --manifests <lists>/primary.jsonl,<lists>/secondary.jsonl`: readers on the GPU, the rest in three processes on the processor | logs in `logs/queue`; a file `stop` there ends it after the running rows |
 | 6. Score, in a process of its own | `--stage score --manifest <lists>/primary.jsonl` | `runs/<run_id>/scores` |
 | 7. Tables | `--stage report --manifest <lists>/primary.jsonl,<lists>/secondary.jsonl` (separated by commas) | [results](results) |
 

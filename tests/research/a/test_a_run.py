@@ -158,3 +158,23 @@ def test_sealed_forecasts_follow_the_published_schema(finished):
     undocumented = {k for v in lines for k in v["point"]} - set(schema["properties"]["point"]["properties"])
     assert not undocumented
     assert violations(dict(lines[0], seed="17", extra=1), schema) == ["$: unknown extra", "$.seed: str is not ['integer']"]
+
+
+def test_the_local_queue_finishes_a_list_reports_failures_and_goes_on_where_it_stopped(tmp_path):
+    cli(tmp_path, "--stage", "prepare", "--dirty", "--out", tmp_path / "jobs")
+    jobs = tmp_path / "jobs/primary.jsonl"
+    rows = manifests.read_rows(jobs)
+    lock = tmp_path / "runs" / rows[1].run_id / "lock"  # as if another job had the second row
+    lock.parent.mkdir(parents=True)
+    lock.touch()
+
+    def queue():
+        env = dict(os.environ, P14_STATE=str(tmp_path), CUDA_VISIBLE_DEVICES="")
+        return subprocess.run([sys.executable, "-B", "scripts/research/a/local_queue.py", "--manifests", str(jobs), "--config", str(CONFIG), "--workers", "2", "--cpu-only"],
+                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
+    first = queue()
+    assert first.returncode == 1 and "2 rows to do" in first.stdout and "1 failed: ['primary[1]']" in first.stdout, first.stdout + first.stderr
+    lock.unlink()
+    second = queue()
+    assert second.returncode == 0 and "1 rows to do" in second.stdout and "finished; 0 failed" in second.stdout, second.stdout + second.stderr
+    assert all(manifests.get_status(tmp_path / "runs" / r.run_id)["status"] == "SUCCEEDED" for r in rows)
