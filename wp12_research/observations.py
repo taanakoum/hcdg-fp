@@ -4,7 +4,7 @@ Nothing here reads a label. A reading is one active view of one recording. Its p
 changes (200, 400, 800 s, um) beyond what present damage and context explain; both come from a frozen reader fitted on other tools.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import torch
@@ -50,13 +50,20 @@ class Events:
     meta: np.ndarray  # [E, 16], raw units, nan where unknown
     s: np.ndarray  # [G+1] ks at every position; position 0 is the start
     context: np.ndarray  # [contexts]
-    end_release: np.ndarray  # [G+1] release rank of the pass end at every position
+    end_release: np.ndarray  # [G+1] release rank of the pass end at every position, -1 where a recording merely starts
+    passes: np.ndarray  # [pass] position of every pass end
     unit: float = 1000.0  # exposure units per ks
 
     @property
     def early(self):
         """Whether each reading had arrived when the forecast of its own position was made."""
         return self.release <= self.end_release[self.at]
+
+    def without(self, sources):
+        """(the same tool with the readings of some sources never made, which readings were kept)."""
+        keep = ~np.isin(self.src, sources)
+        cut = {k: tuple(v for v, ok in zip(getattr(self, k), keep) if ok) for k in ("ids", "digests")}
+        return replace(self, **cut, **{k: getattr(self, k)[keep] for k in ("src", "begin", "at", "release", "place", "wall", "meta")}), keep
 
     def key(self, position):
         return tuple((self.ids[i], self.digests[i], int(self.release[i]), int(self.begin[i])) for i in np.flatnonzero(self.at == position))
@@ -68,9 +75,16 @@ def compile_events(prefix, sources, quality=None, context=(), per_ks=1000.0):
     if not clocks:
         raise ContractError(f"{prefix.query.asset.key} has no pass end by its first query")
     ends = [c.acquisition.origin.end for c in clocks]
-    s = np.array([0.0, *ends]) / per_ks
-    if (np.diff(s) < 0).any():
+    if (np.diff(ends) < 0).any():
         raise ContractError("pass ends are not in order")
+    s = [0.0, *ends]
+    passes = np.arange(1, len(s))
+    for t in sorted({r.acquisition.origin.start for r in prefix.active}):  # a recording may begin after an unrecorded gap
+        if min(abs(t - v) for v in s) > 1e-6:
+            i = sum(v < t for v in s)
+            s.insert(i, t)
+            passes = passes + (passes >= i)
+    s = np.array(s) / per_ks
     orders = sorted({r.release.order for r in (*prefix.records, *clocks)})
     rank = {o: i for i, o in enumerate(orders)}
     walls = {round(e, 9): c.acquisition.acquired_at for c, e in zip(clocks, ends)}
@@ -79,16 +93,17 @@ def compile_events(prefix, sources, quality=None, context=(), per_ks=1000.0):
     def position(value):
         i = int(np.argmin(np.abs(s - value / per_ks)))
         if abs(s[i] - value / per_ks) > 1e-6:
-            raise ContractError(f"an interval of {prefix.query.asset.key} does not start or end at a pass end")
+            raise ContractError(f"a recording of {prefix.query.asset.key} ends where no pass ends")
         return i
     rows, places = [], {}
     for r in prefix.active:
         a = r.acquisition
         at, begin = position(a.origin.end), position(a.origin.start)
         arrived = next((i for o, i in sorted(due.items()) if o >= r.release.order), len(clocks))  # first pass end that could use it
-        wall_age = None if a.acquired_at is None or arrived >= len(s) or walls.get(round(ends[arrived - 1], 9)) is None else max(0.0, walls[round(ends[arrived - 1], 9)] - a.acquired_at)
+        own = next(i + 1 for i, e in enumerate(ends) if abs(e - a.origin.end) < 1e-6)
+        wall_age = None if a.acquired_at is None or walls.get(round(ends[arrived - 1], 9)) is None else max(0.0, walls[round(ends[arrived - 1], 9)] - a.acquired_at)
         q = (quality or {}).get(r.event_id) or (a.quality.clipped_share, a.quality.missing_share, a.quality.blur, a.quality.saturated_share)
-        values = [np.log1p(a.origin.end - a.origin.start), max(0.0, ends[arrived - 1] - a.origin.end), wall_age, float(arrived - at)]
+        values = [np.log1p(a.origin.end - a.origin.start), max(0.0, ends[arrived - 1] - a.origin.end), wall_age, float(arrived - own)]
         meta = [np.nan if v is None else float(v) for v in values], [np.nan if v is None else float(v) for v in q]
         place = a.device or a.block
         rows.append(((at, rank[r.release.order], sources.index(a.modality), r.event_id),
@@ -100,7 +115,13 @@ def compile_events(prefix, sources, quality=None, context=(), per_ks=1000.0):
     return Events(prefix.query.asset.key, tuple(r[0][3] for r in rows), tuple(r[1]["digest"] for r in rows), col(lambda r: r[0][2], int), col(lambda r: r[1]["begin"], int),
                   col(lambda r: r[0][0], int), col(lambda r: r[0][1], int), col(lambda r: r[1]["place"], int), col(lambda r: r[1]["wall"], float),
                   np.array([r[1]["meta"] for r in rows], float).reshape(-1, len(META)), s, np.asarray(context, float),
-                  np.array([-1, *(rank[c.release.order] for c in clocks)]))
+                  _at(len(s), passes, [rank[c.release.order] for c in clocks]), passes)
+
+
+def _at(n, where, values):
+    out = np.full(n, -1)
+    out[where] = values
+    return out
 
 
 @dataclass
@@ -129,6 +150,9 @@ class Proxies:
     sd: np.ndarray  # [E, 4]
     vector: np.ndarray  # [E, D]
 
+    def take(self, i):
+        return Proxies(self.z[i], self.sd[i], self.vector[i])
+
 
 def build_timeline(events, proxies, h_minus=None, h_plus=None, grades=None, dtype=torch.float64, device="cpu", key=""):
     """Timeline of several tools. h_minus, h_plus: [T, E, width] per reading. grades: per tool {position: um} (training and measured regime only)."""
@@ -146,7 +170,7 @@ def build_timeline(events, proxies, h_minus=None, h_plus=None, grades=None, dtyp
     src, early = np.zeros((T, G, R), int), np.zeros((T, G, R), bool)
     begin = np.tile(np.arange(G)[None, :, None], (T, 1, R))
     y = np.full((T, G), np.nan)
-    width = 0 if h_minus is None else h_minus.shape[-1]
+    width = next((h.shape[-1] for h in (h_minus, h_plus) if h is not None), 0)
     lo = None if h_minus is None else torch.zeros(T, G, R, width, dtype=dtype, device=device)
     hi = None if h_plus is None else torch.zeros(T, G, 1, width, dtype=dtype, device=device)
     for t, (e, p) in enumerate(zip(events, proxies)):

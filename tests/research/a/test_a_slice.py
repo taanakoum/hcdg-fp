@@ -161,3 +161,23 @@ def test_sealed_forecasts_are_scored_by_code_that_never_saw_the_model(tmp_path):
         gain[effect] = paired(energy[False], energy[True])
     assert gain["positive"].improvement > 0.05 and gain["positive"].interval[0] > 0
     assert gain["null"].improvement < 0.03
+
+
+def test_a_recording_that_starts_inside_a_gap_gets_its_own_position(c):
+    """Two real force recordings begin after an unrecorded stretch and not at a pass end. The start must be on the timeline."""
+    import dataclasses
+
+    from p14_common.contracts import Interval
+    a = c.assets[2]
+    q = queries(c.records, a)
+    e = f"{a.key}/P8/force"
+    old = next(r for r in c.records if r.event_id == e).acquisition.origin
+    start = old.start + 30.0
+    moved = tuple(r if r.event_id != e else dataclasses.replace(r, acquisition=dataclasses.replace(r.acquisition, origin=Interval(start, old.end, old.unit))) for r in c.records)
+    plain, ev = (compile_events(visible_prefix(rec, c.links, q[-1], None, REGISTRY), SOURCE) for rec in (c.records, moved))
+    i = ev.ids.index(e)
+    assert len(ev.s) == len(plain.s) + 1 and abs(1000 * ev.s[ev.begin[i]] - start) < 1e-9 and abs(1000 * ev.s[ev.at[i]] - old.end) < 1e-9
+    assert np.allclose(1000 * ev.s[ev.passes], [v.exposure for v in q]) and ev.end_release[ev.begin[i]] == -1
+    assert len(plain.passes) == len(q) and (np.diff(plain.passes) == 1).all()
+    before = compile_events(visible_prefix(moved, c.links, q[5], None, REGISTRY), SOURCE)
+    assert len(before.s) == 7  # nobody knows yet that a recording will start there

@@ -99,7 +99,7 @@ class Layer(nn.Module):
 class EvidenceGraph(nn.Module):
     def __init__(self, sources, features, contexts=0, window=16, dropout=0.1, layers=2, shuffled=False):
         super().__init__()
-        self.sources, self.window, self.shuffled = sources, window, shuffled
+        self.sources, self.window, self.shuffled, self._kept = sources, window, shuffled, None
         # no normalisation at the entry: it would erase the common size of the inputs, and size is what wear shows
         self.enter = nn.Sequential(nn.Linear(features, WIDTH), nn.GELU(), nn.Linear(WIDTH, WIDTH))
         self.source = nn.Embedding(sources, WIDTH)
@@ -111,6 +111,17 @@ class EvidenceGraph(nn.Module):
         self.leave = nn.Sequential(nn.LayerNorm(3 * WIDTH), nn.Linear(3 * WIDTH, WIDTH))
 
     def prepare(self, events, meta, context, device):
+        """Neighbours, edges and their quality. What does not depend on a weight is kept while the same tools are asked for again."""
+        same = self._kept is not None and len(self._kept[0]) == len(events) and self._kept[1]["src"].device == device and all(a is b for a, b in zip(self._kept[0], events))
+        if not same:
+            self._kept = (list(events), self.neighbours(events, device))
+        return dict(self._kept[1], quality=F.logsigmoid(self.trust(meta))[..., 0],
+                    context=self.context(torch.cat([context, torch.ones_like(context[:, :1])], dim=-1) if context.shape[-1] else torch.ones(len(events), 1, device=device)))
+
+    def __getstate__(self):
+        return dict(super().__getstate__() if hasattr(super(), "__getstate__") else self.__dict__, _kept=None)
+
+    def neighbours(self, events, device):
         E = max(1, *(len(e.ids) for e in events))
         ok, rel, edge = (torch.as_tensor(v, device=device) for v in admissible(events, E))
         pad = lambda f, fill=0: torch.as_tensor(np.stack([np.concatenate([f(e), np.full(E - len(e.ids), fill)]) for e in events]), device=device)
@@ -127,9 +138,7 @@ class EvidenceGraph(nn.Module):
         n = w.sum(-1, keepdim=True)
         s = pad(lambda e: e.s[e.at]).float()
         length = pad(lambda e: e.s[e.at] - e.s[e.begin]).float()
-        return dict(E=E, inside=inside, rel=rel.long(), edge=edge, older=w / n.clamp_min(1), has_older=(n[..., 0] > 0), src=src, time=torch.stack([torch.log1p(s), 10 * length], dim=-1),
-                    quality=F.logsigmoid(self.trust(meta))[..., 0], context=self.context(torch.cat([context, torch.ones_like(context[:, :1])], dim=-1) if context.shape[-1] else
-                                                                                        torch.ones(len(events), 1, device=device)))
+        return dict(E=E, inside=inside, rel=rel.long(), edge=edge, older=w / n.clamp_min(1), has_older=(n[..., 0] > 0), src=src, time=torch.stack([torch.log1p(s), 10 * length], dim=-1))
 
     def forward(self, events, features, meta, context=None):
         """events: list of Events; features [T, E, F], meta [T, E, 16] padded with zeros. Returns (h_minus, h_plus) [T, E, 128]."""

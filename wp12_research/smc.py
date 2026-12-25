@@ -148,6 +148,7 @@ class Settings:
     rejuvenate: bool = False  # move the bias coordinates after resampling; for inference, not under gradients
     step_size: float = 0.4
     keep: str = "last"  # or "all": store a checkpoint after every position
+    trace: bool = False  # keep the state at every position, for whole trajectories
     grades: bool = False  # use raw wear readings as evidence (training references, measured regime)
     readings: bool = True
 
@@ -156,6 +157,7 @@ class Filter:
     def __init__(self, process, observation=None, proposal=None, settings=None, grade_sigma=None, baseline=None):
         self.process, self.obs, self.proposal, self.set = process, observation, proposal, settings or Settings()
         self.grade_sigma, self.baseline = grade_sigma, baseline
+        self.record = None  # a list here receives what the proposal is trained on
         if self.set.grades and grade_sigma is None:
             raise ValueError("readings of the wear itself need their error scale")
 
@@ -192,6 +194,10 @@ class Filter:
         for j in range(n):
             at, s = noise.at(position=g, step=j), s0 + d * j / n
             eps = None
+            if j == n - 1 and h is None and self.process.spec.kind != "static":
+                eps = at.at(what="tilt").normal(x.v.shape)
+            if j == n - 1 and self.record is not None:
+                self.record.append(dict(position=g, before=x.map(torch.Tensor.detach), eps=eps, d=d / n, total=d, moves=(d > 0)[:, 0]))
             if h is not None and j == n - 1:
                 shift, scale = self.proposal(h, x, d / n, d)
                 shift, scale = torch.where(use, shift, torch.zeros_like(shift)), torch.where(use, scale, torch.ones_like(scale))
@@ -267,10 +273,12 @@ class Filter:
             z = torch.where(torch.isfinite(z), z, torch.full_like(z, -1e8))
         lw = torch.where(z[:, None] > -1e7, lw - z[:, None], lw - torch.logsumexp(lw, dim=-1, keepdim=True))
         log_z = c.log_z + z
+        if self.record and self.record[-1]["position"] == g:
+            self.record[-1]["weights"] = torch.exp(self.combine(lw, log_z, quad, tl.tools)).detach()
         ess = torch.exp(-torch.logsumexp(2 * lw.detach(), dim=-1)) / lw.shape[-1]
         out.ess.append(ess.reshape(tl.tools, Q))
         path, ancestor, moves = (*c.path, x.W) if g else (x.W,), c.ancestor, c.moves
-        if self.set.rejuvenate:
+        if self.set.rejuvenate or self.set.trace:
             moves = (*moves, (g, x.W.detach(), x.v.detach()))
         low = ess < self.set.threshold
         out.resampled.append(low.reshape(tl.tools, Q))
@@ -343,3 +351,12 @@ def diagnostics(result):
     return dict(log_evidence=[float(v) for v in result.log_z], min_ess=float(ess.min()), mean_ess=float(ess.mean()), resampled=float(torch.stack(result.resampled).double().mean()),
                 distinct_ancestors=float((w.cpu() * distinct).sum(-1).min()), nodes_in_use=float((1 / (w ** 2).sum(-1)).min()),
                 accepted=float(np.mean(result.accepted)) if result.accepted else None, particles=int(c.logw.shape[1]), nodes=Q)
+
+
+def trajectories(result, n, noise):
+    """n equally weighted whole trajectories per tool: (W [T, n, G], v [T, n, G], u [T, n]). Needs `trace`."""
+    c, T = result.last, result.timeline.tools
+    lw = Filter.combine(c.logw, c.log_z, result.quadrature, T)
+    x, idx = pick(joined(c.x, T), lw, n, noise)
+    take = lambda t: torch.gather(t.reshape(T, -1), 1, idx)
+    return torch.stack([take(w) for _, w, _ in c.moves], -1), torch.stack([take(v) for *_, v in c.moves], -1), x.u
