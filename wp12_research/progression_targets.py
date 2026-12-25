@@ -1,0 +1,158 @@
+"""Targets for training and scoring: how much more wear was read later on, at the gaps that really occurred (V3.1, 3.1).
+
+Everything here is label side. Four outcomes stay apart: raw readings and their changes, the registered smoothed endpoint, the latent crossing
+of the limit, and an independently annotated onset (which no data set here has).
+"""
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from p14_common.contracts import ContractError, Outcome
+
+HORIZONS = (200.0, 400.0, 800.0)
+NAMES = ("200s", "400s", "800s")
+TOLERANCE = 75.0  # s
+
+
+@dataclass(frozen=True, eq=False)
+class Targets:
+    """Of one tool, per reading time k: the later reading chosen for each horizon."""
+    s: np.ndarray  # [n] s
+    wear: np.ndarray  # [n] um
+    index: np.ndarray  # [n, J], -1 where there is none
+    gap: np.ndarray  # [n, J] s, the real one
+    change: np.ndarray  # [n, J] um, later reading minus the one at k
+    reason: np.ndarray  # [n, J]: "", "record_ends" or "no_reading_in_window"
+
+
+def tolerance(h):
+    return min(0.20 * h, TOLERANCE)
+
+
+def windows(horizons=HORIZONS):
+    """The allowed gaps of each horizon. They must not overlap."""
+    w = [(h - tolerance(h), h + tolerance(h)) for h in horizons]
+    if any(a[1] >= b[0] for a, b in zip(w, w[1:])):
+        raise ContractError("the horizon windows overlap")
+    return w
+
+
+def choose(s, horizons=HORIZONS, allowed=None):
+    """[n, J] index of the nearest later reading inside each window, the earlier one on a tie; -1 where there is none.
+
+    allowed [n, n]: optional restriction of the pairs, for example the same block only.
+    """
+    s = np.asarray(s, float)
+    if (np.diff(s) < 0).any():
+        raise ContractError("reading times are not in order")
+    gap = s[None] - s[:, None]
+    out = np.full((len(s), len(horizons)), -1)
+    for j, h in enumerate(horizons):
+        off = np.abs(gap - h)
+        off = np.where((off <= tolerance(h) + 1e-9) & (gap > 0) & (True if allowed is None else allowed), np.round(off, 6), np.inf)
+        k = np.argmin(off, axis=1)  # the first minimum is the earlier reading
+        out[:, j] = np.where(np.isfinite(off[np.arange(len(s)), k]), k, -1)
+    return out
+
+
+def make(s, wear, blocks=None, horizons=HORIZONS):
+    s, wear = np.asarray(s, float), np.asarray(wear, float)
+    allowed = None if blocks is None else np.asarray(blocks)[None] == np.asarray(blocks)[:, None]
+    k = choose(s, horizons, allowed)
+    ok = k >= 0
+    gap, change = np.where(ok, s[k] - s[:, None], np.nan), np.where(ok, wear[k] - wear[:, None], np.nan)
+    ends = s[:, None] + np.array([h - tolerance(h) for h in horizons]) > s[-1]
+    return Targets(s, wear, k, gap, change, np.where(ok, "", np.where(ends, "record_ends", "no_reading_in_window")))
+
+
+def passes_ahead(s, wear, steps=(8, 16)):
+    """The older diagnostic: exactly 8 and 16 passes later."""
+    n = len(s)
+    k = np.arange(n)[:, None] + np.array(steps)
+    ok = k < n
+    k = np.where(ok, k, 0)
+    s, wear = np.asarray(s, float), np.asarray(wear, float)
+    return np.where(ok, k, -1), np.where(ok, s[k] - s[:, None], np.nan), np.where(ok, wear[k] - wear[:, None], np.nan)
+
+
+def support(targets, limit=110.0):
+    """Which horizons can be judged, and whether losing them has to do with wear: {tool: Targets} -> table."""
+    out = {}
+    for j, name in enumerate(NAMES):
+        rows = [(t.wear[i], t.index[i, j] >= 0, t.reason[i, j]) for t in targets.values() for i in range(len(t.s))]
+        wear, ok, why = np.array([r[0] for r in rows]), np.array([r[1] for r in rows]), np.array([r[2] for r in rows])
+        out[name] = dict(pairs=int(ok.sum()), readings=len(ok), tools=int(sum((t.index[:, j] >= 0).any() for t in targets.values())),
+                         record_ends=int((why == "record_ends").sum()), no_reading_in_window=int((why == "no_reading_in_window").sum()),
+                         wear_supported=round(float(wear[ok].mean()), 2), wear_lost=round(float(wear[~ok].mean()), 2) if (~ok).any() else None,
+                         supported_above_limit=round(float(ok[wear >= limit].mean()), 3) if (wear >= limit).any() else None,
+                         supported_below_limit=round(float(ok[wear < limit].mean()), 3))
+    return out
+
+
+def covariance(present, sigma):
+    """[J, J] covariance of the reading errors of the changes from one start; the start's error is shared. nan where a horizon is missing."""
+    J = len(present)
+    out = np.diag(np.full(J, sigma ** 2)) + sigma ** 2
+    out[~np.asarray(present)] = np.nan
+    out[:, ~np.asarray(present)] = np.nan
+    return out
+
+
+def outcomes(raw):
+    """Outcomes `wear_change` for the scorer from raw readings. raw: Outcomes of kind raw_wear with `at` in seconds."""
+    by = {}
+    for o in raw:
+        by.setdefault(o.asset, []).append(o)
+    out = {n: [] for n in NAMES}
+    for rows in by.values():
+        rows = sorted(rows, key=lambda o: o.at)
+        t = make([o.at for o in rows], [o.value for o in rows])
+        for i, o in enumerate(rows):
+            for j, n in enumerate(NAMES):
+                if t.index[i, j] >= 0:
+                    out[n].append(Outcome(o.query_id, o.asset, "wear_change", t.change[i, j], "um", definition=n, at=t.s[t.index[i, j]]))
+    return out
+
+
+def loader(load):
+    """An outcome loader that also knows `wear_change`, made from the loader of the raw readings."""
+    kept = {}
+
+    def get(kind, definition):
+        if kind != "wear_change":
+            return load(kind, definition)
+        if not kept:
+            kept.update(outcomes(load("raw_wear", "")))
+        return kept[definition]
+    return get
+
+
+def repeatability(s, wear, blocks):
+    """Spread of a reading, estimated from neighbouring passes: second differences of a curve that is straight over three passes.
+
+    There are no repeated readings of one state in these data. The value contains block effects and process noise and is an upper bound.
+    """
+    s, wear = np.asarray(s, float), np.asarray(wear, float)
+    a, b = np.diff(s)[:-1], np.diff(s)[1:]
+    w0, w2 = b / (a + b), a / (a + b)
+    d = wear[1:-1] - w0 * wear[:-2] - w2 * wear[2:]
+    return float(1.4826 * np.median(np.abs(d)) / np.sqrt(1 + np.median(w0 ** 2 + w2 ** 2)))
+
+
+def scale(targets, tools):
+    """Spread of the changes on the training tools, equal weight per tool: the fixed divisor of the path score."""
+    out = []
+    for j in range(len(HORIZONS)):
+        v = [np.nanstd(targets[t].change[:, j]) for t in tools if np.isfinite(targets[t].change[:, j]).sum() > 1]
+        out.append(max(1.0, float(np.mean(v))))
+    return tuple(out)
+
+
+def shift_by_block(t, blocks):
+    """Readings with each block's own mean offset removed, for the sensitivity analysis: offsets against a line through all passes."""
+    fit = np.polynomial.Polynomial.fit(t.s, t.wear, 3)
+    r, b = t.wear - fit(t.s), np.asarray(blocks)
+    off = {k: r[b == k].mean() for k in np.unique(b)}
+    m = np.mean(list(off.values()))
+    return replace(t, wear=t.wear - np.array([off[k] - m for k in b]))
