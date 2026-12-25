@@ -90,3 +90,30 @@ Diagnostics on the eight training tools of the split of fold 4. No forecast of a
 - The alignment and ranking terms act in the reader stage. In the forecast stage the encoders are frozen, so these terms have no gradient there. A run with all five terms and trainable final blocks is part of the GPU pilot.
 - The bridge has three parameters and is fitted on training tools whose wear process has seen them; only their readings are out of tool.
 - The gate of the mixture is fitted on forecasts of nested models that exclude the tool. The readings of that tool come from the cross-fitted reader, whose scale was calibrated on all training tools.
+
+## Additions of 25 December 2026, before any candidate was scored
+
+Found with the first fitted row (split of fold 4). The checks used the readings of its eight training tools and, for the numerics only, the
+sensor readings of the tool to forecast. No outcome of that tool was read and no score was computed. The row is discarded.
+
+1. **The filter collapsed.** One ancestor survived, and another random stream moved the median by up to 1,744 s. Every particle carried one
+   sampled value of the lasting error of each source, and that value could never change. The lasting error is now integrated out exactly
+   inside each particle, with statistics that are updated reading by reading. Regression test: on a biased source the log evidence of
+   repeated runs spread by 17.4 before and by 0.3 after ([test_a_bias.py](../../../tests/research/a/test_a_bias.py)).
+2. **The lasting error wanders.** Errors of consecutive readings of a tool correlate by 0.3 to 0.9, those of distant ones much less. A
+   constant error made the 200, 400 and 800 s readings far too confident. The error now fades with cutting time, with one rate for the wear
+   reading and one for the rate readings of each source, learned with the law.
+3. **The lasting error enters linearly.** It no longer feeds the network of the law: only then is the integral exact.
+4. **Cells instead of nodes.** The persistent rate is covered by equal cells of its prior, with particles spread inside each cell. Fifteen
+   Gauss-Hermite nodes, the reference named in the specification, are 0.8 off in log evidence on a test case where 61 nodes and 15 cells
+   agree. Nodes remain available as the reference.
+5. **E1b, a further secondary comparison:** the last two encoder blocks trained with the whole objective, low rank 4, 8 and 16 or in full
+   (`joint_lora_4`, `joint_lora_8`, `joint_lora_16`, `joint_blocks`), against `joint_frozen`: the same steps with frozen blocks. Refuted if
+   `joint_frozen` does as well.
+6. **Rate readings are relative to a reader's own training tools.** A reader fitted without a fast tool has seen slower tools on average.
+   Its rate readings were therefore too low exactly for the fast tools: between the training tools they correlated with the true residual
+   change by -0.3 to -0.7 for every source, while the correlation within a tool was 0 to +0.25. The law learned negative slopes from this,
+   a rule that cannot hold for a new tool. Every reader now predicts deviations from the mean of the tools it is fitted on. Regression
+   test: readings without content correlated by -0.67 before the change ([test_a_readers.py](../../../tests/research/a/test_a_readers.py)).
+7. **Steps of the law:** at most 400 instead of 200, still stopped by training tools left out. Learning rates 0.002 and 0.005 were compared
+   on training tools; 0.002 stays (best held-out value 0.29 against 0.43 per reading, lower is better).

@@ -209,7 +209,7 @@ def joint_part(args):
     rd, reader = d.fitted_reader, m.parts.reader
     names = readers.NeuralSettings.__dataclass_fields__
     ns = readers.NeuralSettings(**{k: v for k, v in tr.configure(c["settings"])["reader"].items() if k in names})
-    losses, body = readers.Losses(rows, ns, reader.center, reader.spread, np.asarray(reader.width), GPU), {}
+    losses, body = readers.Losses(rows, ns, reader.center, reader.spread, np.asarray(reader.width), GPU, readers.scales(rows, np.ones(len(rows.ids), bool))[3]), {}
     prox = [Proxies(*(rd[k][e.asset] for k in ("z", "sd", "vector"))) for e in d.events]
     for mode, rank in (("frozen", 0), ("lora", 4), ("lora", 8), ("lora", 16), ("blocks", 0)):
         torch.manual_seed(0)

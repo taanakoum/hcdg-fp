@@ -102,7 +102,7 @@ def step(started, **weights):
     d, s = first.data, small["joint"] | dict(landmarks=12) | weights
     rows, _, _, baseline, _ = tr.prepared(d, small["reader"])
     names = readers.NeuralSettings.__dataclass_fields__
-    losses = readers.Losses(rows, readers.NeuralSettings(**{k: v for k, v in small["reader"].items() if k in names}), 40.0, 20.0, np.full(3, 8.0), "cpu")
+    losses = readers.Losses(rows, readers.NeuralSettings(**{k: v for k, v in small["reader"].items() if k in names}), 40.0, 20.0, np.full(3, 8.0), "cpu", np.zeros(3))
     torch.manual_seed(0)
     tails = {"tool_photo": joint.Tail("dinov2", "lora", 2)}
     with torch.no_grad():

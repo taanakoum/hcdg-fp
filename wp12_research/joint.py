@@ -350,16 +350,11 @@ def fit(data, prox, first, rd, reader_settings, s, seed):
     routes = {n: prepare.ROUTES[n] for n in old.encoder.sources if n in data.store.keys}
     names = {f for f in readers.NeuralSettings.__dataclass_fields__}
     ns = readers.NeuralSettings(**{k: v for k, v in reader_settings.items() if k in names})
-    widths = lambda use: np.array([max(1.0, np.nanstd(rows.residual[use][:, j])) for j in range(3)])
 
     def copies(tools, k):
         """Heads trained as in the reader stage on these tools, and untouched tails."""
-        use = np.isin(rows.tool, tools)
-        w = readers._equal(rows.tool[use])
-        ok = np.isfinite(rows.level[use])
-        c = float(np.average(rows.level[use][ok], weights=w[ok]))
-        sp = float(np.sqrt(np.average((rows.level[use][ok] - c) ** 2, weights=w[ok])))
-        losses = readers.Losses(rows, ns, c, sp, widths(use), device)
+        c, sp, wd, base = readers.scales(rows, np.isin(rows.tool, tools))
+        losses = readers.Losses(rows, ns, c, sp, wd, device, base)
         enc = copy.deepcopy(old.describer).requires_grad_(True).to(device)
         readers.supervised(enc, readers.Tensors(rows, data.store, data.sources, device), losses, tools, None, ns, np.random.default_rng([seed, 3 if k is None else 2, k or 0]), rd["report"]["epochs"])
         tails = {n: Tail(r, s["mode"], s["rank"], device) for n, r in routes.items()}

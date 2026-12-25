@@ -56,7 +56,7 @@ SCHEMA = dict(
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, dynamics=3, reader=1, law=4, forecast=2, proposal=2, bridge=2, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
+VERSION = dict(static=1, dynamics=3, reader=2, law=4, forecast=2, proposal=2, bridge=2, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
 
 
 def identity(config):

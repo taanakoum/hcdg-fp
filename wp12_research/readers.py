@@ -4,6 +4,9 @@ Two readers share one interface, reader(events, tokens) -> (raw [E, 4], vector [
     RidgeReader    closed form; the compact control and the source of the cross-fitted damage behind the change baseline
     NeuralReader   the event encoder with its heads, after self-supervision
 Predictions for training tools always come from models that have not seen the tool.
+
+Residual changes are predicted relative to the mean of the tools that a model is fitted on. With that mean left in, a reading without any
+content is low exactly for the tools that wear fast, because their absence lowers the mean (tests/research/a/test_a_readers.py).
 """
 
 import copy
@@ -40,6 +43,19 @@ class Rows:
     def take(self, i):
         f = lambda v: v[i] if isinstance(v, np.ndarray) else v
         return Rows([self.ids[k] for k in np.arange(len(self.ids))[i]], *(f(getattr(self, k)) for k in ("src", "tool", "position", "s", "meta", "level", "change", "gap", "block", "phase", "sigma", "residual")))
+
+
+def scales(rows, use):
+    """(centre and spread of the wear, width [3] and mean [3] of the residual changes) of the rows `use`; every tool has equal weight."""
+    tool, ok = rows.tool[use], np.isfinite(rows.level[use])
+    w, y = _equal(tool), rows.level[use]
+    c = np.average(y[ok], weights=w[ok])
+    spread = np.sqrt(np.average((y[ok] - c) ** 2, weights=w[ok]))
+    if rows.residual is None:
+        return float(c), float(spread), np.ones(3), np.zeros(3)
+    r = rows.residual[use]
+    base = [np.average(r[m, j], weights=_equal(tool[m])) if m.any() else 0.0 for j in range(3) for m in [np.isfinite(r[:, j])]]
+    return float(c), float(spread), np.array([max(1.0, np.nanstd(r[:, j])) if np.isfinite(r[:, j]).any() else 1.0 for j in range(3)]), np.array(base)
 
 
 # ridge
@@ -100,6 +116,7 @@ class RidgeReader:
         for k, (i, x) in X.items():
             Y = np.column_stack([rows.level[i], np.full((len(i), 3), np.nan) if rows.residual is None else rows.residual[i]])
             self.models[k] = Ridge().fit(x, Y, rows.tool[i])
+            self.models[k].center[1:] = 0.0
         return self
 
     def predict(self, X, n):
@@ -249,12 +266,12 @@ def pretrain(encoder, data, tools, s, rng):
 
 
 class Losses:
-    """The supervised terms on one batch. center, spread: level scale; width: scale of the residual changes, both from the fit tools."""
+    """The supervised terms on one batch. center, spread: level scale; width, base: scale and mean of the residual changes (see `scales`)."""
 
-    def __init__(self, rows, s, center, spread, width, device):
+    def __init__(self, rows, s, center, spread, width, device, base):
         self.rows, self.s, self.center, self.spread, self.width, self.device = rows, s, center, spread, width, device
         t = lambda v, d=torch.float32: torch.as_tensor(np.nan_to_num(v), dtype=d, device=device)
-        self.level, self.change = t(rows.level), t(np.full((len(rows.ids), 3), np.nan) if rows.residual is None else rows.residual)
+        self.level, self.change = t(rows.level), t(np.full((len(rows.ids), 3), np.nan) if rows.residual is None else rows.residual - base)
         self.has_level = torch.as_tensor(np.isfinite(rows.level), device=device)
         self.has_change = torch.as_tensor(np.isfinite(rows.residual) if rows.residual is not None else np.zeros((len(rows.ids), 3), bool), device=device)
         self.tool, self.block, self.phase = t(rows.tool, torch.long), t(rows.block, torch.long), t(rows.phase, torch.long)
@@ -461,18 +478,14 @@ def fit_neural(rows, store, sources, widths, groups, s, seed, device):
     report = dict(pretrain=pretrain(encoder, data, tools, s, rng) if s.pretrain_epochs else [], folds=[])
     describer = copy.deepcopy(encoder).eval().requires_grad_(False)
 
-    def scales(use):
-        w = _equal(rows.tool[use])
-        ok = np.isfinite(rows.level[use])
-        c = np.average(rows.level[use][ok], weights=w[ok])
-        sp = np.sqrt(np.average((rows.level[use][ok] - c) ** 2, weights=w[ok]))
-        wd = np.array([max(1.0, np.nanstd(rows.residual[use][:, j])) for j in range(3)]) if rows.residual is not None else np.ones(3)
-        return float(c), float(sp), wd
+    def losses_of(use):
+        c, sp, wd, base = scales(rows, use)
+        return Losses(rows, s, c, sp, wd, device, base)
     raw, runs = np.full((len(rows.ids), 4), np.nan), []
     for k, g in enumerate(groups):
         held, fit = np.flatnonzero(np.isin(rows.tool, g)), np.array([t for t in tools if t not in g])
         m = copy.deepcopy(describer).requires_grad_(True)
-        losses = Losses(rows, s, *scales(~np.isin(rows.tool, g)), device)
+        losses = losses_of(~np.isin(rows.tool, g))
         p, watch, info = supervised(m, data, losses, fit, held, s, np.random.default_rng([seed, 2, k]))
         runs.append((held, p, int(np.argmin(watch))))
         report["folds"].append(dict(held=[int(t) for t in g], best=int(np.argmin(watch)), watch=np.round(watch, 4).tolist(), **info))
@@ -481,8 +494,8 @@ def fit_neural(rows, store, sources, widths, groups, s, seed, device):
         raw[held] = p[min(int(np.median(others)), len(p) - 1)]
     epochs = int(np.median([b for *_, b in runs])) + 1
     m = copy.deepcopy(describer).requires_grad_(True)
-    c, sp, wd = scales(np.ones(len(rows.ids), bool))
-    *_, info = supervised(m, data, Losses(rows, s, c, sp, wd, device), tools, None, s, np.random.default_rng([seed, 3]), epochs)
+    losses = losses_of(np.ones(len(rows.ids), bool))
+    *_, info = supervised(m, data, losses, tools, None, s, np.random.default_rng([seed, 3]), epochs)
     report |= dict(epochs=epochs, final=info)
-    reader = NeuralReader(m.eval().requires_grad_(False), describer, sources.names, None, c, sp, wd, s.rate)
+    reader = NeuralReader(m.eval().requires_grad_(False), describer, sources.names, None, losses.center, losses.spread, losses.width, s.rate)
     return raw, reader, vectors(describer, data), report
