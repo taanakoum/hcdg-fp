@@ -131,8 +131,9 @@ class ObservationModel(nn.Module):
         return torch.where((count > 0)[:, None], log_t(e, low, count, self.nu), torch.zeros_like(x.W))
 
     def penalty(self):
-        """Weak priors in units of the fixed scale: slopes near one, small network, bias loadings and spreads of ordinary size."""
-        out = ((self.slope - 1) ** 2).sum() / (2 * 0.3 ** 2) + (self.load ** 2).sum() / 2 + 0.05 * sum((p ** 2).sum() for p in (self.w1, self.w2)) / self.w1.shape[2]
+        """Weak priors in units of the fixed scale: a level reading follows the wear, a rate reading says nothing until the data show that it
+        does, a small network, bias loadings and spreads of ordinary size."""
+        out = ((self.slope[:, 0] - 1) ** 2).sum() / (2 * 0.3 ** 2) + (self.slope[:, 1:] ** 2).sum() / (2 * 0.5 ** 2) + (self.load ** 2).sum() / 2 + 0.05 * sum((p ** 2).sum() for p in (self.w1, self.w2)) / self.w1.shape[2]
         out = out + 2.0 * ((self.w3 ** 2).sum() + (self.b3 ** 2).sum()) + ((self.raw_diag - math.log(math.expm1(0.4))) ** 2).sum() / (2 * 1.0 ** 2)
         if self.rank:
             out = out + 2.0 * ((self.up ** 2).sum() + (self.spread ** 2).sum())

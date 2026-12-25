@@ -1,0 +1,488 @@
+"""From frozen tokens to raw proxies, on training tools only (V3.1, 3.2 and stage 1 of 4.2).
+
+Two readers share one interface, reader(events, tokens) -> (raw [E, 4], vector [E, D]):
+    RidgeReader    closed form; the compact control and the source of the cross-fitted damage behind the change baseline
+    NeuralReader   the event encoder with its heads, after self-supervision
+Predictions for training tools always come from models that have not seen the tool.
+"""
+
+import copy
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+
+from . import encoders as en
+from . import matches
+from .conditional_innovations import log_t, submatrix_cholesky
+from .observations import _equal
+
+
+@dataclass
+class Rows:
+    """Every reading of the training tools with its targets, in one order. Label side: never leaves the training code."""
+    ids: list
+    src: np.ndarray  # [n]
+    tool: np.ndarray  # [n] index of the tool
+    position: np.ndarray  # [n] pass at which the reading was made
+    s: np.ndarray  # [n] ks
+    meta: np.ndarray  # [n, 16] scaled
+    level: np.ndarray  # [n] um, nan where the pass has no reading of the wear
+    change: np.ndarray  # [n, 3] um, later reading minus this one
+    gap: np.ndarray  # [n, 3] ks
+    block: np.ndarray  # [n], -1 unknown
+    phase: np.ndarray  # [n] third of the training exposures
+    sigma: float  # scale of a wear reading, um
+    residual: np.ndarray = None  # [n, 3] change beyond the baseline of present damage and exposure
+
+    def take(self, i):
+        f = lambda v: v[i] if isinstance(v, np.ndarray) else v
+        return Rows([self.ids[k] for k in np.arange(len(self.ids))[i]], *(f(getattr(self, k)) for k in ("src", "tool", "position", "s", "meta", "level", "change", "gap", "block", "phase", "sigma", "residual")))
+
+
+# ridge
+
+def flat(tokens):
+    """Fixed summary of one reading: mean token, spread over the tokens, and the figures in physical units."""
+    x, ok = np.asarray(tokens["tokens"], np.float32), np.asarray(tokens["valid"], bool)
+    x = x[ok] if ok.any() else np.zeros((1, x.shape[1]), np.float32)
+    out = [x.mean(0), x.std(0)]
+    if "series" in tokens:
+        out.append(np.nan_to_num(np.asarray(tokens["series"], np.float32)))
+    if "numbers" in tokens:
+        out.append(np.asarray(tokens["numbers"], np.float32)[:, 0])
+    return np.concatenate(out)
+
+
+class Ridge:
+    """Several targets on the same standardised inputs; the penalty is chosen on training tools that are left out."""
+    ALPHAS = tuple(np.geomspace(1e-3, 1e2, 11))
+
+    def fit(self, X, Y, tool):
+        self.mean, self.sd = X.mean(0), np.maximum(X.std(0), 1e-6)
+        Z = (X - self.mean) / self.sd / math.sqrt(X.shape[1])
+        self.weights, self.center, self.alpha = np.zeros((X.shape[1], Y.shape[1])), np.zeros(Y.shape[1]), np.full(Y.shape[1], np.nan)
+        for j in range(Y.shape[1]):
+            ok = np.isfinite(Y[:, j])
+            if ok.sum() < 8 or len(np.unique(tool[ok])) < 3:
+                continue
+            z, y, t = Z[ok], Y[ok, j], tool[ok]
+            K, loss, names = z @ z.T, np.zeros(len(self.ALPHAS)), np.unique(t)
+            for out in np.array_split(names, min(4, len(names))):  # whole tools are left out, two at a time where there are eight
+                a, b = ~np.isin(t, out), np.isin(t, out)
+                w = _equal(t[a]) * a.sum()
+                c, r = np.average(y[a], weights=w), np.sqrt(w)
+                value, vec = np.linalg.eigh(K[np.ix_(a, a)] * r[:, None] * r[None])
+                half, goal = (K[np.ix_(b, a)] * r) @ vec, vec.T @ (r * (y[a] - c))
+                fold = 1 / np.bincount(np.searchsorted(names, t[b]), minlength=len(names))[np.searchsorted(names, t[b])]
+                for i, alpha in enumerate(self.ALPHAS):
+                    loss[i] += fold @ (half @ (goal / (np.maximum(value, 0) + alpha)) + c - y[b]) ** 2
+            self.alpha[j] = self.ALPHAS[int(np.argmin(loss))]
+            w = _equal(t) * len(t)
+            self.center[j] = np.average(y, weights=w)
+            self.weights[:, j] = z.T @ np.linalg.solve(K + self.alpha[j] * np.diag(1 / w), y - self.center[j])
+        return self
+
+    def __call__(self, X):
+        out = (X - self.mean) / self.sd / math.sqrt(X.shape[1]) @ self.weights + self.center
+        return np.where(np.isfinite(self.alpha), out, np.nan)
+
+
+@dataclass
+class RidgeReader:
+    sources: tuple
+    models: dict = field(default_factory=dict)
+
+    def fit(self, rows, X):
+        """X: {source index: (row numbers, features)}."""
+        for k, (i, x) in X.items():
+            Y = np.column_stack([rows.level[i], np.full((len(i), 3), np.nan) if rows.residual is None else rows.residual[i]])
+            self.models[k] = Ridge().fit(x, Y, rows.tool[i])
+        return self
+
+    def predict(self, X, n):
+        raw = np.full((n, 4), np.nan)
+        for k, (i, x) in X.items():
+            if k in self.models and len(i):
+                raw[i] = self.models[k](x)
+        return raw
+
+    def __call__(self, events, tokens):
+        X = {k: (i, np.stack([flat(tokens[events.ids[j]]) for j in i])) for k in np.unique(events.src) for i in [np.flatnonzero(events.src == k)]}
+        return self.predict(X, len(events.ids)), np.zeros((len(events.ids), 0), np.float32)
+
+
+def crossfit(rows, X, groups, sources):
+    """Out-of-tool predictions of a ridge reader and the reader fitted on all. groups: list of lists of tool indices."""
+    raw = np.full((len(rows.ids), 4), np.nan)
+    for g in groups:
+        a, b = ~np.isin(rows.tool, g), np.isin(rows.tool, g)
+        cut = lambda keep: {k: (i[keep[i]], x[keep[i]]) for k, (i, x) in X.items()}
+        raw[b] = RidgeReader(sources).fit(rows, cut(a)).predict(cut(b), len(rows.ids))[b]
+    return raw, RidgeReader(sources).fit(rows, X)
+
+
+def damage_estimate(rows, raw):
+    """One out-of-tool damage estimate per reading: the mean over the sources of its pass, weighted by their out-of-tool precision."""
+    precision = {}
+    for k in np.unique(rows.src):
+        i = (rows.src == k) & np.isfinite(raw[:, 0]) & np.isfinite(rows.level)
+        precision[k] = 1 / np.average((raw[i, 0] - rows.level[i]) ** 2, weights=_equal(rows.tool[i])) if i.sum() > 5 else 0.0
+    w = np.array([precision[k] for k in rows.src]) * np.isfinite(raw[:, 0])
+    key = rows.tool * 100000 + rows.position
+    _, i = np.unique(key, return_inverse=True)
+    top = np.bincount(i, w)
+    return np.where(top[i] > 0, np.bincount(i, w * np.nan_to_num(raw[:, 0]))[i] / np.maximum(top[i], 1e-12), np.nan)
+
+
+# neural
+
+class Tensors:
+    """Token batches of the training rows, source by source."""
+
+    def __init__(self, rows, store, sources, device):
+        self.rows, self.store, self.sources, self.device = rows, store, sources, device
+        self.at, self.kept, self.slot = {}, {}, np.zeros(len(rows.ids), int)
+        for k in np.unique(rows.src):  # everything once on the device, tokens in half precision
+            i = np.flatnonzero(rows.src == k)
+            items = [store[rows.ids[j]] for j in i]
+            self.slot[i] = np.arange(len(i))
+            put = lambda name, t: torch.as_tensor(np.stack([v[name] for v in items]).astype(t), device=device)
+            self.kept[k] = (put("tokens", np.float16), put("valid", bool), torch.as_tensor(rows.meta[i], dtype=torch.float32, device=device),
+                            put("numbers", np.float32) if "numbers" in items[0] else None)
+        for i, (k, t, p) in enumerate(zip(rows.src, rows.tool, rows.position)):
+            self.at.setdefault((int(t), int(p)), []).append(i)
+
+    def batch(self, index):
+        """{source: (row numbers, tokens, valid, meta, numbers)} of the given rows."""
+        out = {}
+        for k in np.unique(self.rows.src[index]):
+            i = index[self.rows.src[index] == k]
+            x, ok, meta, num = (None if v is None else v[torch.as_tensor(self.slot[i], device=self.device)] for v in self.kept[k])
+            out[self.sources.names[k]] = (i, x.float(), ok, meta, num)
+        return out
+
+    def landmarks(self, tools, rng, per_batch=4, passes=8):
+        """Batches of 4 tools x 8 passes until every pass of the given tools has been drawn about once."""
+        by = {t: [p for (a, p) in self.at if a == t] for t in tools}
+        n = max(1, round(sum(map(len, by.values())) / (per_batch * passes)))
+        for _ in range(n):
+            pick = rng.choice(tools, min(per_batch, len(tools)), replace=False)
+            yield np.array(sorted(i for t in pick for p in rng.choice(by[t], min(passes, len(by[t])), replace=False) for i in self.at[(t, p)]))
+
+
+@dataclass
+class NeuralSettings:
+    pretrain_epochs: int = 20
+    epochs: int = 60
+    warmup: int = 5
+    patience: int = 10
+    lr: float = 3e-4
+    weight_decay: float = 1e-3
+    clip: float = 1.0
+    align: str = "conditional"  # or "unconditional", "off"
+    align_weight: float = 0.1
+    rate: bool = True  # train the progression head
+    rank_weight: float = 0.1
+    nuisance_weight: float = 0.01
+    proxy_weight: float = 0.5  # weight of the change density beside the level density
+    tolerance: float = 10.0
+    corruption: float = 0.05
+
+
+def _lr(k, total, warmup):
+    return (k + 1) / warmup if k < warmup else 0.5 * (1 + math.cos(math.pi * (k - warmup) / max(1, total - warmup)))
+
+
+def pretrain(encoder, data, tools, s, rng):
+    """Masked tokens, matching views of one pass, and the next pass of the same source. Uses no label. Returns the loss history."""
+    teacher, opt = en.Teacher(encoder), torch.optim.AdamW(encoder.parameters(), lr=s.lr, weight_decay=s.weight_decay)
+    following = {(int(t), int(k), int(p)): i for i, (t, k, p) in enumerate(zip(data.rows.tool, data.rows.src, data.rows.position))}
+    history, first = [], None
+    for e in range(s.pretrain_epochs):
+        for g in opt.param_groups:
+            g["lr"] = s.lr * _lr(e, s.pretrain_epochs, s.warmup)
+        total = []
+        for index in data.landmarks(tools, rng):
+            masked, shared, nxt = [], {}, []
+            for name, (i, x, ok, meta, num) in data.batch(index).items():
+                kind = encoder.kinds[name]
+                side = math.isqrt(ok.shape[1])
+                hidden = en.hide_blocks(kind, ok, rng, (side, side) if kind == "image" else None)
+                gone = torch.as_tensor(rng.random(len(i)) < 0.2, device=ok.device)  # the whole reading is hidden
+                masked.append(en.masked_loss(encoder, teacher, name, x, ok, meta, num, torch.where(gone[:, None], ok, hidden)))
+                full = ok if num is None else torch.cat([ok, num.abs().sum(-1) > 0], 1)
+                v = encoder.vector(name, encoder.project(name, x, num), full, meta)
+                shared[name] = (i, v)
+                k = data.sources.index(name)
+                j = [following.get((int(data.rows.tool[a]), k, int(data.rows.position[a]) + 1), -1) for a in i]
+                have = np.flatnonzero(np.array(j) >= 0)
+                if len(have):
+                    with torch.no_grad():
+                        _, x2, ok2, m2, n2 = data.batch(np.array(j)[have])[name]
+                        goal = teacher.net.vector(name, teacher.net.project(name, x2, n2), ok2 if n2 is None else torch.cat([ok2, n2.abs().sum(-1) > 0], 1), m2)[:, :en.SHARED]
+                    nxt.append(F.mse_loss(encoder.next(v[have]), goal))
+            pairs, names = [], list(shared)
+            place = lambda n: {(int(data.rows.tool[a]), int(data.rows.position[a])): r for r, a in enumerate(shared[n][0])}
+            for a in range(len(names)):
+                for b in range(a + 1, len(names)):
+                    if encoder.kinds[names[a]] == encoder.kinds[names[b]] == "text":
+                        continue
+                    pa, pb = place(names[a]), place(names[b])
+                    both = sorted(set(pa) & set(pb))
+                    if len(both) > 1:
+                        pairs.append(en.pair_loss(shared[names[a]][1][[pa[c] for c in both], :en.SHARED], shared[names[b]][1][[pb[c] for c in both], :en.SHARED]))
+            parts = [torch.stack(v).mean() if v else torch.zeros((), device=data.device) for v in (masked, pairs, nxt)]
+            if first is None:
+                first = [max(float(v.detach()), 1e-4) for v in parts]
+            loss = parts[0] / first[0] + 0.5 * parts[1] / first[1] + 0.5 * parts[2] / first[2]
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(encoder.parameters(), s.clip)
+            opt.step()
+            teacher.follow(encoder)
+            total.append([float(v.detach()) for v in parts])
+        history.append(np.mean(total, axis=0).round(4).tolist())
+    return history
+
+
+class Losses:
+    """The supervised terms on one batch. center, spread: level scale; width: scale of the residual changes, both from the fit tools."""
+
+    def __init__(self, rows, s, center, spread, width, device):
+        self.rows, self.s, self.center, self.spread, self.width, self.device = rows, s, center, spread, width, device
+        t = lambda v, d=torch.float32: torch.as_tensor(np.nan_to_num(v), dtype=d, device=device)
+        self.level, self.change = t(rows.level), t(np.full((len(rows.ids), 3), np.nan) if rows.residual is None else rows.residual)
+        self.has_level = torch.as_tensor(np.isfinite(rows.level), device=device)
+        self.has_change = torch.as_tensor(np.isfinite(rows.residual) if rows.residual is not None else np.zeros((len(rows.ids), 3), bool), device=device)
+        self.tool, self.block, self.phase = t(rows.tool, torch.long), t(rows.block, torch.long), t(rows.phase, torch.long)
+
+    def tool_mean(self, each, i):
+        names = torch.unique(self.tool[i])
+        return torch.stack([each[self.tool[i] == t].mean() for t in names]).mean()
+
+    def level_nll(self, out, i):
+        ok = self.has_level[i]
+        if not bool(ok.any()):
+            return out["level"].sum() * 0
+        sd = torch.sqrt((self.spread * torch.exp(out["level_log_sd"])) ** 2 + self.rows.sigma ** 2)
+        e = (self.level[i] - self.center - self.spread * out["level"]) / sd
+        each = 3.0 * torch.log1p(e ** 2 / 5) + torch.log(sd)
+        return self.tool_mean(each[ok], i[ok])
+
+    def change_nll(self, out, i):
+        """Joint density of the residual changes; the error of the reading at the start is shared by all horizons."""
+        ok = self.has_change[i]
+        some = ok.any(1)
+        if not bool(some.any()):
+            return out["change"].sum() * 0
+        i, ok = i[some], ok[some]
+        w = torch.as_tensor(self.width, dtype=torch.float32, device=self.device)
+        S = torch.diag_embed((w * torch.exp(out["change_log_sd"][some])) ** 2) + self.rows.sigma ** 2 * (torch.eye(3, device=self.device) + 1)
+        low, _ = submatrix_cholesky(S.double(), ok)
+        e = torch.where(ok, self.change[i] - w * out["change"][some], torch.zeros_like(self.change[i])).double()
+        return -self.tool_mean(log_t(e[:, None], low, ok.sum(1), 5.0)[:, 0] / ok.sum(1), i).float()
+
+    def alignment(self, parts):
+        """Damage vectors of all sources of the batch against each other, at matched wear across tools."""
+        d = torch.cat([o["damage"] for _, o in parts])
+        i = torch.cat([k for k, _ in parts])
+        ok = self.has_level[i]
+        d, i = d[ok], i[ok]
+        n = i.cpu().numpy()
+        same = np.ones(len(n))
+        if self.s.align == "unconditional":  # control: any two readings of different tools attract, whatever their wear
+            t = self.rows.tool[n]
+            pos = (t[:, None] != t[None]).astype(float) * (np.random.default_rng(len(n)).random((len(n), len(n))) < 0.2)
+            pos, neg = np.maximum(pos, pos.T), (t[:, None] != t[None])
+            neg = neg & (pos == 0)
+        else:
+            pos, neg, _ = matches.affinity(self.rows.level[n], self.rows.tool[n], same, same, 0.0, self.s.tolerance)
+        return matches.contrastive(d, torch.as_tensor(pos, dtype=torch.float32, device=self.device), torch.as_tensor(neg, device=self.device), self.tool[i])[0]
+
+    def ranking(self, parts):
+        """Order of the 400 s changes between tools at the same damage, where the readings can tell them apart."""
+        rate, i = torch.cat([o["change"][:, 1] for _, o in parts]) * float(self.width[1]), torch.cat([k for k, _ in parts])
+        ok = self.has_change[i, 1] & self.has_level[i]
+        rate, i = rate[ok], i[ok]
+        if len(i) < 2:
+            return rate.sum() * 0
+        n = i.cpu().numpy()
+        one = np.ones(len(n))
+        pos = matches.affinity(self.rows.level[n], self.rows.tool[n], one, one, 0.0, self.s.tolerance)[0]
+        sd = torch.full((len(i),), math.sqrt(2) * self.rows.sigma, device=self.device)
+        return matches.ranking(rate, self.change[i, 1], sd, torch.as_tensor(pos, device=self.device), self.tool[i], float(self.width[1]))[0]
+
+    def nuisance(self, out, i, corrupted):
+        loss = F.binary_cross_entropy_with_logits(out["corrupt"], corrupted.float()) + F.cross_entropy(out["phase"], self.phase[i])
+        known = self.block[i] >= 0
+        if bool(known.any()):
+            loss = loss + F.cross_entropy(out["block"][known], self.block[i][known])
+        # what the nuisance part shares with damage and rate beyond the wear itself
+        x = self.level[i] - self.center
+        A = torch.stack([torch.ones_like(x), x / self.spread], 1)
+        res = lambda v: v - A @ torch.linalg.lstsq(A, v).solution
+        n, d = res(out["nuisance"]), res(torch.cat([out["damage"], out["rate"]], 1))
+        return loss + (n.T @ d / len(i)).pow(2).mean() if len(i) > 4 else loss
+
+
+def corrupt(x, ok, share, rng):
+    """Feature-level corruption of a few readings: noise at 10 or 20 dB on the tokens. Raw corruption is tested separately, on raw files."""
+    hit = torch.as_tensor(rng.random(len(x)) < share, device=x.device)
+    db = torch.as_tensor(rng.choice([10.0, 20.0], len(x)), dtype=x.dtype, device=x.device)
+    power = (x ** 2).mean((1, 2), keepdim=True)
+    noise = torch.randn_like(x) * torch.sqrt(power * 10 ** (-db[:, None, None] / 10))
+    return torch.where(hit[:, None, None], x + noise, x), hit
+
+
+def supervised(encoder, data, losses, tools, held, s, rng, epochs=None):
+    """Fit the heads (and the adapters under them) on `tools`. held: rows whose predictions are recorded after every epoch.
+
+    Returns (raw predictions [epoch, held, 4], held-out loss per epoch, history). epochs: train exactly so long, without looking at `held`.
+    """
+    opt = torch.optim.AdamW([p for n, p in encoder.named_parameters() if not n.startswith(("guess", "next", "hidden"))], lr=s.lr, weight_decay=s.weight_decay)
+    total, reference, out, watch, history = epochs or s.epochs, None, [], [], []
+    for e in range(total):
+        for g in opt.param_groups:
+            g["lr"] = s.lr * _lr(e, s.epochs, s.warmup)
+        encoder.train()
+        seen = []
+        for index in data.landmarks(tools, rng):
+            parts, terms = [], dict(level=[], change=[], nuisance=[])
+            for name, (i, x, ok, meta, num) in data.batch(index).items():
+                x, hit = corrupt(x, ok, s.corruption, rng)
+                o, i = encoder(name, x, ok, meta, num), torch.as_tensor(i, device=data.device)
+                parts.append((i, o))
+                terms["level"].append(losses.level_nll(o, i))
+                if s.rate:
+                    terms["change"].append(losses.change_nll(o, i))
+                if s.nuisance_weight:
+                    terms["nuisance"].append(losses.nuisance(o, i, hit))
+            value = {k: torch.stack(v).mean() for k, v in terms.items() if v}
+            if s.align != "off":
+                value["align"] = losses.alignment(parts)
+            if s.rate and s.rank_weight:
+                value["rank"] = losses.ranking(parts)
+            if reference is None:
+                reference = {k: max(abs(float(v.detach())), 1e-4) for k, v in value.items()}
+            weight = dict(level=1.0, change=2 * s.proxy_weight, nuisance=s.nuisance_weight, align=s.align_weight, rank=s.rank_weight)
+            loss = sum(weight[k] * v / reference[k] for k, v in value.items())
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(encoder.parameters(), s.clip)
+            opt.step()
+            seen.append({k: float(v.detach()) for k, v in value.items()})
+        history.append({k: round(float(np.mean([v[k] for v in seen])), 4) for k in seen[0]})
+        if held is not None and len(held):
+            raw, loss = predict(encoder, data, losses, held)
+            out.append(raw)
+            watch.append(loss)
+            if epochs is None and e - int(np.argmin(watch)) >= s.patience:
+                break
+    return out, watch, dict(history=history, reference=reference)
+
+
+@torch.no_grad()
+def predict(encoder, data, losses, index, batch=64):
+    """(raw [n, 4] um, mean held-out loss) of the given rows."""
+    encoder.eval()
+    raw, total = np.full((len(index), 4), np.nan), []
+    where = {int(j): k for k, j in enumerate(index)}
+    for a in range(0, len(index), batch):
+        for name, (i, x, ok, meta, num) in data.batch(index[a:a + batch]).items():
+            o, t = encoder(name, x, ok, meta, num), torch.as_tensor(i, device=data.device)
+            row = [where[int(j)] for j in i]
+            raw[row, 0] = (losses.center + losses.spread * o["level"]).cpu().numpy()
+            raw[row, 1:] = (o["change"].cpu().numpy() * losses.width) if losses.s.rate else np.nan
+            total.append(float(losses.level_nll(o, t)) + (float(losses.change_nll(o, t)) if losses.s.rate else 0.0))
+    return raw, float(np.mean(total))
+
+
+@torch.no_grad()
+def vectors(encoder, data, batch=64):
+    """Label-free descriptions [n, 96] of all rows."""
+    encoder.eval()
+    n = len(data.rows.ids)
+    out = np.zeros((n, en.SHARED + en.PRIVATE), np.float32)
+    for a in range(0, n, batch):
+        for name, (i, x, ok, meta, num) in data.batch(np.arange(a, min(n, a + batch))).items():
+            full = ok if num is None else torch.cat([ok, num.abs().sum(-1) > 0], 1)
+            out[i] = encoder.vector(name, encoder.project(name, x, num), full, meta).cpu().numpy()
+    return out
+
+
+@dataclass
+class NeuralReader:
+    encoder: object  # with heads, fitted on all training tools
+    describer: object  # after self-supervision only; gives the description that the graph sees
+    names: tuple
+    scaler: object
+    center: float
+    spread: float
+    width: np.ndarray
+    rate: bool = True
+
+    @torch.no_grad()
+    def __call__(self, events, tokens):
+        n = len(events.ids)
+        raw, vec = np.full((n, 4), np.nan), np.zeros((n, en.SHARED + en.PRIVATE), np.float32)
+        device = next(self.encoder.parameters()).device
+        self.encoder.eval(), self.describer.eval()
+        meta = self.scaler(events.meta)
+        for k in np.unique(events.src):
+            name, i = self.names[k], np.flatnonzero(events.src == k)
+            if name not in self.encoder.sources:
+                continue
+            items = [tokens[events.ids[j]] for j in i]
+            f = lambda key: torch.as_tensor(np.stack([v[key] for v in items]).astype(np.float32), device=device)
+            x, ok, m, num = f("tokens"), f("valid") > 0.5, torch.as_tensor(meta[i], dtype=torch.float32, device=device), f("numbers") if "numbers" in items[0] else None
+            o = self.encoder(name, x, ok, m, num)
+            raw[i, 0] = (self.center + self.spread * o["level"]).cpu().numpy()
+            if self.rate:
+                raw[i, 1:] = o["change"].cpu().numpy() * self.width
+            full = ok if num is None else torch.cat([ok, num.abs().sum(-1) > 0], 1)
+            vec[i] = self.describer.vector(name, self.describer.project(name, x, num), full, m).cpu().numpy()
+        return raw, vec
+
+
+def fit_neural(rows, store, sources, widths, groups, s, seed, device):
+    """Self-supervision on all training tools, then cross-fitted heads and one fit on all.
+
+    The number of epochs of each cross-fitted model is the median of the best numbers of the OTHER ones, so no tool chooses for itself.
+    Returns (raw out-of-tool predictions [n, 4], reader without its scaler, vectors [n, 96], report).
+    """
+    torch.manual_seed(seed)
+    rng, data = np.random.default_rng([seed, 1]), Tensors(rows, store, sources, device)
+    tools = np.unique(rows.tool)
+    blocks = int(max(rows.block.max() + 1, 1))
+    encoder = en.EventEncoder({k: v for k, v in widths.items() if sources.index(k) in set(rows.src)}, blocks).to(device)
+    report = dict(pretrain=pretrain(encoder, data, tools, s, rng) if s.pretrain_epochs else [], folds=[])
+    describer = copy.deepcopy(encoder).eval().requires_grad_(False)
+
+    def scales(use):
+        w = _equal(rows.tool[use])
+        ok = np.isfinite(rows.level[use])
+        c = np.average(rows.level[use][ok], weights=w[ok])
+        sp = np.sqrt(np.average((rows.level[use][ok] - c) ** 2, weights=w[ok]))
+        wd = np.array([max(1.0, np.nanstd(rows.residual[use][:, j])) for j in range(3)]) if rows.residual is not None else np.ones(3)
+        return float(c), float(sp), wd
+    raw, runs = np.full((len(rows.ids), 4), np.nan), []
+    for k, g in enumerate(groups):
+        held, fit = np.flatnonzero(np.isin(rows.tool, g)), np.array([t for t in tools if t not in g])
+        m = copy.deepcopy(describer).requires_grad_(True)
+        losses = Losses(rows, s, *scales(~np.isin(rows.tool, g)), device)
+        p, watch, info = supervised(m, data, losses, fit, held, s, np.random.default_rng([seed, 2, k]))
+        runs.append((held, p, int(np.argmin(watch))))
+        report["folds"].append(dict(held=[int(t) for t in g], best=int(np.argmin(watch)), watch=np.round(watch, 4).tolist(), **info))
+    for k, (held, p, _) in enumerate(runs):
+        others = [b for j, (_, _, b) in enumerate(runs) if j != k]
+        raw[held] = p[min(int(np.median(others)), len(p) - 1)]
+    epochs = int(np.median([b for *_, b in runs])) + 1
+    m = copy.deepcopy(describer).requires_grad_(True)
+    c, sp, wd = scales(np.ones(len(rows.ids), bool))
+    *_, info = supervised(m, data, Losses(rows, s, c, sp, wd, device), tools, None, s, np.random.default_rng([seed, 3]), epochs)
+    report |= dict(epochs=epochs, final=info)
+    reader = NeuralReader(m.eval().requires_grad_(False), describer, sources.names, None, c, sp, wd, s.rate)
+    return raw, reader, vectors(describer, data), report
