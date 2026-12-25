@@ -1,6 +1,6 @@
 """Forecasts from a frozen model, their seal, and the paired comparison after independent scoring (V3.1, 2.4 and 5)."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import torch
@@ -12,7 +12,7 @@ from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, 
 from .path_scores import student
 from .process import LIMIT, Noise, NumericsError
 from .replay import Session
-from .smc import Filter, Settings, diagnostics, joined, pick
+from .smc import Filter, Settings, diagnostics, joined, log_grade, pick
 from .survival import EDGES, crossings, grid_paths, summary, survival_from_hits
 
 GRID = np.array([0.0, 125, 160, 200, 240, 275, 325, 400, 475, 725, 800, 875])  # s; every allowed gap lies between two of these
@@ -37,6 +37,7 @@ class Parts:
     grade_sigma: float = 8.0
     grade_nu: float = 5.0
     context: tuple = ()
+    absent: tuple = ()  # source indices that this candidate never uses
     hidden: tuple = ()  # coordinates never used by this candidate, by index: (1, 2, 3) hides progression
     settings: Settings = field(default_factory=lambda: Settings(particles=1024, nodes=15))
     seed: int = 17
@@ -73,20 +74,30 @@ def contexts(graph, events, prox, scaler, z_scale, device="cpu"):
 class Forecaster:
     """The six-call interface of p14_common: `forecast(prefix, scenario, rng)`. One session per tool only saves time; see test_a_replay."""
 
-    def __init__(self, parts, store, quality=None, draws=1024, fresh=False, anchors=None, horizon=15.0, device="cpu"):
-        """store: event ID -> model input of the reading. anchors: {query ID: um}, wear measured right now and told to every competitor."""
+    def __init__(self, parts, store, quality=None, draws=1024, fresh=False, anchors=None, horizon=15.0, device="cpu", damage=None):
+        """store: event ID -> model input of the reading. anchors: {query ID: um}, wear measured right now and told to every competitor.
+        damage: another Forecaster whose distribution of present wear is used in place of this one's, so that only the rate can differ."""
         self.parts, self.store, self.quality, self.draws, self.fresh, self.anchors = parts, store, quality or {}, draws, fresh, anchors
-        self.horizon, self.device, self.sessions = horizon, device, {}
+        self.horizon, self.device, self.sessions, self.damage = horizon, device, {}, damage
         self.scope, self.digest, self.config_digest, self.seed = parts.scope, parts.digest, parts.config_digest, parts.seed
 
     def timeline(self, prefix):
         p = self.parts
         events = compile_events(prefix, SOURCES[p.dataset], self.quality, p.context)
-        prox = proxies(p, events, {i: prefix.payload(self.store, i) for i in events.ids})
+        tokens = {i: prefix.payload(self.store, i) for i in events.ids}
+        prox = proxies(p, events, tokens)
+        self.whole = events, prox, tokens  # what the rival mechanisms read; nothing outside the prefix
+        if p.absent:
+            events, keep = events.without(p.absent)
+            prox = prox.take(keep)
+        events, prox = self.adjust(events, prox)
         with torch.no_grad():
             lo, hi = contexts(p.graph, [events], [prox], p.scaler, p.observation.scale.cpu().numpy(), self.device) if p.observation is not None else (None, None)
         tl = build_timeline([events], [prox], lo, hi, device=self.device, key=p.digest)
         return events, prox, tl.without(p.hidden) if p.hidden else tl
+
+    def adjust(self, events, prox):
+        return events, prox
 
     def filter(self):
         p = self.parts
@@ -101,8 +112,8 @@ class Forecaster:
             s = self.sessions[key] = Session(self.filter(), Noise(self.parts.seed, self.device, asset=key, stage="filter"))
         return s.advance(tl), tl, events, prox
 
-    @torch.no_grad()
-    def forecast(self, prefix, scenario, rng):
+    def present(self, prefix):
+        """(weighted states [1, N], log weights, equal draws of them, anchor, the rest of `state`) at the cutoff."""
         q, p = prefix.query, self.parts
         out, tl, events, prox = self.state(prefix)
         c, noise = out.last, Noise(p.seed, self.device, query=q.query_id, stage="forecast")
@@ -111,19 +122,36 @@ class Forecaster:
         if self.anchors is not None and anchor is None:
             raise NumericsError("no reading of the present wear")
         if anchor is not None:
-            from .smc import log_grade
             lw = lw + log_grade(torch.full((1, 1), float(anchor), dtype=lw.dtype), x.W, p.grade_sigma, p.grade_nu)
             lw = lw - torch.logsumexp(lw, -1, keepdim=True)
         y, _ = pick(x, lw, self.draws, noise.at(what="pick"))
-        s, C = tl.s[:, -1:], tl.C[:, -1]
+        if self.damage is not None:  # same ranks, other values: the dependence of wear and rate stays this model's own
+            other = self.damage.present(prefix)[2].W
+            y = replace(y, W=torch.sort(other, 1).values.gather(1, torch.argsort(torch.argsort(y.W, 1), 1)))
+        return x, lw, y, anchor, (out, tl, events, prox)
+
+    def future(self, y, tl, noise):
+        """(states, wear at GRID[1:] [draws, G - 1], first passage brackets) after the cutoff."""
+        p, s, C = self.parts, tl.s[:, -1:], tl.C[:, -1]
         path = grid_paths(p.process, y, s, torch.as_tensor(GRID[1:] / 1000), noise.at(what="path"), C)[0]
+        return y, path, *crossings(p.process, y, s, self.horizon, noise.at(what="life"), LIMITS, C, longest=max(p.process.spec.max_step, 0.1))
+
+    def curves(self, survival, s):
+        """Survival [limit, edge] as reported; a rival may know the curve of the limit itself."""
+        return survival
+
+    @torch.no_grad()
+    def forecast(self, prefix, scenario, rng):
+        q, p = prefix.query, self.parts
+        x, lw, y, anchor, (out, tl, events, prox) = self.present(prefix)
+        noise, C = Noise(p.seed, self.device, query=q.query_id, stage="forecast"), tl.C[:, -1]
+        y, path, low, high = self.future(y, tl, noise)
         W0 = y.W[0]
         change = torch.cat([W0[:, None], path], dim=1) - (W0[:, None] if anchor is None else float(anchor))
         e = student(noise.at(what="later"), (self.draws, 3), p.grade_nu) * p.grade_sigma
         if anchor is None:
             e = e - student(noise.at(what="now"), (self.draws, 1), p.grade_nu) * p.grade_sigma
-        low, high = crossings(p.process, y, s, self.horizon, noise.at(what="life"), LIMITS, C, longest=max(p.process.spec.max_step, 0.1))
-        curves = survival_from_hits(low, high)[:, 0]
+        curves = self.curves(survival_from_hits(low, high)[:, 0], float(tl.s[0, -1]))
         curve = curves[LIMITS.index(LIMIT)].cpu().numpy()
         life = summary(curve)
         arrays = dict(survival=curve, survival_edges=EDGES, grid=GRID, change=np.round(change.cpu().numpy(), 2), noise=np.round(e.cpu().numpy(), 2),
@@ -139,9 +167,15 @@ class Forecaster:
         point["mean_identified"], point["mean"], point["onset"] = life["mean"] is not None, life["restricted_mean"], None
         d = diagnostics(out) | dict(recomputed=out.recomputed, floored=0)
         lineage = EvidenceLineage(prefix.lineage.used, prefix.lineage.excluded, prefix.lineage.sources)
-        support = (TaskSupport("onset", False, "no_independent_annotation"), TaskSupport("mean", life["mean"] is not None, None if life["mean"] is not None else "mass_beyond_the_grid"))
+        support = supported(point)
         return Prediction(q.query_id, q.asset, q.order, q.exposure, q.unit, self.digest, self.config_digest, p.scope.digest, p.seed, scenario, point, support, lineage,
                           q.clock_quality, arrays, d)
+
+
+def supported(point):
+    """Why a quantity of the forecast is missing. The mean is given as a restricted mean where the grid does not hold all of it."""
+    return tuple(TaskSupport(k, False, "no_independent_annotation" if k == "onset" else "mass_beyond_the_grid") for k, v in point.items() if v is None) + (
+        TaskSupport("full_mean", point["mean_identified"], None if point["mean_identified"] else "mass_beyond_the_grid"),)
 
 
 def model_digest(parts, state):
@@ -154,6 +188,19 @@ def path_protocol(scale, eligible=None):
     return Protocol("future wear at 200, 400 and 800 s", "wear_change", targets.NAMES, "path", eligible, tuple(scale))
 
 
+def registered_metric(p, arrays, outcome, protocol):
+    """The event scores of the curve that the bridge has mapped from the latent passage to the registered smoothed endpoint."""
+    from p14_common.artifacts import event_metric
+    s = summary(arrays["survival_registered"])
+    point = dict(s, mean=s["restricted_mean"])
+    return event_metric(dict(p, point=point), dict(arrays, survival=arrays["survival_registered"]), outcome, protocol)
+
+
 def event_protocol(eligible=None, kind="retrospective_rul", definition="power-110"):
     from p14_common.artifacts import Protocol
-    return Protocol("registered endpoint at 110 um", kind, (definition,), "event", eligible)
+    return Protocol("latent passage of 110 um against the registered endpoint", kind, (definition,), "event", eligible)
+
+
+def bridged_protocol(eligible=None, kind="retrospective_rul", definition="power-110"):
+    from p14_common.artifacts import Protocol
+    return Protocol("registered endpoint at 110 um through the bridge", kind, (definition,), registered_metric, eligible)
