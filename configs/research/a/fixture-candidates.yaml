@@ -1,0 +1,9 @@
+schema: p14-a/1
+primary:
+  full: {}
+  level_only: {settings: {law: {progression: false}}, scenarios: [natural, anchored], hypothesis: A-H1}
+secondary:
+  clock_only: {settings: {mechanism: {kind: clock_only}}, hypothesis: E1}
+interventions:
+  E6: [copies-twice, late-3, late-3-arrival]
+  E7: [feeds-011, feeds-000]

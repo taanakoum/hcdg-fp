@@ -1,0 +1,15 @@
+# SYNTHETIC tools, small settings: shows that every stage works, nothing about a real tool. Runs on the processor in under a minute.
+schema: p14-a/1
+name: fixture
+dataset: synthetic-positive
+splits: fixture
+seeds: [17]
+scenarios: [natural, anchored, matched]
+control: level_only
+draws: 128
+settings:
+  reader: {kind: ridge, device: cpu}
+  process: {kind: ou, steps: 0}
+  law: {steps: 20, paths: 8, window: 8, device: cpu}
+  forecast: {steps: 2, paths: 16, particles: 16, nodes: 5}
+  filter: {particles: 64, nodes: 9}

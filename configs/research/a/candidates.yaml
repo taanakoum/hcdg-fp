@@ -1,0 +1,49 @@
+# Differences to full.yaml, one entry per registered comparison. `control` is what the entry is compared with.
+schema: p14-a/1
+primary:
+  full: {}
+  level_only: {settings: {law: {progression: false}}, scenarios: [natural, anchored], hypothesis: A-H1}
+secondary:                 # seed 17
+  # E1, E2: what the reader learns
+  ridge: {settings: {reader: {kind: ridge}}, hypothesis: E1}
+  clock_only: {settings: {mechanism: {kind: clock_only}}, hypothesis: E1}
+  damage_only: {settings: {reader: {rate: false}, law: {progression: false}}, hypothesis: E2}
+  align_off: {settings: {reader: {align: "off"}}, hypothesis: E2}
+  align_unconditional: {settings: {reader: {align: unconditional}}, hypothesis: E2}
+  # E3: the history in the law
+  no_history: {settings: {law: {history: none}}, hypothesis: E3}
+  graph_shuffled: {settings: {law: {history: graph_shuffled}}, hypothesis: E3}
+  gru_d: {settings: {law: {history: gru_d}}, hypothesis: E3}
+  transformer: {settings: {law: {history: transformer}}, hypothesis: E3}
+  late_fusion: {settings: {law: {history: late_fusion}}, hypothesis: E3}
+  window_8: {settings: {law: {window: 8}}, hypothesis: E3}
+  window_all: {settings: {law: {window: 0}}, hypothesis: E3}
+  rank_0: {settings: {law: {rank: 0}}, hypothesis: E3}
+  rank_8: {settings: {law: {rank: 8}}, hypothesis: E3}
+  gaussian: {settings: {law: {nu: 0.0}}, hypothesis: E3}
+  proposal: {settings: {proposal: {steps: 60}}, hypothesis: E3b}
+  proposal_no_history: {settings: {proposal: {steps: 60}, law: {rank: 0}}, hypothesis: E3b}
+  # E4: does the rate change during a life
+  static: {settings: {process: {kind: static}}, hypothesis: E4}
+  ou: {settings: {process: {kind: ou}}, hypothesis: E4}
+  clock_125: {settings: {process: {clock: 1.25, kind: static}}, hypothesis: E4}
+  clock_150: {settings: {process: {clock: 1.5, kind: static}}, hypothesis: E4}
+  clock_200: {settings: {process: {clock: 2.0, kind: static}}, hypothesis: E4}
+  clock_150_neural: {settings: {process: {clock: 1.5}}, hypothesis: E4}
+  fleet_rate: {settings: {process: {individual: false}}, hypothesis: E4}
+  dispersion_mean: {control: likelihood_only, settings: {process: {dispersion: mean}, forecast: {steps: 0}}, hypothesis: E4}
+  slow_transient: {settings: {process: {relaxation: 0.25}}, hypothesis: E4}
+  # training objective
+  likelihood_only: {settings: {forecast: {steps: 0}}, hypothesis: D1}
+  natural_views: {settings: {forecast: {robust: false}}, hypothesis: D1}
+  # E5: other mechanisms, never part of the primary model
+  direct: {settings: {mechanism: {kind: direct}}, hypothesis: E5}
+  ratio: {settings: {mechanism: {kind: ratio}}, hypothesis: E5}
+  mixture: {settings: {mechanism: {kind: mixture}}, hypothesis: E5}
+  # E9: more tools, real or not
+  synthetic_tools: {settings: {augment: {kind: model}}, hypothesis: E9}
+  broken_tools: {settings: {augment: {kind: broken}}, hypothesis: E9}
+  repeated_tools: {settings: {augment: {kind: repeat}}, hypothesis: E9}
+interventions:             # further scenarios of the full model, seed 17
+  E6: [late-3, late-5, late-3-arrival, late-5-arrival, copies-twice]
+  E7: [feeds-111, feeds-110, feeds-101, feeds-100, feeds-011, feeds-010, feeds-001, feeds-000]
