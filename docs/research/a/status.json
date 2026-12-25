@@ -1,0 +1,343 @@
+{
+ "schema": "p14-a-status/1",
+ "counts": {
+  "FIXTURE_PASSED": 24,
+  "IMPLEMENTED": 15,
+  "GPU_CHECKED": 5,
+  "CPU_CHECKED": 6,
+  "PLANNED": 4,
+  "BLOCKED": 1
+ },
+ "requirements": {
+  "A1-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-H1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E8",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-04": {
+   "status": "IMPLEMENTED",
+   "experiment": "E2",
+   "evidence": "targets exist; the diagnostic run is outstanding",
+   "blocker": ""
+  },
+  "A1-05": {
+   "status": "GPU_CHECKED",
+   "experiment": "E1",
+   "evidence": "feature stores of all seven Nonastreda sources built on CUDA",
+   "blocker": ""
+  },
+  "A1-06": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E1",
+   "evidence": "GPU step in studies/gpu-encoders.json when run; not part of a registered candidate",
+   "blocker": ""
+  },
+  "A1-07": {
+   "status": "GPU_CHECKED",
+   "experiment": "E2",
+   "evidence": "reader stage of the pilot row on CUDA",
+   "blocker": ""
+  },
+  "A1-08": {
+   "status": "GPU_CHECKED",
+   "experiment": "E1",
+   "evidence": "reader stage of the pilot row on CUDA",
+   "blocker": ""
+  },
+  "A1-09": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E1b",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-10": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-11": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-12": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-H1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A1-13": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-01": {
+   "status": "CPU_CHECKED",
+   "experiment": "E4",
+   "evidence": "dynamics stage of the pilot row",
+   "blocker": ""
+  },
+  "A2-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-04": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-05": {
+   "status": "GPU_CHECKED",
+   "experiment": "E3",
+   "evidence": "law stage of the pilot row; graph on CUDA",
+   "blocker": ""
+  },
+  "A2-06": {
+   "status": "GPU_CHECKED",
+   "experiment": "E3",
+   "evidence": "law stage of the pilot row",
+   "blocker": ""
+  },
+  "A2-07": {
+   "status": "CPU_CHECKED",
+   "experiment": "E3",
+   "evidence": "replaces sampled constant biases, which collapsed the filter",
+   "blocker": ""
+  },
+  "A2-08": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3b",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-09": {
+   "status": "CPU_CHECKED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-10": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-11": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E6",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-12": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E7",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A2-13": {
+   "status": "IMPLEMENTED",
+   "experiment": "E4",
+   "evidence": "first two ladders failed and led to A2-07; the final ladder is outstanding",
+   "blocker": ""
+  },
+  "A2-14": {
+   "status": "IMPLEMENTED",
+   "experiment": "",
+   "evidence": "process and readings in the law; Monte Carlo by repeated seeds; parameters by seeds of the fit only",
+   "blocker": ""
+  },
+  "A3-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-H1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A3-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A3-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A3-04": {
+   "status": "CPU_CHECKED",
+   "experiment": "D1",
+   "evidence": "forecast stage of the pilot row",
+   "blocker": ""
+  },
+  "A3-05": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "real-parameter run outstanding",
+   "blocker": ""
+  },
+  "A3-06": {
+   "status": "CPU_CHECKED",
+   "experiment": "E5",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A3-07": {
+   "status": "CPU_CHECKED",
+   "experiment": "E5",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A3-08": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E5",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-00": {
+   "status": "PLANNED",
+   "experiment": "E0",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-01": {
+   "status": "IMPLEMENTED",
+   "experiment": "E1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-02": {
+   "status": "IMPLEMENTED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-03": {
+   "status": "IMPLEMENTED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-04": {
+   "status": "IMPLEMENTED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-05": {
+   "status": "IMPLEMENTED",
+   "experiment": "E5",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-06": {
+   "status": "IMPLEMENTED",
+   "experiment": "E6",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-07": {
+   "status": "IMPLEMENTED",
+   "experiment": "E7",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-08": {
+   "status": "IMPLEMENTED",
+   "experiment": "E8",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-09": {
+   "status": "IMPLEMENTED",
+   "experiment": "E9",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-10": {
+   "status": "BLOCKED",
+   "experiment": "E10",
+   "evidence": "",
+   "blocker": "no tools exist that nobody has seen"
+  },
+  "A4-11": {
+   "status": "IMPLEMENTED",
+   "experiment": "A-H1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A4-12": {
+   "status": "IMPLEMENTED",
+   "experiment": "E0",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-04": {
+   "status": "IMPLEMENTED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-05": {
+   "status": "PLANNED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-06": {
+   "status": "PLANNED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "R-07": {
+   "status": "PLANNED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  }
+ }
+}
