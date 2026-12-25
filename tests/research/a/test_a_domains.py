@@ -73,3 +73,25 @@ def test_borrowing_is_judged_against_no_borrowing_on_the_same_tools_and_draws():
     out = {r["method"]: r for r in D.summarise(rows)}
     assert out["source"]["gain"] == pytest.approx((-0.5 + 4 * 0.1) / 5) and out["source"]["improved"] == 4 and out["source"]["tools"] == 5
     assert out["source"]["harmed_draws"] == 1.0 and "gain" not in out["local"]
+
+
+def test_a_tool_without_a_pair_at_400_s_keeps_its_score_and_the_study_can_be_saved(tmp_path, monkeypatch):
+    """One such tool made the file of the whole study unwritable after every cohort had been computed."""
+    from types import SimpleNamespace
+
+    from p14_common import manifests
+    from wp12_research import studies
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    monkeypatch.setattr(manifests, "code_state", lambda root: dict(commit="none"))
+    monkeypatch.setattr(D, "histories", lambda d: tools(6, seed=len(d)))
+    monkeypatch.setattr(D, "neural_source", lambda *a: (*D.static(START), {}))
+    monkeypatch.setattr(D, "scores", lambda p, s, h, seed: (np.arange(len(h)) + 1.0, np.where(np.arange(len(h)) == 1, np.nan, 0.9)))
+    args = SimpleNamespace(tool="nasa,matwi")
+    assert studies.transfer(args, None) == 0
+    done = sorted((tmp_path / "studies").glob("transfer-*.json"))
+    assert [f.name.split("-")[1] for f in done] == ["matwi", "nasa"]
+    for body in (studies.read(f.stem) for f in done):
+        assert {r["covered"] for r in body["rows"]} == {0.9, None} and all(r["covered"] == pytest.approx(0.9) for r in body["summary"])
+        assert len({r["tool"] for r in body["rows"]}) == 6
+    monkeypatch.setattr(D, "scores", None)  # a cohort that is stored is not computed again
+    assert studies.transfer(args, None) == 0

@@ -183,7 +183,7 @@ def fit_life(data, prox, crossing, source="force"):
 
 # forecasts
 
-NEAR = tuple(sorted({float(v) for v in GRID[1:]} | {float(v) for v in range(25, 900, 25)}))  # s; fine enough to see the first passage
+NEAR = tuple(sorted({float(v) for v in GRID[1:]} | {float(v) for v in (*range(25, 900, 25), *range(900, 3250, 50))}))  # s; fine enough to see the first passage
 
 
 def joint_paths(process, y, s, horizon, noise, limits, C):

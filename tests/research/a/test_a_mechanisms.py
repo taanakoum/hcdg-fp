@@ -7,6 +7,7 @@ import pytest
 import torch
 
 from wp12_research import mechanisms as M
+from wp12_research.evaluate import GRID
 from wp12_research.process import Noise, ProcessSpec, State, WearProcess
 
 
@@ -81,8 +82,9 @@ def test_wear_and_first_passage_lie_on_one_path():
     y, s = state(), torch.full((1, 1), 1.0, dtype=torch.float64)
     path, low, high = M.joint_paths(process(), y, s, 15.0, Noise(1), (90.0, 110.0, 130.0), None)
     assert (low <= high).all() and (low[0] <= low[1]).all() and (low[1] <= low[2]).all()
-    at = 0.875  # the last grid point
-    assert torch.equal(path[:, -1] >= 110, high[1, 0] <= at + 1e-9)
+    for k, at in ((10, 0.875), (-1, 3.2)):  # the last point of the main score and the last of all
+        assert GRID[1:][k] == 1000 * at and torch.equal(path[:, k] >= 110, high[1, 0] <= at + 1e-9)
+    assert (torch.where(low[1] < 3.2, high[1] - low[1], torch.zeros_like(low[1])) <= 0.0501).all()  # brackets no wider than a bin of the survival grid
     assert (torch.diff(torch.cat([y.W[0][:, None], path], 1), dim=1) >= 0).all()
     from wp12_research.survival import crossings
     lo2, hi2 = crossings(process(), y, s, 15.0, Noise(2), (110.0,), None)

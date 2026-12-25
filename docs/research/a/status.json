@@ -1,10 +1,10 @@
 {
  "schema": "p14-a-status/1",
  "counts": {
-  "FIXTURE_PASSED": 25,
-  "IMPLEMENTED": 18,
+  "FIXTURE_PASSED": 26,
   "GPU_CHECKED": 5,
   "CPU_CHECKED": 6,
+  "IMPLEMENTED": 17,
   "BLOCKED": 1,
   "PLANNED": 1
  },
@@ -28,9 +28,9 @@
    "blocker": ""
   },
   "A1-04": {
-   "status": "IMPLEMENTED",
+   "status": "FIXTURE_PASSED",
    "experiment": "E2",
-   "evidence": "targets exist; the diagnostic run is outstanding",
+   "evidence": "",
    "blocker": ""
   },
   "A1-05": {

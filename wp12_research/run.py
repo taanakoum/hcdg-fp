@@ -258,9 +258,22 @@ def _identity(config, candidate):
 
 # scoring, in its own process
 
-def protocols(fit):
+def protocols(fit, blocks=False):
+    from . import progression_targets as pt
     from .evaluate import bridged_protocol, event_protocol, path_protocol
-    return dict(path=path_protocol(fit["path_scale"]), event=event_protocol(), registered=bridged_protocol())
+    out = dict(path=path_protocol(fit["path_scale"]), event=event_protocol(), registered=bridged_protocol())
+    if blocks:  # diagnostics of tools whose passes come in blocks
+        out |= dict(ahead=dataclasses.replace(path_protocol((1.0, 1.0)), name="wear 8 and 16 passes later", definitions=pt.AHEAD),
+                    same=dataclasses.replace(path_protocol(fit["path_scale"][1:]), name="wear 400 and 800 s later at the same block", definitions=pt.SAME))
+    return out
+
+
+def blocks_of(records, asset):
+    """{query: block} of one tool, or {} where the passes have none."""
+    from p14_common.replay import queries
+    mine = [r for r in records if r.acquisition.asset == asset]
+    block = [r.acquisition.block for r in sorted((r for r in mine if r.acquisition.modality == "clock"), key=lambda r: r.order_key)]
+    return {} if any(b is None for b in block) else {q.query_id: str(b) for q, b in zip(queries(mine, asset), block, strict=True)}
 
 
 def score_row(row, dataset):
@@ -269,11 +282,12 @@ def score_row(row, dataset):
     where, scope = folder(row), scope_of(row.scope)
     if scope.role == "outer":
         raise ContractError("outer splits are not scored by the research extension")
-    store = world(dataset).outcomes(scope.predict)
-    store._load = pt.loader(store._load)
+    w = world(dataset)
+    store, blocks = w.outcomes(scope.predict), blocks_of(w.records, scope.predict[0])
+    store._load = pt.loader(store._load, blocks)
     fit, out = json.loads((where / "fit.json").read_text(encoding="utf-8")), {}
     for seal in sorted((where / "sealed").iterdir()):
-        for name, p in protocols(fit).items():
+        for name, p in protocols(fit, bool(blocks)).items():
             goal = where / "scores" / f"{seal.name}-{name}.json"
             if name == "registered" and "bridge" not in fit:
                 continue

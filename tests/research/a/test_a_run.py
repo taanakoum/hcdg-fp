@@ -120,6 +120,13 @@ def test_the_development_splits_seal_one_tool_each_and_forecast_every_tool_once(
     assert {v.fold: v.predict[0].name.split("/")[-1] for v in s} == {0: "T10", 1: "T3", 2: "T2", 3: "T6", 4: "T4", 5: "T1", 6: "T7", 7: "T5", 8: "T8", 9: "T9"}
 
 
+def test_blocks_are_known_where_the_passes_have_them():
+    w, a = run.world("nonastreda"), run.development_splits()[4].predict[0]
+    b = run.blocks_of(w.records, a)
+    assert set(b.values()) == {"B1", "B2", "B3", "B4"} and all(q.split("/")[1].endswith(v) for q, v in b.items())
+    assert set(run.protocols(dict(path_scale=(1.0, 2.0, 3.0)), True)) - set(run.protocols(dict(path_scale=(1.0, 2.0, 3.0)))) == {"ahead", "same"}
+
+
 def test_outer_splits_are_never_scored(finished, monkeypatch):
     import dataclasses
     state, _ = finished

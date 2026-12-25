@@ -15,7 +15,8 @@ from .replay import Session
 from .smc import Filter, Settings, diagnostics, joined, log_grade, pick
 from .survival import EDGES, crossings, grid_paths, summary, survival_from_hits
 
-GRID = np.array([0.0, 125, 160, 200, 240, 275, 325, 400, 475, 725, 800, 875])  # s; every allowed gap lies between two of these
+GRID = np.array([0.0, 125, 160, 200, 240, 275, 325, 400, 475, 725, 800, 875,  # s; every allowed gap lies between two of these
+                 1000, 1300, 1550, 1800, 2000, 2400, 3200])  # and these reach 16 passes ahead, a diagnostic only
 LIMITS = (90.0, 110.0, 130.0)
 QUANTILES = (0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975)
 

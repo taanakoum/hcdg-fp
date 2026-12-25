@@ -13,6 +13,7 @@ from p14_common.contracts import ContractError, Outcome
 HORIZONS = (200.0, 400.0, 800.0)
 NAMES = ("200s", "400s", "800s")
 TOLERANCE = 75.0  # s
+AHEAD, SAME = ("8 passes", "16 passes"), ("400s, same block", "800s, same block")  # diagnostics; the blocks of a run are too far apart for 200 s
 
 
 @dataclass(frozen=True, eq=False)
@@ -99,23 +100,24 @@ def covariance(present, sigma):
     return out
 
 
-def outcomes(raw):
-    """Outcomes `wear_change` for the scorer from raw readings. raw: Outcomes of kind raw_wear with `at` in seconds."""
+def outcomes(raw, blocks=None):
+    """Outcomes `wear_change` for the scorer from raw readings. raw: Outcomes of kind raw_wear with `at` in seconds; blocks: {query: block}."""
     by = {}
     for o in raw:
         by.setdefault(o.asset, []).append(o)
-    out = {n: [] for n in NAMES}
+    out = {n: [] for n in (*NAMES, *AHEAD, *(SAME if blocks else ()))}
     for rows in by.values():
         rows = sorted(rows, key=lambda o: o.at)
-        t = make([o.at for o in rows], [o.value for o in rows])
-        for i, o in enumerate(rows):
-            for j, n in enumerate(NAMES):
-                if t.index[i, j] >= 0:
-                    out[n].append(Outcome(o.query_id, o.asset, "wear_change", t.change[i, j], "um", definition=n, at=t.s[t.index[i, j]]))
+        s, wear = np.array([o.at for o in rows]), np.array([o.value for o in rows], float)
+        index = dict(zip(NAMES, make(s, wear).index.T)) | dict(zip(AHEAD, passes_ahead(s, wear)[0].T))
+        if blocks and all(o.query_id in blocks for o in rows):  # known for the tool that is scored, not for all
+            index |= dict(zip(SAME, make(s, wear, [blocks[o.query_id] for o in rows]).index[:, 1:].T))
+        for n, k in index.items():
+            out[n] += [Outcome(o.query_id, o.asset, "wear_change", wear[k[i]] - wear[i], "um", definition=n, at=s[k[i]]) for i, o in enumerate(rows) if k[i] >= 0]
     return out
 
 
-def loader(load):
+def loader(load, blocks=None):
     """An outcome loader that also knows `wear_change`, made from the loader of the raw readings."""
     kept = {}
 
@@ -123,7 +125,7 @@ def loader(load):
         if kind != "wear_change":
             return load(kind, definition)
         if not kept:
-            kept.update(outcomes(load("raw_wear", "")))
+            kept.update(outcomes(load("raw_wear", ""), blocks))
         return kept[definition]
     return get
 

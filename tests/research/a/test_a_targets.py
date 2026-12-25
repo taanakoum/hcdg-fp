@@ -45,6 +45,19 @@ def test_wear_changes_become_outcomes_with_their_real_gaps():
     assert [(o.query_id, o.at) for o in out] == [("q0", 210.0), ("q1", 420.0)] and abs(out[0].value - 21) < 1e-9
 
 
+def test_the_diagnostics_use_exact_passes_and_the_same_block():
+    a = Asset("nonastreda", "nonastreda/T1")
+    raw = [Outcome(f"q{i}", a, "raw_wear", 0.1 * s, "um", at=s) for i, s in enumerate(np.arange(20) * 97.0)]
+    other = [Outcome(f"other{i}", Asset("nonastreda", "nonastreda/T2"), "raw_wear", 1.0 * i, "um", at=97.0 * i) for i in range(20)]  # a tool whose blocks were not given
+    get = pt.loader(lambda k, d: raw + other, {f"q{i}": f"B{i % 4 + 1}" for i in range(20)})
+    ahead = {d: {o.query_id: o.at for o in get("wear_change", d) if o.asset == a} for d in (*pt.AHEAD, *pt.SAME)}
+    assert ahead["8 passes"] == {f"q{i}": (i + 8) * 97.0 for i in range(12)} and len(ahead["16 passes"]) == 4
+    assert ahead["400s, same block"] == {f"q{i}": (i + 4) * 97.0 for i in range(16)}  # 388 s later
+    assert set(ahead["800s, same block"].values()) <= {(i + 8) * 97.0 for i in range(12)}
+    plain = pt.loader(lambda k, d: raw)
+    assert [(o.query_id, o.value, o.at) for o in plain("wear_change", "400s")] == [(o.query_id, o.value, o.at) for o in get("wear_change", "400s") if o.asset == a]
+
+
 def test_repeatability_of_a_straight_line_is_its_noise():
     rng = np.random.default_rng(0)
     s = np.cumsum(rng.uniform(80, 110, 4000))

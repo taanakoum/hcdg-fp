@@ -143,3 +143,6 @@ forecast. No outcome was read and no score was computed.
     Against the exact answer, the error of the log evidence is 0.54, and 1.47 with the same number of states from the model alone
     ([test_a_filter.py](../../../tests/research/a/test_a_filter.py)). Training keeps one candidate: choosing among
     eight biases the gradient by 40 %.
+12. **Diagnostics of the primary pair.** Two readings of the same forecasts, reported next to the primary comparison and never used to choose:
+    the error of the expected wear exactly 8 and 16 passes later (the measure of step 16), and the energy score at 400 and 800 s with both
+    readings taken at the same block. The stored path now reaches 3,200 s instead of 875 s for this; its first part is unchanged.

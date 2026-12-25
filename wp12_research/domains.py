@@ -33,6 +33,7 @@ from .smc import Filter, Settings, joined, pick
 from .survival import grid_paths
 
 LIMIT, LIFE = 110.0, 2.5  # the common scale
+VERSION = 1  # raised when the code changes a result of the study
 SIZES, DRAWS = (1, 2, 4, 8), 6
 SPREAD = (10.0, 15.0, 25.0)  # fixed divisors of the path score at 8, 16 and 32% of a rough life
 BETWEEN = dict(rate=0.5, start=8.0)  # assumed spread of the population between cohorts, fixed in advance: log rate, um
@@ -202,7 +203,7 @@ def study(target, neural, tables, seed=17, sizes=SIZES, draws=DRAWS, methods=MET
             for m in methods:
                 if m in laws:
                     e, c = scores(*laws[m](), rest, seed)
-                    rows += [dict(target=target, k=k, draw=d, method=m, tool=h.asset.key, energy=float(a), covered=float(b)) for h, a, b in zip(rest, e, c) if np.isfinite(a)]
+                    rows += [dict(target=target, k=k, draw=d, method=m, tool=h.asset.key, energy=float(a), covered=float(b) if np.isfinite(b) else None) for h, a, b in zip(rest, e, c) if np.isfinite(a)]
         log(f"{target}: {k} reference tools done")
     return rows
 
@@ -229,7 +230,7 @@ def summarise(rows, against="local"):
             by.setdefault(r["method"], {}).setdefault(r["tool"], {})[r["draw"]] = r
         for m in [v for v in METHODS if v in by]:
             mean = {t: float(np.mean([v["energy"] for v in d.values()])) for t, d in by[m].items()}
-            row = dict(target=target, k=k, method=m, energy=float(np.mean(list(mean.values()))), covered=float(np.nanmean([v["covered"] for d in by[m].values() for v in d.values()])), tools=len(mean))
+            row = dict(target=target, k=k, method=m, energy=float(np.mean(list(mean.values()))), covered=float(np.mean([v["covered"] for d in by[m].values() for v in d.values() if v["covered"] is not None])), tools=len(mean))
             if m != against and against in by:
                 base = {t: float(np.mean([by[against][t][d]["energy"] for d in v])) for t, v in by[m].items()}
                 p = paired(base, mean)

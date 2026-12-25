@@ -24,6 +24,12 @@ def save(name, body):
     return where
 
 
+def read(name):
+    from .run import state
+    where = state() / "studies" / f"{name}.json"
+    return json.loads(where.read_text(encoding="utf-8")) if where.exists() else None
+
+
 def one_row(args):
     from .run import rows_of
     rows = rows_of(args)
@@ -146,20 +152,26 @@ def simulate(args, config):
 # transfer (E8)
 
 def transfer(args, config):
+    """One file per target cohort, written as soon as that cohort is done; a cohort that is stored is not computed again."""
     from . import domains as D
     from .run import state
     from .train import SCHEMA, Stages
-    stages, tables, rows, fits = Stages(state() / "checkpoints", "transfer"), D.Tables(), [], {}
+    stages, tables = Stages(state() / "checkpoints", "transfer"), D.Tables()
     s = dict(SCHEMA["process"], steps=60, particles=32)
     for target in ("nonastreda", "matwi", "nasa"):
         if args.tool and target not in args.tool.split(","):
             continue
         key = digest(["transfer-neural", 1, target, s])
+        how = dict(process=s, between=D.BETWEEN, spread=D.SPREAD, draws=D.DRAWS, sizes=D.SIZES, version=D.VERSION)
+        name = f"transfer-{target}-{digest(plain(how))[:8]}"
+        if read(name):
+            print(name, "finished before")
+            continue
         (p, sigma, info), _, seconds = stages.get("transfer", key, dict(scope=digest(["all but", target]), config_digest=digest(s)), lambda t=target: D.neural_source(t, tables, s))
-        fits[target] = dict(info, seconds=seconds, sigma=sigma)
-        print(target, "learned drift from the other cohorts:", fits[target], flush=True)
-        rows += D.study(target, (p, sigma), tables, log=lambda m: print(m, flush=True))
-    save("transfer" + ("" if not args.tool else "-" + args.tool.replace(",", "-")), dict(settings=dict(process=s, between=D.BETWEEN, spread=D.SPREAD, draws=D.DRAWS, sizes=D.SIZES), fits=fits, summary=D.summarise(rows), rows=rows))
+        fit = dict(info, seconds=seconds, sigma=sigma)
+        print(target, "learned drift from the other cohorts:", fit, flush=True)
+        rows = D.study(target, (p, sigma), tables, log=lambda m: print(m, flush=True))
+        save(name, dict(target=target, settings=how, fit=fit, summary=D.summarise(rows), rows=rows))
     return 0
 
 
@@ -275,6 +287,10 @@ EVENT = ("log_score", "absolute_error", "interval_score", "covered", "width", "b
 PATH = ("energy", "variogram", "crps_200s", "crps_400s", "crps_800s", "covered_400s", "width_400s")
 
 
+DIAGNOSTICS = (("wear 8 passes later, error in um", "ahead", "absolute_error_8 passes"), ("wear 16 passes later, error in um", "ahead", "absolute_error_16 passes"),
+               ("energy at 400 and 800 s, same block", "same", "energy"))
+
+
 def earlier(data, path, seeds):
     """`full` against the models of the earlier steps on the same pairs of split and tool (E0). path: result of compare_earlier.py."""
     old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
@@ -293,7 +309,7 @@ def report(args, config):
     data, about = collect(args.manifest.split(","))
     names, _ = beside(args.config)
     seeds, first = tuple(config["seeds"]), (config["seeds"][0],)
-    body = dict(primary={}, secondary=[], table=[], status={n: dict(succeeded=sum(v["status"] == "SUCCEEDED" for v in vs), rows=len(vs)) for n, vs in about.items()})
+    body = dict(primary={}, diagnostics={}, secondary=[], table=[], status={n: dict(succeeded=sum(v["status"] == "SUCCEEDED" for v in vs), rows=len(vs)) for n, vs in about.items()})
     has = lambda key, s: all(k in data.get(key, {}) for k in s)
     use = seeds if has(("full", "natural", "path"), seeds) and has(("level_only", "natural", "path"), seeds) else first
     for regime, a, b in (("measured anchor", "anchored", "anchored"), ("sensors only, shared damage", "natural", "matched"), ("sensors only, own damage", "natural", "natural")):
@@ -305,6 +321,11 @@ def report(args, config):
             c = contrast(data, ("level_only", a, "registered"), ("full", b, "registered"), score, use)
             if c:
                 body["primary"][f"{regime}: event {score}"] = c
+    for regime, a, b in (("measured anchor", "anchored", "anchored"), ("sensors only, own damage", "natural", "natural")):
+        for what, protocol, score in DIAGNOSTICS:
+            c = contrast(data, ("level_only", a, protocol), ("full", b, protocol), score, use)
+            if c:
+                body["diagnostics"][f"{regime}: {what}"] = c
     for n, v in names.items():
         if v["group"] == "primary":
             continue
@@ -337,11 +358,12 @@ def tables(b):
     digits = lambda s: 0 if s in ("absolute_error", "interval_score", "width") else 3
     out = ["# Nonastreda, development splits", "", "Written by `python -m wp12_research.run --stage report`. Exploratory: these ten tools have been scored many times before.",
            "Every value averages queries within a tool, then seeds, then tools. Lower is better except for coverage. Improvement is control minus candidate.", "",
-           "## Primary comparison: `level_only` against `full`", "", "| Regime and score | Control | Full | Improvement | 95% interval | Tools better | Without one tool | Sign-flip p |", "|---|---:|---:|---:|---|---:|---|---:|"]
-    for n, c in b["primary"].items():
-        d = digits(c["score"])
-        out.append(f"| {n} | {f(c['control_mean'], d)} | {f(c['candidate_mean'], d)} | {f(c['improvement'], d + 1)} | {f(c['interval'][0], d + 1)} to {f(c['interval'][1], d + 1)} | {c['improved']}/{c['tools']} | "
-                   f"{f(c['without_one_tool'][0], d + 1)} to {f(c['without_one_tool'][1], d + 1)} | {f(c['sign_flip_p'])} |")
+           "## Primary comparison: `level_only` against `full`"]
+    head = ["", "| Regime and score | Control | Full | Improvement | 95% interval | Tools better | Without one tool | Sign-flip p |", "|---|---:|---:|---:|---|---:|---|---:|"]
+    line = lambda n, c, d: (f"| {n} | {f(c['control_mean'], d)} | {f(c['candidate_mean'], d)} | {f(c['improvement'], d + 1)} | {f(c['interval'][0], d + 1)} to {f(c['interval'][1], d + 1)} | {c['improved']}/{c['tools']} | "
+                            f"{f(c['without_one_tool'][0], d + 1)} to {f(c['without_one_tool'][1], d + 1)} | {f(c['sign_flip_p'])} |")
+    out += head + [line(n, c, digits(c["score"])) for n, c in b["primary"].items()]
+    out += ["", "### Diagnostics of the same pair", ""] + head[1:] + [line(n, c, 3 if c["score"] == "energy" else 1) for n, c in b["diagnostics"].items()]
     out += ["", "## Secondary comparisons", "", "E0 uses the seeds of the primary comparison, all others seed 17.", "Improvement is control minus candidate: negative means that the change made the model worse.", "",
             "| Hypothesis | Candidate | Control | Regime | Score | Control | Candidate | Improvement | 95% interval | Tools better |", "|---|---|---|---|---|---:|---:|---:|---|---:|"]
     for c in b["secondary"]:
