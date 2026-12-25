@@ -1,0 +1,69 @@
+"""The studies on SYNTHETIC tools: they read finished rows, change one thing at a time and count tools, not queries."""
+
+import json
+
+import numpy as np
+import pytest
+
+from p14_common import manifests
+from p14_common.contracts import ContractError
+from test_a_run import cli, finished  # noqa: F401  (the same finished rows)
+from wp12_research import run, studies
+
+
+def cells(gain, tools=10, seeds=(17, 43)):
+    """Fabricated scores: level_only at 1 + noise per tool, full better by `gain`."""
+    rng = np.random.default_rng(0)
+    base = {f"T{t}": 1 + 0.2 * rng.normal() for t in range(1, tools + 1)}
+    make = lambda d: {s: {t: dict(energy=v - d + 0.01 * s) for t, v in base.items()} for s in seeds}
+    return {("level_only", "natural", "path"): make(0), ("full", "natural", "path"): make(gain)}
+
+
+def test_a_contrast_counts_tools_and_averages_seeds_first():
+    c = studies.contrast(cells(0.1), ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43))
+    assert c["improvement"] == pytest.approx(0.1) and c["tools"] == c["improved"] == 10 and c["interval"][0] == pytest.approx(0.1)
+    assert c["sign_flip_p"] == pytest.approx(2 / 2 ** 10)
+    worse = studies.contrast(cells(-0.1), ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43))
+    assert worse["improvement"] == pytest.approx(-0.1) and worse["improved"] == 0
+
+
+def test_a_tool_without_every_seed_or_with_a_missing_score_is_left_out():
+    d = cells(0.1)
+    del d[("full", "natural", "path")][43]["T3"]
+    d[("level_only", "natural", "path")][17]["T5"]["energy"] = None
+    c = studies.contrast(d, ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43))
+    assert c["tools"] == 8 and not {"T3", "T5"} & set(c["per_tool"])
+    assert studies.contrast(cells(0.1, tools=2), ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43)) is None
+
+
+def test_convergence_rollout_and_explanation_use_the_stored_model(finished, monkeypatch):  # noqa: F811
+    state, _ = finished
+    jobs = state / "jobs/primary.jsonl"
+    monkeypatch.setenv("P14_STATE", str(state))
+    monkeypatch.setattr(studies, "LADDER", dict(particles=[dict(particles=32), dict(particles=64)], seeds=[dict(noise=0), dict(noise=1), dict(noise=0)]))
+    base = ["--config", str(run.ROOT / "configs/research/a/fixture.yaml"), "--manifest", str(jobs), "--row", "0", "--device", "cpu", "--threads", "2"]
+    with pytest.raises(ContractError, match="one row"):
+        studies.one_row(type("A", (), dict(manifest=str(jobs), row=None, candidate=None)))
+    assert run.main([*base, "--stage", "filter"]) == 0
+    body = json.loads(next((state / "studies").glob("convergence-*.json")).read_text())
+    first, last = body["ladders"]["seeds"][0], body["ladders"]["seeds"][-1]
+    assert first["risk_change_p95"] == last["risk_change_p95"] == 0 and body["ladders"]["seeds"][1]["risk_change_p95"] > 0  # same noise, same forecast
+    assert body["code"]["commit"] and body["ladders"]["particles"][0]["share_risk_below_001"] <= 1
+    assert run.main([*base, "--stage", "explain"]) == 0
+    out = json.loads(next((state / "studies").glob("explain-*.json")).read_text())["forecasts"]
+    assert set(out) == {"as read", "between", "within", "none"} and len({len(v) for v in out.values()}) == 1
+    assert [r["query"] for r in out["none"]] == [r["query"] for r in out["as read"]]
+    assert run.main([*base, "--stage", "rollout", "--pass", "4"]) == 0
+
+
+def test_the_report_is_made_of_scored_rows_only(finished, tmp_path):  # noqa: F811
+    state, _ = finished
+    jobs = state / "jobs/primary.jsonl"
+    cli(state, "--stage", "score", "--manifest", jobs)
+    cli(state, "--stage", "report", "--manifest", jobs, "--out", tmp_path)
+    body = json.loads((tmp_path / "nonastreda-development.json").read_text())
+    assert body["primary"] == {} and body["status"]["full"] == dict(succeeded=1, rows=1)  # one tool is no comparison
+    row = next(r for r in body["table"] if (r["candidate"], r["scenario"], r["protocol"]) == ("full", "natural", "path"))
+    r = manifests.read_rows(jobs)[0]
+    assert row["energy"] == json.loads((state / "runs" / r.run_id / "scores/natural-path.json").read_text())["summary"]["energy"]["mean"]
+    assert "| full | natural |" in (tmp_path / "nonastreda-development.md").read_text()
