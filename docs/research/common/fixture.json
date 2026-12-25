@@ -1,0 +1,40 @@
+{
+ "kind": "fixture",
+ "schema": "p14-common/1.0",
+ "synthetic": true,
+ "cohorts": {
+  "null": "7730718873446b277f64e1f43a876586a151c039814f60a0cf1f112029acc408",
+  "positive": "f5ac96be20bb075663f66f20b1855587a64102c11be0d785e27edbaa5de97254"
+ },
+ "reference": {
+  "null": {
+   "energy_fleet": 0.366005,
+   "energy_speed": 0.378274,
+   "improvement": -0.012269,
+   "interval": [
+    -0.039243,
+    0.033157
+   ],
+   "improved": 1,
+   "tools": 6,
+   "queries": 74,
+   "log_score_fleet": 1.226407,
+   "log_score_speed": 1.191625
+  },
+  "positive": {
+   "energy_fleet": 0.528779,
+   "energy_speed": 0.374874,
+   "improvement": 0.153905,
+   "interval": [
+    0.026872,
+    0.284615
+   ],
+   "improved": 5,
+   "tools": 6,
+   "queries": 73,
+   "log_score_fleet": 1.750765,
+   "log_score_speed": 1.129019
+  }
+ },
+ "digest": "748124008088ff9d46c714aba9d40b6f95d104d2aca6b878fd194d60e3a81ec6"
+}
