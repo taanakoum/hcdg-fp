@@ -17,7 +17,7 @@ import torch
 from scipy.special import ndtr
 from torch import nn
 
-from .conditional_innovations import log_t
+from .conditional_innovations import SIZE, log_t
 from .process import W_SCALE, Noise, NumericsError, State, substeps
 
 
@@ -147,6 +147,29 @@ def systematic(logw, uniform, K=None):
     return torch.searchsorted(c / c[..., -1:], points.contiguous()).clamp_max(n - 1)
 
 
+def chosen(t, idx):
+    """Columns idx [N, K] of t [N, M] or [N, M, n]."""
+    return torch.gather(t, 1, idx if t.dim() == 2 else idx[..., None].expand(*idx.shape, t.shape[-1]))
+
+
+class Shared:
+    """Biases of several candidates per particle: those of the parent, apart from the families that a candidate has read since."""
+
+    def __init__(self, base, parent):
+        self.base, self.parent, self.own = base, parent, {}
+
+    def of(self, family):
+        if family in self.own:
+            return self.own[family]
+        return self.base[..., SIZE * family:SIZE * (family + 1)][:, self.parent]
+
+    def chosen(self, idx):
+        out = chosen(self.base, self.parent[idx])
+        for family, b in self.own.items():
+            out[..., SIZE * family:SIZE * (family + 1)] = chosen(b, idx)
+        return out
+
+
 def log_grade(grade, W, sigma, nu=5.0):
     """Log density of a raw wear reading, um."""
     e = (grade - W) / sigma
@@ -229,46 +252,57 @@ class Filter:
         return (x if x.b is None else replace(x, b=self.obs.fade(x.b, d))), ratio, last
 
     def candidates(self, x, tl, g, noise, Q):
-        """`tries` continuations of every particle to position g: (states [N, K M], log transition minus log proposal minus log M, parents [K M]).
+        """`tries` continuations of every particle to position g: (states [N, K M] without biases, log transition minus log proposal minus log M,
+        parents [K M], biases of the parents at g).
 
         A reading that asks for a rare large step is met by next to no draw of the transition, and what follows then rests on a few lucky
         particles. Some candidates therefore stretch the last wear increment. Their weight uses the density of the whole mixture of
         stretches. For a Gamma draw y of shape a that is exp(-y) / mean_k(c_k^-a exp(-y / c_k)): at most M over the number of plain ones."""
         M, d = self.set.tries, self._rows(tl.s[:, g:g + 1] - tl.s[:, g - 1:g], Q)
-        parent = torch.arange(x.W.shape[1], device=x.W.device).repeat_interleave(M)
+        parent, b = torch.arange(x.W.shape[1], device=x.W.device).repeat_interleave(M), x.b
         c = torch.tensor([STRETCH[k % len(STRETCH)] for k in range(M)], dtype=x.W.dtype, device=x.W.device)
-        wide = x.map(lambda t: t[:, parent])
+        wide = replace(x, b=None).map(lambda t: t[:, parent])
         x, ratio, last = self.move(wide, tl, g, noise, Q, c.repeat(len(parent) // M))
         if last is not None:  # (state before the last substep, its start and length, contexts)
             shape, scale = self.process.gamma_law(last[0].u, last[0].v, last[1], last[2], last[3])
             y = ((x.W - last[0].W) / scale)[..., None]
             mix = torch.logsumexp(-shape[..., None] * torch.log(c) - y / c, dim=-1) - math.log(M)
             ratio = ratio + torch.where(d > 0, -y[..., 0] - mix, torch.zeros_like(mix))
-        return x, ratio - math.log(M), parent
+        return x, ratio - math.log(M), parent, None if b is None else Shared(self.obs.fade(b, d), parent)
 
-    def evidence(self, tl, g, x, path, Q, noise, parent=None):
+    def evidence(self, tl, g, x, path, Q, noise, parent=None, shared=None):
         """(log likelihood [N, K] of what the forecast at g may use, of everything at g, state with the biases after the readings).
 
         The readings of one position follow each other, those that are there for the forecast first: what comes later cannot touch them.
-        parent: which column of `path` each state goes on from, if not its own."""
+        parent: which column of `path` each state goes on from, if not its own. shared: then the biases, changed in place."""
         early = full = torch.zeros_like(x.W)
         if self.obs is not None and self.set.readings and bool(tl.valid[:, g].any()):
             T = tl.tools
             order = torch.argsort((~tl.early[:, g]).to(torch.uint8), dim=1, stable=True)
             line, s = torch.arange(T, device=order.device), self._rows(tl.s[:, g:g + 1], Q)
-            stack = None if bool((tl.begin[:, g] == g).all()) else torch.stack([*(path if parent is None else [w[:, parent] for w in path]), x.W], dim=0)  # [g+1, N, K]
+            stack = None if bool((tl.begin[:, g] == g).all()) else torch.stack(path, dim=0)  # [g, N, K]
             for r in range(order.shape[1]):
                 k = order[:, r]
                 take = lambda t: t[line, g, k]
                 if not bool(take(tl.valid).any()):
                     continue
                 begin = take(tl.begin)
-                W0 = x.W if stack is None else stack[self._rows(begin[:, None], Q)[:, 0], torch.arange(T * Q, device=order.device)]
+                W0 = x.W
+                if stack is not None:
+                    at = self._rows(begin[:, None], Q)
+                    before = stack[at[:, 0].clamp_max(g - 1), torch.arange(T * Q, device=order.device)]
+                    W0 = torch.where(at < g, before if parent is None else before[:, parent], x.W)
                 duration = self._rows(tl.s[:, g:g + 1] - torch.gather(tl.s, 1, begin[:, None]), Q)
                 h = None if tl.h_minus is None else self._rows(take(tl.h_minus), Q)
-                ll, b = self.obs.assimilate(self.process, self._rows(take(tl.src), Q), self._rows(take(tl.z), Q), self._rows(take(tl.valid), Q), W0, x, s, duration, self.baseline, h,
-                                            self._rows(tl.C[:, g], Q), noise.at(position=g, reading=r))
-                x, full = replace(x, b=b), full + ll
+                given = (self.process, self._rows(take(tl.src), Q), self._rows(take(tl.z), Q), self._rows(take(tl.valid), Q), W0, x, s, duration, self.baseline, h,
+                         self._rows(tl.C[:, g], Q), noise.at(position=g, reading=r))
+                if shared is None:
+                    ll, b = self.obs.assimilate(*given)
+                    x = replace(x, b=b)
+                else:
+                    family = int(self.obs.family[take(tl.src)[0]])
+                    ll, shared.own[family] = self.obs.read(*given, shared.of(family))
+                full = full + ll
                 early = early + torch.where(self._rows(take(tl.early)[:, None], Q), ll, torch.zeros_like(ll))
         if self.set.grades and tl.grade is not None and bool(tl.grade_valid[:, g].any()):
             # a reading of the wear follows the forecast of its own position
@@ -292,18 +326,20 @@ class Filter:
         for g in range(first, G):
             seen = bool(tl.valid[:, g].any()) or (self.set.grades and tl.grade is not None and bool(tl.grade_valid[:, g].any()))
             if self.set.tries > 1 and seen and self.record is None:
-                x, ratio, parent = self.candidates(c.x, tl, g, noise, Q)
+                x, ratio, parent, shared = self.candidates(c.x, tl, g, noise, Q)
+                if shared is not None and T > 1:  # tools whose readings come from different sources
+                    x, shared = replace(x, b=shared.base[:, parent]), None
             else:
-                (x, ratio, _), parent = self.move(c.x, tl, g, noise, Q), None
-            c = self._update(c, tl, g, x, ratio, noise, Q, out, quad, parent)
+                (x, ratio, _), parent, shared = self.move(c.x, tl, g, noise, Q), None, None
+            c = self._update(c, tl, g, x, ratio, noise, Q, out, quad, parent, shared)
         out.recomputed = max(0, G - first) + (start is None)
         out.last = c
         out.log_z_nodes = c.log_z.reshape(T, Q)
         out.log_z = torch.logsumexp(out.log_z_nodes + quad[1], dim=-1)
         return out
 
-    def _update(self, c, tl, g, x, ratio, noise, Q, out, quad, parent=None):
-        early, full, x = self.evidence(tl, g, x, c.path if g else (), Q, noise, parent)
+    def _update(self, c, tl, g, x, ratio, noise, Q, out, quad, parent=None, shared=None):
+        early, full, x = self.evidence(tl, g, x, c.path if g else (), Q, noise, parent, shared)
         old = c.logw if parent is None else c.logw[:, parent]
         prior, K = old + ratio, self.set.particles
         lw = prior + early
@@ -327,23 +363,22 @@ class Filter:
             self.record[-1]["weights"] = torch.exp(self.combine(lw, log_z, quad, tl.tools)).detach()
         ess = (torch.exp(-torch.logsumexp(2 * lw.detach(), dim=-1)) / K).clamp_max(1.0)
         out.ess.append(ess.reshape(tl.tools, Q))
-        path, ancestor, moves = c.path, c.ancestor, c.moves
-        if parent is not None:
-            path, ancestor, moves = tuple(w[:, parent] for w in path), ancestor[:, parent], tuple((p, w[:, parent], v[:, parent]) for p, w, v in moves)
-        path = (*path, x.W) if g else (x.W,)
-        if self.set.trace:
-            moves = (*moves, (g, x.W.detach(), x.v.detach()))
+        path, ancestor, moves = c.path if g else (), c.ancestor, c.moves
+        now, step = x.W, ((g, x.W.detach(), x.v.detach()),) if self.set.trace else ()
         low = ess < self.set.threshold if parent is None else torch.ones_like(ess, dtype=torch.bool)
         out.resampled.append(low.reshape(tl.tools, Q))
         if bool(low.any()):
             idx = systematic(lw.detach(), noise.at(position=g, what="resample").uniform((lw.shape[0], 1)), K)
             if parent is None:
                 idx = torch.where(low[:, None], idx, torch.arange(K, device=lw.device))
-            take = lambda t: torch.gather(t, 1, idx if t.dim() == 2 else idx[..., None].expand(*idx.shape, t.shape[-1]))
-            x, path, ancestor = x.map(take), tuple(take(w) for w in path), take(ancestor)
-            moves = tuple((p, take(w), take(v)) for p, w, v in moves)
+            column = idx if parent is None else parent[idx]  # columns in what was there before this position
+            back = lambda t: torch.gather(t, 1, column)
+            path, ancestor, moves = tuple(back(w) for w in path), back(ancestor), tuple((p, back(w), back(v)) for p, w, v in moves)
+            x, now, step = x.map(lambda t: chosen(t, idx)), torch.gather(now, 1, idx), tuple((p, torch.gather(w, 1, idx), torch.gather(v, 1, idx)) for p, w, v in step)
+            if shared is not None:
+                x = replace(x, b=shared.chosen(idx))
             lw = torch.full((len(lw), K), -math.log(K), dtype=lw.dtype, device=lw.device) if parent is not None else torch.where(low[:, None], torch.full_like(lw, -math.log(K)), lw)
-        c = Checkpoint(g, x, lw, log_z, path, ancestor, moves)
+        c = Checkpoint(g, x, lw, log_z, (*path, now), ancestor, (*moves, *step))
         if self.set.keep == "all":
             out.checkpoints[g] = c
         return c

@@ -10,6 +10,7 @@ from p14_common.contracts import ContractError
 from p14_common.synthetic import REGISTRY
 from wp12_research import fixture
 from wp12_research import train as tr
+from wp12_research.evaluate import GRID
 from wp12_research.observations import Proxies
 
 torch.set_num_threads(2)
@@ -127,7 +128,7 @@ def test_every_mechanism_fits_and_forecasts(world, larger, kind):
     assert not any(p.failed for p in P), [p.failed for p in P]
     for p in P:
         s = p.arrays["survival"]
-        assert (np.diff(s) <= 1e-9).all() and 0 <= s[-1] <= s[0] <= 1 and p.arrays["change"].shape == (64 if kind != "mixture" else 1024, 12)
+        assert (np.diff(s) <= 1e-9).all() and 0 <= s[-1] <= s[0] <= 1 and p.arrays["change"].shape == (64 if kind != "mixture" else 1024, len(GRID))
         assert p.point["wear"] > 0 and p.scope == m.parts.scope.digest
     again = forecasts(world, fitted(world, mechanism=dict(kind=kind)))
     assert all(np.array_equal(a.arrays["survival"], b.arrays["survival"]) for a, b in zip(P, again))  # from the stored stages, bit for bit

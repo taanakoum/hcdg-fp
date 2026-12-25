@@ -1,0 +1,20 @@
+# Entries for `.claude/skills/hcdg-lessons/SKILL.md`
+
+To append after entry 41, under a heading "## Learned state models (track A, step 18)". The numbers continue the list; change them if other entries came first.
+
+42. **A filter with a high effective sample size was wrong** (step 18: one run agreed with itself, three random streams differed by 50 um of wear and
+    180 s of life). Rule: judge a particle filter by repeated runs with other random streams, on the real inputs, before any forecast is scored.
+    Enforced by `--stage filter`, ladder `seeds`.
+43. **A sampled constant cannot recover** (step 18: the lasting error of a sensor was drawn once per particle; after a few readings one draw
+    survived). Rule: integrate constants out, or let them move.
+44. **Nearly equal outputs of one network were taken for independent, exact measurements** (step 18: three rate readings, fitted errors of 1 to 4%
+    of their scale). Rule: give every coordinate its own lasting error and a floor on the passing one; test with a constant offset in one coordinate.
+45. **Cross-fitting shifted a reading against the truth** (step 18: a reader fitted without a fast tool reads all rates low, so readings
+    correlated with the truth by -0.3 to -0.7 between tools). Rule: predict deviations from the mean of the reader's own training tools, and check the sign
+    of a cross-fitted reading with random features, where it must be zero.
+46. **Choosing among candidates inside training biased the gradient by 40%** (step 18). Rule: check the gradient of a new sampler against an
+    exact one, separately from its value.
+47. **A study of hours lost its result at the last line** (step 18: one missing value could not be stored). Rule: write each finished part of a
+    long run to its own file, and run the storing code once on a case with a missing value before the long run.
+48. **A change was committed after running only the tests that seemed to be affected** (step 18: a longer path broke a shape test in another file).
+    Rule: after a change of a shared constant, search all tests for its old value.

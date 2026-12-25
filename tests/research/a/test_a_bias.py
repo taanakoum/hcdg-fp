@@ -200,3 +200,28 @@ def test_the_density_that_the_law_is_fitted_with_is_the_joint_one():
                     S[4 * a:4 * a + 4, 4 * b:4 * b + 4] += L[a].T @ np.diag(np.exp(-abs(s[i[a]] - s[i[b]]) / memory[family[i[a]]])) @ L[b]
         keep = f.valid[i].numpy().ravel()
         assert float(got[t]) == pytest.approx(stats.multivariate_normal(cov=S[np.ix_(keep, keep)]).logpdf(e[i, 0].numpy().ravel()[keep]), rel=1e-6)
+
+
+def test_biases_shared_by_candidates_equal_biases_carried_by_each():
+    """What the filter saves in memory must not change a number."""
+    from wp12_research.conditional_innovations import SIZE
+    from wp12_research.smc import Shared
+    rng = torch.Generator().manual_seed(0)
+    base, parent = torch.randn(3, 5, 4 * SIZE, dtype=D, generator=rng), torch.arange(5).repeat_interleave(8)
+    whole, s = base[:, parent].clone(), Shared(base, parent)
+    for family in (2, 0, 2):
+        assert torch.equal(s.of(family), whole[..., SIZE * family:SIZE * (family + 1)])
+        new = torch.randn(3, 40, SIZE, dtype=D, generator=rng)
+        s.own[family], whole[..., SIZE * family:SIZE * (family + 1)] = new, new
+    idx = torch.randint(0, 40, (3, 5), generator=rng)
+    assert torch.equal(s.chosen(idx), torch.gather(whole, 1, idx[..., None].expand(-1, -1, 4 * SIZE)))
+
+
+def test_the_written_out_cholesky_equals_the_library():
+    from wp12_research.conditional_innovations import small_cholesky, small_solve
+    a = torch.randn(4, 7, 200, dtype=D, generator=torch.Generator().manual_seed(1))
+    A = torch.einsum("ikn,jkn->ijn", a, a) + torch.eye(4, dtype=D)[..., None]
+    low, b = small_cholesky(A), torch.randn(4, 200, dtype=D, generator=torch.Generator().manual_seed(2))
+    full = torch.linalg.cholesky(A.permute(2, 0, 1))
+    assert all(torch.allclose(low[i][j], full[:, i, j], atol=1e-12, rtol=0) for i in range(4) for j in range(i + 1))
+    assert torch.allclose(small_solve(low, b).T, torch.linalg.solve_triangular(full, b.T[..., None], upper=False)[..., 0], atol=1e-12, rtol=0)

@@ -61,8 +61,32 @@ def submatrix_cholesky(S, valid):
 
 def faded(b, f):
     """Posterior b [..., SIZE] of one family's bias after its parts went back towards their standard normal prior by the factors f [..., BIAS]."""
-    m, P = b[..., :BIAS], b[..., BIAS:].unflatten(-1, (BIAS, BIAS))
-    return torch.cat([f * m, (f[..., :, None] * f[..., None, :] * P + torch.diag_embed(1 - f * f)).flatten(-2)], -1)
+    keep = torch.cat([f, (f[..., :, None] * f[..., None, :]).flatten(-2)], -1)
+    return b * keep + torch.cat([torch.zeros_like(f), torch.diag_embed(1 - f * f).flatten(-2)], -1)
+
+
+# Systems of four unknowns for each of many particles, written out: the library calls cost ten times as much on such small matrices.
+# The numbers of a matrix come first and the particles last, A[i][j] [...].
+
+def small_cholesky(A):
+    low = [[None] * len(A) for _ in A]
+    for i in range(len(A)):
+        for j in range(i + 1):
+            v = A[i][j]
+            for k in range(j):
+                v = v - low[i][k] * low[j][k]
+            low[i][j] = torch.sqrt(v) if i == j else v / low[j][j]
+    return low
+
+
+def small_solve(low, rhs):
+    """low^-1 rhs [D, ...]; further axes of rhs may stand between the first one and the particles."""
+    out = []
+    for i, v in enumerate(rhs):
+        for k in range(i):
+            v = v - low[i][k] * out[k]
+        out.append(v / low[i][i])
+    return torch.stack(out)
 
 
 class ObservationModel(nn.Module):
@@ -182,7 +206,7 @@ class ObservationModel(nn.Module):
     def fade(self, b, d):
         """The posterior of all biases after d [T, 1] ks of cutting without a reading. d = 0 changes nothing."""
         f = torch.exp(-d[..., None, None] / self.memory)  # [T, 1, families, BIAS]
-        return torch.where(d[..., None] > 0, faded(b.unflatten(-1, (self.families, SIZE)), f).flatten(-2), b)
+        return faded(b.unflatten(-1, (self.families, SIZE)), f).flatten(-2)
 
     def bias_mean(self, b):
         """[..., BIAS * families] posterior means."""
@@ -191,27 +215,36 @@ class ObservationModel(nn.Module):
     def assimilate(self, process, src, z, valid, W0, x, s, duration, baseline, h, C, noise):
         """(weight increment [T, K], posterior of the bias after the reading). The increment estimates log p(z | state, history, earlier
         readings) without bias in the ratio: the precision factor l is drawn from a mixture of its prior and its law given the residual."""
-        e, low, count = self.residual(process, src, z, valid, W0, x, s, duration, baseline, h, C)
-        ll, new = self.absorb(src, valid, e, low, count, self._of(src, x.b, SIZE), noise)
+        ll, new = self.read(process, src, z, valid, W0, x, s, duration, baseline, h, C, noise, self._of(src, x.b, SIZE))
         first = SIZE * self.family[src]
         at = (first[:, None] + torch.arange(SIZE, device=x.b.device))[:, None].expand_as(new)
         return ll, x.b.scatter(2, at, new)
 
+    def read(self, process, src, z, valid, W0, x, s, duration, baseline, h, C, noise, b):
+        """The same with b [T, K, SIZE], the posterior of the one family that each reading belongs to."""
+        e, low, count = self.residual(process, src, z, valid, W0, x, s, duration, baseline, h, C)
+        return self.absorb(src, valid, e, low, count, b, noise)
+
     def absorb(self, src, valid, e, low, count, b, noise):
-        """The same for residuals e [T, K, D] and the posterior b [T, K, SIZE] of the one family that each reading belongs to."""
+        """The same for residuals e [T, K, D]."""
+        T, K, D = e.shape
         L = self.load[src] * (valid & self.use)[:, None].to(e.dtype)  # [T, BIAS, D]
-        m, P = b[..., :BIAS], b[..., BIAS:].unflatten(-1, (BIAS, BIAS))
-        r = torch.linalg.solve_triangular(low[:, None], (e - m @ L)[..., None], upper=False)  # in units of the passing error
-        M = torch.linalg.solve_triangular(low, L.transpose(1, 2), upper=False)  # [T, D, BIAS]
-        PM = P @ M.transpose(1, 2)[:, None]  # [T, K, BIAS, D]
-        G, eye = M[:, None] @ PM, torch.eye(e.shape[-1], dtype=e.dtype, device=e.device)
+        m, P = b[..., :BIAS], b[..., BIAS:]
+        first = lambda v: v.movedim(-1, 0).contiguous()
+        inverse = torch.linalg.solve_triangular(low, torch.eye(D, dtype=e.dtype, device=e.device).expand_as(low), upper=False).transpose(1, 2)
+        r, M = first((e - m @ L) @ inverse), L @ inverse  # residual in units of the passing error [D, T, K]; [T, BIAS, D]
+        PM = (P.reshape(T, K * BIAS, BIAS) @ M).reshape(T, K, BIAS, D).transpose(-1, -2).contiguous()
+        G = first((PM.reshape(T, K * D, BIAS) @ M).reshape(T, K, D * D)).unflatten(0, (D, D))
         n, half = count.to(e.dtype)[:, None], torch.log(torch.diagonal(low, dim1=-2, dim2=-1)).sum(-1)[:, None]
 
         def after(l):
             """(Cholesky factor of 1 + l G, residual through it, log determinant, squared distance) with precision factor l."""
-            low_l = torch.linalg.cholesky(eye + l[..., None, None] * G)
-            y = torch.linalg.solve_triangular(low_l, r, upper=False)
-            return low_l, y, 2 * torch.log(torch.diagonal(low_l, dim1=-2, dim2=-1)).sum(-1), l * (y ** 2).sum((-2, -1))
+            low_l = small_cholesky([[l * G[i, j] + float(i == j) for j in range(D)] for i in range(D)])
+            y = small_solve(low_l, r)
+            pivots = low_l[0][0]
+            for i in range(1, D):
+                pivots = pivots * low_l[i][i]
+            return low_l, y, 2 * torch.log(pivots), l * (y ** 2).sum(0)
         if math.isinf(self.nu):
             l = torch.ones_like(e[..., 0])
             low_l, y, det, far = after(l)
@@ -227,8 +260,12 @@ class ObservationModel(nn.Module):
                 ratio = prior - torch.logaddexp(math.log(0.1) + prior, math.log(0.9) + gamma((nu + n) / 2, rate))
             low_l, y, det, far = after(l)
             ll = 0.5 * (n * torch.log(l) - n * math.log(2 * math.pi) - det - far) - half + ratio
-        X = torch.linalg.solve_triangular(low_l, PM.transpose(-1, -2), upper=False)  # [T, K, D, BIAS]
-        new = torch.cat([m + l[..., None] * (X.transpose(-1, -2) @ y)[..., 0], (P - l[..., None, None] * (X.transpose(-1, -2) @ X)).flatten(-2)], -1)
+        X = small_solve(low_l, first(PM.flatten(2)).unflatten(0, (D, BIAS)))  # [D, BIAS, T, K]
+        mean, spread = first(m), first(P).unflatten(0, (BIAS, BIAS))
+        for d in range(D):
+            lX = l * X[d]
+            mean, spread = mean + lX * y[d], spread - lX[:, None] * X[d][None]
+        new = torch.cat([mean, spread.flatten(0, 1)]).movedim(0, -1)
         there = (count > 0)[:, None]
         return torch.where(there, ll, torch.zeros_like(ll)), torch.where(there[..., None], new, b)
 
