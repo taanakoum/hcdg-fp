@@ -102,7 +102,7 @@ def forecaster(parts, store, name, labels=None, queries=None, control=None, make
     if s.matched:
         if control is None:
             raise ContractError("the matched regime needs the fitted control")
-        about["damage"] = Forecaster(control, store, **{k: v for k, v in about.items() if k in ("draws", "quality")})
+        about["damage"] = Forecaster(control, store, **{k: v for k, v in about.items() if k in ("draws", "quality", "memo")})
     if s.dating != "origin" or s.twice:
         return Wrong(parts, store, s, **about)
     return make(parts, store, **about)

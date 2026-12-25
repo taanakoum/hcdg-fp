@@ -899,7 +899,7 @@ def training_forecasts(data, prox, parts, seed, draws=256):
     """
     with torch.no_grad():
         lo, hi = contexts(parts.graph, data.events, prox, data.scaler, parts.observation.scale.numpy())
-        noise, how = Noise(seed, stage="bridge"), replace(parts.settings, particles=min(parts.settings.particles, 256))
+        noise, how = Noise(seed, stage="bridge"), replace(parts.settings, particles=min(parts.settings.particles, 64))
         rows, states, S0 = [], [], []
         for t, life in enumerate(data.remaining()):  # one tool at a time: the candidates of all tools together take gigabytes
             if not life:

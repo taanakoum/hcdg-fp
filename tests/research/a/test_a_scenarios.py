@@ -27,11 +27,11 @@ def model(tmp_path_factory):
     return m, c, scope, store, labels
 
 
-def run(model, name, passes=(5, 11, 13), change=None, asset=None):
+def run(model, name, passes=(5, 11, 13), change=None, asset=None, memo=None):
     m, c, scope, store, labels = model
     a = scope.predict[0]
     mine, asked = [r for r in c.records if r.acquisition.asset == a], queries(c.records, a)
-    f = scenarios.forecaster(m.parts, store, name, labels, asked, m.parts, draws=128)
+    f = scenarios.forecaster(m.parts, store, name, labels, asked, m.parts, draws=128, memo=memo)
     with torch.no_grad():
         return [api.predict(visible_prefix(mine, c.links, asked[i], change or scenarios.intervention(name, mine), REGISTRY), f, name, None) for i in passes]
 
@@ -79,3 +79,16 @@ def test_a_measured_wear_belongs_to_its_own_query(model):
     assert set(told) <= {q.query_id for q in asked[:4]}
     with pytest.raises(ContractError, match="unknown scenario"):
         scenarios.scenario("natrual")
+
+
+def test_scenarios_that_share_filter_results_forecast_the_same(model):
+    """One memo for all scenarios of a row, as in the row runner: nothing may leak from one set of circumstances to another."""
+    memo, names = {}, ("natural", "anchored", "matched", "late-3", "late-3-arrival", "copies-twice", "feeds-110", "natural")
+    seen = []
+    for name in names:
+        one, own = run(model, name, memo=memo), run(model, name)
+        seen.append(len(memo))
+        assert np.array_equal(curves(one), curves(own)), name
+        for a, b in zip(one, own):  # the history network works in single precision: a run that starts elsewhere differs in the ninth digit
+            assert np.allclose(a.arrays["change"], b.arrays["change"], atol=0.011) and all(a.point[k] == pytest.approx(b.point[k], rel=1e-6, abs=1e-6) for k in a.point if a.point[k] is not None), name
+    assert seen[0] == seen[1] == seen[2] == 3 and seen[-1] == seen[-2] and seen[4] > seen[3] and seen[5] > seen[4]

@@ -227,12 +227,13 @@ def execute(row, config, candidates, device, stage="ablate", log=print):
         mine = [r for r in w.records if r.acquisition.asset == asset]
         own = {r.event_id for r in mine}
         link, asked = [k for k in w.links if k.child in own], queries(mine, asset)
+        memo = {}
         for name in row.scenario.split("+"):
             goal = where / "sealed" / name
             if (goal / "SEAL.json").exists():
                 continue
             t = time.perf_counter()
-            f = scenarios.forecaster(model.parts, store, name, labels, asked, control, make=lambda p, s, **k: model.forecaster(s, **k), draws=row.budget["draws"], quality=store.quality)
+            f = scenarios.forecaster(model.parts, store, name, labels, asked, control, make=lambda p, s, **k: model.forecaster(s, **k), draws=row.budget["draws"], quality=store.quality, memo=memo)
             change = scenarios.intervention(name, mine)
             with torch.no_grad():
                 P = [api.predict(visible_prefix(mine, link, q, change, w.registry), f, name, None) for q in asked]

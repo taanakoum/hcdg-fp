@@ -76,11 +76,12 @@ def contexts(graph, events, prox, scaler, z_scale, device="cpu"):
 class Forecaster:
     """The six-call interface of p14_common: `forecast(prefix, scenario, rng)`. One session per tool only saves time; see test_a_replay."""
 
-    def __init__(self, parts, store, quality=None, draws=1024, fresh=False, anchors=None, horizon=15.0, device="cpu", damage=None):
+    def __init__(self, parts, store, quality=None, draws=1024, fresh=False, anchors=None, horizon=15.0, device="cpu", damage=None, memo=None):
         """store: event ID -> model input of the reading. anchors: {query ID: um}, wear measured right now and told to every competitor.
-        damage: another Forecaster whose distribution of present wear is used in place of this one's, so that only the rate can differ."""
+        damage: another Forecaster whose distribution of present wear is used in place of this one's, so that only the rate can differ.
+        memo: a dict that several forecasters share. Scenarios that see the same readings then filter them once."""
         self.parts, self.store, self.quality, self.draws, self.fresh, self.anchors = parts, store, quality or {}, draws, fresh, anchors
-        self.horizon, self.device, self.sessions, self.damage, self.paths = horizon, device, {}, damage, MORE * draws
+        self.horizon, self.device, self.sessions, self.damage, self.paths, self.memo = horizon, device, {}, damage, MORE * draws, memo
         self.scope, self.digest, self.config_digest, self.seed = parts.scope, parts.digest, parts.config_digest, parts.seed
 
     def timeline(self, prefix):
@@ -108,18 +109,24 @@ class Forecaster:
     def state(self, prefix):
         """(result of the filter, timeline) at the cutoff."""
         events, prox, tl = self.timeline(prefix)
-        key = prefix.query.asset.key
+        key, p = prefix.query.asset.key, self.parts
+        known = (p.digest, p.seed, repr(p.settings), key, tl.keys)
+        if self.memo is not None and known in self.memo:
+            return self.memo[known], tl, events, prox
         s = self.sessions.get(key)
         if s is None or self.fresh:
-            s = self.sessions[key] = Session(self.filter(), Noise(self.parts.seed, self.device, asset=key, stage="filter"))
-        return s.advance(tl), tl, events, prox
+            s = self.sessions[key] = Session(self.filter(), Noise(p.seed, self.device, asset=key, stage="filter"))
+        out = s.advance(tl)
+        if self.memo is not None:  # what a forecast needs of the result, without the statistics that only the next reading needs
+            self.memo[known] = replace(out, early={}, checkpoints={}, last=replace(out.last, x=replace(out.last.x, b=None), path=(), moves=()))
+        return out, tl, events, prox
 
     def present(self, prefix):
         """(weighted states [1, N], log weights, equal draws of them, anchor, the rest of `state`) at the cutoff."""
         q, p = prefix.query, self.parts
         out, tl, events, prox = self.state(prefix)
         c, noise = out.last, Noise(p.seed, self.device, query=q.query_id, stage="forecast")
-        x, lw = joined(c.x, 1), Filter.combine(c.logw, c.log_z, out.quadrature, 1)
+        x, lw = joined(replace(c.x, b=None), 1), Filter.combine(c.logw, c.log_z, out.quadrature, 1)
         anchor = None if self.anchors is None else self.anchors.get(q.query_id)
         if self.anchors is not None and anchor is None:
             raise NumericsError("no reading of the present wear")
