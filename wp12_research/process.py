@@ -201,8 +201,7 @@ class Noise:
 
     def at(self, **names):
         """The stream of one place, for example one interval of one tool."""
-        out = Noise(self.seed, self.device, self.dtype, **self.names, **names)
-        return out
+        return type(self)(self.seed, self.device, self.dtype, **self.names, **names)
 
     def _generator(self):
         if self._gen is None:
@@ -220,6 +219,24 @@ class Noise:
     def gamma(self, shape):
         """Standard Gamma draws; differentiable in the shape parameter where that needs a gradient."""
         return torch._standard_gamma(shape, generator=self._generator()).clamp_min(torch.finfo(self.dtype).tiny)
+
+
+class HostNoise(Noise):
+    """The same numbers on every device: drawn on the CPU in double precision, then moved. For comparing devices and precisions."""
+
+    def _host(self):
+        if self._gen is None:
+            self._gen = Noise(self.seed, "cpu", torch.float64, **self.names)._generator()
+        return self._gen
+
+    def normal(self, shape):
+        return torch.randn(shape, generator=self._host(), dtype=torch.float64).to(self.device, self.dtype)
+
+    def uniform(self, shape):
+        return torch.rand(shape, generator=self._host(), dtype=torch.float64).to(self.device, self.dtype)
+
+    def gamma(self, shape):
+        return torch._standard_gamma(shape.detach().double().cpu(), generator=self._host()).to(self.device, self.dtype).clamp_min(torch.finfo(self.dtype).tiny)
 
 
 def rollout(process, x, s, ends, noise, C=None, longest=None):

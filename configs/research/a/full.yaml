@@ -14,4 +14,4 @@ settings:
   law: {history: graph, rank: 4, nu: 5.0, progression: true, window: 16, steps: 200, device: cuda}
   forecast: {steps: 30, energy: 1.0, event: 1.0, proxy: 0.5, robust: true, bridge: true}
   proposal: {steps: 0}
-  filter: {particles: 512, nodes: 15, threshold: 0.5}
+  filter: {particles: 256, nodes: 30, bank: cells, threshold: 0.5}

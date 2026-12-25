@@ -60,15 +60,15 @@ def read_config(path):
 
 def read_candidates(path):
     c = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    if c.get("schema") != SCHEMA or set(c) - {"schema", "primary", "secondary", "interventions"}:
+    if c.get("schema") != SCHEMA or set(c) - {"schema", "primary", "secondary", "tuning", "interventions"}:
         raise ContractError(f"{path} is not a list of candidates")
-    return {n: dict(v or {}, group=g) for g in ("primary", "secondary") for n, v in c[g].items()}, c["interventions"]
+    return {n: dict(v or {}, group=g) for g in ("primary", "secondary", "tuning") for n, v in c.get(g, {}).items()}, c["interventions"]
 
 
 def settings(config, candidate=None, device=None):
     """Full settings of a candidate. device overrides where the networks run; it is no part of the identity of a result."""
     from .train import configure
-    over = [] if device is None else [dict(reader=dict(device=device), law=dict(device=device))]
+    over = [] if device is None else [dict(reader=dict(device=device), law=dict(device=device), joint=dict(device=device))]
     return configure(config["settings"], (candidate or {}).get("settings"), *over)
 
 
@@ -130,7 +130,7 @@ def scope_of(d):
 def job_lists(config, candidates, extra, store_digest, code):
     """{list name: rows}. The primary list has all seeds, the others the first one."""
     from .train import identity
-    out, scopes = dict(primary=[], secondary=[], interventions=[]), splits(config)
+    out, scopes = dict(primary=[], secondary=[], tuning=[], interventions=[]), splits(config)
 
     def row(name, scope, seed, scenarios, group):
         c = candidates[name]
@@ -141,9 +141,9 @@ def job_lists(config, candidates, extra, store_digest, code):
             for s in scopes:
                 out["primary"].append(row(name, s, seed, candidates[name].get("scenarios", config["scenarios"]), "primary"))
     first = config["seeds"][0]
-    for name in [n for n, c in candidates.items() if c["group"] == "secondary"]:
+    for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] != "primary"]:
         for s in scopes:
-            out["secondary"].append(row(name, s, first, candidates[name].get("scenarios", ["natural", "anchored"]), "secondary"))
+            out[group].append(row(name, s, first, candidates[name].get("scenarios", ["natural", "anchored"]), group))
     for group, names in extra.items():
         for s in scopes:
             out["interventions"].append(row("full", s, first, names, group))
@@ -182,6 +182,9 @@ def fitted(row, config, candidates, device, strict=False, until=None, log=print)
     store = w.store()
     if row.inputs.get("features") and row.inputs["features"] != store.digest:
         raise ContractError("the feature store differs from the one of the job list")
+    if cfg["joint"]["mode"] != "off":
+        from .joint import TrunkStore
+        store = TrunkStore(store, w.name)
     stages = train.Stages(state() / "checkpoints", row.code, strict)
     labels = w.labels()
     return train.fit(scope_of(row.scope), cfg, row.seed, stages, w.name, store, labels, w.records, w.links, log=log, until=until), store, labels
@@ -400,6 +403,9 @@ def main(argv=None):
         from .prepare import ROUTES, build
         names = sorted({r.acquisition.modality for r in adapters.records_of(config["dataset"])[0]} & set(ROUTES))
         print(build(config["dataset"], names, device_of(a, config)))
+        if any(settings(config, c)["joint"]["mode"] != "off" for c in beside(a.config)[0].values()):
+            from . import joint
+            print(joint.build(config["dataset"], device=device_of(a, config)))
         return 0
     if a.stage in ("pretrain", "train", "calibrate", "predict", "ablate", "resume"):
         return run_rows(a, config, a.stage)

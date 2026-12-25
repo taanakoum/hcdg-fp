@@ -47,7 +47,8 @@ def tool_of(row, config):
 
 LADDER = dict(
     particles=[dict(particles=p) for p in (256, 512, 1024, 2048)],
-    nodes=[dict(nodes=q) for q in (9, 15, 25)],
+    cells=[dict(nodes=q) for q in (15, 30, 60)],
+    nodes=[dict(nodes=q, bank="nodes") for q in (9, 15, 25, 61)],
     draws=[dict(draws=n) for n in (512, 1024, 2048, 4096)],
     substeps=[dict(max_step=h) for h in (0.1, 0.05, 0.025)],
     seeds=[dict(noise=s) for s in (0, 1, 2)])
@@ -60,7 +61,7 @@ def forecast_points(model, store, row, config, every=6, **change):
     from .evaluate import Forecaster
     mine, link, asked, registry = tool_of(row, config)
     p = model.parts
-    s = dataclasses.replace(p.settings, **{k: v for k, v in change.items() if k in ("particles", "nodes", "max_step")})
+    s = dataclasses.replace(p.settings, **{k: v for k, v in change.items() if k in ("particles", "nodes", "max_step", "bank")})
     p = dataclasses.replace(p, settings=s, seed=p.seed + 1000 * change.get("noise", 0))
     f = Forecaster(p, store, draws=change.get("draws", config["draws"]), quality=store.quality)
     out, info = [], []
@@ -293,7 +294,7 @@ def report(args, config):
             if c:
                 body["primary"][f"{regime}: event {score}"] = c
     for n, v in names.items():
-        if v["group"] != "secondary":
+        if v["group"] == "primary":
             continue
         for scenario, protocol, score in (("anchored", "path", "energy"), ("natural", "path", "energy"), ("natural", "registered", "log_score"), ("natural", "registered", "absolute_error"),
                                           ("natural", "event", "log_score")):

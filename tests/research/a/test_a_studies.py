@@ -46,8 +46,10 @@ def test_convergence_rollout_and_explanation_use_the_stored_model(finished, monk
         studies.one_row(type("A", (), dict(manifest=str(jobs), row=None, candidate=None)))
     assert run.main([*base, "--stage", "filter"]) == 0
     body = json.loads(next((state / "studies").glob("convergence-*.json")).read_text())
-    first, last = body["ladders"]["seeds"][0], body["ladders"]["seeds"][-1]
-    assert first["risk_change_p95"] == last["risk_change_p95"] == 0 and body["ladders"]["seeds"][1]["risk_change_p95"] > 0  # same noise, same forecast
+    first, other, last = body["ladders"]["seeds"]
+    shifts = ("risk_change_p95", "median_shift_p95_s", "mean_shift_p95_s", "wear_shift_p95_um")
+    assert all(first[k] == last[k] == 0 for k in shifts)  # same noise, same forecast
+    assert other["wear_shift_p95_um"] > 0 and other["mean_shift_p95_s"] > 0  # both queries are far from the limit: every risk is zero
     assert body["code"]["commit"] and body["ladders"]["particles"][0]["share_risk_below_001"] <= 1
     assert run.main([*base, "--stage", "explain"]) == 0
     out = json.loads(next((state / "studies").glob("explain-*.json")).read_text())["forecasts"]

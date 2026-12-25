@@ -44,6 +44,12 @@ secondary:                 # seed 17
   synthetic_tools: {settings: {augment: {kind: model}}, hypothesis: E9}
   broken_tools: {settings: {augment: {kind: broken}}, hypothesis: E9}
   repeated_tools: {settings: {augment: {kind: repeat}}, hypothesis: E9}
+tuning:                    # E1b: the last two encoder blocks and the heads under the whole objective, seed 17; the budget is the same for all five
+  joint_frozen: {settings: {joint: {mode: frozen}}, hypothesis: E1b}
+  joint_lora_4: {control: joint_frozen, settings: {joint: {mode: lora, rank: 4}}, hypothesis: E1b}
+  joint_lora_8: {control: joint_frozen, settings: {joint: {mode: lora, rank: 8}}, hypothesis: E1b}
+  joint_lora_16: {control: joint_frozen, settings: {joint: {mode: lora, rank: 16}}, hypothesis: E1b}
+  joint_blocks: {control: joint_frozen, settings: {joint: {mode: blocks}}, hypothesis: E1b}
 interventions:             # further scenarios of the full model, seed 17
   E6: [late-3, late-5, late-3-arrival, late-5-arrival, copies-twice]
   E7: [feeds-111, feeds-110, feeds-101, feeds-100, feeds-011, feeds-010, feeds-001, feeds-000]

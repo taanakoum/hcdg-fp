@@ -1,8 +1,9 @@
 """Sequential inference over one physical timeline per tool (V3.1, 2.2 and 2.3).
 
-Rows are tools times quadrature nodes. Each row holds one value of the persistent log-rate offset u, so resampling inside a row can never
-collapse it. The nodes are put together at the end by their prior weight and their own sequence evidence. Log weights stay normalised within
-a row; `log_z` carries the evidence.
+Rows are tools times strata of the persistent log-rate offset u. A row holds the particles of one cell of the prior of u (`cells`, used
+everywhere) or one Gauss-Hermite node (`nodes`, the reference), so resampling inside a row can never collapse u to one value. The rows are
+put together at the end by their prior weight and their own sequence evidence. Log weights stay normalised within a row; `log_z` carries the
+evidence. The biases of the sources are integrated out in closed form (see conditional_innovations); a particle is wear, rate and that posterior.
 
 Randomness is asked for by name (tool, timeline position, purpose). A run that restarts from a stored state therefore draws the same numbers
 as a run from the beginning.
@@ -13,6 +14,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import torch
+from scipy.special import ndtr
 from torch import nn
 
 from .conditional_innovations import log_t
@@ -63,7 +65,7 @@ class Checkpoint:
     log_z: torch.Tensor  # [N]
     path: tuple  # wear at every position so far, [N, K] each, re-ordered with the particles
     ancestor: torch.Tensor  # [N, K] index of each particle's ancestor at position 0
-    moves: tuple = ()  # (position, W, u, v) needed to move static bias coordinates
+    moves: tuple = ()  # (position, W, v) of whole trajectories, with `trace`
 
 
 @dataclass
@@ -77,7 +79,6 @@ class Result:
     log_z_nodes: torch.Tensor | None = None  # [T, Q]
     ess: list = field(default_factory=list)  # per position [T, Q] relative effective sample size before resampling
     resampled: list = field(default_factory=list)
-    accepted: list = field(default_factory=list)
     recomputed: int = 0
 
 
@@ -88,6 +89,18 @@ def quadrature(n, dtype=torch.float64, device="cpu"):
     x, w = np.polynomial.hermite_e.hermegauss(n)
     w = np.log(w) - 0.5 * math.log(2 * math.pi)
     return torch.tensor(x, dtype=dtype, device=device), torch.tensor(w - np.logaddexp.reduce(w), dtype=dtype, device=device)
+
+
+GOLDEN = (math.sqrt(5) - 1) / 2
+REACH = 3.5  # sd of the prior of u; the outer cells take the rest
+
+
+def cells(n, dtype=torch.float64, device="cpu"):
+    """Lower probability of n cells of equal width of a standard normal, and their log probabilities."""
+    e = np.linspace(-REACH, REACH, n + 1)[1:-1]
+    p = np.concatenate([[0.0], ndtr(e), [1.0]])
+    lw = np.log(np.diff(p))
+    return torch.tensor(p[:-1], dtype=dtype, device=device), torch.tensor(lw - np.logaddexp.reduce(lw), dtype=dtype, device=device)
 
 
 class Proposal(nn.Module):
@@ -142,11 +155,10 @@ def log_grade(grade, W, sigma, nu=5.0):
 @dataclass
 class Settings:
     particles: int = 256
-    nodes: int = 15
+    nodes: int = 15  # rows per tool
+    bank: str = "cells"  # or "nodes": Gauss-Hermite, the reference
     threshold: float = 0.5
     max_step: float | None = None
-    rejuvenate: bool = False  # move the bias coordinates after resampling; for inference, not under gradients
-    step_size: float = 0.4
     keep: str = "last"  # or "all": store a checkpoint after every position
     trace: bool = False  # keep the state at every position, for whole trajectories
     grades: bool = False  # use raw wear readings as evidence (training references, measured regime)
@@ -164,12 +176,16 @@ class Filter:
     # one position
 
     def begin(self, T, noise):
-        q, lw = quadrature(self.set.nodes, noise.dtype, noise.device)
+        q, lw = (cells if self.set.bank == "cells" else quadrature)(self.set.nodes, noise.dtype, noise.device)
         K, Q = self.set.particles, len(q)
         n = noise.at(position=0)
         uniform = (torch.arange(K, dtype=noise.dtype, device=noise.device) + n.at(what="w0").uniform((T * Q, K))) / K  # stratified
-        u = (self.process.sigma_u * q).repeat(T)[:, None].expand(T * Q, K)
-        b = None if self.obs is None else n.at(what="bias").normal((T * Q, K, self.obs.biases))
+        if self.set.bank == "cells":  # evenly spread in the cell, and against the start wear
+            inside = torch.remainder(torch.arange(K, dtype=noise.dtype, device=noise.device) * GOLDEN + n.at(what="u").uniform((T * Q, 1)), 1.0)
+            u = self.process.sigma_u * torch.special.ndtri((q.repeat(T)[:, None] + inside * torch.exp(lw).repeat(T)[:, None]).clamp(1e-12, 1 - 1e-12))
+        else:
+            u = (self.process.sigma_u * q).repeat(T)[:, None].expand(T * Q, K)
+        b = None if self.obs is None else self.obs.know_nothing((T * Q, K), noise.dtype, noise.device)
         x = self.process.initial(uniform, u, b)
         return Checkpoint(0, x, torch.full((T * Q, K), -math.log(K), dtype=noise.dtype, device=noise.device), torch.zeros(T * Q, dtype=noise.dtype, device=noise.device),
                           (x.W,), torch.arange(K, device=noise.device).expand(T * Q, K)), (q, lw)
@@ -204,36 +220,36 @@ class Filter:
                 eps = self.proposal.draw(shift, scale, at.at(what="tilt")).detach()
                 ratio = torch.where(use, standard_log_prob(eps) - self.proposal.log_prob(eps, shift, scale), ratio)
             x = self.process.step(x, s, d / n, at, C, eps)
-        return x, ratio
+        return (x if x.b is None else replace(x, b=self.obs.fade(x.b, d))), ratio
 
-    def evidence(self, tl, g, x, path, Q):
-        """(log likelihood [N, K] of what the forecast at g may use, of everything at g)."""
-        early = torch.zeros_like(x.W)
-        full = early
+    def evidence(self, tl, g, x, path, Q, noise):
+        """(log likelihood [N, K] of what the forecast at g may use, of everything at g, state with the biases after the readings).
+
+        The readings of one position follow each other, those that are there for the forecast first: what comes later cannot touch them."""
+        early = full = torch.zeros_like(x.W)
         if self.obs is not None and self.set.readings and bool(tl.valid[:, g].any()):
-            T, R = tl.tools, tl.src.shape[2]
-            rows = lambda t: self._rows(t.reshape(T, R, *t.shape[2:]), Q).flatten(0, 1)  # [T Q R, ...]
-            many = lambda t: t.repeat_interleave(R, dim=0)
-            begin = tl.begin[:, g]
-            if bool((begin == g).all()):
-                W0 = many(x.W)
-            else:
-                stack = torch.stack([*path, x.W], dim=0)  # [g+1, N, K]
-                idx = self._rows(begin, Q)  # [N, R]
-                W0 = stack[idx, torch.arange(len(idx), device=idx.device)[:, None]].flatten(0, 1)
-            s = many(self._rows(tl.s[:, g:g + 1], Q))
-            s_begin = torch.gather(tl.s, 1, begin)  # [T, R]
-            duration = self._rows(tl.s[:, g:g + 1] - s_begin, Q).reshape(-1, 1)
-            h = None if tl.h_minus is None else rows(tl.h_minus[:, g])
-            ll = self.obs.loglik(self.process, rows(tl.src[:, g]), rows(tl.z[:, g]), rows(tl.valid[:, g]), W0, x.map(many), s, duration, self.baseline, h,
-                                 many(self._rows(tl.C[:, g], Q))).reshape(T * Q, R, -1)
-            full = ll.sum(1)
-            early = (ll * self._rows(tl.early[:, g], Q)[..., None]).sum(1)
+            T = tl.tools
+            order = torch.argsort((~tl.early[:, g]).to(torch.uint8), dim=1, stable=True)
+            line, s = torch.arange(T, device=order.device), self._rows(tl.s[:, g:g + 1], Q)
+            stack = None if bool((tl.begin[:, g] == g).all()) else torch.stack([*path, x.W], dim=0)  # [g+1, N, K]
+            for r in range(order.shape[1]):
+                k = order[:, r]
+                take = lambda t: t[line, g, k]
+                if not bool(take(tl.valid).any()):
+                    continue
+                begin = take(tl.begin)
+                W0 = x.W if stack is None else stack[self._rows(begin[:, None], Q)[:, 0], torch.arange(T * Q, device=order.device)]
+                duration = self._rows(tl.s[:, g:g + 1] - torch.gather(tl.s, 1, begin[:, None]), Q)
+                h = None if tl.h_minus is None else self._rows(take(tl.h_minus), Q)
+                ll, b = self.obs.assimilate(self.process, self._rows(take(tl.src), Q), self._rows(take(tl.z), Q), self._rows(take(tl.valid), Q), W0, x, s, duration, self.baseline, h,
+                                            self._rows(tl.C[:, g], Q), noise.at(position=g, reading=r))
+                x, full = replace(x, b=b), full + ll
+                early = early + torch.where(self._rows(take(tl.early)[:, None], Q), ll, torch.zeros_like(ll))
         if self.set.grades and tl.grade is not None and bool(tl.grade_valid[:, g].any()):
             # a reading of the wear follows the forecast of its own position
             ok, y = self._rows(tl.grade_valid[:, g:g + 1], Q), self._rows(tl.grade[:, g:g + 1], Q)
             full = full + torch.where(ok, log_grade(torch.where(ok, y, torch.zeros_like(y)), x.W, self.grade_sigma), torch.zeros_like(full))
-        return early, full
+        return early, full, x
 
     # the run
 
@@ -258,7 +274,7 @@ class Filter:
         return out
 
     def _update(self, c, tl, g, x, ratio, noise, Q, out, quad):
-        early, full = self.evidence(tl, g, x, c.path if g else (), Q)
+        early, full, x = self.evidence(tl, g, x, c.path if g else (), Q, noise)
         prior = c.logw + ratio
         lw = prior + early
         out.early[g] = (x, self.combine(lw, c.log_z, quad, tl.tools))
@@ -278,7 +294,7 @@ class Filter:
         ess = torch.exp(-torch.logsumexp(2 * lw.detach(), dim=-1)) / lw.shape[-1]
         out.ess.append(ess.reshape(tl.tools, Q))
         path, ancestor, moves = (*c.path, x.W) if g else (x.W,), c.ancestor, c.moves
-        if self.set.rejuvenate or self.set.trace:
+        if self.set.trace:
             moves = (*moves, (g, x.W.detach(), x.v.detach()))
         low = ess < self.set.threshold
         out.resampled.append(low.reshape(tl.tools, Q))
@@ -289,35 +305,10 @@ class Filter:
             x, path, ancestor = x.map(take), tuple(take(w) for w in path), take(ancestor)
             moves = tuple((p, take(w), take(v)) for p, w, v in moves)
             lw = torch.where(low[:, None], torch.full_like(lw, -math.log(lw.shape[1])), lw)
-            if self.set.rejuvenate and x.b is not None:
-                x, rate = self._move_bias(x, path, moves, tl, g, noise.at(position=g, what="move"), Q, low)
-                out.accepted.append(rate)
         c = Checkpoint(g, x, lw, log_z, path, ancestor, moves)
         if self.set.keep == "all":
             out.checkpoints[g] = c
         return c
-
-    @torch.no_grad()
-    def _move_bias(self, x, path, moves, tl, g, noise, Q, low):
-        """One Metropolis step on the persistent bias coordinates that leaves the posterior of the whole prefix unchanged. The proposal
-        b' = sqrt(1 - h^2) b + h e is reversible for their standard normal prior, so only the likelihood of all readings so far enters."""
-        def total(state):
-            ll = torch.zeros_like(state.W)
-            for p, W, v in moves:
-                if bool(tl.valid[:, p].any()):
-                    ll = ll + self.evidence_of_readings(tl, p, State(W, state.u, v, state.b), path[:p + 1], Q)
-            return ll
-        h = self.set.step_size
-        new = replace(x, b=math.sqrt(1 - h * h) * x.b + h * noise.at(part="b").normal(x.b.shape))
-        ok = (torch.log(noise.at(part="accept").uniform(x.W.shape)) < total(new) - total(x)) & low[:, None]
-        return replace(x, b=torch.where(ok[..., None], new.b, x.b)), float(ok.double().sum() / (low.sum() * x.W.shape[1]))
-
-    def evidence_of_readings(self, tl, g, x, path, Q):
-        keep, self.set = self.set, replace(self.set, grades=False)
-        try:
-            return self.evidence(tl, g, x, path[:g], Q)[1]
-        finally:
-            self.set = keep
 
     @staticmethod
     def combine(lw, log_z, quad, T):
@@ -350,7 +341,7 @@ def diagnostics(result):
     ess = torch.stack(result.ess) if result.ess else torch.ones(1, T, Q)
     return dict(log_evidence=[float(v) for v in result.log_z], min_ess=float(ess.min()), mean_ess=float(ess.mean()), resampled=float(torch.stack(result.resampled).double().mean()),
                 distinct_ancestors=float((w.cpu() * distinct).sum(-1).min()), nodes_in_use=float((1 / (w ** 2).sum(-1)).min()),
-                accepted=float(np.mean(result.accepted)) if result.accepted else None, particles=int(c.logw.shape[1]), nodes=Q)
+                particles=int(c.logw.shape[1]), nodes=Q)
 
 
 def trajectories(result, n, noise):

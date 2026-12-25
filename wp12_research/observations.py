@@ -154,17 +154,22 @@ class Proxies:
         return Proxies(self.z[i], self.sd[i], self.vector[i])
 
 
-def build_timeline(events, proxies, h_minus=None, h_plus=None, grades=None, dtype=torch.float64, device="cpu", key=""):
-    """Timeline of several tools. h_minus, h_plus: [T, E, width] per reading. grades: per tool {position: um} (training and measured regime only)."""
-    T, G = len(events), max(len(e.s) for e in events)
-    slot, R = [], 1
+def slots(events):
+    """Per tool the place of every reading among those of its position."""
+    out = []
     for e in events:
         count, own = {}, []
         for p in e.at:
             own.append(count.get(p, 0))
             count[p] = own[-1] + 1
-        slot.append(np.array(own, int))
-        R = max([R, *count.values()])
+        out.append(np.array(own, int))
+    return out
+
+
+def build_timeline(events, proxies, h_minus=None, h_plus=None, grades=None, dtype=torch.float64, device="cpu", key=""):
+    """Timeline of several tools. h_minus, h_plus: [T, E, width] per reading. grades: per tool {position: um} (training and measured regime only)."""
+    T, G, slot = len(events), max(len(e.s) for e in events), slots(events)
+    R = max(1, *(int(v.max()) + 1 if len(v) else 1 for v in slot))
     s = np.stack([np.concatenate([e.s, np.full(G - len(e.s), e.s[-1])]) for e in events])
     z = np.full((T, G, R, 4), np.nan)
     src, early = np.zeros((T, G, R), int), np.zeros((T, G, R), bool)

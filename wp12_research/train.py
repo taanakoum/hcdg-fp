@@ -32,7 +32,7 @@ from p14_common.replay import Intervention, queries, visible_prefix
 
 from . import histories, mechanisms, readers
 from . import progression_targets as pt
-from .conditional_innovations import ObservationModel
+from .conditional_innovations import ObservationModel, faded
 from .evaluate import Forecaster, Parts, contexts, model_digest
 from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import energy, student
@@ -50,16 +50,18 @@ SCHEMA = dict(
     law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, shared_bias=True, device="cpu"),
     forecast=dict(steps=30, lr=5e-4, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True),
     proposal=dict(steps=0, lr=1e-3, particles=128),
-    filter=dict(particles=512, nodes=15, threshold=0.5, rejuvenate=False),
+    filter=dict(particles=256, nodes=30, bank="cells", threshold=0.5),
     augment=dict(kind="none", tools=8, steps=30),  # none, model, broken, repeat
-    mechanism=dict(kind="physical"))  # physical, clock_only, direct, ratio, mixture
+    mechanism=dict(kind="physical"),  # physical, clock_only, direct, ratio, mixture
+    joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
+               align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, dynamics=2, reader=1, law=2, forecast=1, proposal=1, bridge=1, life=1, gate=1, augment=1)  # raised when the code of a stage changes its result
+VERSION = dict(static=1, dynamics=3, reader=1, law=4, forecast=2, proposal=2, bridge=2, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
 
 
 def identity(config):
-    """What decides a result. Where it was computed is recorded beside it, not part of its name."""
-    return {k: {n: v for n, v in s.items() if n != "device"} for k, s in config.items()}
+    """What decides a result. Where it was computed is recorded beside it, not part of its name; neither is a stage that is off."""
+    return {k: {n: v for n, v in s.items() if n != "device"} for k, s in config.items() if not (k == "joint" and s["mode"] == "off")}
 
 
 def configure(*changes):
@@ -269,14 +271,14 @@ def reference_paths(data, process, sigma, seed, n, particles=384):
 
 
 class LawFit:
-    """Evidence lower bound of the proxies of whole tools given reference trajectories; the persistent biases have their own small posterior per tool."""
+    """Density of the proxies of whole tools given reference trajectories, with the biases integrated out and the readings in their order."""
 
     def __init__(self, data, prox, process, observation, graph, baseline, paths, device="cpu"):
         """device: where the graph runs. The density itself is always computed in double precision on the CPU."""
         self.data, self.prox, self.process, self.obs, self.graph, self.baseline, self.device = data, prox, process, observation, graph, baseline, device
         W, v, u = paths
         T = len(data.events)
-        rows = [(t, i) for t, e in enumerate(data.events) for i in range(len(e.ids)) if np.isfinite(prox[t].z[i]).any()]
+        rows = [(t, i) for t, e in enumerate(data.events) for i in np.argsort(e.at, kind="stable") if np.isfinite(prox[t].z[i]).any()]
         t, i = np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
         pull = lambda f: np.array([f(data.events[a])[b] for a, b in rows])
         self.t, self.i = torch.as_tensor(t), torch.as_tensor(i)
@@ -287,17 +289,26 @@ class LawFit:
         self.s, self.duration = torch.as_tensor(s)[:, None], torch.as_tensor(s - pull(lambda e: e.s[e.begin]))[:, None]
         g = lambda a, k: a[self.t, :, torch.as_tensor(k)]
         self.W0, self.W, self.v, self.u = g(W, begin), g(W, at), g(v, at), u[self.t]
-        self.q = nn.Parameter(torch.cat([torch.zeros(T, observation.biases), torch.full((T, observation.biases), -1.0)], 1).double())
         self.count = torch.bincount(self.t, minlength=T).double()
+        # the readings of one source family on one tool form a chain; chains are independent given the trajectory
+        family, chains = self.obs.family[self.src].numpy(), {}
+        for r in range(len(rows)):
+            chains.setdefault((int(t[r]), int(family[r])), []).append(r)
+        L, keys = max(map(len, chains.values())), list(chains)
+        self.chain = torch.tensor([c + [-1] * (L - len(c)) for c in chains.values()])
+        self.chain_tool, self.chain_family = torch.tensor([k[0] for k in keys]), torch.tensor([k[1] for k in keys])
+        place = torch.as_tensor(s)[self.chain.clamp_min(0)]
+        self.gap = torch.diff(place, dim=1, prepend=torch.zeros(len(keys), 1, dtype=torch.float64)).clamp_min(0)
 
     @torch.no_grad()
     def start(self, use):
-        """Closed-form start of the law on the tools of `use`: slope, intercept, persistent and passing error of every source and coordinate
-        by regression on the mean reference state. Gradient steps from slopes of one are far too short to unlearn a reading without content."""
-        o = self.obs
+        """Closed-form start of the law on the tools of `use`: slope and intercept of every source and coordinate by regression on the mean
+        reference state, then the lasting and the passing part of its error, and how long the lasting part lasts, from the correlation of
+        readings one and four apart. Gradient steps from slopes of one are far too short to unlearn a reading without content."""
+        o, memory = self.obs, [[[] for _ in range(2)] for _ in range(self.obs.families)]
         x = State(self.W, self.u, self.v)
         base = (o.base(self.process, x, self.s, self.baseline, None).mean(1) / o.scale).numpy()
-        z, ok, src, tool = (self.z / o.scale).numpy(), self.valid.numpy(), self.src.numpy(), self.t.numpy()
+        z, ok, src, tool, s = (self.z / o.scale).numpy(), self.valid.numpy(), self.src.numpy(), self.t.numpy(), self.s[:, 0].numpy()
         for k in np.unique(src):
             for j in np.flatnonzero(o.use.numpy()):
                 i = np.flatnonzero((src == k) & ok[:, j] & np.isin(tool, use))
@@ -312,24 +323,38 @@ class LawFit:
                 n = len(i) if j == 0 else len(names)
                 slope = goal + (np.average((b - mb) * (y - my), weights=w) - goal * var) * n / (var * n + 2 * var + 1e-3)
                 r = y - my - slope * (b - mb)
-                m = np.bincount(at, r) / np.bincount(at)
-                inside = float(np.average((r - m[at]) ** 2, weights=w))
+                apart = lambda m: [(r[at == t][m:] * r[at == t][:-m]).mean() for t in range(len(names)) if (at == t).sum() > m + 2]
+                whole = float(np.average(r ** 2, weights=w))
+                near, far = (float(np.clip(np.mean(apart(m) or [0.0]), 0.02 * whole, 0.98 * whole)) for m in (1, 4))
+                step = [np.diff(s[i][at == t]).mean() for t in range(len(names)) if (at == t).sum() > 1]
+                f = float(np.clip((far / near) ** (1 / 3), 0.5, 0.99))
+                lasting = min(near / f, 0.95 * whole)
                 o.slope[k, j], o.b3[k, 0, j] = slope, my - slope * mb
-                o.load[k, 0 if j == 0 else 1, j] = math.sqrt(max(float(np.mean(m ** 2)) - inside / (len(i) / len(names)), 1e-4))
-                size = max(math.sqrt(inside * (1 if math.isinf(o.nu) else 1 - 2 / o.nu)), 0.05)
+                o.load[k, 0 if j == 0 else 1, j] = math.sqrt(max(lasting, 1e-4))
+                size = max(math.sqrt((whole - lasting) * (1 if math.isinf(o.nu) else 1 - 2 / o.nu)), 0.03)
                 o.raw_diag[k, j] = math.log(math.expm1(size))
+                if step:
+                    memory[int(o.family[k])][0 if j == 0 else 1].append(math.log(np.clip(-float(np.mean(step)) / math.log(f), 0.05, 20.0)))
+        for k, pair in enumerate(memory):
+            for j, v in enumerate(pair):
+                if v:
+                    o.log_memory[k, j] = float(np.mean(v))
 
-    def elbo(self, noise):
-        """[T] per tool, summed over its readings."""
+    def density(self, noise):
+        """[T] log density per tool, mean over its reference trajectories."""
         lo, _ = contexts(self.graph, self.data.events, self.prox, self.data.scaler, self.obs.scale.numpy(), self.device)
-        h = None if lo is None else lo.cpu()[self.t, self.i].double()
-        m, sd = self.q.chunk(2, 1)
-        M = self.W.shape[1]
-        b = m[:, None] + torch.exp(sd)[:, None] * noise.normal((len(m), M, m.shape[1]))
-        ll = self.obs.loglik(self.process, self.src, self.z, self.valid, self.W0, State(self.W, self.u, self.v, b[self.t]), self.s, self.duration, self.baseline, h,
-                             torch.zeros(len(self.t), 0, dtype=torch.float64)).mean(1)
-        kl = (0.5 * (m ** 2 + torch.exp(2 * sd)) - sd - 0.5).sum(1)
-        return torch.zeros(len(m), dtype=torch.float64).index_add(0, self.t, ll) - kl
+        h, o = None if lo is None else lo.cpu()[self.t, self.i].double(), self.obs
+        e, low, count = o.residual(self.process, self.src, self.z, self.valid, self.W0, State(self.W, self.u, self.v), self.s, self.duration, self.baseline, h,
+                                   torch.zeros(len(self.t), 0, dtype=torch.float64))
+        b = o.know_nothing((len(self.chain), self.W.shape[1]), e.dtype, "cpu")[..., :5]
+        memory, total = torch.exp(o.log_memory)[self.chain_family], 0.0
+        for k in range(self.chain.shape[1]):
+            r, there = self.chain[:, k].clamp_min(0), self.chain[:, k] >= 0
+            f = torch.exp(-self.gap[:, k, None] / memory)[:, None]
+            b = torch.where((self.gap[:, k] > 0)[:, None, None], faded(b, f), b)
+            ll, b = o.absorb(self.src[r], self.valid[r] & there[:, None], e[r], low[r], count[r] * there, b, noise.at(reading=k))
+            total = total + ll.mean(1)
+        return torch.zeros(len(self.count), dtype=torch.float64).index_add(0, self.chain_tool, total)
 
     def penalty(self):
         g = 0.0 if self.graph is None else 1e-3 * sum((p ** 2).sum() for n, p in self.graph.named_parameters() if n.endswith("weight"))
@@ -348,38 +373,32 @@ def fit_law(data, prox, process, sigma, baseline, s, seed):
         fit = LawFit(data, prox, process, obs, graph, baseline, paths, s["device"])
         fit.start(train)
         body = [*obs.parameters(), *(graph.parameters() if graph else ())]
-        opt, side = torch.optim.AdamW(body, lr=s["lr"], weight_decay=0.0), torch.optim.Adam([fit.q], lr=0.03)
+        opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=0.0)
         use, n, curve, history = torch.tensor([t in train for t in range(T)]), fit.count, [], []
         for k in range(steps):
             for g in opt.param_groups:
                 g["lr"] = s["lr"] * min(1.0, (k + 1) / 10)
             if graph:
                 graph.train()
-            e = fit.elbo(Noise(seed, stage="law", update=k))
-            loss = (-(e[use]).sum() + fit.penalty()) / n[use].sum()
-            opt.zero_grad(), side.zero_grad()
-            grads = torch.autograd.grad(loss, [*body, fit.q], retain_graph=bool(watch), allow_unused=True)
-            for p, g in zip([*body, fit.q], grads):
-                p.grad = g
-            if watch:  # the biases of the tools left out follow their own readings; the law itself never sees them
-                fit.q.grad = torch.where(use[:, None], fit.q.grad, torch.autograd.grad(-(e[~use]).sum() / n[~use].sum(), fit.q)[0])
+            loss = (-(fit.density(Noise(seed, stage="law", update=k))[use]).sum() + fit.penalty()) / n[use].sum()
+            opt.zero_grad()
+            loss.backward()
             nn.utils.clip_grad_norm_(body, 1.0, foreach=False)
-            opt.step(), side.step()
+            opt.step()
             history.append(round(float(loss.detach()), 4))
             if watch and k % 10 == 9:
                 if graph:
                     graph.eval()
                 with torch.no_grad():
-                    v = torch.stack([fit.elbo(Noise(seed, stage="law-watch", draw=j)) for j in range(2)]).mean(0)
+                    v = torch.stack([fit.density(Noise(seed, stage="law-watch", draw=j)) for j in range(2)]).mean(0)
                 curve.append(round(float(-(v[~use]).sum() / n[~use].sum()), 4))
                 if len(curve) - int(np.argmin(curve)) > s["patience"]:
                     break
-        return obs, graph, fit, curve, history
+        return obs, graph, curve, history
     *_, curve, _ = run(s["steps"], [t for t in range(T) if t not in held], True)
     steps = 10 * (int(np.argmin(curve)) + 1)
-    obs, graph, fit, _, history = run(steps, list(range(T)), False)
-    return dict(observation=obs.eval().requires_grad_(False), graph=None if graph is None else graph.cpu().eval().requires_grad_(False), steps=steps, watch=curve, history=history,
-                bias=fit.q.detach().chunk(2, 1)[0].numpy())
+    obs, graph, _, history = run(steps, list(range(T)), False)
+    return dict(observation=obs.eval().requires_grad_(False), graph=None if graph is None else graph.cpu().eval().requires_grad_(False), steps=steps, watch=curve, history=history)
 
 
 # joint forecast stage
@@ -413,6 +432,48 @@ def subset(tl, t):
     return replace(tl, **{k.name: f(getattr(tl, k.name)) for k in dataclasses.fields(tl)})
 
 
+def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng):
+    """{energy, event, proxy} of forecasts from landmarks of the picked tools, given the filter's result. Tools count equally."""
+    # landmarks: passes of each tool with at least one supported horizon
+    rows = []
+    for a, t in enumerate(pickd):
+        ok = np.flatnonzero((data.targets[t].index >= 0).any(1))
+        rows += [(a, t, int(g)) for g in rng.choice(ok, min(s["landmarks"], len(ok)), replace=False)]
+    states, logs, S0 = [], [], []
+    for a, t, k_pass in rows:
+        g = int(data.events[t].passes[k_pass])
+        x, lw = out.early[g]
+        one = joined(x, len(pickd)).map(lambda v: v[a:a + 1])
+        y, i = pick(one, lw[a:a + 1], s["paths"], noise.at(what="pick", tool=a, position=g))
+        w = torch.gather(lw[a:a + 1], 1, i)
+        states.append(y), logs.append(w - w.detach()), S0.append(tl.s[a, g])  # value one, gradient of the weight
+    cat = lambda f: torch.cat([f(v) for v in states])
+    x, w, s0 = State(cat(lambda v: v.W), cat(lambda v: v.u), cat(lambda v: v.v)), torch.softmax(torch.cat(logs), 1), torch.stack(S0)[:, None]
+    gap = np.stack([data.targets[t].gap[g] for _, t, g in rows]) / 1000
+    change = torch.as_tensor(np.nan_to_num(np.stack([data.targets[t].change[g] for _, t, g in rows])))
+    ok = torch.as_tensor(np.isfinite(gap))
+    ends = torch.as_tensor(np.where(np.isfinite(gap), gap, np.array([0.2, 0.4, 0.8])))
+    path = grid_paths(process, x, s0, [ends[:, j:j + 1] for j in range(3)], noise.at(what="path"))
+    n = noise.at(what="readings")
+    D = path - x.W[..., None] + student(n, path.shape, 5.0) * sigma - (student(n, x.W.shape, 5.0) * sigma)[..., None]
+    tool = torch.as_tensor([t for _, t, _ in rows])
+    mean = lambda e, i: torch.stack([e[tool[i] == t].mean() for t in torch.unique(tool[i])]).mean()
+    parts = dict(energy=mean(energy(D, change, ok, width, w), torch.arange(len(rows))))
+    have = [r for r, (_, t, g) in enumerate(rows) if g in life[t]]
+    if have and s["event"]:
+        i = torch.as_tensor(have)
+        y = np.array([life[rows[r][1]][rows[r][2]] for r in have])
+        surv = rao_blackwell(process, x.map(lambda v: v[i]), s0[i], torch.as_tensor(TRAIN_EDGES[1:] / 1000), noise.at(what="life"), (data.limit,), w=w[i], longest=0.3)[:, 0]
+        first = (w[i] * torch.sigmoid((data.limit - x.W[i]) / 1.0)).sum(1, keepdim=True)
+        surv = torch.cummin(torch.cat([first, surv], 1), 1).values
+        b = np.searchsorted(TRAIN_EDGES, y, side="right") - 1
+        seen = b < len(TRAIN_EDGES) - 1
+        parts["event"] = mean(interval_nll(surv, torch.as_tensor(np.minimum(b, len(TRAIN_EDGES) - 1)), torch.as_tensor(seen.astype(int)), 1e-3), i)
+    count = tl.valid.any(-1).sum((1, 2)).clamp_min(1)
+    parts["proxy"] = -(out.log_z / count).mean()
+    return parts
+
+
 def fit_forecast(data, prox, process, observation, graph, baseline, sigma, s, seed):
     """Composite predictive objective on future wear and the event. Clock and dispersion stay as fitted; discrete ancestors carry no gradient."""
     rng = np.random.default_rng([seed, 21])
@@ -435,43 +496,7 @@ def fit_forecast(data, prox, process, observation, graph, baseline, sigma, s, se
             tl = robust_mask(tl, ev, rng)
         noise = Noise(seed, stage="forecast", update=k)
         out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(tl, noise)
-        # landmarks: passes of each tool with at least one supported horizon
-        rows = []
-        for a, t in enumerate(pickd):
-            ok = np.flatnonzero((data.targets[t].index >= 0).any(1))
-            rows += [(a, t, int(g)) for g in rng.choice(ok, min(s["landmarks"], len(ok)), replace=False)]
-        states, logs, S0 = [], [], []
-        for a, t, k_pass in rows:
-            g = int(data.events[t].passes[k_pass])
-            x, lw = out.early[g]
-            one = joined(x, len(pickd)).map(lambda v: v[a:a + 1])
-            y, i = pick(one, lw[a:a + 1], s["paths"], noise.at(what="pick", tool=a, position=g))
-            w = torch.gather(lw[a:a + 1], 1, i)
-            states.append(y), logs.append(w - w.detach()), S0.append(tl.s[a, g])  # value one, gradient of the weight
-        cat = lambda f: torch.cat([f(v) for v in states])
-        x, w, s0 = State(cat(lambda v: v.W), cat(lambda v: v.u), cat(lambda v: v.v)), torch.softmax(torch.cat(logs), 1), torch.stack(S0)[:, None]
-        gap = np.stack([data.targets[t].gap[g] for _, t, g in rows]) / 1000
-        change = torch.as_tensor(np.nan_to_num(np.stack([data.targets[t].change[g] for _, t, g in rows])))
-        ok = torch.as_tensor(np.isfinite(gap))
-        ends = torch.as_tensor(np.where(np.isfinite(gap), gap, np.array([0.2, 0.4, 0.8])))
-        path = grid_paths(process, x, s0, [ends[:, j:j + 1] for j in range(3)], noise.at(what="path"))
-        n = noise.at(what="readings")
-        D = path - x.W[..., None] + student(n, path.shape, 5.0) * sigma - (student(n, x.W.shape, 5.0) * sigma)[..., None]
-        tool = torch.as_tensor([t for _, t, _ in rows])
-        mean = lambda e, i: torch.stack([e[tool[i] == t].mean() for t in torch.unique(tool[i])]).mean()
-        parts = dict(energy=mean(energy(D, change, ok, width, w), torch.arange(len(rows))))
-        have = [r for r, (_, t, g) in enumerate(rows) if g in life[t]]
-        if have and s["event"]:
-            i = torch.as_tensor(have)
-            y = np.array([life[rows[r][1]][rows[r][2]] for r in have])
-            surv = rao_blackwell(process, x.map(lambda v: v[i]), s0[i], torch.as_tensor(TRAIN_EDGES[1:] / 1000), noise.at(what="life"), (data.limit,), w=w[i], longest=0.3)[:, 0]
-            first = (w[i] * torch.sigmoid((data.limit - x.W[i]) / 1.0)).sum(1, keepdim=True)
-            surv = torch.cummin(torch.cat([first, surv], 1), 1).values
-            b = np.searchsorted(TRAIN_EDGES, y, side="right") - 1
-            seen = b < len(TRAIN_EDGES) - 1
-            parts["event"] = mean(interval_nll(surv, torch.as_tensor(np.minimum(b, len(TRAIN_EDGES) - 1)), torch.as_tensor(seen.astype(int)), 1e-3), i)
-        count = tl.valid.any(-1).sum((1, 2)).clamp_min(1)
-        parts["proxy"] = -(out.log_z / count).mean()
+        parts = predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng)
         if reference is None:
             reference = {a: max(abs(float(b.detach())), 1e-4) for a, b in parts.items()}
         near = sum(((p - q) ** 2).sum() for p, q in zip(body, anchor))  # stay close to the likelihood fit
@@ -495,6 +520,7 @@ def simulated(data, prox, process, observation, graph, baseline, seed, k):
         for t, e in enumerate(data.events):
             n = noise.at(tool=t)
             x = process.initial(n.at(what="w0").uniform((1, 1)), process.sigma_u * n.at(what="u").normal((1, 1)), n.at(what="b").normal((1, 1, observation.biases)))
+            memory = torch.exp(observation.log_memory).flatten()
             path, known = [x], []
             for g in range(1, len(e.s)):
                 d, m = float(e.s[g] - e.s[g - 1]), max(1, math.ceil((e.s[g] - e.s[g - 1]) / process.spec.max_step - 1e-9))
@@ -503,6 +529,8 @@ def simulated(data, prox, process, observation, graph, baseline, seed, k):
                     if j == m - 1:
                         known.append((x, eps, d / m, d))
                     if d > 0:
+                        f = torch.exp(-d / m / memory)
+                        x = replace(x, b=f * x.b + torch.sqrt(1 - f * f) * n.at(position=g, step=j, what="b").normal(x.b.shape))
                         x = process.step(x, torch.full((1, 1), float(e.s[g - 1]) + d * j / m, dtype=torch.float64), d / m, at, None, eps)
                 path.append(x)
             wear.append(np.array([float(y.W) for y in path]))
@@ -514,7 +542,7 @@ def simulated(data, prox, process, observation, graph, baseline, seed, k):
                 shift, spread = observation.history(src, h)
                 low, _ = observation.scale_cholesky(src, ok, spread)
                 s = torch.full((1, 1), float(e.s[e.at[i]]), dtype=torch.float64)
-                m = observation.mean(src, observation.base(process, y, s, baseline, None), b, y, s - float(e.s[e.begin[i]]), None)[0, 0] + (0 if shift is None else shift[0])
+                m = (observation.mean(src, observation.base(process, y, s, baseline, None), b, y, s - float(e.s[e.begin[i]]), None) + observation.shift(src, y.b))[0, 0] + (0 if shift is None else shift[0])
                 r = n.at(reading=i)
                 draw = (m + low[0] @ student(r, (4,), observation.nu)) * observation.scale
                 z[i] = np.where(ok[0].numpy(), draw.numpy(), np.nan)
@@ -722,7 +750,7 @@ def fit_physical(scope, data, prox, rd, config, seed, stages, log, prefix="", d_
         reader.scaler = data.scaler
     f = c["filter"]
     parts = Parts(scope, data.dataset, last["process"], last["observation"], reader, rd["baseline"], rd["calibrator"], data.scaler, last["graph"], proposal, None, sigma, 5.0,
-                  settings=Settings(f["particles"], f["nodes"], f["threshold"], rejuvenate=f["rejuvenate"]), seed=seed, config_digest=digest(c))
+                  settings=Settings(f["particles"], f["nodes"], f["bank"], f["threshold"]), seed=seed, config_digest=digest(c))
     if c["forecast"]["bridge"] and any(data.remaining()) and not prefix:
         content, d_b = stage("bridge", [d_last, seed, f], lambda: fit_bridge(data, prox, parts, seed))
         parts.bridge, d_last = content["bridge"], digest([d_last, d_b])
@@ -776,15 +804,22 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     if kind == "clock_only":
         f = c["filter"]
         parts = Parts(scope, dataset, process_of(dyn).requires_grad_(False), None, NoReader(), ChangeBaseline(), Calibrator(), data.scaler, grade_sigma=data.sigma,
-                      settings=Settings(f["particles"], f["nodes"], f["threshold"]), seed=seed, config_digest=digest(c), name=kind)
+                      settings=Settings(f["particles"], f["nodes"], f["bank"], f["threshold"]), seed=seed, config_digest=digest(c), name=kind)
         parts.digest, parts.path_scale = model_digest(parts, [d_dyn, f]), scale
         return Fitted(parts, report, data, kind=kind)
     rd, d_reader = stage("reader", [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma], lambda: fit_reader(data, config["reader"], seed))
     report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs")}
     if until == "reader":
         return Fitted(None, report, data)
-    prox = [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in data.events]
+    read = lambda: [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in data.events]
+    prox = read()
     data.fitted_reader, data.reader_digest = rd, d_reader
+    if config["joint"]["mode"] != "off":  # tune the encoders under the law that was fitted on top of them, then fit the law again on what they say now
+        from . import joint
+        first, _ = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
+        rd, d_reader = stage("joint", [first.digest, d_reader, seed, c["joint"], joint.trunk_digest(data)], lambda: joint.fit(data, prox, first, rd, config["reader"], config["joint"], seed))
+        report["joint_fit"] = {k: rd["report"][k] for k in ("level_error_um", "joint")}
+        data.fitted_reader, data.reader_digest, prox = rd, d_reader, read()
     parts, more = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
     out = Fitted(parts, report | more, data, kind=kind)
     if kind in ("direct", "ratio", "mixture"):
@@ -796,8 +831,8 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     return out
 
 
-def fit_reader(data, s, seed):
-    """Ridge first: it supplies the out-of-tool damage behind the change baseline. Then the chosen reader."""
+def prepared(data, s):
+    """(rows with residual changes, ridge inputs, parts, baseline, out-of-tool damage error). Ridge supplies the damage behind the change baseline."""
     rows, sources = data.rows(), data.sources
     if s["sources"]:
         rows = rows.take(np.isin(rows.src, [sources.index(n) for n in s["sources"]]))
@@ -808,7 +843,12 @@ def fit_reader(data, s, seed):
     one = np.unique(rows.tool * 100000 + rows.position, return_index=True)[1]
     baseline = ChangeBaseline().fit(est[one], rows.s[one], rows.gap[one], rows.change[one], rows.tool[one])
     rows.residual = rows.change - baseline(est, rows.s) * rows.gap / np.array([0.2, 0.4, 0.8])
-    vec, report = np.zeros((len(rows.ids), 0), np.float32), {}
+    return rows, X, parts, baseline, round(float(np.nanmean(np.abs(est - rows.level)[one])), 3)
+
+
+def fit_reader(data, s, seed):
+    rows, X, parts, baseline, damage = prepared(data, s)
+    sources, vec, report = data.sources, np.zeros((len(rows.ids), 0), np.float32), {}
     if s["kind"] == "ridge":
         raw, reader = readers.crossfit(rows, X, parts, sources.names)
     elif s["kind"] == "neural":
@@ -818,6 +858,12 @@ def fit_reader(data, s, seed):
         reader.encoder.to("cpu"), reader.describer.to("cpu")
     else:
         raise ContractError(f"unknown reader {s['kind']!r}")
+    return exported(data, rows, raw, vec, reader, baseline, report | dict(damage_error_um=damage))
+
+
+def exported(data, rows, raw, vec, reader, baseline, report):
+    """Calibration on out-of-tool readings, and the readings of every training tool by its events."""
+    sources = data.sources
     cal = Calibrator().fit(rows.src, rows.tool, raw, rows.level, rows.residual, sources)
     z, sd = cal(rows.src, raw, sources)
     out = {k: {} for k in ("z", "sd", "vector")}
@@ -832,7 +878,7 @@ def fit_reader(data, s, seed):
     err = {sources.names[k]: round(float(np.nanmean([np.nanmean(np.abs(z[natural][(rows.src[natural] == k) & (rows.tool[natural] == t), 0] -
                                                                        rows.level[natural][(rows.src[natural] == k) & (rows.tool[natural] == t)])) for t in np.unique(rows.tool)])), 3)
            for k in np.unique(rows.src[natural])}
-    return dict(out, reader=reader, baseline=baseline, calibrator=cal, report=report | dict(level_error_um=err, damage_error_um=round(float(np.nanmean(np.abs(est - rows.level)[one])), 3)))
+    return dict(out, reader=reader, baseline=baseline, calibrator=cal, report=report | dict(level_error_um=err))
 
 
 def training_forecasts(data, prox, parts, seed, draws=256):
