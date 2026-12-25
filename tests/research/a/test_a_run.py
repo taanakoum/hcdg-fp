@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -109,3 +110,27 @@ def test_outer_splits_are_never_scored(finished, monkeypatch):
     row = manifests.read_rows(state / "jobs/primary.jsonl")[0]
     with pytest.raises(ContractError, match="outer"):
         run.score_row(dataclasses.replace(row, scope=dict(row.scope, role="outer")), "synthetic-positive")
+
+
+def violations(x, s, at="$"):
+    """The part of JSON Schema that docs/research/a/inference.schema.json uses."""
+    kinds = dict(string=str, integer=int, number=(int, float), object=dict, array=list, boolean=bool, null=type(None))
+    types = [s["type"]] if isinstance(s.get("type"), str) else s.get("type", [])
+    if types and not any(isinstance(x, kinds[k]) and (k == "boolean" or not isinstance(x, bool)) for k in types):
+        return [f"{at}: {type(x).__name__} is not {types}"]
+    out = [f"{at}: {x!r}"] if "const" in s and x != s["const"] or "pattern" in s and isinstance(x, str) and not re.search(s["pattern"], x) or "minimum" in s and x < s["minimum"] else []
+    if isinstance(x, dict):
+        known, other = s.get("properties", {}), s.get("additionalProperties", True)
+        out += [f"{at}: no {k}" for k in s.get("required", ()) if k not in x] + [f"{at}: unknown {k}" for k in x if k not in known and other is False]
+        out += [m for k, v in x.items() for m in violations(v, known.get(k, other if isinstance(other, dict) else {}), f"{at}.{k}")]
+    return out + ([m for k, v in enumerate(x) for m in violations(v, s["items"], f"{at}[{k}]")] if isinstance(x, list) and "items" in s else [])
+
+
+def test_sealed_forecasts_follow_the_published_schema(finished):
+    state, _ = finished
+    schema = json.loads((run.ROOT / "docs/research/a/inference.schema.json").read_text(encoding="utf-8"))
+    lines = [json.loads(v) for p in (state / "runs").glob("*/sealed/*/predictions.jsonl") for v in p.read_text(encoding="utf-8").splitlines()]
+    assert lines and [m for v in lines for m in violations(v, schema)] == []
+    undocumented = {k for v in lines for k in v["point"]} - set(schema["properties"]["point"]["properties"])
+    assert not undocumented
+    assert violations(dict(lines[0], seed="17", extra=1), schema) == ["$: unknown extra", "$.seed: str is not ['integer']"]

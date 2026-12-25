@@ -1,11 +1,11 @@
 {
  "schema": "p14-a-status/1",
  "counts": {
-  "FIXTURE_PASSED": 24,
-  "IMPLEMENTED": 15,
+  "FIXTURE_PASSED": 25,
+  "IMPLEMENTED": 16,
   "GPU_CHECKED": 5,
   "CPU_CHECKED": 6,
-  "PLANNED": 4,
+  "PLANNED": 3,
   "BLOCKED": 1
  },
  "requirements": {
@@ -322,7 +322,13 @@
    "blocker": ""
   },
   "R-05": {
-   "status": "PLANNED",
+   "status": "IMPLEMENTED",
+   "experiment": "",
+   "evidence": "shell syntax checked; not reviewed by the owner, not submitted",
+   "blocker": "owner's review and access to Ruche"
+  },
+  "R-08": {
+   "status": "FIXTURE_PASSED",
    "experiment": "",
    "evidence": "",
    "blocker": ""

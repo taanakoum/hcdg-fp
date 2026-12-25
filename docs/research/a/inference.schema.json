@@ -1,0 +1,302 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "One forecast of track A (a line of predictions.jsonl)",
+ "description": "Written by `python -m wp12_research.run --stage predict`. Longer numbers (draws, curves) lie in arrays.parquet beside it: columns forecast (= key), name, shape, values.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "key",
+  "query_id",
+  "asset",
+  "cutoff_order",
+  "exposure",
+  "unit",
+  "scenario",
+  "seed",
+  "scope",
+  "model_digest",
+  "config_digest",
+  "point",
+  "support",
+  "lineage",
+  "arrays",
+  "numerics",
+  "clock_quality",
+  "latency_ms",
+  "failed"
+ ],
+ "properties": {
+  "schema": {
+   "const": "p14-common/1.0"
+  },
+  "key": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{24}$"
+  },
+  "query_id": {
+   "type": "string",
+   "description": "the pass end at which the forecast is made"
+  },
+  "asset": {
+   "type": "string",
+   "description": "data set and tool"
+  },
+  "cutoff_order": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "exposure": {
+   "type": "number",
+   "minimum": 0,
+   "description": "cumulative cutting time at the cutoff"
+  },
+  "unit": {
+   "const": "cutting_s"
+  },
+  "scenario": {
+   "type": "string",
+   "description": "natural; anchored: the raw wear of the present pass is given; matched: wear from the control; others: intervention on the feeds"
+  },
+  "seed": {
+   "type": "integer"
+  },
+  "scope": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$",
+   "description": "digest of the tools used for fitting"
+  },
+  "model_digest": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "config_digest": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "point": {
+   "type": "object",
+   "additionalProperties": {
+    "type": [
+     "number",
+     "boolean",
+     "null"
+    ]
+   },
+   "properties": {
+    "mean": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "mean remaining cutting time in s; null when mass is left beyond the grid"
+    },
+    "median": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "q05": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "q25": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "q75": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "q95": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "restricted_mean": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "mean of min(remaining time, end of the grid) in s"
+    },
+    "risk_0": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "probability that the limit has been passed"
+    },
+    "risk_300": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "probability of passing it within 300 s"
+    },
+    "risk_600": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "probability of passing it within 600 s"
+    },
+    "crossed": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "same as risk_0"
+    },
+    "tail": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "probability of no passage by the end of the grid"
+    },
+    "wear": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "present wear in um, mean"
+    },
+    "wear_sd": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "um"
+    },
+    "rate": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "present wear rate in um per 1000 s"
+    },
+    "log_rate_offset": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "lasting deviation of the tool's log rate from the fleet"
+    },
+    "transient": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "passing deviation of the log rate"
+    },
+    "onset": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "always null: no independent annotation exists"
+    },
+    "mean_identified": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    }
+   }
+  },
+  "support": {
+   "type": "array",
+   "description": "for every quantity that is null, the reason",
+   "items": {
+    "type": "object",
+    "required": [
+     "task",
+     "supported",
+     "reason"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "task": {
+      "type": "string"
+     },
+     "supported": {
+      "type": "boolean"
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "lineage": {
+   "type": "object",
+   "required": [
+    "used",
+    "excluded",
+    "sources"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "used": {
+     "type": "array",
+     "description": "[reading, roots, exposure at its origin]"
+    },
+    "excluded": {
+     "type": "array",
+     "description": "[reading, reason]"
+    },
+    "sources": {
+     "type": "array",
+     "description": "[source, state]"
+    }
+   }
+  },
+  "arrays": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "names in arrays.parquet: change = draws of the wear change on grid, noise = draws of the reading error, survival* = P(remaining time > edge) at survival_edges in s, survival_registered = the same for the registered endpoint, wear_quantiles"
+  },
+  "numerics": {
+   "type": "object",
+   "description": "effective sample size, ancestors, cells in use, log evidence"
+  },
+  "clock_quality": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "latency_ms": {
+   "type": [
+    "number",
+    "null"
+   ]
+  },
+  "failed": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "reason; a failed forecast stays in every denominator"
+  }
+ }
+}
