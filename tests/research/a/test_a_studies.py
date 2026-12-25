@@ -36,6 +36,17 @@ def test_a_tool_without_every_seed_or_with_a_missing_score_is_left_out():
     assert studies.contrast(cells(0.1, tools=2), ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43)) is None
 
 
+def test_earlier_models_are_compared_on_the_same_tools(tmp_path):
+    data = {("full", "natural", "registered"): {s: {f"T{t}": dict(absolute_error=300.0 + t, log_score=3.0, interval_score=10.0) for t in range(1, 6)} for s in (17, 43)}}
+    old = {"step 9": {f"T{t}": dict(absolute_error=400.0 + t, log_score=3.5, interval_score=12.0) for t in range(2, 9)},
+           "elapsed life": {f"T{t}": dict(absolute_error=600.0 + t, interval_score=9.0) for t in range(1, 11)}}
+    (tmp_path / "old.json").write_text(json.dumps(dict(per_tool=old)))
+    got = {(c["control"].split("/")[0], c["score"]): c for c in studies.earlier(data, tmp_path / "old.json", (17, 43))}
+    assert set(got) == {("step 9", "log_score"), ("step 9", "absolute_error"), ("step 9", "interval_score"), ("elapsed life", "absolute_error")}
+    c = got["step 9", "absolute_error"]
+    assert c["improvement"] == pytest.approx(100) and c["tools"] == 4 and c["seeds"] == [17, 43]
+
+
 def test_convergence_rollout_and_explanation_use_the_stored_model(finished, monkeypatch):  # noqa: F811
     state, _ = finished
     jobs = state / "jobs/primary.jsonl"

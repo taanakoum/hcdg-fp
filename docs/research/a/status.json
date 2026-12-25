@@ -2,11 +2,11 @@
  "schema": "p14-a-status/1",
  "counts": {
   "FIXTURE_PASSED": 25,
-  "IMPLEMENTED": 16,
+  "IMPLEMENTED": 18,
   "GPU_CHECKED": 5,
   "CPU_CHECKED": 6,
-  "PLANNED": 3,
-  "BLOCKED": 1
+  "BLOCKED": 1,
+  "PLANNED": 1
  },
  "requirements": {
   "A1-01": {
@@ -220,9 +220,9 @@
    "blocker": ""
   },
   "A4-00": {
-   "status": "PLANNED",
+   "status": "IMPLEMENTED",
    "experiment": "E0",
-   "evidence": "",
+   "evidence": "earlier models scored: results/earlier-models.json; the comparison with full is outstanding",
    "blocker": ""
   },
   "A4-01": {
@@ -334,9 +334,9 @@
    "blocker": ""
   },
   "R-06": {
-   "status": "PLANNED",
+   "status": "IMPLEMENTED",
    "experiment": "",
-   "evidence": "",
+   "evidence": "model card, runbook, schema and matrix written; integration notes, hand-over and state file outstanding",
    "blocker": ""
   },
   "R-07": {

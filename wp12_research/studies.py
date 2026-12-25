@@ -274,6 +274,17 @@ EVENT = ("log_score", "absolute_error", "interval_score", "covered", "width", "b
 PATH = ("energy", "variogram", "crps_200s", "crps_400s", "crps_800s", "covered_400s", "width_400s")
 
 
+def earlier(data, path, seeds):
+    """`full` against the models of the earlier steps on the same pairs of split and tool (E0). path: result of compare_earlier.py."""
+    old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
+    for n, tools in old["per_tool"].items():
+        for score in ("log_score", "absolute_error", "interval_score"):
+            c = contrast(data | {(n, "natural", "registered"): dict.fromkeys(seeds, tools)}, (n, "natural", "registered"), ("full", "natural", "registered"), score, seeds)
+            if c and not (n == "elapsed life" and score == "interval_score"):  # one number has no interval
+                out.append(dict(c, hypothesis="E0", name="full"))
+    return out
+
+
 def report(args, config):
     from .run import ROOT, beside
     if not args.manifest:
@@ -301,6 +312,9 @@ def report(args, config):
             c = contrast(data, (v.get("control", "full"), scenario, protocol), (n, scenario, protocol), score, first)
             if c:
                 body["secondary"].append(dict(c, hypothesis=v["hypothesis"], name=n))
+    old = ROOT / "docs/research/a/results/earlier-models.json"
+    if config["dataset"] == "nonastreda" and old.exists():
+        body["secondary"] = earlier(data, old, use) + body["secondary"]
     for key, cell in sorted(data.items()):
         s = [v for v in seeds if v in cell]
         row = dict(candidate=key[0], scenario=key[1], protocol=key[2], seeds=s)
@@ -327,7 +341,7 @@ def tables(b):
         d = digits(c["score"])
         out.append(f"| {n} | {f(c['control_mean'], d)} | {f(c['candidate_mean'], d)} | {f(c['improvement'], d + 1)} | {f(c['interval'][0], d + 1)} to {f(c['interval'][1], d + 1)} | {c['improved']}/{c['tools']} | "
                    f"{f(c['without_one_tool'][0], d + 1)} to {f(c['without_one_tool'][1], d + 1)} | {f(c['sign_flip_p'])} |")
-    out += ["", "## Secondary comparisons, seed 17", "", "Improvement is control minus candidate: negative means that the change made the model worse.", "",
+    out += ["", "## Secondary comparisons", "", "E0 uses the seeds of the primary comparison, all others seed 17.", "Improvement is control minus candidate: negative means that the change made the model worse.", "",
             "| Hypothesis | Candidate | Control | Regime | Score | Control | Candidate | Improvement | 95% interval | Tools better |", "|---|---|---|---|---|---:|---:|---:|---|---:|"]
     for c in b["secondary"]:
         d = digits(c["score"])
