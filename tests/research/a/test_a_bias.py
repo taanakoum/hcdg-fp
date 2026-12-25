@@ -19,6 +19,7 @@ D = torch.float64
 
 
 def law(nu=5.0, level=0.7, speed=0.6):
+    torch.manual_seed(0)
     o = ObservationModel(("photo", "force"), (0, 1), rank=0, nu=nu, scale=(20.0, 5.0, 5.0, 5.0))
     with torch.no_grad():
         o.load.zero_()
@@ -151,7 +152,7 @@ def test_a_reading_that_comes_after_the_forecast_does_not_touch_it():
     z[:, 5, 0] += 100
     run = lambda v: Filter(p, o, settings=Settings(64, 9), baseline=no_baseline).run(v, Noise(1))
     a, b = run(replace(tl, early=early)), run(replace(tl, early=early, z=z))
-    assert torch.equal(a.early[5][1], b.early[5][1]) and not torch.equal(a.last.logw, b.last.logw)
+    assert torch.equal(a.early[5][1], b.early[5][1]) and not torch.isclose(a.log_z, b.log_z).any()  # all weights are equal after resampling
 
 
 def test_cells_and_nodes_are_two_ways_to_the_same_answer():
@@ -180,6 +181,7 @@ def test_the_density_that_the_law_is_fitted_with_is_the_joint_one():
     c, scope, store, labels, _ = fixture.setting("positive", 1, tools=4)
     d, rng = tr.TrainingData(scope, "synthetic", c.records, c.links, REGISTRY, store, labels), np.random.default_rng(0)
     prox = [tr.Proxies(np.where(rng.random((len(e.ids), 4)) < 0.1, np.nan, rng.normal(size=(len(e.ids), 4)) * 5 + [40, 1, 2, 3]), None, np.zeros((len(e.ids), 0))) for e in d.events]
+    torch.manual_seed(0)
     o = ObservationModel(d.sources.names, d.sources.families, rank=0, nu=math.inf).requires_grad_(False)
     o.log_memory.copy_(torch.log(0.2 + torch.rand(o.families, 2, dtype=D)))
     o.load.add_(0.2)
