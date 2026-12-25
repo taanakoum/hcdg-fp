@@ -1,8 +1,10 @@
 """The command line end to end on SYNTHETIC tools, with scoring in a process of its own."""
 
+import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -81,6 +83,21 @@ def test_two_writers_cannot_share_a_row(finished, monkeypatch, tmp_path):
     (tmp_path / "runs" / row.run_id / "lock").write_text("")
     with pytest.raises(ContractError, match="another job"):
         run.execute(row, c, run.beside(CONFIG)[0], "cpu")
+
+
+def test_a_job_that_is_told_to_stop_leaves_a_row_that_can_go_on(finished, monkeypatch, tmp_path):
+    """The scheduler ends a job with SIGTERM. The row must not stay locked."""
+    state, _ = finished
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    row, old = manifests.read_rows(state / "jobs/primary.jsonl")[0], signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(run, "fitted", lambda *a, **k: signal.raise_signal(signal.SIGTERM))
+    try:
+        with pytest.raises(SystemExit):
+            run.run_rows(argparse.Namespace(config=CONFIG, manifest=str(state / "jobs/primary.jsonl"), row=0, candidate=None, device="cpu", require_cuda=False, minutes=None), run.read_config(CONFIG), "resume")
+    finally:
+        signal.signal(signal.SIGTERM, old)
+    where = tmp_path / "runs" / row.run_id
+    assert not (where / "lock").exists() and manifests.get_status(where)["status"] == "RUNNING"
 
 
 def test_every_registered_candidate_has_valid_settings_and_its_own_identity():

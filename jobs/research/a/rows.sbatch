@@ -18,5 +18,5 @@ cd "$SLURM_SUBMIT_DIR"
 source jobs/research/a/env.sh
 echo "job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID} on $(hostname), commit $(git rev-parse HEAD), list $(sha256sum "$2" | cut -c1-16), $(date)"
 need_gpu
-srun "$PROJECT14_PYTHON" -B -m wp12_research.run --config "$1" --stage predict --manifest "$2" --row "$SLURM_ARRAY_TASK_ID" --device cuda --require-cuda --threads "$SLURM_CPUS_PER_TASK"
+srun "$PROJECT14_PYTHON" -B -m wp12_research.run --config "$1" --stage resume --manifest "$2" --row "$SLURM_ARRAY_TASK_ID" --device cuda --require-cuda --threads "$SLURM_CPUS_PER_TASK"
 echo "finished $(date)"

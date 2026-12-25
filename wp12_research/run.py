@@ -21,6 +21,7 @@ import argparse
 import dataclasses
 import json
 import os
+import signal
 import sys
 import time
 import traceback
@@ -342,7 +343,12 @@ def rows_of(args):
     return rows
 
 
+def _stop(*_):
+    raise SystemExit(143)  # passes through `finally`, so the row is unlocked; the stages that were finished stay
+
+
 def run_rows(args, config, stage):
+    signal.signal(signal.SIGTERM, _stop)  # how a scheduler announces the end of the time
     names, _ = beside(args.config)
     device, start, bad = device_of(args, config), time.perf_counter(), 0
     rows = rows_of(args)

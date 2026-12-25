@@ -18,7 +18,7 @@ echo "job $SLURM_JOB_ID on $(hostname), commit $(git rev-parse HEAD), $(date)"
 need_gpu
 run() { srun "$PROJECT14_PYTHON" -B "$@"; }
 run -m wp12_research.run --config "$1" --stage cache --device cuda --require-cuda
-run -m wp12_research.run --config "$1" --stage predict --manifest "$2" --row "$3" --device cuda --require-cuda
+run -m wp12_research.run --config "$1" --stage resume --manifest "$2" --row "$3" --device cuda --require-cuda
 failed=0
 for part in encoders precision filter joint latency; do  # every part runs even when an earlier one fails; the job then ends with an error
     run scripts/research/a/gpu_pilot.py --part $part --config "$1" --manifest "$2" --row "$3" || { echo "FAILED: $part"; failed=1; }
