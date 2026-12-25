@@ -146,3 +146,5 @@ forecast. No outcome was read and no score was computed.
 12. **Diagnostics of the primary pair.** Two readings of the same forecasts, reported next to the primary comparison and never used to choose:
     the error of the expected wear exactly 8 and 16 passes later (the measure of step 16), and the energy score at 400 and 800 s with both
     readings taken at the same block. The stored path now reaches 3,200 s instead of 875 s for this; its first part is unchanged.
+13. **Eight paths per stored path.** The life curve of a forecast now comes from 8,192 paths instead of 1,024; 1,024 of them are stored for the
+    path scores. Between random streams the median life at the first pass moved by 37 s before and by 13 s after.

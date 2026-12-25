@@ -18,6 +18,7 @@ from .survival import EDGES, crossings, grid_paths, summary, survival_from_hits
 GRID = np.array([0.0, 125, 160, 200, 240, 275, 325, 400, 475, 725, 800, 875,  # s; every allowed gap lies between two of these
                  1000, 1300, 1550, 1800, 2000, 2400, 3200])  # and these reach 16 passes ahead, a diagnostic only
 LIMITS = (90.0, 110.0, 130.0)
+MORE = 8  # paths simulated for every path that is stored: a life curve in bins of 60 s needs more of them than a score of wear changes
 QUANTILES = (0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975)
 
 
@@ -79,7 +80,7 @@ class Forecaster:
         """store: event ID -> model input of the reading. anchors: {query ID: um}, wear measured right now and told to every competitor.
         damage: another Forecaster whose distribution of present wear is used in place of this one's, so that only the rate can differ."""
         self.parts, self.store, self.quality, self.draws, self.fresh, self.anchors = parts, store, quality or {}, draws, fresh, anchors
-        self.horizon, self.device, self.sessions, self.damage = horizon, device, {}, damage
+        self.horizon, self.device, self.sessions, self.damage, self.paths = horizon, device, {}, damage, MORE * draws
         self.scope, self.digest, self.config_digest, self.seed = parts.scope, parts.digest, parts.config_digest, parts.seed
 
     def timeline(self, prefix):
@@ -125,14 +126,14 @@ class Forecaster:
         if anchor is not None:
             lw = lw + log_grade(torch.full((1, 1), float(anchor), dtype=lw.dtype), x.W, p.grade_sigma, p.grade_nu)
             lw = lw - torch.logsumexp(lw, -1, keepdim=True)
-        y, _ = pick(x, lw, self.draws, noise.at(what="pick"))
+        y, _ = pick(x, lw, self.paths, noise.at(what="pick"))
         if self.damage is not None:  # same ranks, other values: the dependence of wear and rate stays this model's own
             other = self.damage.present(prefix)[2].W
             y = replace(y, W=torch.sort(other, 1).values.gather(1, torch.argsort(torch.argsort(y.W, 1), 1)))
         return x, lw, y, anchor, (out, tl, events, prox)
 
     def future(self, y, tl, noise):
-        """(states, wear at GRID[1:] [draws, G - 1], first passage brackets) after the cutoff."""
+        """(states, wear at GRID[1:] [paths, G - 1], first passage brackets) after the cutoff."""
         p, s, C = self.parts, tl.s[:, -1:], tl.C[:, -1]
         path = grid_paths(p.process, y, s, torch.as_tensor(GRID[1:] / 1000), noise.at(what="path"), C)[0]
         return y, path, *crossings(p.process, y, s, self.horizon, noise.at(what="life"), LIMITS, C, longest=max(p.process.spec.max_step, 0.1))
@@ -148,7 +149,7 @@ class Forecaster:
         noise, C = Noise(p.seed, self.device, query=q.query_id, stage="forecast"), tl.C[:, -1]
         y, path, low, high = self.future(y, tl, noise)
         W0 = y.W[0]
-        change = torch.cat([W0[:, None], path], dim=1) - (W0[:, None] if anchor is None else float(anchor))
+        change = (torch.cat([W0[:, None], path], dim=1) - (W0[:, None] if anchor is None else float(anchor)))[::MORE]  # in the order of the systematic draw
         e = student(noise.at(what="later"), (self.draws, 3), p.grade_nu) * p.grade_sigma
         if anchor is None:
             e = e - student(noise.at(what="now"), (self.draws, 1), p.grade_nu) * p.grade_sigma

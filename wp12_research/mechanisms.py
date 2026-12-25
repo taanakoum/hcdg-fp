@@ -225,7 +225,7 @@ class Reweighted(Forecaster):
             raise ArithmeticError("the process has no path below the limit at this exposure")
         lw = torch.where(alive, lw, torch.full_like(lw, -torch.inf))
         lw = lw - torch.logsumexp(lw, -1, keepdim=True)
-        y, _ = pick(x, lw, self.draws, Noise(self.parts.seed, self.device, query=prefix.query.query_id, stage="forecast").at(what="alive"))
+        y, _ = pick(x, lw, self.paths, Noise(self.parts.seed, self.device, query=prefix.query.query_id, stage="forecast").at(what="alive"))
         return x, lw, y, anchor, rest
 
     def curves(self, survival, s):
