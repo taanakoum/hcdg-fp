@@ -11,7 +11,7 @@ settings:
   data: {limit: 110.0}
   reader: {kind: neural, groups: 2, pretrain_epochs: 20, epochs: 60, patience: 10, lr: 3.0e-4, align: conditional, align_weight: 0.1, rate: true, rank_weight: 0.1, proxy_weight: 0.5, device: cuda}
   process: {kind: neural, clock: 1.0, dispersion: rate, relaxation: 1.0, steps: 80, individual: true}
-  law: {history: graph, rank: 4, nu: 5.0, progression: true, window: 16, steps: 400, device: cuda}
+  law: {history: graph, rank: 4, nu: 5.0, progression: true, window: 16, steps: 400, floor: 0.2, device: cuda}
   forecast: {steps: 30, energy: 1.0, event: 1.0, proxy: 0.5, robust: true, bridge: true}
   proposal: {steps: 0}
-  filter: {particles: 256, nodes: 30, bank: cells, threshold: 0.5}
+  filter: {particles: 256, nodes: 30, bank: cells, threshold: 0.5, tries: 8}

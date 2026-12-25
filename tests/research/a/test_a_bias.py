@@ -10,7 +10,7 @@ import pytest
 import torch
 from scipy import stats
 
-from wp12_research.conditional_innovations import ObservationModel, no_baseline
+from wp12_research.conditional_innovations import SIZE, ObservationModel, no_baseline
 from wp12_research.process import Noise, ProcessSpec, State, WearProcess
 from wp12_research.smc import Filter, Settings, Timeline, cells, joined
 
@@ -24,7 +24,7 @@ def law(nu=5.0, level=0.7, speed=0.6):
         o.load.zero_()
         o.load[:, 0, 0], o.load[:, 1, 1:] = level, speed
         o.slope[:, 1:] = 0.5
-        o.raw_diag.fill_(math.log(math.expm1(0.3)))
+        o.raw_diag.fill_(math.log(math.expm1(0.3 - o.floor)))
     return o.requires_grad_(False)
 
 
@@ -63,6 +63,7 @@ def readings(o, n=4, K=1, seed=1):
 def test_with_normal_errors_the_evidence_is_the_joint_normal_density(wander):
     """With wandering biases as well: then two readings share the bias in proportion to exp(-distance / memory)."""
     o, gap = law(nu=math.inf), np.array([0.3, 0.1, 0.0, 0.7]) * wander
+    o.load.add_(0.3 * Noise(3, t="load").normal(o.load.shape))  # every part of the bias may touch every coordinate
     o.log_memory.copy_(torch.log(torch.tensor([[9.0, 9.0], [0.4, 1.3]], dtype=D)))
     p, x, z, ok, call = readings(o)
     total, b = 0.0, x.b
@@ -75,15 +76,15 @@ def test_with_normal_errors_the_evidence_is_the_joint_normal_density(wander):
     e, low, _ = zip(*(o.residual(*call(i)) for i in range(4)))
     keep = ok.flatten().numpy()
     s, L = np.cumsum(gap), o.load[1].numpy()
-    alike = np.exp(-np.abs(s[:, None] - s[None])[..., None] / np.array([0.4, 1.3]))  # [reading, reading, level or speed]
+    alike = np.exp(-np.abs(s[:, None] - s[None])[..., None] / np.array([0.4, 1.3, 1.3, 1.3]))  # [reading, reading, part of the bias]
     S = np.einsum("ikj,ja,jb->iakb", alike, L, L).reshape(16, 16)
-    now = np.einsum("kj,ja->kaj", alike[-1], L).reshape(16, 2)[keep]
+    now = np.einsum("kj,ja->kaj", alike[-1], L).reshape(16, 4)[keep]
     for i in range(4):
         S[4 * i:4 * i + 4, 4 * i:4 * i + 4] += (low[i][0] @ low[i][0].T).numpy()
     S, r = S[np.ix_(keep, keep)], torch.cat([v[0, 0] for v in e]).numpy()[keep]
     assert total == pytest.approx(stats.multivariate_normal(cov=S).logpdf(r), abs=1e-6)
     gain = now.T @ np.linalg.solve(S, r)
-    assert np.allclose(o.bias_mean(b)[0, 0, 2:].numpy(), gain, atol=1e-6) and torch.allclose(b[0, 0, :5], x.b[0, 0, :5], atol=1e-14)  # the other source is untouched
+    assert np.allclose(o.bias_mean(b)[0, 0, 4:].numpy(), gain, atol=1e-6) and torch.allclose(b[0, 0, :SIZE], x.b[0, 0, :SIZE], atol=1e-14)  # the other source is untouched
 
 
 def test_with_heavy_tails_it_agrees_with_a_dense_sum_over_the_bias():
@@ -98,16 +99,45 @@ def test_with_heavy_tails_it_agrees_with_a_dense_sum_over_the_bias():
     g = torch.linspace(-5, 5, 201, dtype=D)
     B = torch.stack(torch.meshgrid(g, g, indexing="ij"), -1).reshape(1, -1, 2)
     _, y, *_ = readings(o, K=B.shape[1])
-    full = State(y.W, y.u, y.v, torch.cat([torch.zeros_like(B), B], -1))
+    full = State(y.W, y.u, y.v, torch.cat([torch.zeros(1, B.shape[1], 4, dtype=D), B, torch.zeros_like(B)], -1))
     dense = -(B ** 2).sum(-1) / 2 - math.log(2 * math.pi) + 2 * math.log(0.05)
     for i in range(4):
         a = list(readings(o, K=B.shape[1])[4](i))
         a[5] = full
         dense = dense + o.loglik(*a)
     assert float(torch.logsumexp(lw, 1) - math.log(K)) == pytest.approx(float(torch.logsumexp(dense, 1)), abs=0.02)
-    mean = (torch.softmax(lw, 1)[..., None] * o.bias_mean(b)[..., 2:]).sum(1)[0]
+    mean = (torch.softmax(lw, 1)[..., None] * o.bias_mean(b)[..., 4:6]).sum(1)[0]
     assert torch.allclose(mean, (torch.softmax(dense, 1)[..., None] * B).sum(1)[0], atol=0.02)
     assert float(lw.std()) < 1.0  # and with little scatter from particle to particle
+
+
+def test_no_coordinate_is_ever_taken_for_exact():
+    o = law()
+    o.raw_diag.fill_(-50.0)
+    o.factor.zero_()
+    low, _ = o.scale_cholesky(torch.tensor([0, 1]), torch.ones(2, 4, dtype=torch.bool), None)
+    assert float(torch.diagonal(low, dim1=-2, dim2=-1).min()) == pytest.approx(o.floor, rel=1e-6) and o.floor >= 0.1
+
+
+def test_a_constant_offset_in_any_direction_is_not_taken_for_wear():
+    """The 200 s number of one source is off by the same amount at every pass while the others are not. With a single lasting error for all
+    three rates this offset was new evidence at every pass, and forty passes of it moved the wear."""
+    p, (tl, W) = WearProcess(ProcessSpec("ou", 1.0, 0.1), mu=math.log(40.0), w0_mean=20.0, w0_sd=3.0).requires_grad_(False), life()
+    tl = replace(tl, z=tl.z + tl.valid * torch.as_tensor(W)[None, :, None, None] / 100 * torch.tensor([0.0, 5, 10, 1], dtype=D))
+    z = tl.z.clone()
+    z[:, 1:, 0, 1] += 5.0  # um; the lasting error of the test law is 3 um
+
+    def wear(o, z):
+        r = [Filter(p, o, settings=Settings(256, 15), baseline=no_baseline).run(replace(tl, z=z), Noise(k)) for k in range(3)]
+        return np.mean([float((torch.exp(Filter.combine(v.last.logw, v.last.log_z, v.quadrature, 1)) * joined(v.last.x, 1).W).sum()) for v in r])
+    one, each = law(), law()
+    each.load.zero_()
+    each.load[:, range(4), range(4)] = torch.tensor([0.7, 0.6, 0.6, 0.6], dtype=D)
+    for o in (one, each):
+        o.trend[:, 0] = torch.tensor([1.0, 2.0, 0.2], dtype=D)  # what each rate does with the wear in every tool; as uneven as in the real law
+    shift = {n: abs(wear(o, z) - wear(o, tl.z)) for n, o in (("one", one), ("each", each))}
+    print(shift)
+    assert shift["each"] < 3 and shift["one"] > 2 * shift["each"]
 
 
 def test_a_reading_that_comes_after_the_forecast_does_not_touch_it():
@@ -135,7 +165,8 @@ def test_cells_and_nodes_are_two_ways_to_the_same_answer():
 def test_a_bias_fades_step_by_step_as_in_one_step_and_ends_at_its_prior():
     o = law()
     o.log_memory.copy_(torch.log(torch.tensor([[0.5, 2.0], [1.0, 3.0]], dtype=D)))
-    b = torch.tensor([[[3.0, 0.8, 2.0, 1.5, -2.0, 1.0, 0.0, 1.0, 0.0, 0.0]]], dtype=D)
+    half = 0.1 * Noise(0, t="half").normal((4, 4))
+    b = torch.cat([torch.tensor([1.5, -2.0, 0.3, 0.1], dtype=D), (0.3 * torch.eye(4, dtype=D) + half @ half.T).flatten(), o.know_nothing((1, 1), D, "cpu")[0, 0, SIZE:]])[None, None]
     step = lambda b, d: o.fade(b, torch.tensor([[d]], dtype=D))
     assert torch.allclose(step(step(b, 0.2), 0.5), step(b, 0.7), atol=1e-12) and torch.equal(step(b, 0.0), b)
     assert torch.allclose(step(b, 500.0), o.know_nothing((1, 1), D, "cpu"), atol=1e-12)
@@ -158,7 +189,7 @@ def test_the_density_that_the_law_is_fitted_with_is_the_joint_one():
     f = tr.LawFit(d, prox, p, o, None, no_baseline, (W, torch.zeros_like(W), torch.zeros(T, 1, dtype=D)))
     got = f.density(Noise(0))
     e, low, _ = o.residual(p, f.src, f.z, f.valid, f.W0, State(f.W, f.u, f.v), f.s, f.duration, no_baseline, None, torch.zeros(len(f.t), 0, dtype=D))
-    memory, family, s = torch.exp(o.log_memory).numpy(), o.family[f.src].numpy(), f.s[:, 0].numpy()
+    memory, family, s = o.memory.numpy(), o.family[f.src].numpy(), f.s[:, 0].numpy()
     for t in range(T):
         i = np.flatnonzero(f.t.numpy() == t)
         n, S, L = len(i), np.zeros((4 * len(i), 4 * len(i))), o.load[f.src[i]].numpy()

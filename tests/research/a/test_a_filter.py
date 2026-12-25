@@ -81,13 +81,30 @@ def mean_wear(result, g):
     return float((torch.exp(lw) * joined(x, result.timeline.tools).W).sum(-1)[0])
 
 
-def test_evidence_and_posterior_equal_the_exact_grid(reference):
+@pytest.mark.parametrize("tries", [1, 8])
+def test_evidence_and_posterior_equal_the_exact_grid(reference, tries):
     p, (log_z, mean) = reference
-    runs = [Filter(p, settings=Settings(particles=2048, nodes=15, grades=True), grade_sigma=6.0).run(timeline(S, Y), Noise(k, t="exact")) for k in range(6)]
+    runs = [Filter(p, settings=Settings(particles=2048 // tries, nodes=15, grades=True, tries=tries), grade_sigma=6.0).run(timeline(S, Y), Noise(k, t="exact")) for k in range(6)]
     z = np.array([float(r.log_z[0]) for r in runs])
     assert abs(np.log(np.exp(z - z.max()).mean()) + z.max() - log_z) < 0.03
     m = np.mean([float((torch.exp(r.last.logw + r.last.log_z[:, None] + r.quadrature[1][:, None] - r.log_z) * r.last.x.W).sum()) for r in runs])
     assert abs(m - mean) < 0.3
+
+
+def test_candidates_find_a_step_that_the_transition_almost_never_makes():
+    """One reading asks for a step with a probability of about one in ten million. The exact answer is known from the grid."""
+    p, s, y = static(), [0.0, 0.1, 0.2, 0.3], {1: 15.0, 2: 70.0, 3: 73.0}
+    log_z, mean = exact(p, s, y, 1.5, 15)
+
+    def spread(tries, particles):
+        runs = [Filter(p, settings=Settings(particles, 15, bank="nodes", grades=True, tries=tries), grade_sigma=1.5).run(timeline(s, y), Noise(k, t="jump")) for k in range(12)]
+        W = [float((torch.exp(Filter.combine(r.last.logw, r.last.log_z, r.quadrature, 1)) * joined(r.last.x, 1).W).sum()) for r in runs]
+        return np.array([float(r.log_z[0]) for r in runs]) - log_z, np.array(W) - mean
+    size = lambda v: np.sqrt((v ** 2).mean())
+    z, W = spread(8, 256)
+    plain, _ = spread(1, 2048)  # the same number of states, all from the transition
+    print(size(z), size(W), size(plain))
+    assert size(z) < 0.7 and size(W) < 0.5 and size(plain) > 2 * size(z)
 
 
 def test_the_number_of_nodes_does_not_matter_once_it_is_large_enough(reference):
@@ -121,14 +138,15 @@ def test_no_visible_coordinate_gives_exactly_no_evidence():
 READ = [(1, 0, 0, 0, [20, 1, 2, 3], True), (1, 1, 1, 1, [22, float("nan"), 1, 2], False), (3, 0, 0, 2, [50, 2, 4, 9], True), (4, 1, 1, 4, [85, 3, float("nan"), 9], False)]
 
 
-def test_a_proposal_changes_the_effort_and_not_the_answer():
+@pytest.mark.parametrize("tries", [1, 8])
+def test_a_proposal_changes_the_effort_and_not_the_answer(tries):
     p, o, tl = ou(), observation(rank=4), timeline(S, readings=READ, width=8)
     torch.manual_seed(0)
     q = Proposal(8).requires_grad_(False)
     plain = [Filter(p, o, settings=Settings(1500, 5), baseline=no_baseline).run(tl, Noise(k, t="p")) for k in range(6)]
     q.net[-1].weight.normal_(0, 0.02)
     q.net[-1].bias.copy_(torch.tensor([0.25, -0.3]))
-    tilted = [Filter(p, o, q, Settings(1500, 5), baseline=no_baseline).run(tl, Noise(k, t="q")) for k in range(6)]
+    tilted = [Filter(p, o, q, Settings(1500 // tries, 5, tries=tries), baseline=no_baseline).run(tl, Noise(k, t="q")) for k in range(6)]
     a, b = (np.array([float(r.log_z[0]) for r in runs]) for runs in (plain, tilted))
     assert abs(a.mean() - b.mean()) < 3 * math.sqrt(a.var() / 6 + b.var() / 6) + 0.02
     assert abs(np.mean([mean_wear(r, 4) for r in plain]) - np.mean([mean_wear(r, 4) for r in tilted])) < 0.6
@@ -144,9 +162,10 @@ def test_the_mixture_density_integrates_to_one():
     assert float(shift.detach().abs().max()) == 0 and torch.allclose(scale, torch.ones_like(scale))
 
 
-def test_going_on_from_a_checkpoint_equals_a_run_from_the_start():
+@pytest.mark.parametrize("tries", [1, 8])
+def test_going_on_from_a_checkpoint_equals_a_run_from_the_start(tries):
     p, o, tl = ou(), observation(rank=4), timeline(S, readings=READ, width=8)
-    f = Filter(p, o, settings=Settings(128, 5, keep="all", threshold=0.9), baseline=no_baseline)
+    f = Filter(p, o, settings=Settings(128, 5, keep="all", threshold=0.9, tries=tries), baseline=no_baseline)
     whole = f.run(tl, Noise(3, tool="T"))
     again = f.run(tl, Noise(3, tool="T"), start=whole.checkpoints[2])
     assert again.recomputed == 2 and torch.equal(whole.last.x.W, again.last.x.W) and torch.equal(whole.last.logw, again.last.logw)

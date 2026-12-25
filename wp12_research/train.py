@@ -32,7 +32,7 @@ from p14_common.replay import Intervention, queries, visible_prefix
 
 from . import histories, mechanisms, readers
 from . import progression_targets as pt
-from .conditional_innovations import ObservationModel, faded
+from .conditional_innovations import SIZE, ObservationModel, faded
 from .evaluate import Forecaster, Parts, contexts, model_digest
 from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import energy, student
@@ -47,16 +47,16 @@ SCHEMA = dict(
     reader=dict(kind="neural", groups=2, pretrain_epochs=20, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
                 rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, corruption=0.05, sources=None, device="cpu"),
     process=dict(kind="neural", clock=1.0, dispersion="rate", relaxation=1.0, max_step=0.05, steps=80, lr=1e-2, particles=48, nodes=9, individual=True, block_offsets=False),
-    law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, shared_bias=True, device="cpu"),
+    law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, shared_bias=True, floor=0.2, device="cpu"),
     forecast=dict(steps=30, lr=5e-4, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True),
     proposal=dict(steps=0, lr=1e-3, particles=128),
-    filter=dict(particles=256, nodes=30, bank="cells", threshold=0.5),
+    filter=dict(particles=256, nodes=30, bank="cells", threshold=0.5, tries=8),
     augment=dict(kind="none", tools=8, steps=30),  # none, model, broken, repeat
     mechanism=dict(kind="physical"),  # physical, clock_only, direct, ratio, mixture
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, dynamics=3, reader=2, law=4, forecast=2, proposal=2, bridge=2, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
+VERSION = dict(static=1, dynamics=3, reader=2, law=6, forecast=2, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
 
 
 def identity(config):
@@ -260,7 +260,7 @@ def make_law(data, prox, s, seed):
     families = names.families if s["shared_bias"] else tuple(range(len(names.names)))
     graph = histories.make(s["history"], len(names.names), 28 + D, window=s["window"]) if s["history"] != "none" else None
     coordinates = (True, *(s["progression"],) * 3)
-    return ObservationModel(names.names, families, rank=s["rank"] if graph else 0, nu=math.inf if s["nu"] <= 0 else s["nu"], scale=scale, coordinates=coordinates), graph
+    return ObservationModel(names.names, families, rank=s["rank"] if graph else 0, nu=math.inf if s["nu"] <= 0 else s["nu"], scale=scale, coordinates=coordinates, floor=s["floor"]), graph
 
 
 def reference_paths(data, process, sigma, seed, n, particles=384):
@@ -303,11 +303,12 @@ class LawFit:
     @torch.no_grad()
     def start(self, use):
         """Closed-form start of the law on the tools of `use`: slope and intercept of every source and coordinate by regression on the mean
-        reference state, then the lasting and the passing part of its error, and how long the lasting part lasts, from the correlation of
+        reference state (for the rates beside wear and exposure, which move the target along the life of every tool), then the lasting and the passing part of its error, and how long the lasting part lasts, from the correlation of
         readings one and four apart. Gradient steps from slopes of one are far too short to unlearn a reading without content."""
         o, memory = self.obs, [[[] for _ in range(2)] for _ in range(self.obs.families)]
         x = State(self.W, self.u, self.v)
         base = (o.base(self.process, x, self.s, self.baseline, None).mean(1) / o.scale).numpy()
+        W = self.W.mean(1).numpy() / 100
         z, ok, src, tool, s = (self.z / o.scale).numpy(), self.valid.numpy(), self.src.numpy(), self.t.numpy(), self.s[:, 0].numpy()
         for k in np.unique(src):
             for j in np.flatnonzero(o.use.numpy()):
@@ -317,21 +318,26 @@ class LawFit:
                     o.slope[k, j] = 1.0 if j == 0 else 0.0
                     continue
                 w, b, y, goal = readers._equal(tool[i]) * len(i), base[i, j], z[i, j], 1.0 if j == 0 else 0.0
-                mb, my = np.average(b, weights=w), np.average(y, weights=w)
-                var = np.average((b - mb) ** 2, weights=w)
+                A = np.ones((len(i), 1)) if j == 0 else np.stack([np.ones(len(i)), W[i], s[i]], 1)
+                H = np.linalg.solve(A.T @ (A * w[:, None]) + np.diag([0.0] + [0.1] * (A.shape[1] - 1)), (A * w[:, None]).T)
+                cb, cy = H @ b, H @ y
+                b, y = b - A @ cb, y - A @ cy
+                var = np.average(b ** 2, weights=w)
                 # a speed differs between tools only, so its slope rests on as many cases as there are tools
                 n = len(i) if j == 0 else len(names)
-                slope = goal + (np.average((b - mb) * (y - my), weights=w) - goal * var) * n / (var * n + 2 * var + 1e-3)
-                r = y - my - slope * (b - mb)
+                slope = goal + (np.average(b * y, weights=w) - goal * var) * n / (var * n + 2 * var + 1e-3)
+                r = y - slope * b
                 apart = lambda m: [(r[at == t][m:] * r[at == t][:-m]).mean() for t in range(len(names)) if (at == t).sum() > m + 2]
                 whole = float(np.average(r ** 2, weights=w))
                 near, far = (float(np.clip(np.mean(apart(m) or [0.0]), 0.02 * whole, 0.98 * whole)) for m in (1, 4))
                 step = [np.diff(s[i][at == t]).mean() for t in range(len(names)) if (at == t).sum() > 1]
                 f = float(np.clip((far / near) ** (1 / 3), 0.5, 0.99))
                 lasting = min(near / f, 0.95 * whole)
-                o.slope[k, j], o.b3[k, 0, j] = slope, my - slope * mb
-                o.load[k, 0 if j == 0 else 1, j] = math.sqrt(max(lasting, 1e-4))
-                size = max(math.sqrt((whole - lasting) * (1 if math.isinf(o.nu) else 1 - 2 / o.nu)), 0.03)
+                o.slope[k, j], o.b3[k, 0, j] = slope, cy[0] - slope * cb[0]
+                if j:
+                    o.trend[k, :, j - 1] = torch.as_tensor(cy[1:] - slope * cb[1:])
+                o.load[k, j, j] = math.sqrt(max(lasting, 1e-4))
+                size = max(math.sqrt((whole - lasting) * (1 if math.isinf(o.nu) else 1 - 2 / o.nu)) - o.floor, 0.03)
                 o.raw_diag[k, j] = math.log(math.expm1(size))
                 if step:
                     memory[int(o.family[k])][0 if j == 0 else 1].append(math.log(np.clip(-float(np.mean(step)) / math.log(f), 0.05, 20.0)))
@@ -346,8 +352,8 @@ class LawFit:
         h, o = None if lo is None else lo.cpu()[self.t, self.i].double(), self.obs
         e, low, count = o.residual(self.process, self.src, self.z, self.valid, self.W0, State(self.W, self.u, self.v), self.s, self.duration, self.baseline, h,
                                    torch.zeros(len(self.t), 0, dtype=torch.float64))
-        b = o.know_nothing((len(self.chain), self.W.shape[1]), e.dtype, "cpu")[..., :5]
-        memory, total = torch.exp(o.log_memory)[self.chain_family], 0.0
+        b = o.know_nothing((len(self.chain), self.W.shape[1]), e.dtype, "cpu")[..., :SIZE]
+        memory, total = o.memory[self.chain_family], 0.0
         for k in range(self.chain.shape[1]):
             r, there = self.chain[:, k].clamp_min(0), self.chain[:, k] >= 0
             f = torch.exp(-self.gap[:, k, None] / memory)[:, None]
@@ -361,43 +367,47 @@ class LawFit:
         return self.obs.penalty() + g
 
 
+def train_law(data, prox, process, baseline, paths, s, seed, steps, train, watch=False):
+    """Gradient steps on the law with the tools `train`. With `watch`, the tools left out say when to stop. Returns (law, graph, their curve, history)."""
+    T = len(data.assets)
+    obs, graph = make_law(data, prox, s, seed)
+    graph = graph and graph.to(s["device"])
+    fit = LawFit(data, prox, process, obs, graph, baseline, paths, s["device"])
+    fit.start(train)
+    body = [*obs.parameters(), *(graph.parameters() if graph else ())]
+    opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=0.0)
+    use, n, curve, history = torch.tensor([t in train for t in range(T)]), fit.count, [], []
+    for k in range(steps):
+        for g in opt.param_groups:
+            g["lr"] = s["lr"] * min(1.0, (k + 1) / 10)
+        if graph:
+            graph.train()
+        loss = (-(fit.density(Noise(seed, stage="law", update=k))[use]).sum() + fit.penalty()) / n[use].sum()
+        opt.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(body, 1.0, foreach=False)
+        opt.step()
+        history.append(round(float(loss.detach()), 4))
+        if watch and k % 10 == 9:
+            if graph:
+                graph.eval()
+            with torch.no_grad():
+                v = torch.stack([fit.density(Noise(seed, stage="law-watch", draw=j)) for j in range(2)]).mean(0)
+            curve.append(round(float(-(v[~use]).sum() / n[~use].sum()), 4))
+            if len(curve) - int(np.argmin(curve)) > s["patience"]:
+                break
+    return obs, graph, curve, history
+
+
 def fit_law(data, prox, process, sigma, baseline, s, seed):
     """Fit on all training tools for as many steps as was best for two tools left out."""
     paths = reference_paths(data, process, sigma, seed, s["paths"])
     T = len(data.assets)
     held = sorted(np.random.default_rng([seed, 11]).choice(T, 2 if T > 4 else 1, replace=False).tolist())
-
-    def run(steps, train, watch):
-        obs, graph = make_law(data, prox, s, seed)
-        graph = graph and graph.to(s["device"])
-        fit = LawFit(data, prox, process, obs, graph, baseline, paths, s["device"])
-        fit.start(train)
-        body = [*obs.parameters(), *(graph.parameters() if graph else ())]
-        opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=0.0)
-        use, n, curve, history = torch.tensor([t in train for t in range(T)]), fit.count, [], []
-        for k in range(steps):
-            for g in opt.param_groups:
-                g["lr"] = s["lr"] * min(1.0, (k + 1) / 10)
-            if graph:
-                graph.train()
-            loss = (-(fit.density(Noise(seed, stage="law", update=k))[use]).sum() + fit.penalty()) / n[use].sum()
-            opt.zero_grad()
-            loss.backward()
-            nn.utils.clip_grad_norm_(body, 1.0, foreach=False)
-            opt.step()
-            history.append(round(float(loss.detach()), 4))
-            if watch and k % 10 == 9:
-                if graph:
-                    graph.eval()
-                with torch.no_grad():
-                    v = torch.stack([fit.density(Noise(seed, stage="law-watch", draw=j)) for j in range(2)]).mean(0)
-                curve.append(round(float(-(v[~use]).sum() / n[~use].sum()), 4))
-                if len(curve) - int(np.argmin(curve)) > s["patience"]:
-                    break
-        return obs, graph, curve, history
+    run = lambda *a: train_law(data, prox, process, baseline, paths, s, seed, *a)
     *_, curve, _ = run(s["steps"], [t for t in range(T) if t not in held], True)
     steps = 10 * (int(np.argmin(curve)) + 1)
-    obs, graph, _, history = run(steps, list(range(T)), False)
+    obs, graph, _, history = run(steps, list(range(T)))
     return dict(observation=obs.eval().requires_grad_(False), graph=None if graph is None else graph.cpu().eval().requires_grad_(False), steps=steps, watch=curve, history=history)
 
 
@@ -520,7 +530,7 @@ def simulated(data, prox, process, observation, graph, baseline, seed, k):
         for t, e in enumerate(data.events):
             n = noise.at(tool=t)
             x = process.initial(n.at(what="w0").uniform((1, 1)), process.sigma_u * n.at(what="u").normal((1, 1)), n.at(what="b").normal((1, 1, observation.biases)))
-            memory = torch.exp(observation.log_memory).flatten()
+            memory = observation.memory.flatten()
             path, known = [x], []
             for g in range(1, len(e.s)):
                 d, m = float(e.s[g] - e.s[g - 1]), max(1, math.ceil((e.s[g] - e.s[g - 1]) / process.spec.max_step - 1e-9))
@@ -542,7 +552,7 @@ def simulated(data, prox, process, observation, graph, baseline, seed, k):
                 shift, spread = observation.history(src, h)
                 low, _ = observation.scale_cholesky(src, ok, spread)
                 s = torch.full((1, 1), float(e.s[e.at[i]]), dtype=torch.float64)
-                m = (observation.mean(src, observation.base(process, y, s, baseline, None), b, y, s - float(e.s[e.begin[i]]), None) + observation.shift(src, y.b))[0, 0] + (0 if shift is None else shift[0])
+                m = (observation.mean(src, observation.base(process, y, s, baseline, None), b, y, s, s - float(e.s[e.begin[i]]), None) + observation.shift(src, y.b))[0, 0] + (0 if shift is None else shift[0])
                 r = n.at(reading=i)
                 draw = (m + low[0] @ student(r, (4,), observation.nu)) * observation.scale
                 z[i] = np.where(ok[0].numpy(), draw.numpy(), np.nan)
@@ -750,7 +760,7 @@ def fit_physical(scope, data, prox, rd, config, seed, stages, log, prefix="", d_
         reader.scaler = data.scaler
     f = c["filter"]
     parts = Parts(scope, data.dataset, last["process"], last["observation"], reader, rd["baseline"], rd["calibrator"], data.scaler, last["graph"], proposal, None, sigma, 5.0,
-                  settings=Settings(f["particles"], f["nodes"], f["bank"], f["threshold"]), seed=seed, config_digest=digest(c))
+                  settings=Settings(**f), seed=seed, config_digest=digest(c))
     if c["forecast"]["bridge"] and any(data.remaining()) and not prefix:
         content, d_b = stage("bridge", [d_last, seed, f], lambda: fit_bridge(data, prox, parts, seed))
         parts.bridge, d_last = content["bridge"], digest([d_last, d_b])
@@ -804,7 +814,7 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     if kind == "clock_only":
         f = c["filter"]
         parts = Parts(scope, dataset, process_of(dyn).requires_grad_(False), None, NoReader(), ChangeBaseline(), Calibrator(), data.scaler, grade_sigma=data.sigma,
-                      settings=Settings(f["particles"], f["nodes"], f["bank"], f["threshold"]), seed=seed, config_digest=digest(c), name=kind)
+                      settings=Settings(**f), seed=seed, config_digest=digest(c), name=kind)
         parts.digest, parts.path_scale = model_digest(parts, [d_dyn, f]), scale
         return Fitted(parts, report, data, kind=kind)
     rd, d_reader = stage("reader", [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma], lambda: fit_reader(data, config["reader"], seed))
@@ -889,21 +899,23 @@ def training_forecasts(data, prox, parts, seed, draws=256):
     """
     with torch.no_grad():
         lo, hi = contexts(parts.graph, data.events, prox, data.scaler, parts.observation.scale.numpy())
-        tl = build_timeline(data.events, prox, lo, hi)
-        if parts.hidden:
-            tl = tl.without(parts.hidden)
-        noise = Noise(seed, stage="bridge")
-        out = Filter(parts.process, parts.observation, parts.proposal, replace(parts.settings, particles=min(parts.settings.particles, 256)), baseline=parts.baseline).run(tl, noise)
-        rows = [(t, g, y) for t, life in enumerate(data.remaining()) for g, y in sorted(life.items())]
+        noise, how = Noise(seed, stage="bridge"), replace(parts.settings, particles=min(parts.settings.particles, 256))
+        rows, states, S0 = [], [], []
+        for t, life in enumerate(data.remaining()):  # one tool at a time: the candidates of all tools together take gigabytes
+            if not life:
+                continue
+            of = lambda h: None if h is None else h[t:t + 1]
+            tl = build_timeline(data.events[t:t + 1], prox[t:t + 1], of(lo), of(hi))
+            if parts.hidden:
+                tl = tl.without(parts.hidden)
+            out = Filter(parts.process, parts.observation, parts.proposal, how, baseline=parts.baseline).run(tl, noise.at(tool=t))
+            for k, y in sorted(life.items()):
+                g = int(data.events[t].passes[k])
+                x, lw = out.early[g]
+                states.append(pick(joined(x, 1), lw, draws, noise.at(what="pick", tool=t, position=g))[0])
+                S0.append(tl.s[0, g]), rows.append((t, k, y))
         if not rows:
             return np.zeros((0, len(EDGES))), np.zeros(0), np.zeros(0, int), np.zeros(0, int)
-        states, S0 = [], []
-        for t, k, _ in rows:
-            g = int(data.events[t].passes[k])
-            x, lw = out.early[g]
-            one = joined(x, tl.tools).map(lambda v: v[t:t + 1])
-            states.append(pick(one, lw[t:t + 1], draws, noise.at(what="pick", tool=t, position=g))[0])
-            S0.append(tl.s[t, g])
         cat = lambda f: torch.cat([f(v) for v in states])
         x = State(cat(lambda v: v.W), cat(lambda v: v.u), cat(lambda v: v.v))
         low, high = crossings(parts.process, x, torch.stack(S0)[:, None], 15.0, noise.at(what="life"), (data.limit,), None, 0.1)

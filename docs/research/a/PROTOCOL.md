@@ -117,3 +117,29 @@ sensor readings of the tool to forecast. No outcome of that tool was read and no
    test: readings without content correlated by -0.67 before the change ([test_a_readers.py](../../../tests/research/a/test_a_readers.py)).
 7. **Steps of the law:** at most 400 instead of 200, still stopped by training tools left out. Learning rates 0.002 and 0.005 were compared
    on training tools; 0.002 stays (best held-out value 0.29 against 0.43 per reading, lower is better).
+
+## Additions of 26 December 2026, before any candidate was scored
+
+After addition 7 the forecasts of the same row still depended on the random stream: the median life moved by 96 to 181 s and the wear estimate
+by up to 50 um. The checks again used the readings of its training tools and, for the numerics only, the sensor readings of the tool to
+forecast. No outcome was read and no score was computed.
+
+8. **Four lasting errors per source instead of two.** The three rate readings of one recording are nearly collinear. With one shared lasting
+   error for the three, a constant offset in one of them could only be explained by wear: an offset of 5 um moved the wear estimate by 13 um.
+   Each of the four coordinates now has its own lasting error, still integrated out exactly; the same offset moves the estimate by 0.09 um
+   ([test_a_bias.py](../../../tests/research/a/test_a_bias.py)).
+9. **A floor on the passing error.** The fitted law claimed that some combinations of rate readings are exact to 0.01 to 0.04 of their scale. Eight tools
+   cannot support that. The passing error of every combination is now at least a fixed share of its scale.
+   *Rule for the share, registered before it is computed:* the eight training tools of this split are left out of the law two at a time; for
+   0.05, 0.1, 0.2, 0.3 and 0.4 the filter reads the sensors of the tools left out and is scored by the log density of their measured wear at
+   every pass. Chosen is the largest share within one standard error of the best, paired over tools
+   ([choose_floor.py](../../../scripts/research/a/choose_floor.py)). Until then the value is 0.2, set by hand.
+   The choice uses the tools of one split and is then used in all splits, where some of these tools are the ones to forecast. It is one number
+   for the numerics of the law and is the same for every candidate and control.
+10. **Usual growth of a rate reading.** The mean of a rate reading may now depend on wear and exposure directly. Before, this common trend
+    hid the part of the reading that tells tools apart, and its fitted slope was zero or negative at 400 and 800 s.
+11. **Eight candidate steps per particle.** Each particle proposes eight steps, three of them 3, 10 and 30 times as large, and keeps
+    states by their exact weights. A jump that the model almost never draws is then found by the filter instead of by one lucky particle.
+    Against the exact answer, the error of the log evidence is 0.54, and 1.47 with the same number of states from the model alone
+    ([test_a_filter.py](../../../tests/research/a/test_a_filter.py)). Training keeps one candidate: choosing among
+    eight biases the gradient by 40 %.

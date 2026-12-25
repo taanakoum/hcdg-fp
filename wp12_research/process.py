@@ -129,8 +129,9 @@ class WearProcess(nn.Module):
 
     # transitions
 
-    def step(self, x, s, d, noise, C=None, eps=None):
-        """State after one substep of length d [..., 1] from exposure s. noise: see Noise. eps: innovation of v, drawn if not given."""
+    def step(self, x, s, d, noise, C=None, eps=None, stretch=None):
+        """State after one substep of length d [..., 1] from exposure s. noise: see Noise. eps: innovation of v, drawn if not given.
+        stretch: factor on the standard Gamma draw of every particle, for proposals with a heavier tail (see smc.Filter.candidates)."""
         d = torch.as_tensor(d, dtype=x.W.dtype, device=x.W.device)
         moves = d > 0
         if not bool(moves.any()):
@@ -138,7 +139,7 @@ class WearProcess(nn.Module):
         shape, scale = self.gamma_law(x.u, x.v, s, d, C)
         # rows that do not move get a harmless shape and keep their state: a Gamma of shape zero is never built
         safe = torch.where(moves, shape, torch.ones_like(shape))
-        W = torch.where(moves, x.W + scale * noise.gamma(safe), x.W)
+        W = torch.where(moves, x.W + scale * noise.gamma(safe) * (1.0 if stretch is None else stretch), x.W)
         v = x.v
         if self.spec.kind != "static":
             mean, sd = self.ou(x.W, x.v, d, C)

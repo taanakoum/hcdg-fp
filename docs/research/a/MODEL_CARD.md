@@ -15,7 +15,7 @@ given.
 | Reader | small attention network; turns each recording into a wear reading and three readings of the change to come, relative to what is usual at that wear | training tools; readings of a training tool always come from a copy that never saw it |
 | Wear process | wear only grows; a tool has a lasting rate of its own and a passing deviation that depends on its wear | raw wear readings of the training tools |
 | Observation law | how the readings of one recording scatter around the state, given the earlier readings of the tool (graph) and a lasting error of each source, which is integrated out | training tools |
-| Filter | 256 particles in each of 30 cells of the lasting rate; restarts from checkpoints when a late reading arrives | nothing |
+| Filter | 256 particles in each of 30 cells of the lasting rate, eight candidate steps per particle; restarts from checkpoints when a late reading arrives | nothing |
 | Bridge | three numbers from the first passage of the latent wear to the registered smoothed endpoint | training tools |
 
 One forecast as JSON: [inference.schema.json](inference.schema.json).

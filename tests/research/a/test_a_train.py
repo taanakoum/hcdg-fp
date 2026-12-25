@@ -58,6 +58,24 @@ def test_the_law_believes_a_rate_reading_only_as_far_as_it_follows_the_rate(data
         assert np.abs(slope[:, 1:]).max() < 0.3
 
 
+def test_the_usual_growth_with_wear_and_exposure_does_not_hide_what_a_rate_reading_says(data):
+    """A reader reports how far a tool departs from what is usual at its wear and exposure, on a scale of its own. What is usual changes along
+    the life of every tool; if the slope has to follow that as well, it ends near zero."""
+    d, start, c = data
+    rng, truth, prox = np.random.default_rng(2), rates_of(c), []
+    rate = np.array([truth[e.asset]["rate"] for e in d.events])
+    for p, r in zip(proxies(d, truth, False), rate):
+        n = len(p.z)
+        prox.append(Proxies(np.column_stack([p.z[:, 0], *(0.3 * (r - rate.mean()) * h + rng.normal(0, 1.0, n) for h in (0.2, 0.4, 0.8))]), p.sd, p.vector))
+    process = tr.process_of(tr.fit_dynamics(d, start, dict(tr.SCHEMA["process"], kind="static"), 0)).requires_grad_(False)
+    usual = tr.ChangeBaseline(weights=np.array([[5 * h, 40 * h, 10 * h] for h in (0.2, 0.4, 0.8)]), sd=np.full(3, 5.0))
+    law = tr.fit_law(d, prox, process, start["sigma"], usual, dict(tr.SCHEMA["law"], history="none", steps=60, paths=8), 0)
+    src = np.concatenate([e.src for e in d.events])
+    known = [k for k in np.unique(src) if (src == k).sum() >= 20]
+    slope = law["observation"].slope.detach().numpy()[known][:, 2:]
+    assert slope.min() > 0.15 and slope.max() < 0.5
+
+
 SMALL = dict(reader=dict(kind="ridge"), process=dict(kind="ou", steps=0), law=dict(steps=10, paths=4, history="graph", window=8), forecast=dict(steps=1, paths=8, particles=12, nodes=5),
              filter=dict(particles=32, nodes=5))
 
