@@ -1,0 +1,60 @@
+# Handoff of track B
+
+For whoever continues or merges this track. How to run things is in `RUNBOOK.md`, why they are built this way in `DECISIONS.md`. The machine-readable state is `status.json`, written by
+`python -B -m scripts.research.b.status --write docs/research/b/status.json`.
+
+## 1. Fixed points
+
+| | |
+|---|---|
+| Base | `84d27d49522115567f1bcd8944e8901c12624db5` (main) |
+| Foundation | `def7d333f0213a8a073ee45fcebb5b33e7119052`, merged unchanged as `7f1c394` |
+| Common contract | `p14-common/1.0`; SHA-256 of `docs/research/common/CONTRACT.md`: `135fbcbfcaee0ad6a52f96a0c0a1c3064e5cd322fe4e96fbe8a3cc167020b524` |
+| Branch | `step-19-b-evidence`, local only, nothing pushed. The tip is the commit that contains this file |
+| Owned paths | `wp13_evidence/`, `configs/`, `tests/`, `scripts/`, `docs/`, `envs/`, `jobs/` each below `research/b`, and `docs/hcdg/progress/step-19.md` |
+| Submodule | `af87d7f4a4918c4976f34bdefe3d2b385c775f8f`, read only |
+| Protected files | 284, digest `1e21d59a...`, the same before and after |
+
+## 2. Install and test
+
+```bash
+python -m venv ../state-b/venvs/cpu
+../state-b/venvs/cpu/Scripts/python -m pip install -r envs/research/b/requirements-cpu.lock
+git submodule update --init external/HMM-model
+export P14_STATE=D:/Project14/p14-parallel/state-b OMP_NUM_THREADS=2 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 CUDA_VISIBLE_DEVICES=-1
+```
+
+RESULTS_TABLE
+
+## 3. State
+
+STATE
+
+## 4. Failed runs, and what came of them
+
+FAILED
+
+## 5. Missing
+
+- **A free GPU.** No number of this track was computed on one. The rehearsal of the GPU check on the CPU passed with the registered network (17 million parameters with trainable signal and image readers); the check itself waits.
+- **Approval of the job files** for Ruche. The repository allowed the cluster for step 9 only; the change of scope is written down in `jobs/research/b/README.md` and needs the owner.
+- **Annotation of onset and fault** by two people and a third. Without it, status and onset have no result on real data.
+- **An untouched cohort.** Everything here is development evidence.
+- **The Qwen reader** was never run: this laptop had too little free memory. Its code path is checked by the cache tests with other readers only.
+
+## 6. Registered GPU jobs
+
+Nothing was submitted. `gpu_check.sbatch` comes first and alone. Then `tokens.yaml`, then `full.yaml` with 6,382 rows (240 pretraining, 30 plain, 300 teachers, 480 gain fits, 30 calibrations, 5,300 forecasts, seal and score), then
+`transfer.yaml`, `device.yaml` and `setting.yaml`. The time limits in the files are guesses until the check has measured the speed. If the full campaign turns out too long, drop seeds or arms before the first score is read, and write down which.
+
+## 7. Limits of the science
+
+- Five small groups of assets: 10 tools, 17 sets, 15 tools and 25 bearings. A comparison over ten tools finds only large effects.
+- Remaining life exists on Nonastreda only and means the crossing of 110 um read from a curve afterwards.
+- Gains of a source are gains for this forecaster. A negative one shows misuse by the model, not a harmful sensor.
+- The synthetic worlds were made by the same person as the method.
+- Selective prediction, Shapley values and partial information need a search of earlier work before anybody calls the combination new.
+
+## 8. Go on
+
+NEXT

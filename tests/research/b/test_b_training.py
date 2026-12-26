@@ -143,6 +143,14 @@ def test_the_best_epoch_is_restored_and_ties_go_to_the_earlier_one():
     assert (r.epoch, r.best, r.ran) == (2, 1.0, 5) and torch.equal(net.weight, seen[1])
 
 
+def test_a_fit_without_a_validation_asset_says_so():
+    """Regression (second pilot on real tools): teachers that leave out many tools have none left to judge them; the last epoch counts and the record says
+    that nobody judged, in a form that can be written to a file"""
+    net = torch.nn.Linear(1, 1, bias=False)
+    r = optim.loop(net, optim.groups([(net, "new")]), lambda e, i, g: iter([net(torch.ones(1, 1)).sum()]), None, optim.Schedule(epochs=3), 1, 0, "x")
+    assert (r.epoch, r.ran, r.best) == (3, 3, None) and json.loads(json.dumps(dataclasses.asdict(r), allow_nan=False))["best"] is None
+
+
 def test_the_learning_rate_follows_the_registered_schedule():
     f = [optim.factor(i, 200) for i in range(200)]
     assert f[0] == pytest.approx(0.1) and max(f) == pytest.approx(1) and f.index(max(f)) in (9, 10) and f[-1] == pytest.approx(0.01, abs=2e-3)

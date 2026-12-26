@@ -9,3 +9,5 @@
 5. **The first of several is large by chance.** The best of eight regions beats an average random deletion even if no region matters. Rule: compare the best of k with the best of k random ones.
 6. **A clock factor that was our own.** Four recordings per set suggested that a recorder ran 1.2% off. With all recordings and the rate of each file the factor was gone. Rule: check a correction factor on all the data before writing it down.
 7. **YAML reads `null` as nothing.** A world named `null` became the default world. Rule: quote names, and test that each configuration says what its file name says.
+8. **The old tests know the rules of the house.** Four new files edited Python's import path, which `tests/test_repository.py` forbids. The tests of the new track passed; only the complete historical suite showed it, near the end. Rule: run the
+   historical suite with the first commit of new scripts or tests, not with the last.

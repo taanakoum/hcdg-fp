@@ -9,7 +9,7 @@ mix: {natural: 0.5, deletion: 0.22, block: 0.17, delay: 0.11}
 split: {role: development, folds: 5, only: [0], validation: 1}
 pretrain: {epochs: 4, steps: 4, patterns: 1}
 plain: {epochs: 8, steps: 6}
-teacher: {held: 2, groups: 3, replays: [0]}
+teacher: {held: 1, groups: 4, replays: [0]}
 gain: {epochs: 6, steps: 6}
 routing: {betas: [0, 1, 2], taus: [0.25], epochs: 1}
 refine: {epochs: 4, steps: 4}

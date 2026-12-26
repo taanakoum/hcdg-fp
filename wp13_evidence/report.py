@@ -103,6 +103,32 @@ def realized(results):
     return out
 
 
+def recoveries(results, known):
+    """SYNTHETIC worlds only: what each source is worth to a reader who knows the rules, to the student, and according to the student's own prediction. Rows with
+    source `all` say how closely the predictions follow the truth from query to query (rank, explained), and how near the loss comes to the least possible one."""
+    out = []
+    for (task, arm, scenario), r in results.items():
+        if scenario != "natural" or task not in known:
+            continue
+        scale = {v["query_id"]: v["scores"]["loss"] / v["scores"]["normalized"] for v in r["rows"] if v["scores"] and v["scores"].get("normalized")}
+        rows = [dict(v, truth=float(known[task][v["query"]][0][v["edge"]]) / scale[v["query"]]) for v in evaluate.utility_rows(r) if v["horizon"] == 0 and v["query"] in scale]
+        rows = [v for v in rows if math.isfinite(v["truth"])]
+        by = lambda k, use: {a: float(np.mean([v[k] for v in use if v["asset"] == a])) for a in dict.fromkeys(v["asset"] for v in use)}
+        mean = lambda k, use: None if any(v[k] is None for v in use) else float(np.mean(list(by(k, use).values())))
+        for m, before in sorted({(v["source"], v["before"]) for v in rows}):
+            use = [v for v in rows if (v["source"], v["before"]) == (m, before)]
+            out.append(dict(task=task, arm=arm, source=m, given=before, assets=len(by("truth", use)), truth=mean("truth", use), realized=mean("realized", use), predicted=mean("gain", use)))
+        q, floor, loss = evaluate.utility_quality([dict(v, realized=v["truth"]) for v in rows]) if rows else None, defaultdict(list), defaultdict(list)
+        for v in r["rows"]:
+            if v["query_id"] in scale:
+                floor[v["asset"]].append(known[task][v["query_id"]][1] / scale[v["query_id"]])
+                loss[v["asset"]].append(v["scores"]["normalized"])
+        flat = lambda x: float(np.mean([np.mean(v) for v in x.values()]))
+        out.append(dict(task=task, arm=arm, source="all", assets=len(loss), loss=flat(loss), least_loss=flat(floor),
+                        **({} if not rows else dict(truth=mean("truth", rows), realized=mean("realized", rows), predicted=mean("gain", rows))), **({} if q is None else dict(rank=q["rank"], explained=q["explained"]))))
+    return out
+
+
 def regimes(results):
     """What the forecaster believes a source is worth against what it got, and whether damping it by the teachers' exponent helps. gap = U - I, zero for a
     forecaster that is calibrated for this source (amendment, section 2)."""
@@ -275,6 +301,13 @@ def write(config, rows, root, destination):
     put("comparisons.json", json.dumps(c, indent=1) + "\n")
     s = statuses(rows, root)
     synthetic = all(registry.task(t).covers("synthetic") for t, *_ in results)
+    if config.data["datasets"] == ["synthetic"]:
+        from . import synthetic as worlds
+        d = config.data
+        c = worlds.cohort(d["world"], d["world_seed"], d["assets"], d["passes"], d["awkward"])
+        assets = {a for (_, _, scenario), r in results.items() if scenario == "natural" for a in (v["asset"] for v in r["rows"])}
+        put("recovery.csv", table(recoveries(results, worlds.known(d["world"], d["world_seed"], d["passes"], c, [a for a in c.assets if a.key in assets])),
+                                  ["task", "arm", "source", "given", "assets", "truth", "realized", "predicted", "rank", "explained", "loss", "least_loss"]))
     put("summary.json", json.dumps(dict(name=config.name, config=config.digest, code=rows[0].code, synthetic=synthetic, **s), indent=1) + "\n")
     return destination
 

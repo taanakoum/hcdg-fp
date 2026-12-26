@@ -64,7 +64,7 @@ def device_of(name, require_cuda=False):
 
 @dataclass
 class Result:
-    best: float
+    best: float | None  # lowest validation loss; None if there was no asset to judge
     epoch: int  # epoch of the restored weights, counted from 1
     ran: int
     history: list
@@ -169,7 +169,7 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
             return None
     net.load_state_dict({k: v.to(device) for k, v in best[2].items()})
     net.eval()
-    result = Result(best[0] if history and history[best[1] - 1]["validation"] is not None else math.nan, best[1], len(history), history, used + time.time() - clock)
+    result = Result(best[0] if history and history[best[1] - 1]["validation"] is not None else None, best[1], len(history), history, used + time.time() - clock)
     if last is not None:
         last.unlink(missing_ok=True)  # the stage writes its own final checkpoint; what is left here is only for going on
     return result

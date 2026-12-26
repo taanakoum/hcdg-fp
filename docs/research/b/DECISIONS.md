@@ -62,3 +62,11 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
   assets of the missing class. The threshold cannot depend on the missing class, and a test shows it. It needs two known classes with three assets each, otherwise the row says `unsupported`.
 - **B-034.** The complete historical test suite, run in a clone, found that four files of this track edited Python's import path, which the repository allows in one adapter only. The scripts now run as modules
   (`python -B -m scripts.research.b.<name>`), the test doubles are loaded by name, and a test of this track checks the rule.
+- **B-035 (26 Dec 2026).** The first pilot on real tools stopped twice, on faults that no synthetic test had touched. (1) Asking for the last query first replaced the stored history of an asset by a cut one. All synthetic assets had a late photo
+  and took another path; every third one now has none. (2) A teacher whose tools were all needed for training had no validation loss, and "none" could not be written to its record. The test campaign now has such teachers.
+- **B-036.** First recovery study (12 synthetic assets, `b-synthetic-task`, code `8cb5feb1`): **failed to test anything.** The plain network stopped after 3 epochs, was no better than a constant for the damage type (0.744 against 0.738) and got nothing
+  from any source, so no method could find a gain. Two reasons, both in the design of the study: 6 training assets with one damage type each, and a world so smooth that a fresh recording added almost nothing to the history even for a perfect reader. The other
+  three worlds were not run in that form.
+- **B-037.** The worlds were rebuilt (`synthetic-b3`) before any other utility arm was looked at. Every pass now adds wear by chance, half of it visible in the force, and the damage type is drawn anew at every pass. `synthetic.truth` states the
+  expected gain of each source for a reader who knows the rules, query by query; a test compares it with simulated outcomes in all four worlds. The size of the study was chosen with the plain network only: it has to read its sources before utilities
+  can be judged. New table `recovery.csv`: true, realized and predicted gains side by side.
