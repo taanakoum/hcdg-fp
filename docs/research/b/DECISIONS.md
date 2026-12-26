@@ -21,3 +21,17 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
 - **B-011.** Bearing data: CWRU gives seeded faults per bearing, XJTU-SY failure modes found after run-to-failure on 15 bearings. A bearing is the unit of every split. The final failure mode of an
   XJTU-SY bearing labels its last recordings only; early recordings are unlabelled, never "healthy". CWRU and KAIST have one normal unit each, so detection status has no asset-level support there.
 - **B-012.** Clips: a recording enters Mantis and the multiscale patches as the same 16 windows of 512 samples at 1 kHz (step 13), so both see identical inputs. NASA's 250 Hz levels are not upsampled.
+- **B-013 (26 Dec 2026, asked for by the owner).** A missing quantity is first worked out from what was recorded, then checked where the truth is known, then built in with its limits. Only what cannot be
+  identified stays missing, with the reason.
+- **B-014.** Spindle speed is measured per recording (`conditions.rotation`) and replaces the published value where the lines are clear. See FINDINGS F-1 to F-3. The length of the recorded stroke enters as a
+  setting. Both come from the recording itself, so they are causal; a query knows them only from earlier recordings. Arm without them: `measured: false`.
+- **B-015, corrects B-010.** The Nonastreda grade is not independent. The data paper gives its rubric: an expert mapped the measured flank wear to sharp (below 71 um), used (71 to 110) and dulled (110 and
+  more). The grade task is a coarser reading of the wear task and never counts as a second outcome. `tool_label` was derived from force amplitude (dataset card), so using it as a target would leak the input; it is not read.
+- **B-016.** The paper says that Fz drifts and was reset every one to three passes, and that it can serve as an implicit position code. Offsets are removed from every window (step 13), so this code does not reach the model.
+- **B-017 (26 Dec 2026).** A forecast without the concealed recordings must equal a rerun in which they were never made. The tests of this rule found four leaks of our own, all corrected, each with a test
+  that fails on the old code: the time since the last recording counted the reveal itself; the wall age of a recording was taken relative to its neighbours of the same group; elapsed time was counted from
+  the earliest delivery of the whole row, which at a first query is the reveal; and (earlier) a prefix cut out of the last query missed the clause of a late photo.
+- **B-018.** The wall age at the time of a query stays unknown, because no data set gives the wall time of a query apart from its recordings. Wall times that exist (MATWI recordings) are used between recordings only.
+- **B-019.** A channel marked unusable is replaced by a learned `missing` vector before the first attention layer, its stored values are set to zero on loading, and it enters no quality number. NASA stores values
+  up to 1e34 in such channels; in MATWI one dead force channel made the clipping share of the whole recording 100%.
+- **B-020.** A query that nothing has reached keeps its clock forecast for lifetime and wear and abstains from fault statements with `insufficient_evidence`.
