@@ -48,6 +48,7 @@ class Task:
     datasets: tuple = ()
     evidence: str = ""  # where the label comes from
     primary: bool = False
+    limits: tuple = ()  # um: published limits of a grade, or the wear at which a crossing is declared; only for checks against the wear forecast
 
     @property
     def type(self):
@@ -68,16 +69,17 @@ class Task:
 
 TASKS = (
     Task("wear.nonastreda", "nonastreda", "student", "raw_wear", "", evidence="published flank wear reading of the inspection after the query", primary=True),
-    Task("grade.nonastreda", "nonastreda", "ordinal", "severity", "image_label", ("sharp", "used", "dulled"), evidence="published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear"),
+    Task("grade.nonastreda", "nonastreda", "ordinal", "severity", "image_label", ("sharp", "used", "dulled"), evidence="published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",
+         limits=(71.0, 110.0)),
     Task("life.nonastreda", "nonastreda", "survival", "retrospective_rul", "power-110", width=60.0, horizons=(300.0, 600.0),
          evidence="declared retrospective crossing of 110 um, not an observed event", primary=True),
     Task("life.nonastreda-reading", "nonastreda", "survival", "latent_crossing", "first-reading-110", width=60.0, horizons=(300.0, 600.0),
-         evidence="interval between the last reading below and the first at or above 110 um"),
+         evidence="interval between the last reading below and the first at or above 110 um", limits=(110.0,)),
     Task("wear.matwi", "matwi", "student", "raw_wear", "", evidence="expert flank wear of the photo after the query, rounded", primary=True),
     Task("damage.matwi", "matwi", "multilabel", "event_type", "wear-type", ("flank_wear", "adhesion"), evidence="expert description of the photo after the query", primary=True),
     Task("wear.nasa", "nasa", "student", "raw_wear", "", evidence="published flank wear VB, missing for some runs"),
     Task("life.nasa", "nasa", "survival", "latent_crossing", "first-reading-300", width=60.0, horizons=(300.0, 600.0),
-         evidence="interval between the last reading below and the first at or above 300 um"),
+         evidence="interval between the last reading below and the first at or above 300 um", limits=(300.0,)),
     Task("fault.bearing", None, "multilabel", "event_type", "bearing-fault", ("inner_race", "outer_race", "ball", "cage"), datasets=("cwru", "xjtu"),
          evidence="seeded fault (CWRU) or inspection after run to failure (XJTU-SY)", primary=True),
     Task("life.xjtu", "xjtu", "survival", "retrospective_rul", "end-of-test", width=1800.0, horizons=(1800.0, 3600.0), evidence="observed end of the run to failure"),
@@ -85,10 +87,10 @@ TASKS = (
     Task("status.synthetic", "synthetic", "status", "event_type", "status", evidence="simulated"),
     Task("onset.synthetic", "synthetic", "onset", "independent_onset", "onset", evidence="simulated"),
     Task("wear.synthetic", "synthetic", "student", "raw_wear", "", evidence="simulated"),
-    Task("grade.synthetic", "synthetic", "ordinal", "severity", "grade", ("low", "middle", "high"), evidence="simulated"),
+    Task("grade.synthetic", "synthetic", "ordinal", "severity", "grade", ("low", "middle", "high"), evidence="simulated", limits=(35.0, 65.0)),
     Task("damage.synthetic", "synthetic", "categorical", "event_type", "mechanism", ("none", "edge", "surface"), evidence="simulated"),
     Task("fault.synthetic", "synthetic", "multilabel", "event_type", "faults", ("a", "b"), evidence="simulated"),
-    Task("life.synthetic", "synthetic", "survival", "latent_crossing", "limit", width=60.0, horizons=(300.0, 600.0), evidence="simulated"),
+    Task("life.synthetic", "synthetic", "survival", "latent_crossing", "limit", width=60.0, horizons=(300.0, 600.0), evidence="simulated", limits=(100.0,)),
 )
 
 # cells that somebody could ask for and that no data here can answer

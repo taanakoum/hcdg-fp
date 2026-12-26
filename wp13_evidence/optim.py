@@ -74,7 +74,7 @@ class Result:
 def _atomic(state, path):
     part = path.with_name(path.name + ".part")
     torch.save(state, part)
-    part.replace(path)
+    common.patient(part.replace, path)
 
 
 def mixed(losses, device, on):

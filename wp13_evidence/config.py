@@ -30,6 +30,9 @@ ARMS = {  # the registered comparisons (AMENDMENT-1 section 6). Everything not n
 }
 TRAINING = ("squared", "shuffled", "joint", "pair_weight")  # options of an arm that belong to its training, not to the network
 CONTROLS = ("constant", "elapsed")
+# ways to use the labelled target assets: (what is trained, rank, start). `local` and `random` never see the source: the whole network from scratch, or heads on random features
+TUNED = {"frozen": ("frozen", None, "pretrained"), "lora8": ("lora", 8, "pretrained"), "lora16": ("lora", 16, "pretrained"), "final": ("final", None, "pretrained"),
+         "full": ("full", None, "pretrained"), "local": ("full", None, "scratch"), "random": ("frozen", None, "scratch")}
 
 DEFAULT = dict(
     name=None,
@@ -37,13 +40,13 @@ DEFAULT = dict(
     data=dict(root="${P14_STATE}/data", datasets=[], measured=True, derived="proxy", world="task", assets=8, passes=10, awkward=True, world_seed=17),
     encoders=dict(registry="configs/research/b/encoder_registry.yaml", signal="mantis", image="dinov2", text="qwen3", cache="${P14_STATE}/cache/tokens"),
     model=dict(dim=256, heads=8, layers=6, expansion=1024, slots=4, dropout=0.1, inputs="full", beta=1.0, tau=1.0, checkpointing=False),
-    split=dict(role="development", folds=None, only=None, held=2, validation=1, strict=True),
+    split=dict(role="development", by="asset", folds=None, only=None, held=2, validation=1, strict=True),
     tasks=None,
     batch=dict(assets=4, queries=8),
     mix=dict(SCENARIOS),
     pretrain=dict(epochs=100, patience=8, steps=None, fixed=None, terms=["mask", "retrieval", "next"], patterns=4, controls=[]),
     plain=dict(epochs=40, patience=8, steps=None, fixed=None, tune="frozen"),
-    teacher=dict(held=1, groups=None, replays=[0, 1, 2], epochs=None, seeds=1),
+    teacher=dict(held=1, groups=None, replays=[0, 1, 2, -1], epochs=None, seeds=1),  # replay 0: what happened, 1..: the training mix, -1..: silent stretches
     gain=dict(epochs=30, patience=8, steps=None, fixed=None),
     routing=dict(betas=[0, 0.5, 1, 2], taus=[0.25, 1, 2], epochs=2),  # every pair is refined this long before the choice; 0: keep model.beta and model.tau
     refine=dict(epochs=20, patience=8, steps=None, fixed=None),
@@ -52,8 +55,8 @@ DEFAULT = dict(
     controls=list(CONTROLS),
     calibrate=True,
     scenarios=["natural"],
-    transfer=dict(targets=[], budgets=[0, 1, 2, 4, 8], draws=10, epochs=20, methods=["prototypes", "linear"]),
-    explain=dict(queries=4, regions=False, random=32),
+    transfer=dict(targets=[], budgets=[0, 1, 2, 4, 8], draws=10, epochs=20, methods=["prototypes", "linear"], tuned=[]),
+    explain=dict(queries=4, older=4, random=32),
     primary=["life.nonastreda", "wear.nonastreda", "wear.matwi", "damage.matwi", "fault.bearing"],
     comparisons=[["unsupervised", "field"], ["unsupervised-v3", "v3"], ["v3", "field"]],
     amp="off",
@@ -98,7 +101,12 @@ class Config:
             problems.append("pretrain.patterns is 1 to 4")
         if raw["amp"] not in ("off", "bf16"):
             problems.append("amp is off or bf16")
+        problems += [f"unknown way to adapt {v}" for v in raw["transfer"]["tuned"] if v not in TUNED] + [f"unknown probe {v}" for v in raw["transfer"]["methods"] if v not in ("prototypes", "linear")]
         s = raw["split"]
+        if s["by"] not in ("asset", "device", "setting", "dataset"):
+            problems.append("split.by is asset, device, setting or dataset")
+        if s["by"] != "asset" and s["folds"] is not None:
+            problems.append("split.folds belongs to split.by: asset; otherwise every group is one fold")
         if s["folds"] is None and s["role"] == "outer":
             problems.append("an outer split needs folds")
         if problems:

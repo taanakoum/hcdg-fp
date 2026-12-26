@@ -1,5 +1,5 @@
 #!/bin/bash
-# Freezes the list of seals, scores in a new process, then writes the tables, ablations, transfer and explanations.
+# Freezes the list of seals, scores in a new process, then writes the tables, alarms, ablations, transfer and explanations.
 #SBATCH --job-name=p14-b-finish
 #SBATCH --partition=gpua100
 #SBATCH --nodes=1
@@ -20,7 +20,8 @@ call() { python -B -m wp13_evidence.run --config "$CONFIG" --manifest "$LIST" --
 call --stage seal --row all
 call --stage score --row all
 call --stage report
+call --stage detect
 call --stage ablate
-call --stage transfer
+call --stage transfer   # folds finished by the array job are only collected here
 call --stage explain --task wear.nonastreda
 echo "finished $(date)"

@@ -78,8 +78,11 @@ class FitTransform:
         return np.concatenate([self._apply(v, k, self.context), k]).astype(np.float32)
 
     def clocks(self, value, unit):
-        """Seconds, or a number that a usual pass moves by 100 where a clock counts something else"""
-        return value if unit in registry.SECONDS else 100.0 * value / self.clock[unit]
+        """Seconds, or a number that a usual pass moves by 100 where a clock counts something else. 0 for a clock that the training assets did not have"""
+        return value if unit in registry.SECONDS else 100.0 * value / self.clock[unit] if unit in self.clock else 0.0
+
+    def knows(self, unit):
+        return unit in registry.SECONDS or unit in self.clock
 
 
 def _robust(rows, known):
@@ -269,7 +272,7 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
                     modality=MODALITIES.index(lead.modality), meta=fitted.event(raw_meta(lead, payload), unit), quality=fitted.qualities(*raw_quality(lead, payload)),
                     context=fitted.settings(*raw_context({**c.context.get(sight.asset, {}), **payload.measured})), unit=UNITS.index(unit),
                     time=(fitted.clocks(lead.exposure, unit), 0.0 if None in (at, origin) else at - origin, 0.0 if None in lead.wall else at - lead.wall[0]),
-                    known=(True, None not in (at, origin), None not in lead.wall), ids=tuple(e.event_id for e in views), source=lead.source, exposure=lead.exposure,
+                    known=(fitted.knows(unit), None not in (at, origin), None not in lead.wall), ids=tuple(e.event_id for e in views), source=lead.source, exposure=lead.exposure,
                     released=lead.released, roots=lead.roots))
                 ev_items.append(found)
             out.append(event_index[key])
@@ -335,7 +338,7 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
         now = fitted.clocks(s.exposure, s.unit)
         seen = [e.exposure for e in s.events if e.group < reveals[i].boundary]  # the clock of a query must not tell that something concealed arrived
         q_time.append((now, 0.0, fitted.clocks(s.exposure - max(seen), s.unit) if seen else 0.0))
-        q_known.append((True, False, bool(seen)))
+        q_known.append((fitted.knows(s.unit), False, bool(seen) and fitted.knows(s.unit)))
     ft = lambda rows, width: torch.from_numpy(np.array(rows, np.float32).reshape(-1, width))
     kinds = {k: padded([[at for kind, at, _ in found if kind == k] for found in ev_items] or [[]], -1) for k in KINDS}
     batch = Batch(

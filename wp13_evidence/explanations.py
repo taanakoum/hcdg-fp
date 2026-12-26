@@ -10,7 +10,7 @@ import math
 import numpy as np
 import torch
 
-from . import common, registry
+from . import common, history, registry
 from .encoders import Mantis
 from .evaluate import summary
 from .heads import divergence
@@ -77,6 +77,31 @@ def records(frozen, number, table_gap=None, lam=0.0):
                 if pair is not None:
                     row["depends_on"] = {str(n if m == a else a): float(pair[g, f]) for f, (a, n, s, *_) in enumerate(FACES) if m in (a, n) and s == 0 and whole >> a & 1 and whole >> n & 1}
             out.append(row)
+    return out
+
+
+def older(frozen, number, rng, limit=4):
+    """Records of single older recordings: what the forecast loses if one of them had never been made while everything newer stays"""
+    from . import evaluate, views
+    sight, prefix, model = frozen.timeline.sight(number), frozen.timeline.prefix(number), frozen.model
+    found = views.single_deletions(frozen.timeline, number, rng, limit)
+    if not found:
+        return []
+
+    def params(i):
+        t = history.Timeline(frozen.timeline.cohort, frozen.timeline.asset, i, frozen.timeline.derived, frozen.timeline.variants)
+        with common.labels.inference(), torch.no_grad():
+            p = model(frozen.study.pack([views.reveal(t, number, frozen.streaming)]).to(frozen.device), torch.tensor([[FULL]]), beta=frozen.beta).params
+        return {k: evaluate.correct(registry.task(k), v, frozen.calibration.get(k, ()))[0, 0].double().cpu() for k, v in p.items()}
+    whole, out, q = params(frozen.timeline.intervention), [], prefix.query
+    for e, i in found:
+        less = params(i)
+        for name, p in whole.items():
+            t, fit = registry.task(name), model.fits[name]
+            full, without = _number(t, fit, p), _number(t, fit, less[name])
+            out.append(dict(query_id=q.query_id, asset=q.asset.key, at=dict(value=q.exposure, unit=q.unit), scenario=prefix.intervention, model=frozen.digest, status="supported", task=name, evidence=t.evidence,
+                            source=[e.modality], event_ids=[e.event_id], origin=[[e.exposure - e.duration, e.exposure]], released=[e.released], age=sight.exposure - e.released, forecast=full, concealed=without,
+                            change=_change(full, without), informativeness=float(divergence(t, fit, p, less[name], span=60.0)), limitations=[*LIMITS, "one older recording removed; newer ones may repeat what it showed"]))
     return out
 
 
@@ -159,21 +184,49 @@ def localize(frozen, number, event_id, task_name, rng, draws=RANDOM, chunk=8):
     fit = model.fits[task_name]
     kl = lambda p: divergence(task, fit, base.expand(len(p), -1), p, span=60.0).numpy()
     noise = kl(random)
+    by_chance = expected_largest(noise, len(found))
     out = []
     for (where, _), v, p in zip(found, kl(single), single):
         share = float((1 + (noise >= v).sum()) / (1 + len(noise)))
-        out.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, uncertain=share > 0.05,
+        out.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, random=by_chance, uncertain=share > 0.05,
                         change=_change(_number(task, fit, base[0]), _number(task, fit, p))))
     return sorted(out, key=lambda r: -r["informativeness"])
 
 
-def deletion_test(ranked, noise):
-    """Mean change of the regions named first against random ones of the same size, per example (paired by the caller over assets)"""
-    return dict(top=ranked[0]["informativeness"], random=float(np.mean(noise)), improvement=ranked[0]["informativeness"] - float(np.mean(noise)))
+def expected_largest(noise, k):
+    """Mean of the largest of k values drawn without replacement from `noise`: what the top one of k regions reaches by chance"""
+    x, n = np.sort(np.asarray(noise, float)), len(noise)
+    k = min(k, n)
+    return float(sum(math.comb(i, k - 1) * v for i, v in enumerate(x)) / math.comb(n, k))
+
+
+def deletion_test(rows):
+    """Do the regions named first matter more than random ones? Every recording is compared with the best of as many random deletions as it has regions,
+    because the first of several is large by chance alone. Recordings are averaged within an asset.
+
+    -> [dict(arm, task, modality, assets, top, random, improvement, low, high, better, uncertain, stable)]. stable: Spearman correlation of the ranking between seeds
+    """
+    from scipy.stats import spearmanr
+    from .report import interval
+    by, places = {}, {}
+    for r in rows:
+        by.setdefault((r["arm"], r["task"], r["modality"]), {}).setdefault((r["asset"], r["event_id"], r["seed"]), []).append(r)
+    out = []
+    for (arm, task, modality), events in sorted(by.items()):
+        assets, seeds = {}, {}
+        for (a, e, seed), v in events.items():
+            top = max(r["informativeness"] for r in v)
+            assets.setdefault(a, []).append((top, v[0]["random"], float(np.mean([r["uncertain"] for r in v]))))
+            seeds.setdefault((a, e), []).append([r["informativeness"] for r in sorted(v, key=lambda r: json.dumps(r["where"], sort_keys=True))])
+        m = {a: np.mean(v, 0) for a, v in assets.items()}
+        rho = [spearmanr(x, y).statistic for v in seeds.values() for i, x in enumerate(v) for y in v[i + 1:] if len(x) > 2 and len(x) == len(y) and np.std(x) > 0 and np.std(y) > 0]
+        out.append(dict(arm=arm, task=task, modality=modality, assets=len(m), top=float(np.mean([v[0] for v in m.values()])), random=float(np.mean([v[1] for v in m.values()])),
+                        **interval({a: float(v[0] - v[1]) for a, v in m.items()}), uncertain=float(np.mean([v[2] for v in m.values()])), stable=float(np.mean(rho)) if rho else None))
+    return out
 
 
 def write(path, rows):
-    common.manifests.write_atomic(path, "".join(json.dumps(r, allow_nan=False) + "\n" for r in rows))
+    common.write(path, "".join(json.dumps(r, allow_nan=False) + "\n" for r in rows))
 
 
 def schema():
@@ -185,4 +238,4 @@ def schema():
                                source={"type": "array", "items": text}, event_ids={"type": "array", "items": text}, origin={"type": "array"}, released={"type": "array", "items": number},
                                forecast={"type": ["number", "object", "null"]}, concealed={"type": ["number", "object", "null"]}, change={"type": ["number", "object", "null"]},
                                given={"type": "array", "items": {"type": "integer"}}, informativeness=number, interval={"type": "array", "items": number}, predicted_gain=number, gain_variance=number,
-                               transfer_sd=number, use=text, depends_on={"type": "object"}, limitations={"type": "array", "items": text}), "additionalProperties": False}
+                               transfer_sd=number, use=text, age=number, depends_on={"type": "object"}, limitations={"type": "array", "items": text}), "additionalProperties": False}

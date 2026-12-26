@@ -25,11 +25,24 @@ def _job(config, rows, row, world, device):
     return jobs.Job(config, rows, row, world, device)
 
 
-def _load(config, rows, row, world, device):
+def load(config, rows, row, world, device):
     """(model, study, job, digest) of a finished arm"""
     job = _job(config, rows, row, world, device)
     model, scales, _, digest = train.load_model(job.folder / "checkpoint", dict(scope=job.scope.digest), device)
     return model, job.study(fitted=scales), job, digest
+
+
+def scored_first(config, rows):
+    """Diagnostics open the outcomes of held-out assets, so they never come before the sealed comparison"""
+    score = next(r for r in rows if r.stage == "score")
+    if common.manifests.get_status(Path(config.output) / score.output)["status"] != "SUCCEEDED":
+        raise SystemExit("the campaign has to be scored first: diagnostics never come before the sealed comparison")
+    return score
+
+
+def detect(config, rows, world, args):
+    from . import detection
+    return detection.detect(config, rows, world, args)
 
 
 def report(config, rows, world, args):
@@ -63,13 +76,11 @@ def ablate(config, rows, world, args):
     Regret of routing = loss as deployed minus loss with beta = 0, per asset.
     """
     base, out = Path(config.output) / config.name / f"ablate-{config.digest[:8]}", []
-    score = next(r for r in rows if r.stage == "score")
-    if common.manifests.get_status(Path(config.output) / score.output)["status"] != "SUCCEEDED":
-        raise SystemExit("the campaign has to be scored first: ablations never come before the sealed comparison")
+    score = scored_first(config, rows)
     for row in _finished(config, rows, "gain"):
         if ARMS[row.candidate]["utility"] == "none":
             continue
-        model, s, job, digest = _load(config, rows, row, world, args.device)
+        model, s, job, digest = load(config, rows, row, world, args.device)
         for kind in SWITCHES:
             new = dataclasses.replace(row, stage="ablate", budget=dict(row.budget, switch=kind), depends_on=(row.run_id,), output="")
             folder = base / new.run_id
@@ -91,7 +102,7 @@ def ablate(config, rows, world, args):
         merged = evaluate.merge(parts) if parts[0]["rows"] else tables._episodes(parts)
         c = evaluate.compare(merged, whole[task, arm, "natural"])
         lines.append(dict(task=task, arm=arm, switch=switch, improvement=c["improvement"], low=c["interval"][0], high=c["interval"][1], better=c["improved"], assets=c["assets"]))
-    common.manifests.write_atomic(base / "switches.csv", tables.table(lines))
+    common.write(base / "switches.csv", tables.table(lines))
     print(base / "switches.csv")
     return lines
 
@@ -100,11 +111,11 @@ def ablate(config, rows, world, args):
 
 def explain(config, rows, world, args):
     """Evidence records for a few queries of every held-out asset, and deletions of single regions where the task is named with --task"""
-    base, written = Path(config.output) / config.name / f"explain-{config.digest[:8]}", 0
+    base, written, deleted = Path(config.output) / config.name / f"explain-{config.digest[:8]}", 0, []
     for row in _finished(config, rows, "gain"):
         if ARMS[row.candidate]["utility"] not in ("v3", "field"):
             continue
-        model, s, job, digest = _load(config, rows, row, world, args.device)
+        model, s, job, digest = load(config, rows, row, world, args.device)
         found, regions = [], []
         for a in job.scope.predict:
             f = evaluate.Frozen(model, s, job.scope, row.seed, digest, config.digest, a, None, args.device, calibration=job.correction())
@@ -112,17 +123,22 @@ def explain(config, rows, world, args):
             picked = sorted({int(v) for v in np.linspace(0, n - 1, min(config.explain["queries"], n))})
             for k in picked:
                 found += explanations.records(f, k, lam=model.config.lam)
+                found += explanations.older(f, k, common.manifests.stream(row.seed, what="older recordings", asset=a.key, number=k), config.explain["older"])
             if args.task and args.task in model.fits and registry.task(args.task).covers(a.dataset):
                 rng = common.manifests.stream(row.seed, what="matched deletions", asset=a.key)
                 for e in f.timeline.sight(picked[-1]).fresh:
                     if e.modality != "text":
-                        regions += [dict(r, query_id=f.timeline.queries[picked[-1]].query_id, task=args.task) for r in explanations.localize(f, picked[-1], e.event_id, args.task, rng, config.explain["random"])]
+                        regions += [dict(r, arm=row.candidate, seed=row.seed, asset=a.key, query_id=f.timeline.queries[picked[-1]].query_id, task=args.task) for r in explanations.localize(f, picked[-1], e.event_id, args.task, rng, config.explain["random"])]
         folder = base / row.candidate / f"{row.run_id}"
         explanations.write(folder / "records.jsonl", found)
         if regions:
             explanations.write(folder / "regions.jsonl", regions)
+            deleted += regions
         written += len(found)
-    common.manifests.write_atomic(base / "schema.json", json.dumps(explanations.schema(), indent=1) + "\n")
+    if deleted:
+        from . import report as tables
+        common.write(base / "deletions.csv", tables.table(explanations.deletion_test(deleted)))
+    common.write(base / "schema.json", json.dumps(explanations.schema(), indent=1) + "\n")
     print(json.dumps(dict(records=written, folder=str(base))))
     return base
 
@@ -146,33 +162,49 @@ def _classes(study, dataset, assets):
 def transfer(config, rows, world, args):
     """The backbone of every fold on assets it never saw, with 0 to 8 labelled target assets.
 
-    Support comes from the held-out assets of the fold, so it never touched the backbone. Controls: the same architecture without training. The local
-    part of the utility is tested in the same draws if an arm with an evidence field exists.
+    Support comes from the held-out assets of the fold, so it never touched the backbone. Probes read frozen embeddings (control: the same architecture without
+    training); `transfer.tuned` adapts the whole model (controls: from scratch on the same support assets, and heads on a random backbone). The local part of the
+    utility is tested in the same way if an arm with an evidence field exists. Every fold leaves its own file, so an interrupted stage goes on where it stopped.
     """
     base, t = Path(config.output) / config.name / f"transfer-{config.digest[:8]}", config.transfer
-    methods = dict(prototypes=adaptation.Prototypes, linear=adaptation.LinearProbe)
-    out = []
-    for row in _finished(config, rows, "train"):
-        model, s, job, digest = _load(config, rows, row, world, args.device)
-        torch.manual_seed(common.manifests.stream_seed(row.seed, what="random features"))
-        random = train.Model(model.config, model.fits, model.horizons).to(args.device).eval()
-        for d in t["targets"] or world.cohorts:
-            held = [a for a in job.scope.predict if a.dataset == d]
-            if len(held) < 2:
-                out.append(dict(dataset=d, fold=row.scope["fold"], seed=row.seed, status="unsupported", reason="fewer_than_two_target_assets"))
-                continue
-            order = common.manifests.stream(row.seed, what="target evaluation", dataset=d).permutation(len(held))
-            evaluation = [held[int(i)] for i in order[:max(1, len(held) // 2)]]
-            X, R = adaptation.embed(model, s, held, args.device), adaptation.embed(random, s, held, args.device)
-            for name, y in _classes(s, d, held).items():
-                for features, source in ((X, "pretrained"), (R, "random")):
-                    for r in adaptation.few_shot(features, y, held, evaluation, row.seed, {m: methods[m] for m in t["methods"]}, t["budgets"], t["draws"]):
-                        out.append(dict(r, dataset=d, task=name, features=source, fold=row.scope["fold"], seed=row.seed, checkpoint=digest))
-    common.manifests.write_atomic(base / "few_shot.jsonl", "".join(json.dumps(r) + "\n" for r in out))
-    local = utility_transfer(config, rows, world, args)
-    common.manifests.write_atomic(base / "utility.jsonl", "".join(json.dumps(r) + "\n" for r in local))
-    print(json.dumps(dict(few_shot=len(out), utility=len(local), folder=str(base))))
+    todo = _finished(config, rows, "train")
+    if args.shard:
+        part, whole = (int(v) for v in args.shard.split("/"))
+        todo = todo[part::whole]
+    for row in todo:
+        path = base / "folds" / f"{row.run_id}.jsonl"
+        if not path.exists():
+            common.write(path, "".join(json.dumps(r) + "\n" for r in _transfer(config, rows, row, world, args)))
+    out = [json.loads(v) for p in sorted((base / "folds").glob("*.jsonl")) for v in p.read_text(encoding="utf-8").splitlines()]
+    common.write(base / "few_shot.jsonl", "".join(json.dumps(r) + "\n" for r in out))
+    from . import report as tables
+    common.write(base / "summary.csv", tables.table(tables.transfers(out)))
+    if not args.shard:
+        local = utility_transfer(config, rows, world, args)
+        common.write(base / "utility.jsonl", "".join(json.dumps(r) + "\n" for r in local))
+    print(json.dumps(dict(few_shot=len(out), folds=len(todo), folder=str(base))))
     return base
+
+
+def _transfer(config, rows, row, world, args):
+    t, out = config.transfer, []
+    methods = dict(prototypes=adaptation.Prototypes, linear=adaptation.LinearProbe)
+    model, s, job, digest = load(config, rows, row, world, args.device)
+    torch.manual_seed(common.manifests.stream_seed(row.seed, what="random features"))
+    random = train.Model(model.config, model.fits, model.horizons).to(args.device).eval()
+    for d in t["targets"] or world.cohorts:
+        held, about = [a for a in job.scope.predict if a.dataset == d], dict(dataset=d, fold=row.scope["fold"], seed=row.seed, checkpoint=digest)
+        if len(held) < 2:
+            out.append(dict(about, status="unsupported", reason="fewer_than_two_target_assets"))
+            continue
+        drawn = adaptation.draws(held, row.seed, t["budgets"], t["draws"])
+        X, R = adaptation.embed(model, s, held, args.device), adaptation.embed(random, s, held, args.device)
+        for name, y in _classes(s, d, held).items():
+            for features, source in ((X, "pretrained"), (R, "random")):
+                out += [dict(r, **about, task=name, features=source) for r in adaptation.few_shot(features, y, drawn, {m: methods[m] for m in t["methods"]})]
+        if t["tuned"]:
+            out += [dict(r, **about) for r in adaptation.few_shot_tuned(model, s.fitted, s, drawn, t["tuned"], config.schedule("plain", t["epochs"]), row.seed, config.tasks, args.device, **config.batch)]
+    return out
 
 
 def utility_transfer(config, rows, world, args):
@@ -182,7 +214,7 @@ def utility_transfer(config, rows, world, args):
     for row in _finished(config, rows, "gain"):
         if row.candidate != "field":
             continue
-        model, s, job, _ = _load(config, rows, row, world, args.device)
+        model, s, job, _ = load(config, rows, row, world, args.device)
         table = job.table(model, s)
         fitted_on, judges = list(s.training), list(s.validation)
         data = adaptation.utility_data(model, s, table, judges or fitted_on, row.seed, (0,), args.device)
@@ -191,7 +223,6 @@ def utility_transfer(config, rows, world, args):
             out.append(dict(fold=row.scope["fold"], seed=row.seed, status="unsupported", reason="fewer_than_two_assets_outside_the_field"))
             continue
         adapter = gains.LocalAdapter()
-        evaluation = sorted(data, key=lambda a: a.key)[: max(1, len(data) // 2)]
-        for r in adaptation.utility_transfer(adapter, data, sorted(data, key=lambda a: a.key), evaluation, row.seed, config.transfer["budgets"], config.transfer["draws"]):
+        for r in adaptation.utility_transfer(adapter, data, sorted(data, key=lambda a: a.key), row.seed, config.transfer["budgets"], config.transfer["draws"]):
             out.append(dict(r, fold=row.scope["fold"], seed=row.seed, domains=sorted(set(domains.values()))))
     return out

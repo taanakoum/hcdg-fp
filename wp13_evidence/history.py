@@ -156,7 +156,7 @@ class _Cut:
 
 # scenarios of the training mix and of the robustness tables
 
-TESTED = re.compile(r"natural|(history|feed)_without_[012]|delay_[012]_[1-9]|corrupt_[012]_(noise(10|20)|blur[13])")  # names that `tested` knows
+TESTED = re.compile(r"natural|(history|feed)_without_[012]|delay_[012]_[1-9]|corrupt_[012]_(noise(10|20)|blur[13])|silent_[1-9]")  # names that `tested` knows
 SCENARIOS = dict(natural=0.50, deletion=0.20, block=0.15, delay=0.10, corruption=0.05)
 
 
@@ -196,11 +196,40 @@ def draw(cohort, asset, rng, mix=None):
     return name, I(f"corruption:{s}:{variant}"), {e: variant for e in at if rng.random() < 0.5}, dict(source=s, variant=variant)
 
 
+def silence(cohort, asset, quiet, name):
+    """Nothing is recorded in the release groups for which `quiet` holds. A query inside then reads the last group before, so it asks what an observation of
+    that age is still worth. The first group always arrives."""
+    records = cohort.by_asset[asset]
+    ends = [q.order for q in common.queries(records)]
+    groups = {r.event_id: _first(r.release.order, ends) for r in records if r.acquisition.view == "raw"}
+    return common.replay.Intervention(name, never=frozenset(e for e, g in groups.items() if g and quiet(g)))
+
+
+def aged(cohort, asset, rng):
+    """Training replay with silent stretches of 1, 3 or 5 releases and one release between them"""
+    n = len(common.queries(cohort.by_asset[asset]))
+    quiet, g = set(), 1 + int(rng.integers(2))
+    while g < n:
+        length = int(rng.choice([1, 3, 5]))
+        quiet |= set(range(g, g + length))
+        g += length + 1
+    return "aged", silence(cohort, asset, quiet.__contains__, "aged"), {}, dict(streaming=True)
+
+
+def streams(name):
+    """Scenarios in which a query without a fresh release reads the latest one"""
+    return name.startswith("silent")
+
+
 def tested(cohort, asset, name):
-    """A named scenario for evaluation: natural, history_without_<source>, feed_without_<source>, delay_<source>_<n> or corrupt_<source>_<variant>."""
+    """A named scenario for evaluation: natural, history_without_<source>, feed_without_<source>, delay_<source>_<n>, corrupt_<source>_<variant>, or silent_<n>:
+    after every release group n groups are missing."""
     I, records = common.replay.Intervention, cohort.by_asset[asset]
     if name == "natural":
         return I(), {}
+    if streams(name):
+        n = int(name.split("_")[1])
+        return silence(cohort, asset, lambda g: g % (n + 1) != 0, name), {}
     kind, s, *rest = name.replace("history_without", "history").replace("feed_without", "feed").split("_")
     mine = frozenset(r.event_id for r in records if r.acquisition.view == "raw" and registry.source_of(cohort.dataset, r.acquisition.modality) == int(s))
     if kind == "history":

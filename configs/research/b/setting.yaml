@@ -1,0 +1,10 @@
+# Held-out setting: every published combination of cutting or running conditions is left out once, where a data set has several.
+name: b-setting
+seeds: [17, 43, 101]
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+split: {role: development, by: setting, validation: 1}
+pretrain: {epochs: 100}
+teacher: {held: 2, groups: 5, replays: [0, 1, 2, -1]}
+arms: [plain, unsupervised, v3, field, field-damped]
+transfer: {tuned: [frozen, lora8, local]}
+amp: bf16

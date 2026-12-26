@@ -71,7 +71,7 @@ class Supervision:
     def __init__(self, scope, cohorts, wanted=None, fit_on=None):
         """fit_on: the assets behind the fitted statistics, default: all of the scope. The others only judge."""
         fit_on = set(scope.fit if fit_on is None else fit_on)
-        self.scope, self.rows, self.fits, self.spans = scope, {}, {}, {}
+        self.scope, self.rows, self.fits, self.spans, self.brackets = scope, {}, {}, {}, {}
         for c in cohorts:
             for t in registry.tasks_of(c.dataset, wanted):
                 found = rows_of(c, scope, t)
@@ -82,11 +82,21 @@ class Supervision:
                     q = common.queries(c.by_asset[a])
                     ends = [v.exposure * registry.SECONDS.get(v.unit, 1.0) for v in q]
                     self.spans |= {v.query_id: b - a_ for v, a_, b in zip(q, ends, ends[1:])}
+                    self._widen(c.dataset, [v.query_id for v in q], ends, wanted)
         for t in registry.TASKS:
             own = {q: v for q, v in self.rows.get(t.name, {}).items() if v[0] in fit_on}
             if own:
                 self.fits[t.name] = fit_task(t, own)
         self.tasks = tuple(t for t in registry.TASKS if t.name in self.fits)
+
+    def _widen(self, dataset, ids, ends, wanted):
+        """An onset bracket can hold looks that nobody could judge. They are no monitoring times: the look before the bracket is followed by the first
+        one after it, which is where the label is known again."""
+        for t in registry.tasks_of(dataset, wanted):
+            for i, q in enumerate(ids if t.head == "onset" else ()):
+                r = self.rows.get(t.name, {}).get(q)
+                if r and r[1] == INTERVAL and i + 1 < len(ends) and r[3] < ends[i + 1] - ends[i] < r[4] - 1e-6:
+                    self.brackets[t.name, q] = next((e - ends[i] for e in ends[i + 1:] if e - ends[i] >= r[4] - 1e-6), r[4])
 
     def batch(self, query_ids, tasks=None):
         """{task: Target} for the queries of a batch"""
@@ -95,7 +105,7 @@ class Supervision:
             r = [self.rows[t.name].get(q) for q in query_ids]
             col = lambda i, empty: torch.tensor([empty if v is None else v[i] for v in r], dtype=torch.float64)
             out[t.name] = Target(torch.tensor([NONE if v is None else v[1] for v in r]), col(2, math.nan), col(3, math.nan), col(4, math.nan),
-                                 torch.tensor([self.spans.get(q, math.nan) for q in query_ids], dtype=torch.float64))
+                                 torch.tensor([self.brackets.get((t.name, q), self.spans.get(q, math.nan)) for q in query_ids], dtype=torch.float64))
         return out
 
     def supported(self, query_id):

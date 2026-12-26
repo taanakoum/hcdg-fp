@@ -98,7 +98,7 @@ def exact(timeline, number, s):
 
 
 def single_deletions(timeline, number, rng=None, limit=None):
-    """[(event, intervention)] that take one older recording out of the history of a query, for the utility of observations of different age."""
+    """[(event, intervention)] that take one older recording out of the history of a query while everything newer stays: what does it still add?"""
     old = [e for e in timeline.sight(number).events if e.group < number and len(e.roots) == 1]
     if limit is not None and len(old) > limit:
         old = [old[int(i)] for i in sorted(rng.choice(len(old), limit, replace=False))]

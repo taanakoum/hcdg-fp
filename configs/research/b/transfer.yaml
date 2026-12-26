@@ -1,0 +1,12 @@
+# Generalization (task file B5): every data set is left out once as a whole, then learned from 0 to 8 of its assets. The backbone has never seen the target family.
+# Zero-shot has an answer only for the fault types that CWRU and XJTU-SY share; elsewhere a new head is needed, so those cells are adaptation, not zero-shot.
+name: b-transfer
+seeds: [17, 43, 101]
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+split: {role: development, by: dataset, validation: 1}
+pretrain: {epochs: 100, controls: [source0, source1, source2]}
+arms: [plain]
+calibrate: false
+comparisons: []
+transfer: {tuned: [frozen, lora8, lora16, final, full, local, random]}
+amp: bf16

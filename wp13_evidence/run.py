@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-STAGES = ("preflight", "prepare", "simulate", "cache", "pretrain", "train", "teacher", "gain", "calibrate", "predict", "seal", "score", "ablate", "transfer", "explain", "report", "resume")
+STAGES = ("preflight", "prepare", "simulate", "cache", "pretrain", "train", "teacher", "gain", "calibrate", "predict", "seal", "score", "detect", "ablate", "transfer", "explain", "report", "resume")
 ROWS = ("pretrain", "train", "teacher", "gain", "calibrate", "predict", "seal", "score")
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,7 +23,7 @@ def parser():
     p.add_argument("--stage", required=True, choices=STAGES)
     p.add_argument("--manifest", help="list of jobs written by preflight")
     p.add_argument("--row", help="line of the list, counted from 0, or `all` for every line of the stage")
-    p.add_argument("--shard", help="with --row all: i/n takes every n-th job of the stage, starting at i (array jobs)")
+    p.add_argument("--shard", help="with --row all, or for transfer: i/n takes every n-th job, starting at i (array jobs)")
     p.add_argument("--device", default="cpu", help="cpu, cuda or cuda:0")
     p.add_argument("--require-cuda", action="store_true", help="stop unless the job runs on a GPU")
     p.add_argument("--threads", type=int, default=2)
@@ -64,7 +64,7 @@ def preflight(config, device, require_cuda):
             problems.append(f"{d} is not prepared (--stage prepare)")
     found["problems"] = problems
     base = Path(config.output) / config.name
-    common.manifests.write_atomic(base / "preflight.json", json.dumps(found, indent=1) + "\n")
+    common.write(base / "preflight.json", json.dumps(found, indent=1) + "\n")
     if problems:
         raise SystemExit("blocked:\n  " + "\n  ".join(problems))
     rows = jobs.plan(config, world, found["code"])
@@ -72,7 +72,10 @@ def preflight(config, device, require_cuda):
     common.manifests.write_rows(path, rows)
     records = [r for c in world.cohorts.values() for r in c.records]
     splits = common.splits.split_manifest([jobs.to_scope(r.scope) for r in rows if r.stage in ("pretrain", "train") and not r.candidate and r.seed == config.seeds[0] and r.stage == "train"], records, "track b")
-    common.manifests.write_atomic(base / f"splits-{config.digest[:8]}.json", json.dumps(splits) + "\n")
+    common.write(base / f"splits-{config.digest[:8]}.json", json.dumps(splits) + "\n")
+    if config.split["by"] != "asset":
+        g = jobs.group_of(world, config.split["by"])
+        common.write(base / "groups.json", json.dumps({str(f): dict(group=n, assets=[a.key for a in world.assets if g.get(a) == n]) for f, n in enumerate(sorted(set(g.values())))}, indent=1) + "\n")
     count = {s: sum(r.stage == s for r in rows) for s in ROWS}
     print(json.dumps(dict(manifest=str(path), jobs=len(rows), by_stage=count), indent=1))
     return path
@@ -99,7 +102,7 @@ def simulate(config):
     m = dict(common.manifests.event_manifest(c.records, c.links, c.registry), kind="fixture", world=config.data["world"], synthetic=True)
     m = dict(m, digest=common.contracts.digest({k: v for k, v in m.items() if k != "digest"}))
     path = Path(config.output) / config.name / f"world-{m['digest'][:8]}.json"
-    common.manifests.write_atomic(path, json.dumps(m) + "\n")
+    common.write(path, json.dumps(m) + "\n")
     print(path)
 
 

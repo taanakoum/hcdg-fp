@@ -78,7 +78,7 @@ def write_shard(folder, forecasts, about, fits):
     np.savez_compressed(part / "forecasts.npz", **arrays)
     body = dict(about=about, rows=rows, fits={k: dataclasses.asdict(v) for k, v in fits.items()}, boundary="fresh release group", forecasts=common.manifests.file_digest(part / "forecasts.npz"))
     body = json.loads(json.dumps(body, allow_nan=False))
-    common.manifests.write_atomic(part / "about.json", json.dumps(dict(body, digest=common.contracts.digest(body)), indent=1))
+    common.write(part / "about.json", json.dumps(dict(body, digest=common.contracts.digest(body)), indent=1))
     part.rename(folder)
     return folder
 
@@ -121,6 +121,17 @@ class GainTable:
         r = [self.rows.get((q, k), empty) for q, k in zip(query_ids, replays)]
         t = lambda name: torch.from_numpy(np.stack([getattr(v, name) for v in r])).to(device)
         return t("gain"), t("pair"), t("inform"), t("spread"), max([v.df for v in r], default=0)
+
+    def means(self):
+        """{data set: [G, 12]} mean gain of what really happened, every asset with the same weight: the best guess of somebody who sees no recording. NaN without a label."""
+        by, out = defaultdict(lambda: defaultdict(list)), {}
+        for (q, replay), r in self.rows.items():
+            if replay == 0:
+                by[q.split("/")[0]]["/".join(q.split("/")[:2])].append(r.gain)
+        mean = lambda x: np.nansum(x, 0) / np.where(np.isfinite(x).any(0), np.isfinite(x).sum(0), np.nan)
+        for d, assets in by.items():
+            out[d] = mean(np.stack([mean(np.stack(v)) for _, v in sorted(assets.items())]))
+        return out
 
     def shuffled(self, seed):
         """Control: labels permuted among the queries of a data set, task and horizon. Validity patterns move with them."""

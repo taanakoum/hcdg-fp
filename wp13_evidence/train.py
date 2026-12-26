@@ -291,7 +291,7 @@ def save_model(path, model, study, about):
     fits = {k: dataclasses.asdict(v) for k, v in model.fits.items()}
     about = dict(about, scope=study.scope.digest, train_scope=study.train_scope.digest, schema=common.contracts.SCHEMA_VERSION, model=model.config.record(), fits=_plain(fits),
                  horizons=_plain(model.horizons), scales=_plain(study.fitted.record()))
-    return common.artifacts.save_checkpoint(path, {"weights.pt": dump({k: v.cpu() for k, v in model.state_dict().items()})}, about)
+    return common.checkpoint(path, {"weights.pt": dump({k: v.cpu() for k, v in model.state_dict().items()})}, about)
 
 
 def _plain(x):

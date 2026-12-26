@@ -212,7 +212,7 @@ def _write(folder, arrays, items, about):
         if v is not None:
             np.save(folder / f"{k}.npy", v)
     digests = {f"{k}.npy": common.manifests.file_digest(folder / f"{k}.npy") for k in arrays}
-    common.manifests.write_atomic(folder / "items.json", json.dumps(dict(about=dict(about, files=digests), items=items), allow_nan=False))
+    common.write(folder / "items.json", json.dumps(dict(about=dict(about, files=digests), items=items), allow_nan=False))
 
 
 def _numbers(x):

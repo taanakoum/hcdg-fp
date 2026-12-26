@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from . import common, optim
+from . import common, optim, registry
 
 BUDGETS, DRAWS, HEAT = (0, 1, 2, 4, 8), 10, 0.1
 RANKS = (8, 16)
@@ -82,7 +82,7 @@ def native_blocks(net):
     raise ValueError(f"unknown native encoder {type(net).__name__}")
 
 
-def tuned(model, method, rank=8, last=1):
+def tuned(model, method, rank=8, last=1, rate="adapter"):
     """Prepare a model for one tuning method. Returns [(module, name of the learning rate)] for `optim.groups`.
 
     frozen: only queries, decoder and heads. lora: adapters in the attention of the event transformer and of live native encoders.
@@ -106,15 +106,15 @@ def tuned(model, method, rank=8, last=1):
         return out
     if method == "full":
         b.requires_grad_(True)
-        return [*new, (b, "adapter")]
+        return [*new, (b, rate)]
     raise ValueError(f"unknown tuning {method!r}")
 
 
 def tune(model, study, schedule, seed, method, rank=8, folder=None, device="cpu", **more):
-    """Supervised fit of a prepared model on the support assets of a study"""
+    """Supervised fit of a prepared model on the support assets of a study. rate: learning rate of a whole backbone that is trained along (`full`)"""
     from .study import Sampler, Tally, microbatches, supervised_loss
     from .train import _weights, validation
-    trained, tally = tuned(model, method, rank), Tally()
+    trained, tally = tuned(model, method, rank, rate=more.pop("rate", "adapter")), Tally()
     model.to(device)
     sampler = Sampler(study.eligible(study.training), more.get("assets", 4), more.get("queries", 8))
 
@@ -236,16 +236,27 @@ def rejection(rule, X, validation_known, test_known, test_unknown, share=0.95):
 
 # few-shot protocol
 
-def draws(assets, evaluation, seed, budgets=BUDGETS, repeats=DRAWS):
-    """Nested support sets per draw. A budget the pool cannot give is reported as unsupported."""
-    rng = common.manifests.stream(seed, what="support draws", dataset=assets[0].dataset)
-    return common.splits.support_draws(list(assets), list(budgets), repeats, rng, set(evaluation))
+def draws(assets, seed, budgets=BUDGETS, repeats=DRAWS):
+    """Nested support sets per draw, with the assets that judge them. A budget that the pool cannot give is reported as unsupported.
+
+    Every draw judges on another part of the target assets, so that all of them are forecast; within a draw every budget and method sees the same ones. A part
+    is as large as the largest budget allows, at most half of the assets.
+    """
+    n = len(assets)
+    size = max(1, min(n // 2, n - max(budgets)))
+    order = [assets[int(i)] for i in common.manifests.stream(seed, what="target evaluation", dataset=assets[0].dataset).permutation(n)]
+    parts, out = [order[i:i + size] for i in range(0, n - size + 1, size)], []
+    for d in range(repeats):
+        held = parts[d % len(parts)]
+        rng = common.manifests.stream(seed, what="support draws", dataset=assets[0].dataset, draw=d)
+        out += [dict(v, draw=d, evaluation=tuple(held)) for v in common.splits.support_draws(list(assets), list(budgets), 1, rng, set(held))]
+    return out
 
 
-def few_shot(X, y, assets, evaluation, seed, methods, budgets=BUDGETS, repeats=DRAWS):
-    """methods {name: function(X, y, support) -> rule}. Rows for every draw, budget and method on identical support and evaluation assets"""
+def few_shot(X, y, drawn, methods):
+    """methods {name: function(X, y, support) -> rule}. drawn: `draws`. Rows for every draw, budget and method on identical support and evaluation assets"""
     out = []
-    for d in draws(assets, evaluation, seed, budgets, repeats):
+    for d in drawn:
         for name, make in methods.items():
             row = dict(draw=d["draw"], budget=d["size"], method=name, support=None if d["assets"] is None else [a.key for a in d["assets"]])
             if not d["supported"]:
@@ -263,7 +274,98 @@ def few_shot(X, y, assets, evaluation, seed, methods, budgets=BUDGETS, repeats=D
             for a in d["assets"]:
                 for c in set(y.get(a, {}).values()):
                     shown[c].add(a.key)
-            out.append(dict(row, status="scored", classes={str(c): len(v) for c, v in sorted(shown.items())}, per_asset=classify(rule, X, y, evaluation)))
+            out.append(dict(row, status="scored", classes={str(c): len(v) for c, v in sorted(shown.items())}, per_asset=classify(rule, X, y, d["evaluation"])))
+    return out
+
+
+def adapt(base, scales, study, support, evaluation, method, schedule, seed, tasks=None, device="cpu", **more):
+    """A model for the target after its labelled support assets, by one way of `config.TUNED`: (model, study of the target). No validation: the number of
+    epochs is fixed beforehand. Without support the pretrained model answers as it is.
+
+    Heads that the source shares with the target start from their fitted weights; the others are new, with bins and scales from the support assets.
+    """
+    from .config import TUNED
+    from .study import Study
+    from .train import Model, horizons_of
+    how, rank, start = TUNED[method]
+    d = evaluation[0].dataset
+    if not support:
+        if start == "scratch":
+            raise common.contracts.Unsupported("no_support", "nothing to learn from")
+        scope = common.splits.FitScope("transfer", study.train_scope.fit, tuple(evaluation))  # everything it knows comes from the source
+        return base, Study({d: study.cohorts[d]}, scope, study.readers, tasks, (), dataclasses.replace(scales, scope=scope.digest), study.derived)
+    scope = common.splits.FitScope("transfer", tuple(support), tuple(evaluation))
+    own = Study({d: study.cohorts[d]}, scope, study.readers, tasks, (), None, study.derived)
+    if start == "pretrained":  # scales belong to the checkpoint; only a clock that it never saw comes from the support assets
+        fitted = dataclasses.replace(scales, scope=scope.digest, clock={**own.fitted.clock, **scales.clock})
+        own = Study(own.cohorts, scope, study.readers, tasks, (), fitted, study.derived)
+    try:
+        fits = dict(own.supervision.fits)
+    except ValueError as e:
+        raise common.contracts.Unsupported("support_without_variation", str(e))
+    if not fits:
+        raise common.contracts.Unsupported("no_support", "no labelled support asset")
+    if start == "pretrained":
+        fits |= {k: f for k, f in base.fits.items() if registry.task(k).covers(d)}
+    torch.manual_seed(common.manifests.stream_seed(seed, what="target model", start=start))
+    model = Model(base.config, fits, horizons_of(fits, True))
+    if start == "pretrained":
+        mine = model.state_dict()
+        model.load_state_dict({k: v for k, v in base.state_dict().items() if k in mine and mine[k].shape == v.shape}, strict=False)
+        lost = [k for k in mine if k.startswith(("backbone.", "queries.", "router.")) and (k not in base.state_dict() or base.state_dict()[k].shape != mine[k].shape)]
+        if lost:
+            raise ValueError(f"the checkpoint does not fit the target model: {lost[:3]}")
+    tune(model, own, schedule, seed, how, rank or 8, None, device, rate="new" if start == "scratch" else "adapter", **more)
+    return model, own
+
+
+def judged(model, study, device="cpu", chunk=32):
+    """{task: {asset: mean proper loss}} of the forecasts of the evaluation assets. All forecasts are made before a label is read."""
+    from .heads import losses
+    from .targets import Supervision
+    found, out = [], defaultdict(dict)
+    model.eval()
+    with torch.no_grad(), common.labels.inference():
+        for a in study.scope.predict:
+            reveals = study.reveals(a)
+            for i in range(0, len(reveals), chunk):
+                b = study.pack(reveals[i:i + chunk]).to(device)
+                found.append((a, b.query_ids, {k: v.double().cpu() for k, v in model(b).params.items()}))
+    labels, by = Supervision(common.splits.FitScope("transfer", study.scope.predict, ()), study.cohorts.values(), study.tasks, ()), defaultdict(list)
+    for a, ids, params in found:
+        for k, p in params.items():
+            t = registry.task(k)
+            if k in labels.rows:
+                l = losses(t, model.fits[k], p, labels.batch(ids, [t])[k])[:, 0]
+                by[k, a.key] += l[torch.isfinite(l)].tolist()
+    for (k, a), v in by.items():
+        if v:
+            out[k][a] = float(np.mean(v))
+    return dict(out)
+
+
+def few_shot_tuned(base, scales, study, drawn, methods, schedule, seed, tasks=None, device="cpu", **more):
+    """The same protocol as `few_shot` for every task of the target, with the ways of `config.TUNED`"""
+    from .config import TUNED
+    out = []
+    for d in drawn:
+        done = None
+        for name in methods:
+            row = dict(draw=d["draw"], budget=d["size"], method=name, support=None if d["assets"] is None else [a.key for a in d["assets"]])
+            if not d["supported"]:
+                out.append(dict(row, status="unsupported", reason="pool_exhausted"))
+                continue
+            try:
+                if d["size"] or TUNED[name][2] == "scratch":
+                    found = judged(*adapt(base, scales, study, d["assets"], d["evaluation"], name, schedule, seed, tasks, device, **more), device)
+                else:  # nothing to tune on: all pretrained ways are the same model
+                    found = done = done or judged(*adapt(base, scales, study, (), d["evaluation"], name, schedule, seed, tasks, device), device)
+            except common.contracts.Unsupported as e:
+                out.append(dict(row, status="unsupported", reason=e.code))
+                continue
+            if not found:
+                out.append(dict(row, status="unsupported", reason="no_label_compatible_output"))
+            out += [dict(row, status="scored", task=t, per_asset={a: dict(loss=v) for a, v in per.items()}) for t, per in sorted(found.items())]
     return out
 
 
@@ -356,10 +458,11 @@ def episodes(adapter, data, domain, seed, steps=200, budgets=(1, 2, 4), rate=0.0
     return out
 
 
-def utility_transfer(adapter, data, assets, evaluation, seed, budgets=BUDGETS, repeats=DRAWS):
+def utility_transfer(adapter, data, assets, seed, budgets=BUDGETS, repeats=DRAWS):
     """Error of the utility on evaluation assets for every budget and way of borrowing, and what the automatic choice would have taken"""
     out = []
-    for d in draws(assets, evaluation, seed, budgets, repeats):
+    for d in draws(assets, seed, budgets, repeats):
+        evaluation = d["evaluation"]
         if not d["supported"]:
             out.append(dict(draw=d["draw"], budget=d["size"], status="unsupported", reason="pool_exhausted"))
             continue

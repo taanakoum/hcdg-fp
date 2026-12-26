@@ -67,17 +67,22 @@ def overview(results):
     return rows
 
 
-def utilities(results, reference=None):
+def interval(per_asset, seed=0):
+    """Mean over assets with a bootstrap interval over assets: {improvement, low, high, better}"""
+    c = common.metrics.paired(per_asset, {a: 0.0 for a in per_asset}, seed)
+    return dict(improvement=c.improvement, low=c.interval[0], high=c.interval[1], better=c.improved)
+
+
+def utilities(results):
     """Predicted against realized gains of the student itself on assets it never saw"""
     out = {}
     for (task, arm, scenario), r in results.items():
         rows = [v for v in evaluate.utility_rows(r) if v["gain"] is not None]
         if rows and scenario == "natural":
-            ref = (reference or {}).get((task, arm), 0.0)
-            whole = evaluate.utility_quality([v for v in rows if v["horizon"] == 0], ref)
-            by_source = {str(m): evaluate.utility_quality([v for v in rows if v["horizon"] == 0 and v["source"] == m], ref) for m in range(3)}
+            whole = evaluate.utility_quality([v for v in rows if v["horizon"] == 0])
+            by_source = {str(m): evaluate.utility_quality([v for v in rows if v["horizon"] == 0 and v["source"] == m]) for m in range(3)}
             strip = lambda q: None if q is None else {k: v for k, v in q.items() if k != "per_asset"}
-            out[f"{task}|{arm}"] = dict(all=strip(whole), sources={k: strip(v) for k, v in by_source.items()}, horizons={f"{h:g}": strip(evaluate.utility_quality([v for v in rows if v["horizon"] == h], ref))
+            out[f"{task}|{arm}"] = dict(all=strip(whole), sources={k: strip(v) for k, v in by_source.items()}, horizons={f"{h:g}": strip(evaluate.utility_quality([v for v in rows if v["horizon"] == h]))
                                                                                                                      for h in sorted({v["horizon"] for v in rows} - {0.0})})
     return out
 
@@ -95,6 +100,127 @@ def realized(results):
         for (m, before), assets in sorted(by.items()):
             means = [float(np.mean(v)) for v in assets.values()]
             out.append(dict(task=task, arm=arm, source=m, given=before, assets=len(means), mean=float(np.mean(means)), positive=sum(v > 0 for v in means)))
+    return out
+
+
+def regimes(results):
+    """What the forecaster believes a source is worth against what it got, and whether damping it by the teachers' exponent helps. gap = U - I, zero for a
+    forecaster that is calibrated for this source (amendment, section 2)."""
+    out = []
+    for (task, arm, scenario), r in results.items():
+        if scenario != "natural":
+            continue
+        u, t = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
+        for v in evaluate.utility_rows(r):
+            if v["horizon"] == 0 and v["belief"] is not None:
+                u[v["source"]][v["asset"]].append((v["realized"], v["belief"]))
+        for v in r["rows"]:
+            for m in range(3):
+                if (v["scores"] or {}).get(f"temper/{m}") is not None:
+                    t[m][v["asset"]].append(v["scores"][f"temper/{m}"])
+        for m, assets in sorted(u.items()):
+            mean = {a: np.mean(v, 0) for a, v in assets.items()}
+            gap = interval({a: float(v[0] - v[1]) for a, v in mean.items()})
+            row = dict(task=task, arm=arm, source=m, assets=len(mean), utility=float(np.mean([v[0] for v in mean.values()])), believed=float(np.mean([v[1] for v in mean.values()])), gap=gap["improvement"],
+                       gap_low=gap["low"], gap_high=gap["high"])
+            if t[m]:
+                h = interval({a: float(np.mean(v)) for a, v in t[m].items()})
+                row |= dict(tempering=h["improvement"], tempering_low=h["low"], tempering_high=h["high"], tempering_better=h["better"])
+            out.append(row)
+    return out
+
+
+def ages(results):
+    """What the latest release is worth when it is already some looks old, from the scenarios with silent stretches"""
+    out = []
+    for (task, arm, scenario), r in results.items():
+        if not scenario.startswith("silent"):
+            continue
+        by = defaultdict(list)
+        for v in evaluate.utility_rows(r):
+            if v["horizon"] == 0 and v["looks"] is not None:
+                by[int(v["looks"])].append(v)
+        for looks, rows in sorted(by.items()):
+            q, per = evaluate.utility_quality(rows), defaultdict(list)
+            for v in rows:
+                per[v["asset"]].append((v["realized"], v["age"]))
+            mean = np.mean([np.mean(v, 0) for v in per.values()], 0)
+            out.append(dict(task=task, arm=arm, scenario=scenario, looks=looks, seconds=float(mean[1]), assets=len(per), realized=float(mean[0]), **({} if q is None else dict(predicted=q["mean_predicted"], explained=q["explained"]))))
+    return out
+
+
+def transfers(rows):
+    """Mean loss per data set, task, budget and method (draws and seeds averaged within an asset first), and what the source brought: loss of learning from
+    the same support assets alone minus loss of the method. `worse` counts the assets on which the source did harm."""
+    by, scored = defaultdict(lambda: defaultdict(list)), [r for r in rows if r["status"] == "scored"]
+    for r in scored:
+        for a, v in r["per_asset"].items():
+            if v["loss"] is not None:
+                by[r["dataset"], r["task"], r["budget"], r["method"] + ("" if "features" not in r else f" on {r['features']} features")][a].append(v["loss"])
+    mean, out = {k: {a: float(np.mean(v)) for a, v in per.items()} for k, per in by.items()}, []
+    for (d, task, budget, method), per in sorted(mean.items()):
+        row = dict(dataset=d, task=task, budget=budget, method=method, assets=len(per), loss=float(np.mean(list(per.values()))))
+        control = mean.get((d, task, budget, method.replace("pretrained", "random") if "features" in method else "local"), {})
+        both = {a: control[a] - v for a, v in per.items() if a in control}
+        if both and control is not per:
+            row |= interval(both) | dict(worse=sum(v < 0 for v in both.values()))
+        out.append(row)
+    return out
+
+
+def interactions(results):
+    """Predicted against realized interactions of two sources, what a pair model must leave out, and whether predicted gains depend on the order of addition"""
+    out, mean = [], lambda x: float(np.mean(x)) if len(x) else None
+    for (task, arm, scenario), r in results.items():
+        rows = [v for v in evaluate.face_rows(r) if v["horizon"] == 0] if scenario == "natural" else []
+        by = defaultdict(list)
+        for v in rows:
+            by[v["asset"]].append(v)
+        if not by:
+            continue
+        col = lambda v, k: np.array([x[k] for x in v], float)
+        third = [t for v in by.values() for t in [col(v, "third")] if np.isfinite(t).any()]
+        row = dict(task=task, arm=arm, assets=len(by), squares=len(rows), size=mean([np.sqrt((col(v, "realized") ** 2).mean()) for v in by.values()]), third=mean([np.sqrt(np.nanmean(t ** 2)) for t in third]))
+        if np.isfinite(col(rows, "predicted")).all():
+            error, size = (mean([f(v) for v in by.values()]) for f in (lambda v: ((col(v, "realized") - col(v, "predicted")) ** 2).mean(), lambda v: (col(v, "realized") ** 2).mean()))
+            hat = [t for v in by.values() for t in [col(v, "third_hat")] if np.isfinite(t).any()]
+            row |= dict(explained=1 - error / size if size else None, third_predicted=mean([np.sqrt(np.nanmean(t ** 2)) for t in hat]))
+        if np.isfinite(col(rows, "order_gap")).all():
+            row["order_gap"] = mean([np.sqrt((col(v, "order_gap") ** 2).mean()) for v in by.values()])
+        out.append(row)
+    return out
+
+
+def conflicts(results):
+    """Is one observation useful for one task and not for another? Rank correlation, within an asset, of the realized gains of two tasks on the same queries, sources
+    and contexts. The row of a task with itself compares two seeds: agreement between tasks can only be read against that."""
+    from scipy.stats import spearmanr
+    gains, out = defaultdict(dict), []
+    for (task, arm, scenario), r in results.items():
+        if scenario == "natural":
+            for v in evaluate.utility_rows(r):
+                if v["horizon"] == 0:
+                    gains[registry.task(task).dataset, arm].setdefault(task, defaultdict(dict))[v["asset"], v["query"], v["edge"]][v["seed"]] = v["realized"]
+    for (d, arm), tasks in sorted(gains.items(), key=str):
+        for a in sorted(tasks):
+            for b in sorted(tasks):
+                if a > b:
+                    continue
+                by = defaultdict(list)
+                for k in set(tasks[a]) & set(tasks[b]):
+                    x, y = tasks[a][k], tasks[b][k]
+                    s = sorted(set(x) & set(y))
+                    if a != b and s:
+                        by[k[0]].append((np.mean([x[i] for i in s]), np.mean([y[i] for i in s])))
+                    elif a == b and len(s) > 1:
+                        by[k[0]].append((x[s[0]], x[s[1]]))
+                rho, opposite = [], []
+                for v in by.values():
+                    v = np.array(sorted(v))
+                    if len(v) > 2 and v.std(0).min() > 0:
+                        rho.append(float(spearmanr(v[:, 0], v[:, 1]).statistic)), opposite.append(float((v[:, 0] * v[:, 1] < 0).mean()))
+                if rho:
+                    out.append(dict(arm=arm, task_a=a, task_b=b, assets=len(rho), rank=float(np.mean(rho)), opposite=float(np.mean(opposite))))
     return out
 
 
@@ -126,11 +252,15 @@ def write(config, rows, root, destination):
     score = next(r for r in rows if r.stage == "score")
     results = collect(Path(root) / score.output)
     c = comparisons(results, config.comparisons, set(config.primary))
-    put = lambda name, text: common.manifests.write_atomic(destination / name, text)
+    put = lambda name, text: common.write(destination / name, text)
     put("overview.csv", table(overview(results)))
     put("comparisons.csv", table(c, ["control", "candidate", "task", "primary", "improvement", "low", "high", "better", "assets", "sign_flip", "holm", "influence", "changes_sign_without_one"]))
     put("per_asset.csv", table([dict(task=t, arm=a, scenario=s, asset=k, loss=v) for (t, a, s), r in results.items() for k, v in r["summary"].get("loss", dict(per_asset={}))["per_asset"].items()]))
     put("sources.csv", table(realized(results)))
+    put("interactions.csv", table(interactions(results)))
+    put("regimes.csv", table(regimes(results)))
+    put("ages.csv", table(ages(results)))
+    put("conflicts.csv", table(conflicts(results)))
     put("utility.json", json.dumps(utilities(results), indent=1, default=_plain) + "\n")
     put("comparisons.json", json.dumps(c, indent=1) + "\n")
     s = statuses(rows, root)

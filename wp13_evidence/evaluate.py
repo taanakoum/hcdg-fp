@@ -13,22 +13,26 @@ import torch
 
 from . import common, registry, scores
 from .calibration import apply as correct
-from .heads import _ordinal, law, losses
+from .calibration import tempered, whole_view
+from .heads import _ordinal, divergence, law, losses
 from .model import FULL
 from .registry import QUERY_TYPES
 from .targets import CODE, NONE, Target, TaskFit
 from .views import EDGES, FACES, MASKS
 
 BETA_PROTOCOL = "track-b/1"
+PREDICTED = ("gain", "logvar", "inform", "transfer")
+BEFORE, AFTER = ([1 + v[i] for v in EDGES] for i in (1, 2))  # rows of the stored views
 FIELDS = ("mean", "sd", "bins", "landmarks_free", "tail_events", "reference")
 
 
 class Frozen:
     """What `p14_common.predict` calls. One object serves one asset under one intervention; the timeline knows only its past at every query."""
 
-    def __init__(self, model, study, scope, seed, digest, config_digest, asset, replay=None, device="cpu", beta=None, override=None, streaming=False, calibration=None):
-        """calibration {task: numbers} is applied to every view alike"""
-        self.calibration = calibration or {}
+    def __init__(self, model, study, scope, seed, digest, config_digest, asset, replay=None, device="cpu", beta=None, override=None, streaming=False, calibration=None, constant=None, alphas=None):
+        """calibration {task: numbers} is applied to every view alike. constant {data set: [G, 12]}: mean gains of the training assets, stored beside the predicted ones.
+        alphas {task: {source: a}}: tempering that the teachers' forecasts asked for, tested by the scorer and never used in the forecast"""
+        self.calibration, self.constant, self.alphas = calibration or {}, constant or {}, alphas or {}
         self.model, self.study, self.scope, self.seed, self.digest, self.config_digest = model.eval(), study, scope, seed, digest, config_digest
         self.timeline, self.device, self.beta, self.override, self.streaming = study.timeline(asset, replay), device, beta, override, streaming
         self.numbers = {q.query_id: i for i, q in enumerate(self.timeline.queries)}
@@ -48,7 +52,11 @@ class Frozen:
         for i, n in enumerate(numbers):
             arrays = {f"p/{k}": np.nan_to_num(v[i].double().cpu().numpy()) for k, v in out.params.items()}
             arrays |= dict(valid=batch.mask_valid[i].cpu().numpy(), edge=batch.edge_valid[i].cpu().numpy(), face=batch.face_valid[i].cpu().numpy(), mass=out.mass[i, 0].double().cpu().numpy())
+            looks = n - reveals[i].boundary
+            arrays["age"] = np.array([looks, self.timeline.sight(n).exposure - reveals[i].fresh[0].released if reveals[i].fresh else -1.0], float)
             for k in out.params:
+                if k in self.alphas:
+                    arrays[f"alpha/{k}"] = np.array([float(self.alphas[k].get(str(m), 1.0)) for m in range(3)])
                 f = self.model.fits[k]
                 arrays[f"fit/{k}"] = np.array([float(getattr(f, name)) for name in FIELDS])
                 arrays[f"horizons/{k}"] = np.array([[h, r] for h, r in sorted(f.horizon_reference.items())]).reshape(-1, 2)
@@ -57,10 +65,12 @@ class Frozen:
                 for k in out.params:
                     at = [g for g, a in enumerate(asks) if a.task == k]
                     arrays[f"ask/{k}"] = np.array([asks[g].horizon or 0.0 for g in at])
-                    for name in ("gain", "logvar", "inform", "transfer", "interaction"):
+                    for name in (*PREDICTED, "interaction"):
                         v = getattr(out.predicted, name)
                         if v is not None:
                             arrays[f"u/{k}/{name}"] = v[i, at].double().cpu().numpy()
+                    if batch.dataset in self.constant:
+                        arrays[f"u/{k}/constant"] = np.nan_to_num(np.array(self.constant[batch.dataset], float)[at])
             events = reveals[i].sight.events
             self._ready[n] = arrays, dict(evidence=len(events), fresh=len(reveals[i].fresh), present=reveals[i].present, problem=reveals[i].problem,
                                           groups=sorted({e.group for e in events})[-1:] or None)
@@ -149,18 +159,21 @@ def metric_of(task, gains=True):
             return {}
         fit, y, x = _fit(arrays, task.name), _target(outcome), torch.from_numpy(arrays[f"p/{task.name}"])[None]
         l = losses(task, fit, x, y)[0].numpy()
-        out = dict(loss=float(l[0]), normalized=float(l[0] / fit.reference), **errors(task, fit, x[0, :1], outcome))
+        out = dict(loss=float(l[0]), normalized=float(l[0] / fit.reference), **errors(task, fit, x[0, :1], outcome), **agreement(task, fit, arrays, outcome))
         if gains:
             valid, edge = arrays["valid"].astype(bool), arrays["edge"].astype(bool)
             out |= {f"loss_view{s}": float(l[1 + s]) if valid[s] else None for s in range(MASKS)}
             asks = arrays.get(f"ask/{task.name}", np.array([0.0]))
+            out |= {"age/looks": float(arrays["age"][0]), "age/seconds": float(arrays["age"][1])} if "age" in arrays else {}
+            out |= tempering(task, fit, x[0], y, arrays)
             for g, h in enumerate(asks):
+                belief = divergence(task, fit, x[0][AFTER], x[0][BEFORE], float(h) or None, 60.0).numpy() / (fit.reference if h == 0 else fit.horizon_reference.get(float(h), math.nan))
                 r = l[1:] / fit.reference if h == 0 else losses(task, fit, x, y, float(h))[0].numpy()[1:] / fit.horizon_reference.get(float(h), math.nan)
                 for e, (_, before, after) in enumerate(EDGES):
                     v = r[before] - r[after] if edge[e] else math.nan
                     if math.isfinite(v):
-                        out[f"gain/{h:g}/{e}"] = float(v)
-                        for name in ("gain", "logvar", "inform", "transfer"):
+                        out[f"gain/{h:g}/{e}"], out[f"belief/{h:g}/{e}"] = float(v), float(belief[e])
+                        for name in (*PREDICTED, "constant"):
                             u = arrays.get(f"u/{task.name}/{name}")
                             if u is not None:
                                 out[f"{name}_hat/{h:g}/{e}"] = float(u[g, e])
@@ -201,6 +214,35 @@ def errors(task, fit, p, o):
     return {}
 
 
+def tempering(task, fit, p, y, arrays):
+    """{"temper/<m>": cell score as forecast minus the one with source m damped (or strengthened) by the exponent that the teachers asked for}. Positive: it helps."""
+    valid = arrays["valid"].astype(bool)
+    if f"alpha/{task.name}" not in arrays or not valid.any():
+        return {}
+    whole, out = int(whole_view(valid[None])[0]), {}
+    for m, a in enumerate(arrays[f"alpha/{task.name}"]):
+        if whole >> m & 1:
+            v = tempered(task, fit, p[1 + (whole & ~(1 << m))][None], p[1 + whole][None], y, (1.0, float(a)))[0]
+            out[f"temper/{m}"] = float(v[0] - v[1])
+    return out
+
+
+def agreement(task, fit, arrays, o):
+    """The same endpoint read from the wear forecast. loss_from_wear: log score of a grade by the wear law over the published limits of the grades.
+    threshold_gap: |P(crossed already) - P(wear > limit)|. Diagnostics only; a grade that repeats the wear reading is no second outcome."""
+    name = f"wear.{task.dataset}"
+    if not task.limits or f"p/{name}" not in arrays:
+        return {}
+    f, (m, raw) = _fit(arrays, name), arrays[f"p/{name}"][0].tolist()
+    s, x = scores.student_scale(torch.tensor(raw)), [-math.inf, *((v - f.mean) / f.sd for v in task.limits), math.inf]
+    if task.head == "ordinal":
+        p = scores.student_between(m, s, x[int(o.value)], x[int(o.value) + 1])
+        return dict(loss_from_wear=-math.log(p) if p > 0 else None)
+    if fit.landmarks_free:
+        return {}
+    return dict(threshold_gap=abs(float(torch.sigmoid(torch.tensor(arrays[f"p/{task.name}"][0, 0]))) - scores.student_between(m, s, x[1], x[2])))
+
+
 def protocol_of(task, gains=True):
     if task.head == "onset":
         raise ValueError("an onset is scored once per episode: use onset_scores")
@@ -213,25 +255,49 @@ def score_task(seal, store, task, gains=True):
 
 # onset
 
+def bracket(outcome):
+    """(lower, upper) of an onset outcome in seconds from its look, upper = inf if it was never seen. None without a verified state."""
+    if outcome is None or outcome.status not in ("interval", "right_censored"):
+        return None
+    return float(outcome.lower), math.inf if outcome.status == "right_censored" else float(outcome.upper)
+
+
+def episodes(seconds, brackets):
+    """Episodes of one asset. seconds [n] of its looks; brackets: `bracket` of every look, None where the state is not verified normal.
+
+    An episode starts at a look that is verified free of it. All looks of an episode name the same bracket on the clock of the asset; another bracket
+    means that the asset was verified normal again, so a new episode starts there. -> [dict(start, end, lower, upper)], looks start <= i < end
+    """
+    out = []
+    for i, (t, b) in enumerate(zip(seconds, brackets)):
+        if b is None:
+            continue
+        same = out and abs(out[-1]["lower"] - t - b[0]) < 0.01 and (math.isinf(b[1]) and math.isinf(out[-1]["upper"]) or abs(out[-1]["upper"] - t - b[1]) < 0.01)
+        if not same:
+            if out:
+                out[-1]["end"] = i
+            out.append(dict(start=i, end=len(seconds), lower=t + b[0], upper=t + b[1]))
+    return out
+
+
 def onset_scores(sealed, outcomes, task, dataset_seconds=1.0):
-    """{asset: negative log score of the episode}. outcomes {query ID: Outcome} of the store, opened after the seal."""
-    by = defaultdict(list)
+    """{asset: negative log score, every episode once, mean over its episodes}. outcomes {query ID: Outcome} of the store, opened after the seal."""
+    by, out = defaultdict(list), {}
     for p in sealed.predictions:
         by[p["asset"]].append(p)
-    out = {}
     for a, ps in by.items():
         ps.sort(key=lambda p: p["exposure"])
-        first = next((p for p in ps if p["query_id"] in outcomes), None)
-        if first is None:
-            continue
-        ps = ps[ps.index(first):]
-        t = torch.tensor([p["exposure"] * dataset_seconds for p in ps], dtype=torch.float64)
-        z = torch.tensor([sealed.arrays(p)[f"p/{task.name}"][0, 0] for p in ps[:-1]], dtype=torch.float64)
-        A, o = scores.onset_log_survival(z, t.diff()), outcomes[first["query_id"]]
-        if o.status == "right_censored":
-            out[a] = float(scores.onset_nll(A, "right", int((t <= t[0] + o.lower + 1e-6).sum()) - 1))
-        else:
-            out[a] = float(scores.onset_nll(A, "interval", int((t <= t[0] + o.lower + 1e-6).sum()) - 1, int((t < t[0] + o.upper - 1e-6).sum())))
+        times, found = [p["exposure"] * dataset_seconds for p in ps], []
+        for e in episodes(times, [bracket(outcomes.get(p["query_id"])) for p in ps]):
+            t = torch.tensor(times[e["start"]:e["end"]], dtype=torch.float64)
+            if len(t) < 2:  # one look has nothing after it that could be foretold
+                continue
+            z = torch.tensor([sealed.arrays(p)[f"p/{task.name}"][0, 0] for p in ps[e["start"]:e["end"] - 1]], dtype=torch.float64)
+            A = scores.onset_log_survival(z, t.diff())
+            lower, upper = int((t <= e["lower"] + 1e-6).sum()) - 1, int((t < e["upper"] - 1e-6).sum())
+            found.append(float(scores.onset_nll(A, "interval", lower, upper) if upper < len(t) else scores.onset_nll(A, "right", lower)))
+        if found:
+            out[a] = float(np.mean(found))
     return out
 
 
@@ -255,7 +321,7 @@ def threshold_for(cases, budget=0.1):
     cases: [(times in seconds, values, onset or None)]
     """
     hours = sum((min(t[-1], o[0]) if o else t[-1]) / 3600 for t, _, o in cases)  # only time before the onset can give a false alarm
-    levels, curve = sorted({float(v) for _, x, _ in cases for v in x}) + [math.inf], []
+    levels, curve = sorted({float(v) for _, x, _ in cases for v in x if math.isfinite(v)}) + [math.inf], []
     for c in levels:
         r = [alarms(t, x, c, o) for t, x, o in cases]
         with_onset = [v for v, (_, _, o) in zip(r, cases) if o]
@@ -276,14 +342,34 @@ def utility_rows(scored):
                 _, h, e = k.split("/")
                 m, before, _ = EDGES[int(e)]
                 out.append(dict(asset=r["asset"], query=r["query_id"], seed=r["seed"], horizon=float(h), edge=int(e), source=m, before=before, realized=x,
-                                **{n: v.get(f"{n}_hat/{h}/{e}") for n in ("gain", "logvar", "inform", "transfer")}))
+                                belief=v.get(f"belief/{h}/{e}"), looks=v.get("age/looks"), age=v.get("age/seconds"),
+                                **{n: v.get(f"{n}_hat/{h}/{e}") for n in (*PREDICTED, "constant")}))
     return out
 
 
-def utility_quality(rows, reference=None):
+def face_rows(scored):
+    """[{asset, query, horizon, face, realized, predicted, third, third_hat, order_gap}]: interactions of two sources, what is left for three, and how much
+    the predicted gains of a pair depend on the order in which the two are added (0 for any network that predicts one value per view)"""
+    from .gains import third_order
+    out, edge = [], {e: i for i, e in enumerate(EDGES)}
+    for r in scored["rows"]:
+        v = r["scores"] or {}
+        for h in sorted({k.split("/")[1] for k in v if k.startswith("pair/")}):
+            get = lambda name, n: torch.tensor([math.nan if v.get(f"{name}/{h}/{i}") is None else v[f"{name}/{h}/{i}"] for i in range(n)], dtype=torch.float64)
+            i, j, g = get("pair", len(FACES)), get("pair_hat", len(FACES)), get("gain_hat", len(EDGES))
+            for f, (m, n, s, sm, sn, smn) in enumerate(FACES):
+                if math.isfinite(i[f]):
+                    gap = float(g[edge[m, s, sm]] + g[edge[n, sm, smn]] - g[edge[n, s, sn]] - g[edge[m, sn, smn]])
+                    out.append(dict(asset=r["asset"], query=r["query_id"], seed=r["seed"], horizon=float(h), face=f, realized=float(i[f]), predicted=float(j[f]), order_gap=gap,
+                                    third=float(third_order(i)) if f == 0 else math.nan, third_hat=float(third_order(j)) if f == 0 else math.nan))
+    return out
+
+
+def utility_quality(rows):
     """How well predicted gains describe realized ones on unseen assets, each asset with the same weight.
 
-    explained: 1 - squared error over that of `reference` (constant: the mean gain on the training assets; default 0). rank: Spearman within asset.
+    explained: 1 - squared error over that of the constant guess (`constant`: mean gain of the same source on the training assets; 0 where a model has
+    none). rank: Spearman within asset.
     slope: regression of realized on predicted. z2: squared error over the predicted variance, 1 if calibrated. regret: how often a negative
     prediction went with a positive gain, weighted by the gain lost.
     """
@@ -297,7 +383,7 @@ def utility_quality(rows, reference=None):
     out = {}
     for a, v in by.items():
         g, u, s = (np.array([r[k] if r[k] is not None else np.nan for r in v], float) for k in ("realized", "gain", "logvar"))
-        ref = 0.0 if reference is None else reference
+        ref = np.array([r.get("constant") or 0.0 for r in v], float)
         rho = spearmanr(g, u).statistic if len(g) > 2 and g.std() > 0 and u.std() > 0 else math.nan
         out[a] = dict(edges=len(g), mse=float(((g - u) ** 2).mean()), mse_reference=float(((g - ref) ** 2).mean()), rank=float(rho), z2=float(((g - u) ** 2 / np.exp(s)).mean()),
                       sign=float((np.sign(g) == np.sign(u)).mean()), regret=float(np.where((u < 0) & (g > 0), g, 0).mean()), mean_realized=float(g.mean()), mean_predicted=float(u.mean()))

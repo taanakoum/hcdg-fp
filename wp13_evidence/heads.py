@@ -150,27 +150,3 @@ def divergence(task, fit, plus, minus, horizon=None, span=None):
         two = lambda v: torch.stack([v, torch.log(-torch.expm1(v))], -1)
         return scores.discrete_kl(two(s(plus)), two(s(minus)))
     return scores.binary_kl(plus, minus).mean(-1)
-
-
-def episode_loss(p, target, exposure, assets):
-    """Onset likelihood once per episode, over the looks of the batch. p [Q, D] of the onset task; exposure [Q] seconds.
-
-    A constant intensity between two looks makes any subset of looks a valid monitoring grid; a bracket that ends between them is widened to
-    the next look. Returns {asset: loss}.
-    """
-    out = {}
-    for a in dict.fromkeys(assets):
-        i = [j for j, b in enumerate(assets) if b == a and int(target.code[j]) != NONE]
-        i.sort(key=lambda j: float(exposure[j]))
-        if len(i) < 2:
-            continue
-        t, first = exposure[i].double(), i[0]
-        A = scores.onset_log_survival(p[i[:-1], 0], t.diff())
-        lower, upper = t[0] + target.lower[first], t[0] + target.upper[first]
-        if int(target.code[first]) == CENSORED:
-            out[a] = scores.onset_nll(A, "right", int((t <= lower + 1e-6).sum()) - 1)
-        else:
-            lo, hi = int((t <= lower + 1e-6).sum()) - 1, int((t < upper - 1e-6).sum())
-            # looks after the onset are not in the batch: what is known is that it had not begun at the last one
-            out[a] = scores.onset_nll(A, "interval", lo, hi) if hi < len(t) else scores.onset_nll(A, "right", lo)
-    return out

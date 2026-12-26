@@ -69,9 +69,25 @@ class World:
         return Backbone(self.dims(), m["dim"], m["heads"], m["layers"], m["expansion"], m["slots"], m["dropout"], native, m["checkpointing"], m["inputs"])
 
 
-def scopes(config, assets):
-    """The splits of a campaign. Folds hold out one part of every data set at a time, so that every asset is forecast once by models that never saw it."""
+def group_of(world, by):
+    """{asset: name of the group that a split keeps together}. device: camera, machine or rig; setting: equal published settings; dataset. Groups that are the
+    only one of their data set cannot be held out alone and are left out."""
+    named = dict(device=lambda c, a: c.device.get(a), dataset=lambda c, a: c.dataset, setting=lambda c, a: json.dumps(c.context.get(a, {}), sort_keys=True))[by]
+    out = {a: None if (g := named(c, a)) is None else g if by == "dataset" else f"{c.dataset}: {g}" for c in world.cohorts.values() for a in c.assets}
+    several = {d for d in world.cohorts if len({g for a, g in out.items() if a.dataset == d}) > 1}
+    return {a: g for a, g in out.items() if g is not None and (by == "dataset" or a.dataset in several)}
+
+
+def scopes(config, assets, groups=None):
+    """The splits of a campaign. Folds hold out one part of every data set at a time, so that every asset is forecast once by models that never saw it.
+    groups: `group_of`, then every fold holds out one whole group."""
     by, s = {}, config.split
+    if s["by"] != "asset":
+        names = sorted(set(groups.values()))
+        if len(names) < 2:
+            raise common.contracts.Unsupported("no_second_group", f"nothing to hold out by {s['by']}")
+        return [common.splits.FitScope(s["role"], tuple(a for a in assets if groups.get(a) != g), tuple(a for a in assets if groups.get(a) == g), (), f)
+                for f, g in enumerate(names) if s["only"] is None or f in s["only"]]
     for a in assets:
         by.setdefault(a.dataset, []).append(a)
     if s["folds"] is None:
@@ -115,7 +131,7 @@ def plan(config, world, code):
         out.append(row)
         return row
     seals = []
-    for scope in scopes(config, world.assets):
+    for scope in scopes(config, world.assets, None if config.split["by"] == "asset" else group_of(world, config.split["by"])):
         for seed in config.seeds:
             pre = [] if not config.pretrain["epochs"] else [add("pretrain", scope, seed)]
             for c in config.pretrain["controls"]:
@@ -168,7 +184,7 @@ class Job:
         return study.Study(self.world.cohorts, scope, self.world.readers, c.tasks, v, fitted, c.data["derived"])
 
     def write(self, name, value):
-        common.manifests.write_atomic(self.folder / name, json.dumps(train._plain(value), indent=1, allow_nan=False, default=float) + "\n")
+        common.write(self.folder / name, json.dumps(train._plain(value), indent=1, allow_nan=False, default=float) + "\n")
 
     # fits
 
@@ -195,7 +211,7 @@ class Job:
         if result is None:
             return None
         blobs = {"backbone.pt": train.dump(_cpu(net.backbone.state_dict())), "pretext.pt": train.dump(_cpu(net.state_dict()))}
-        d = common.artifacts.save_checkpoint(self.folder / "checkpoint", blobs, self.about(scope=s.scope.digest, train_scope=s.train_scope.digest, schema=common.contracts.SCHEMA_VERSION,
+        d = common.checkpoint(self.folder / "checkpoint", blobs, self.about(scope=s.scope.digest, train_scope=s.train_scope.digest, schema=common.contracts.SCHEMA_VERSION,
                                              scales=train._plain(s.fitted.record())))
         self.write("history.json", dict(result=dataclasses.asdict(result), support=support))
         return dict(checkpoint=d, epoch=result.epoch, validation=result.best)
@@ -256,6 +272,7 @@ class Job:
             decoder.append((model.queries, "new"))
         if supervised:
             t = self.table(model, s)
+            self.write("means.json", {d: np.where(np.isfinite(v), v, 0.0).tolist() for d, v in t.means().items()})
             r, support = self._stage("gain", lambda folder: train.gain(model, s, t, c.schedule("gain"), seed, c.teacher["replays"], folder, self.device, **c.batch, squared=own.get("squared", False),
                                                                        stop_after=self.stop_after, about=dict(arm=self.row.candidate)), model, work)
             if r is None:
@@ -290,7 +307,7 @@ class Job:
         c, done = self.config, work / "routing.json"
         if not done.exists():
             found = train.select_routing(model, s, c.schedule("refine", c.routing["epochs"]), self.row.seed, trained, c.routing["betas"], c.routing["taus"], self.device, mix=c.mix, **c.batch)
-            common.manifests.write_atomic(done, json.dumps(train._plain(found)) + "\n")
+            common.write(done, json.dumps(train._plain(found)) + "\n")
         found = json.loads(done.read_text(encoding="utf-8"))
         model.config = dataclasses.replace(model.config, beta=found["beta"], tau=found["tau"])
         return found
@@ -299,6 +316,16 @@ class Job:
         """What the job of an arm accepted from the calibration: the deployed student, its ablations and its explanations all use the same numbers"""
         p = self.folder / "calibration.json"
         return json.loads(p.read_text(encoding="utf-8"))["numbers"] if p.exists() else None
+
+    def means(self):
+        """Mean gains of the training assets, for an arm that was fitted to gains"""
+        p = self.folder / "means.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    def alphas(self):
+        """{task: {source: a}} from the calibration job of this arm"""
+        found = self.needs("calibrate")
+        return {t: {m: v["alpha"] for m, v in s.items()} for t, s in json.loads((found[0] / "calibration.json").read_text(encoding="utf-8"))["tempering"].items()} if found else None
 
     def _stage(self, name, fit, model, work):
         """One part of a job with several. A finished part leaves its weights, so a resumed job does not repeat it."""
@@ -336,10 +363,11 @@ class Job:
                 predictions += controls.predictions(law, s, a, self.scope, common.contracts.digest([name, self.scope.digest]), c.digest)
         else:
             model, scales, _, digest = train.load_model(self.needs("gain")[0] / "checkpoint", dict(scope=self.scope.digest), self.device)
-            s, fix = self.study(fitted=scales), Job(c, self.rows.values(), self.rows[self.needs("gain")[0].name], self.world, self.device).correction()
+            s, arm = self.study(fitted=scales), Job(c, self.rows.values(), self.rows[self.needs("gain")[0].name], self.world, self.device)
             for a in self.scope.predict:
                 i, variants = history.tested(self.world.cohorts[a.dataset], a, self.row.scenario)
-                f = evaluate.Frozen(model, s, self.scope, self.row.seed, digest, c.digest, a, (self.row.scenario, i, variants, {}), self.device, calibration=fix)
+                f = evaluate.Frozen(model, s, self.scope, self.row.seed, digest, c.digest, a, (self.row.scenario, i, variants, {}), self.device, calibration=arm.correction(), constant=arm.means(), alphas=arm.alphas(),
+                                    streaming=history.streams(self.row.scenario))
                 start = time.perf_counter()
                 predictions += evaluate.forecast_asset(f, self.row.scenario)
                 seconds.append((time.perf_counter() - start) / max(len(f.timeline.queries), 1))
@@ -368,7 +396,7 @@ class Job:
                 raise common.contracts.ContractError([f"{path} is not the forecast that was sealed"])
             row = self.rows[path.name]
             for name, result in score_seal(self.world, sealed, path / "seal", to_scope(row.scope)).items():
-                common.manifests.write_atomic(self.folder / "scores" / row.run_id / f"{name}.json", json.dumps(dict(result, arm=row.candidate, seed=row.seed, scenario=row.scenario, fold=row.scope["fold"], task=name)))
+                common.write(self.folder / "scores" / row.run_id / f"{name}.json", json.dumps(dict(result, arm=row.candidate, seed=row.seed, scenario=row.scenario, fold=row.scope["fold"], task=name)))
                 n += 1
         return dict(tables=n)
 
@@ -379,17 +407,17 @@ class Job:
             return have
         start = time.time()
         machine = dict(device=self.device, gpu=torch.cuda.get_device_name() if self.device.startswith("cuda") else None, threads=torch.get_num_threads())
-        common.manifests.set_status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, **machine)
+        common.status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, **machine)
         try:
             out = getattr(self, f"run_{self.row.stage}")()
         except BaseException as e:
-            common.manifests.set_status(self.folder, "FAILED", run_id=self.row.run_id, stage=self.row.stage, reason=f"{type(e).__name__}: {e}", **machine)
+            common.status(self.folder, "FAILED", run_id=self.row.run_id, stage=self.row.stage, reason=f"{type(e).__name__}: {e}", **machine)
             raise
         if out is None:
-            common.manifests.set_status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, note="stopped after the wanted number of epochs; run it again to go on", **machine)
+            common.status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, note="stopped after the wanted number of epochs; run it again to go on", **machine)
             return common.manifests.get_status(self.folder)
         peak = torch.cuda.max_memory_allocated() if self.device.startswith("cuda") else None
-        common.manifests.set_status(self.folder, "SUCCEEDED", run_id=self.row.run_id, stage=self.row.stage, seconds=time.time() - start, peak_bytes=peak, versions=common.manifests.versions(), result=out, **machine)
+        common.status(self.folder, "SUCCEEDED", run_id=self.row.run_id, stage=self.row.stage, seconds=time.time() - start, peak_bytes=peak, versions=common.manifests.versions(), result=out, **machine)
         return common.manifests.get_status(self.folder)
 
 

@@ -30,11 +30,12 @@ def clock_features(value, known):
 
 
 class Clocks(nn.Module):
-    """Three clocks -> width. The exposure clock has its own map for every unit, because a megasample is not a second."""
+    """Three clocks -> width. The exposure clock has its own map for every unit, because a megasample is not a second. The maps start at zero, so a unit
+    that no training asset had adds nothing."""
 
     def __init__(self, dim):
         super().__init__()
-        self.exposure = nn.Parameter(torch.randn(len(UNITS), CLOCK, dim) * dim ** -0.5)
+        self.exposure = nn.Parameter(torch.zeros(len(UNITS), CLOCK, dim))
         self.rest = nn.Linear(2 * CLOCK, dim)
 
     def forward(self, value, known, unit):

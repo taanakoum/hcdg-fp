@@ -19,9 +19,11 @@ FAMILY = dict(status="detection", onset="detection", wear="condition", grade="co
 
 def replay_of(cohort, asset, seed, number, mix=None):
     """Scenario `number` of an asset: 0 is what really happened, others are drawn from the training mix. The same numbers give the same replay
-    in every process, so a teacher and a student see the same one."""
+    in every process, so a teacher and a student see the same one. Negative numbers: silent stretches, for the utility of older observations."""
     if number == 0:
         return "natural", common.replay.Intervention(), {}, {}
+    if number < 0:
+        return history.aged(cohort, asset, common.manifests.stream(seed, what="aged replay", asset=asset.key, number=-number))
     return history.draw(cohort, asset, common.manifests.stream(seed, what="replay", asset=asset.key, number=number), mix)
 
 
@@ -61,7 +63,7 @@ class Study:
         return history.Timeline(self.cohorts[asset.dataset], asset, replay[1], self.derived, replay[2])
 
     def reveals(self, asset, numbers=None, replay=None, streaming=False):
-        t = self.timeline(asset, replay)
+        t, streaming = self.timeline(asset, replay), streaming or bool(replay and replay[3].get("streaming"))
         return [views.reveal(t, int(k), streaming) for k in (range(len(t.queries)) if numbers is None else numbers)]
 
     def pack(self, reveals, **more):

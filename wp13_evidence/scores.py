@@ -67,10 +67,6 @@ def ordinal_log_probs(z, b):
     return torch.cat([first, mid, last], -1)
 
 
-def ordinal_nll(z, b, y):
-    return -ordinal_log_probs(z, b).gather(-1, y[..., None]).squeeze(-1)
-
-
 # wear
 
 def student_scale(raw):
@@ -89,9 +85,10 @@ def student_quantile(m, s, level):
     return m.double() + s.double() * float(student.ppf(level, NU))
 
 
-def student_cdf(m, s, x):
-    r = ((x - m.double()) / s.double()).detach().cpu().numpy()
-    return torch.as_tensor(student.cdf(r, NU))
+def student_between(m, s, low, high):
+    """P(low < y <= high), from the side of the center on which the interval lies, so that far tails keep their digits"""
+    a, b = ((float(v) - float(m)) / float(s) for v in (low, high))
+    return float(student.sf(a, NU) - student.sf(b, NU)) if a > 0 else float(student.cdf(b, NU) - student.cdf(a, NU))
 
 
 # onset over monitored intervals

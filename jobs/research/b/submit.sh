@@ -19,4 +19,7 @@ for s in pretrain train teacher calibrate gain predict; do
     size=$(( n < 16 ? 1 : 4 ))   # at most four A100 per user
     run "$s" "sbatch --parsable --job-name=p14-b-$s --array=0-$((size - 1))" "jobs/research/b/stage.sbatch $CONFIG $LIST $s $size"
 done
+n=$(count train)
+size=$(( n < 4 ? 1 : 4 ))
+run transfer "sbatch --parsable --job-name=p14-b-transfer --array=0-$((size - 1))" "jobs/research/b/stage.sbatch $CONFIG $LIST transfer $size"
 run finish "sbatch --parsable" "jobs/research/b/finish.sbatch $CONFIG $LIST"

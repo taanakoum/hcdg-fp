@@ -11,7 +11,7 @@ split: {role: development, held: 4, validation: 2}
 rates: {new: 2.0e-3, adapter: 2.0e-3, native: 1.0e-5}
 pretrain: {epochs: 12, patience: 4}
 plain: {epochs: 30, patience: 6, tune: full}
-teacher: {held: 1, groups: 4, replays: [0, 1]}
+teacher: {held: 1, groups: 4, replays: [0, 1, -1]}
 gain: {epochs: 25, patience: 6}
 routing: {betas: [0, 1, 2], taus: [0.25, 1], epochs: 2}
 refine: {epochs: 10, patience: 4}

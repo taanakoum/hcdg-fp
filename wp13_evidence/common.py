@@ -1,6 +1,7 @@
 """The shared foundation, loaded at the first use. A missing or older foundation is an error, never replaced by a stand-in."""
 
 import importlib
+import time
 
 SCHEMA = "p14-common/1."
 PARTS = ("contracts", "replay", "lineage", "splits", "labels", "manifests", "artifacts", "metrics", "adapters", "api")
@@ -20,11 +21,39 @@ def _part(name):
     return importlib.import_module(f"p14_common.{name}")
 
 
+def patient(write, *args, **more):
+    """On Windows another program (a scanner, an indexer) can hold a file for a moment, and the system then refuses to replace it. The writers of the
+    foundation leave everything or nothing, so trying again is safe. Any other refusal is raised at once."""
+    for i in range(8):
+        try:
+            return write(*args, **more)
+        except PermissionError as e:
+            if getattr(e, "winerror", None) not in (5, 32) or i == 7:
+                raise
+            time.sleep(0.05 * 2 ** i)
+
+
+def write(path, text):
+    return patient(_part("manifests").write_atomic, path, text)
+
+
+def status(folder, state, **about):
+    return patient(_part("manifests").set_status, folder, state, **about)
+
+
+def checkpoint(path, blobs, about):
+    return patient(_part("artifacts").save_checkpoint, path, blobs, about)
+
+
+def seal(*args, **more):
+    return patient(_part("api").seal, *args, **more)
+
+
 def __getattr__(name):
     """`common.contracts`, `common.replay`, ... and the six calls of the contract."""
     if name in PARTS:
         return _part(name)
-    if name in ("visible_prefix", "encode_visible", "training_targets", "predict", "seal", "score"):
+    if name in ("visible_prefix", "encode_visible", "training_targets", "predict", "score"):
         return getattr(_part("api"), name)
     if name == "queries":
         return _part("replay").queries

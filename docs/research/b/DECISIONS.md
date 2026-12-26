@@ -47,3 +47,12 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
   effect; a test now shows that it changes the numbers, and by how little.
 - **B-025.** The CPU pilot reads clauses as hashed words, uses one hiding pattern and no damaged copies, because the laptop is shared: with seven other compute processes the native tokens of all data sets would take
   many hours. The registered campaign takes them all, on a GPU.
+- **B-026 (26 Dec 2026).** A search for functions that no stage calls found parts that were written and never run: the normal-only surprise control, the alarm threshold, the deletion test, the three-way contrast and single
+  older recordings. They are now connected: stage `detect`, tables `interactions.csv`, `conflicts.csv`, `regimes.csv`, `ages.csv`, `deletions.csv`. Functions without a use were deleted.
+- **B-027.** An onset bracket can hold looks that nobody could judge. They are no monitoring times: the look before the bracket is followed by the first one after it. A second bracket on the same asset means a verified reset and
+  starts a new episode; every episode counts once.
+- **B-028.** The first of several regions is large by chance alone. It is therefore compared with the expected largest of as many random deletions, not with their mean.
+- **B-029.** Utility of older observations: teachers and students also see replays with silent stretches (`replays: -1`), in which a query reads the latest release that still arrived. Scenario `silent_<n>` tests it by age.
+- **B-030.** `transfer.tuned` compares seven ways to use 0 to 8 target assets, `local` and `random` without any source knowledge. Every draw judges on another part of the target assets; within a draw all budgets and ways
+  see the same ones. A clock whose unit the checkpoint never saw counts as unknown. Splits can hold out a device, a setting or a whole data set.
+- **B-031.** Windows refused to replace a status file that another program held for a moment, and a campaign stopped. Writes are tried again for a few seconds on exactly these two system errors; the foundation is unchanged.
