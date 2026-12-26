@@ -170,10 +170,10 @@ def pairs(batch, study, hardest=32):
     return Pairs(a[some].to(d), b[some].to(d), near[b[some]].to(d), dict(pairs=int(some.sum()), skipped=int((~some).sum())))
 
 
-def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval", "next"), shuffled=False, sources=None, device="cpu", assets=4, queries=8, stop_after=None):
+def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval", "next"), shuffled=False, sources=None, device="cpu", assets=4, queries=8, stop_after=None, patterns=4):
     """Pretrain on every training asset of the study, without a label. Returns (Pretext, optim.Result, support).
 
-    shuffled: control whose pairs are permuted. sources: only these source groups are read (single-source control).
+    patterns: how many of the prepared hiding patterns per recording are used. shuffled: control whose pairs are permuted. sources: only these source groups are read (single-source control).
     """
     from . import common, optim
     from .study import Sampler, Tally
@@ -186,7 +186,7 @@ def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval"
         reveals = [study.reveals(a, [max(q)])[0] for a, q in draws]
         if sources is not None:
             reveals = [only(r, sources) for r in reveals]
-        variant = f"hide{1 + int(rng.integers(4))}"
+        variant = f"hide{1 + int(rng.integers(patterns))}"
         clean, hidden = study.pack(reveals).to(device), study.pack(reveals, variant_of=lambda e: variant).to(device)
         if not clean.event_ids[0]:  # nothing has arrived for any of these assets
             return None
@@ -220,7 +220,7 @@ def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval"
     parameters = optim.groups([(m, "new") for m in (net.backbone, net.decode, net.out, net.next, net.which, net.project)] + [(net, "new")], dict(schedule.rates))
     # queries, router and heads are not here: a backbone checkpoint knows no task
     result = optim.loop(net, parameters, step, validate, schedule, sampler.steps, seed, "pretrain", folder, after=net.average, trained=[m for m in net.children() if m is not net.teacher],
-                        about=dict(scope=study.train_scope.digest, terms=list(terms), shuffled=shuffled, sources=sources), stop_after=stop_after)
+                        about=dict(scope=study.train_scope.digest, terms=list(terms), shuffled=shuffled, sources=sources, patterns=patterns), stop_after=stop_after)
     return net, result, tally.record()
 
 

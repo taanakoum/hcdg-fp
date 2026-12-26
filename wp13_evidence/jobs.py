@@ -183,7 +183,7 @@ class Job:
             backbone = self.world.backbone(seed)
         terms = (control,) if control in ("mask", "next", "retrieval") else tuple(c.pretrain["terms"])
         sources = (int(control[6:]),) if control.startswith("source") else None
-        return s, *pretrain.fit(s, backbone, c.schedule("pretrain"), seed, folder, terms, control == "shuffled", sources, self.device, c.batch["assets"], c.batch["queries"], self.stop_after)
+        return s, *pretrain.fit(s, backbone, c.schedule("pretrain"), seed, folder, terms, control == "shuffled", sources, self.device, c.batch["assets"], c.batch["queries"], self.stop_after, c.pretrain["patterns"])
 
     def plain(self, s, state, seed, folder=None):
         c = self.config

@@ -194,7 +194,7 @@ class Mantis(nn.Module):
         if hidden is not None:
             h = np.repeat(hidden, x.shape[2] // Mantis.GROUPS, axis=1)[:, None, :]
             mean = (x * ~h).sum(2, keepdims=True) / np.maximum((~h).sum(2, keepdims=True), 1)
-            x = np.where(h, mean, x)
+            x = np.where(h, mean, x).astype(np.float32)
         return x
 
     @staticmethod
@@ -440,6 +440,11 @@ class TokenCache:
 
 
 # trainable parts
+
+def full(x):
+    """Out of mixed precision: half precision becomes float32, everything else stays"""
+    return x.float() if x.dtype in (torch.bfloat16, torch.float16) else x
+
 
 class Block(nn.Module):
     """Pre-LN transformer block, or cross-attention when `memory` is given. mask: True where attention is allowed [.., Q, K]."""

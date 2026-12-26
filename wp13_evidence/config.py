@@ -41,7 +41,7 @@ DEFAULT = dict(
     tasks=None,
     batch=dict(assets=4, queries=8),
     mix=dict(SCENARIOS),
-    pretrain=dict(epochs=100, patience=8, steps=None, fixed=None, terms=["mask", "retrieval", "next"], controls=[]),
+    pretrain=dict(epochs=100, patience=8, steps=None, fixed=None, terms=["mask", "retrieval", "next"], patterns=4, controls=[]),
     plain=dict(epochs=40, patience=8, steps=None, fixed=None, tune="frozen"),
     teacher=dict(held=1, groups=None, replays=[0, 1, 2], epochs=None, seeds=1),
     gain=dict(epochs=30, patience=8, steps=None, fixed=None),
@@ -94,6 +94,10 @@ class Config:
         problems += [f"unknown arm {a}" for a in raw["arms"] if a not in ARMS] + [f"unknown control {a}" for a in raw["controls"] if a not in CONTROLS]
         problems += [f"comparison {c} needs two arms" for c in raw["comparisons"] if len(c) != 2]
         problems += [f"unknown scenario {v}" for v in raw["scenarios"] if not TESTED.fullmatch(v)]
+        if not 1 <= raw["pretrain"]["patterns"] <= 4:
+            problems.append("pretrain.patterns is 1 to 4")
+        if raw["amp"] not in ("off", "bf16"):
+            problems.append("amp is off or bf16")
         s = raw["split"]
         if s["folds"] is None and s["role"] == "outer":
             problems.append("an outer split needs folds")
@@ -109,6 +113,13 @@ class Config:
         if name.startswith("_") or name not in self.__dict__.get("values", {}):
             raise AttributeError(name)
         return self.values[name]
+
+    def variants(self, kind):
+        """Versions of a recording that this campaign can read: as it is, with hidden parts for pretraining, and damaged ones where a scenario uses them"""
+        hidden = [f"hide{i + 1}" for i in range(self.values["pretrain"]["patterns"])] if self.values["pretrain"]["epochs"] else []
+        ways = dict(signal=("noise10", "noise20"), image=("blur1", "blur3"), text=())[kind]
+        always, named = self.values["mix"].get("corruption", 0) > 0, {s.split("_")[-1] for s in self.values["scenarios"] if s.startswith("corrupt")}
+        return ["clean", *hidden, *(v for v in ways if always or v in named)]
 
     def schedule(self, stage, epochs=None):
         v = self.values[stage]

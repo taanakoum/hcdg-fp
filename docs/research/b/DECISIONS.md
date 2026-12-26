@@ -43,3 +43,7 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
   The ablations and explanations of a student use the same accepted numbers as its sealed forecast; before, the ablation compared uncorrected with corrected forecasts.
 - **B-023.** A teacher may leave out a group of assets (`teacher.groups`), as the task file allows. The full campaign uses five groups and leaves out every pair of them: ten teachers per fit, and four teachers with
   different training populations for every asset, which gives the transfer variance.
+- **B-024 (26 Dec 2026).** Mixed precision (`amp: bf16`) covers the encoder, transformer and decoder. Heads and utility networks run in float32 and every loss in float64. The setting existed before without any
+  effect; a test now shows that it changes the numbers, and by how little.
+- **B-025.** The CPU pilot reads clauses as hashed words, uses one hiding pattern and no damaged copies, because the laptop is shared: with seven other compute processes the native tokens of all data sets would take
+  many hours. The registered campaign takes them all, on a GPU.

@@ -201,10 +201,11 @@ class Batch:
     def __len__(self):
         return len(self.query_ids)
 
-    def to(self, device):
+    def to(self, device, dtype=None):
+        """dtype: also changes the float32 numbers (float64 for precision checks); clocks and identities keep their type"""
         def move(x):
             if isinstance(x, torch.Tensor):
-                return x.to(device, non_blocking=True)
+                return x.to(device, dtype if dtype is not None and x.dtype == torch.float32 else x.dtype, non_blocking=True)
             if isinstance(x, Items):
                 return dataclasses.replace(x, **{f.name: move(getattr(x, f.name)) for f in dataclasses.fields(x) if isinstance(getattr(x, f.name), torch.Tensor)})
             if isinstance(x, dict):

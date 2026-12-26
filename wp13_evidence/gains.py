@@ -18,6 +18,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from .backbone import CLOCK, clock_features
+from .encoders import full
 from .registry import CONTEXT
 from .scores import normal_quasi_nll
 from .views import EDGES, FACES, MASKS, SOURCES, SUBSETS
@@ -84,6 +85,9 @@ class Evidence:
 
     def detach(self):
         return Evidence(**{k: v.detach() if isinstance(v, torch.Tensor) else v for k, v in vars(self).items()})
+
+    def full(self):
+        return Evidence(**{k: full(v) if isinstance(v, torch.Tensor) else v for k, v in vars(self).items()})
 
 
 def gather(batch, context, q, horizons, h):

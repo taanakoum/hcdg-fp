@@ -12,7 +12,7 @@ from torch import nn
 
 from . import registry
 from .backbone import TOKENS, Backbone
-from .encoders import MultiScale
+from .encoders import MultiScale, full
 from .gains import EvidenceField, GainNet, PairNet, QualityGate, gather, modifier
 from .heads import Heads
 from .queries import Queries, plan
@@ -160,9 +160,11 @@ class Model(nn.Module):
         return gather(batch, context, q[:, gain], horizons, self.summaries(batch, context, masks))
 
     def predict_utility(self, evidence):
-        out = self.gain(evidence)
-        if self.pair is not None:
-            out = dataclasses.replace(out, interaction=self.pair(evidence))
+        with torch.autocast(evidence.q.device.type, enabled=False):
+            evidence = evidence.full()
+            out = self.gain(evidence)
+            if self.pair is not None:
+                out = dataclasses.replace(out, interaction=self.pair(evidence))
         return out
 
     def forward(self, batch, masks=None, context=None, override=None, beta=None, local=None):
@@ -188,7 +190,7 @@ class Model(nn.Module):
             present = (bits * 2 ** torch.arange(SOURCES, device=batch.device)).sum(-1)
             view = torch.where(whole, present[:, None], masks)
             u = u.gather(1, view[..., None, None].expand(-1, -1, *u.shape[2:]))
-            utility = torch.einsum("ag,qsgm->qsam", w, u)
+            utility = torch.einsum("ag,qsgm->qsam", w.to(u.dtype), u)
         at = batch.f_event.clamp(min=0)
         if c.contextual:
             s = member.shape[1]
@@ -199,7 +201,9 @@ class Model(nn.Module):
         else:
             tokens, mask = context.local.tokens[at], context.local.mask[at] & there[..., None]
         x, mass = self.router(q, tokens, mask, batch.f_source, member, utility, beta, c.tau)
-        return Output(self.heads(p, x), mass, masks, context, q, predicted, utility, evidence)
+        with torch.autocast(x.device.type, enabled=False):
+            params = self.heads(p, full(x))
+        return Output(params, mass, masks, context, q, predicted, utility, evidence)
 
     def surviving(self, batch, masks):
         """Members of the views as [Q, S, F]"""

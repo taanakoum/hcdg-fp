@@ -26,7 +26,7 @@ def clock_features(value, known):
     p = v / torch.tensor(PERIODS, dtype=torch.float64, device=value.device)
     x = torch.cat([torch.log1p(v.clamp(min=0)), torch.zeros_like(v), torch.sin(p), torch.cos(p)], -1) * known[..., None]
     x[..., 1] = (~known).double()
-    return x.float()
+    return x.to(torch.get_default_dtype())
 
 
 class Clocks(nn.Module):
@@ -61,11 +61,11 @@ class LocalEncoder(nn.Module):
     def values(self, g):
         """Native tokens [I, P, d] of one group of items"""
         if not g.raw:
-            return g.values.float()
-        net = self.native[g.kind]
+            return g.values.to(self.view.weight.dtype)
+        net, x = self.native[g.kind], g.values.to(self.view.weight.dtype)
         if isinstance(net, MultiScale):
-            return net(g.values.float(), g.channels, g.rate, g.hidden | ~g.valid)  # a channel without a sensor must not look like a silent one
-        return net(g.values.float(), g.hidden) if g.kind == "image" else net(g.values.float())
+            return net(x, g.channels, g.rate, g.hidden | ~g.valid)  # a channel without a sensor must not look like a silent one
+        return net(x, g.hidden) if g.kind == "image" else net(x)
 
     def features(self, g):
         """Projected native tokens [I, P, dim]: the targets of masked prediction when this is the averaged teacher"""

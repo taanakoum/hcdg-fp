@@ -23,6 +23,7 @@ def parser():
     p.add_argument("--stage", required=True, choices=STAGES)
     p.add_argument("--manifest", help="list of jobs written by preflight")
     p.add_argument("--row", help="line of the list, counted from 0, or `all` for every line of the stage")
+    p.add_argument("--shard", help="with --row all: i/n takes every n-th job of the stage, starting at i (array jobs)")
     p.add_argument("--device", default="cpu", help="cpu, cuda or cuda:0")
     p.add_argument("--require-cuda", action="store_true", help="stop unless the job runs on a GPU")
     p.add_argument("--threads", type=int, default=2)
@@ -103,7 +104,7 @@ def simulate(config):
 
 
 def cache(config, device):
-    """Native tokens of the pretrained encoders, once clean and once for every hidden or damaged variant"""
+    """Native tokens of the pretrained encoders in every version that the campaign can read"""
     from . import encoders, jobs, registry
     world = jobs.World(config)
     if config.encoders["cache"] is None:
@@ -119,9 +120,7 @@ def cache(config, device):
                 if r.acquisition.view != "clock" and m == kind and r.event_id in c.payloads:
                     layouts.setdefault(encoders.layout_key(c.payloads[r.event_id], reader), []).append(r.event_id)
             for n, (key, ids) in enumerate(sorted(layouts.items(), key=lambda kv: str(kv[0]))):
-                for v in encoders.VARIANTS:
-                    if v in encoders.CORRUPTIONS and (kind == "text" or v.startswith("noise") != (kind == "signal")):
-                        continue
+                for v in config.variants(kind):
                     store.build(f"{reader.spec.name}-{d}-{n}-{v}", reader, [lambda e=e: c.payloads[e] for e in ids], v)
         reader._net = None  # one encoder in memory at a time
     print("cache complete")
@@ -160,6 +159,11 @@ def main(argv=None):
         if args.row is None:
             raise SystemExit("--row is needed: a number, or `all`")
         wanted = [i for i, r in enumerate(rows) if r.stage == args.stage] if args.row == "all" else [int(args.row)]
+        if args.shard:
+            part, whole = (int(v) for v in args.shard.split("/"))
+            if args.row != "all" or not 0 <= part < whole:
+                raise SystemExit("--shard i/n needs --row all and 0 <= i < n")
+            wanted = wanted[part::whole]
         if any(rows[i].stage != args.stage for i in wanted):
             raise SystemExit(f"row {args.row} is a {rows[wanted[0]].stage} job, not {args.stage}")
         for i in wanted:

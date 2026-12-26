@@ -1,10 +1,13 @@
 # PILOT on the real milling tools of Nonastreda, on a CPU: the registered network and tokens, one fold, one seed and few updates.
 # It shows that real recordings pass through every stage. It is too short and too small to compare arms, and no claim may cite it.
+# Differences from the registered campaign, to spare a shared laptop: hashed words instead of Qwen for the clauses, one hiding pattern, no damaged copies.
 name: b-pilot
 seeds: [17]
 data: {datasets: [nonastreda]}
+encoders: {text: words}
+mix: {natural: 0.5, deletion: 0.22, block: 0.17, delay: 0.11}
 split: {role: development, held: 2, validation: 1}
-pretrain: {epochs: 4, steps: 4}
+pretrain: {epochs: 4, steps: 4, patterns: 1}
 plain: {epochs: 8, steps: 6}
 teacher: {held: 2, groups: 3, replays: [0]}
 gain: {epochs: 6, steps: 6}

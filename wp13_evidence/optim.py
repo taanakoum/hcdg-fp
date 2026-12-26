@@ -77,6 +77,22 @@ def _atomic(state, path):
     part.replace(path)
 
 
+def mixed(losses, device, on):
+    """The losses of a step, computed under bf16 autocast if `on`. Backward passes stay outside, heads and utility networks leave it by themselves
+    (`encoders.full`), and every loss is reduced in float64."""
+    if on and device.type == "cuda" and not torch.cuda.is_bf16_supported():
+        raise RuntimeError("amp: bf16 was asked for and this GPU has no bf16")
+    losses = iter(losses)
+    while True:
+        # no cache of cast weights: one that was filled without gradients would silence them for the rest of the step
+        with torch.autocast(device.type, torch.bfloat16, enabled=on, cache_enabled=False):
+            try:
+                loss = next(losses)
+            except StopIteration:
+                return
+        yield loss
+
+
 def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, folder=None, about=None, after=None, trained=None, stop_after=None):
     """Train `net` and leave the weights of the best epoch in it (ties: the earlier one).
 
@@ -115,7 +131,7 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
             torch.manual_seed(common.manifests.stream_seed(seed, stage=stage, epoch=epoch, step=i))
             opt.zero_grad(set_to_none=True)
             value, any_ = 0.0, False
-            for loss in step(epoch, i, common.manifests.stream(seed, stage=stage, epoch=epoch, step=i, what="draw")):
+            for loss in mixed(step(epoch, i, common.manifests.stream(seed, stage=stage, epoch=epoch, step=i, what="draw")), device, schedule.amp == "bf16"):
                 if loss is None or not loss.requires_grad:
                     continue
                 if not torch.isfinite(loss):

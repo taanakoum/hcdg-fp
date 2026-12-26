@@ -107,7 +107,7 @@ def test_flags_change_what_is_executed(state, tmp_path):
     torch.set_num_threads(before)
 
 
-@pytest.mark.parametrize("change", [dict(epochs=3), dict(arms=["best"]), dict(plain=dict(epoch=3)), dict(data=dict(datasets=[])), dict(comparisons=[["v3"]]), dict(scenarios=["outage"])])
+@pytest.mark.parametrize("change", [dict(epochs=3), dict(arms=["best"]), dict(plain=dict(epoch=3)), dict(data=dict(datasets=[])), dict(comparisons=[["v3"]]), dict(scenarios=["outage"]), dict(amp="fp16")])
 def test_a_wrong_setting_is_an_error(change):
     from wp13_evidence import config
     c = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
@@ -119,7 +119,9 @@ def test_a_wrong_setting_is_an_error(change):
 def test_the_registered_configurations_are_valid(name, state):
     from wp13_evidence import config
     c = config.load(CONFIG.with_name(f"{name}.yaml"))
-    assert c.model["dim"] == 256 and c.model["layers"] == 6 and c.encoders["signal"] == "mantis" and c.encoders["image"] == "dinov2" and c.encoders["text"] == "qwen3"
+    assert c.model["dim"] == 256 and c.model["layers"] == 6 and c.encoders["signal"] == "mantis" and c.encoders["image"] == "dinov2"
+    assert c.encoders["text"] == ("words" if name == "pilot" else "qwen3")
+    assert c.variants("signal") == (["clean", "hide1"] if name == "pilot" else ["clean", "hide1", "hide2", "hide3", "hide4", "noise10", "noise20"]) and "blur1" not in c.variants("signal")
 
 
 def test_the_package_imports_without_the_foundation_and_without_the_other_track():

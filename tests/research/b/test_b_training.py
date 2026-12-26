@@ -159,6 +159,43 @@ def test_no_gpu_is_an_error_and_not_a_slower_job():
         optim.device_of("cpu", True)
 
 
+# number formats
+
+def test_mixed_precision_changes_little_and_leaves_the_sensitive_parts_alone(world, fitted_plain):
+    m = train.arm(fitted_plain, 17, "field").eval()
+    b, seen = world.study.pack(world.study.reveals(world.cohort.assets[0])), {}
+    hooks = [part.register_forward_pre_hook(lambda _, x, name=name: seen.setdefault(name, x)) for name, part in (("gain", m.gain), ("heads", m.heads))]
+    with torch.no_grad():
+        full = m(b).params
+        seen.clear()
+        with torch.autocast("cpu", torch.bfloat16):
+            assert m.backbone(b).tokens.dtype in (torch.bfloat16, torch.float32) and m.queries.kind.weight.dtype == torch.float32
+            half = m(b).params
+    for h in hooks:
+        h.remove()
+    assert seen["gain"][0].q.dtype == torch.float32 and seen["heads"][1].dtype == torch.float32 and all(v.dtype == torch.float32 for v in half.values())
+    assert all(torch.allclose(half[k], full[k], atol=0.1) for k in full) and any(not torch.equal(half[k], full[k]) for k in full)
+    r = train.plain(world.study, DIMS, optim.Schedule(epochs=1, steps=2, amp="bf16"), 17, size=SIZE)
+    q = train.plain(world.study, DIMS, optim.Schedule(epochs=1, steps=2), 17, size=SIZE)
+    assert np.isfinite(r[1].best) and r[1].history[0]["train"] != q[1].history[0]["train"] and r[1].history[0]["train"] == pytest.approx(q[1].history[0]["train"], rel=0.05)
+
+
+def test_the_network_runs_in_double_precision(world, fitted_plain):
+    """The reference of the comparison between CPU and GPU"""
+    import copy
+    b = world.study.pack(world.study.reveals(world.cohort.assets[0]))
+    for u in ("v3", "field"):
+        m = train.arm(fitted_plain, 17, u).eval()
+        with torch.no_grad():
+            single, old = m(b).params, torch.get_default_dtype()
+            try:
+                torch.set_default_dtype(torch.float64)
+                double = copy.deepcopy(m).double()(b.to("cpu", torch.float64)).params
+            finally:
+                torch.set_default_dtype(old)
+        assert all(v.dtype == torch.float64 and torch.allclose(v.float(), single[k], atol=1e-4) for k, v in double.items())
+
+
 # pretraining
 
 def test_pretraining_uses_no_label_and_hides_what_it_asks_for(world):
