@@ -148,3 +148,10 @@ forecast. No outcome was read and no score was computed.
     readings taken at the same block. The stored path now reaches 3,200 s instead of 875 s for this; its first part is unchanged.
 13. **Eight paths per stored path.** The life curve of a forecast now comes from 8,192 paths instead of 1,024; 1,024 of them are stored for the
     path scores. Between random streams the median life at the first pass moved by 37 s before and by 13 s after.
+14. **Result of the choice in 9:** 0.2. Mean log density of the measured wear of left-out training tools, larger is better: -4.99 (0.05), -4.84 (0.1),
+    -4.72 (0.2), -4.84 (0.3), -5.06 (0.4). No larger share is within one standard error of the best
+    ([choice-floor.json](results/choice-floor.json), computed at commit `dfe708e`).
+15. **A known weakness, left as it is.** With 0.2, the 90% intervals of the wear estimate cover 83% of the readings below 110 um on the left-out training
+    tools, and only 52% on the worst one (T1). Errors of different sensors on one tool correlate by 0.2 to 0.5, which the law treats as independent.
+    Halving the weight of every reading raised the coverage to 91% and the log score by 0.05; no further knob was added for that. These numbers come from
+    a diagnostic on training tools, not from a registered comparison.

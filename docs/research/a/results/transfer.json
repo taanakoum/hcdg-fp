@@ -1,0 +1,1340 @@
+{
+ "source": {
+  "transfer-matwi-384c6087.json": "8492db0508a8cdd5c83faaedbdf7299f8b3101b1f20d65f89ea47ccfc876ccdc",
+  "transfer-nasa-384c6087.json": "b1e6742ec87cd4e75ed0a8d5c8437ce2aa8ebeb92af01929295dfda803a3607f",
+  "transfer-nonastreda-384c6087.json": "1101c0aa75c7b166b93b706e36b6e42749071cddab6798dfae9d20d074ce3f3f"
+ },
+ "computed_by": [
+  {
+   "commit": "fe1acbf1de05d3122fb386fc352019b0f87facee",
+   "clean": true
+  },
+  {
+   "commit": "fe1acbf1de05d3122fb386fc352019b0f87facee",
+   "clean": true
+  },
+  {
+   "commit": "fe1acbf1de05d3122fb386fc352019b0f87facee",
+   "clean": true
+  }
+ ],
+ "settings": {
+  "process": {
+   "kind": "neural",
+   "clock": 1.0,
+   "dispersion": "rate",
+   "relaxation": 1.0,
+   "max_step": 0.05,
+   "steps": 60,
+   "lr": 0.01,
+   "particles": 32,
+   "nodes": 9,
+   "individual": true,
+   "block_offsets": false
+  },
+  "between": {
+   "rate": 0.5,
+   "start": 8.0
+  },
+  "spread": [
+   10.0,
+   15.0,
+   25.0
+  ],
+  "draws": 6,
+  "sizes": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "version": 1
+ },
+ "fits": {
+  "matwi": {
+   "steps": 20,
+   "watch": [
+    100.254,
+    98.72,
+    98.388,
+    98.736,
+    98.463,
+    99.55
+   ],
+   "seconds": 102.6,
+   "sigma": 8.0
+  },
+  "nasa": {
+   "steps": 10,
+   "watch": [
+    123.922,
+    122.495,
+    124.191,
+    123.062,
+    125.296
+   ],
+   "seconds": 90.5,
+   "sigma": 6.0
+  },
+  "nonastreda": {
+   "steps": 0,
+   "watch": [
+    110.155,
+    112.274,
+    110.767,
+    110.186
+   ],
+   "seconds": 81.1,
+   "sigma": 4.0
+  }
+ },
+ "summary": [
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "local",
+   "energy": 0.7636801793152997,
+   "covered": 0.878882276134598,
+   "tools": 14
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "pooled",
+   "energy": 0.8264415903615757,
+   "covered": 0.909911503758253,
+   "tools": 14,
+   "gain": -0.0627614110462761,
+   "interval": [
+    -0.18807528140473823,
+    0.04526957216142618
+   ],
+   "improved": 6,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "source",
+   "energy": 0.8255786480004842,
+   "covered": 0.9268718181256883,
+   "tools": 14,
+   "gain": -0.06189846868518433,
+   "interval": [
+    -0.16424799175764726,
+    0.03497985239202267
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "partial",
+   "energy": 0.8070372107449808,
+   "covered": 0.8758220551951202,
+   "tools": 14,
+   "gain": -0.04335703142968105,
+   "interval": [
+    -0.1604804469451571,
+    0.06373831109426632
+   ],
+   "improved": 8,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "aligned",
+   "energy": 0.8004452431026221,
+   "covered": 0.7612353605000665,
+   "tools": 14,
+   "gain": -0.03676506378732225,
+   "interval": [
+    -0.1501432542407676,
+    0.06691388987358582
+   ],
+   "improved": 7,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "source-neural",
+   "energy": 0.952544389109434,
+   "covered": 0.8745076303125839,
+   "tools": 14,
+   "gain": -0.188864209794134,
+   "interval": [
+    -0.3008101188167938,
+    -0.09342282204031731
+   ],
+   "improved": 0,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "partial-neural",
+   "energy": 0.9019851622682651,
+   "covered": 0.8444577581574486,
+   "tools": 14,
+   "gain": -0.13830498295296537,
+   "interval": [
+    -0.2507074907541086,
+    -0.040824246946046146
+   ],
+   "improved": 5,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 1,
+   "method": "aligned-neural",
+   "energy": 0.8662403865037149,
+   "covered": 0.7445578515624955,
+   "tools": 14,
+   "gain": -0.10256020718841508,
+   "interval": [
+    -0.21223970831717595,
+    -0.001771666111642962
+   ],
+   "improved": 7,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "local",
+   "energy": 0.7318989846709834,
+   "covered": 0.9186075535565988,
+   "tools": 14
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "pooled",
+   "energy": 0.8087313908957218,
+   "covered": 0.8914802541608527,
+   "tools": 14,
+   "gain": -0.07683240622473828,
+   "interval": [
+    -0.19348502840074572,
+    0.023634981169981556
+   ],
+   "improved": 6,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "source",
+   "energy": 0.8232516623152765,
+   "covered": 0.9226015964599554,
+   "tools": 14,
+   "gain": -0.09135267764429315,
+   "interval": [
+    -0.19489506495740308,
+    0.002825274582477856
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "partial",
+   "energy": 0.7981675925233035,
+   "covered": 0.8505446281826571,
+   "tools": 14,
+   "gain": -0.06626860785231992,
+   "interval": [
+    -0.1939946893610544,
+    0.03700391762962727
+   ],
+   "improved": 6,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "aligned",
+   "energy": 0.7903515056941066,
+   "covered": 0.765521906308155,
+   "tools": 14,
+   "gain": -0.05845252102312331,
+   "interval": [
+    -0.17040898051438277,
+    0.03492422753684367
+   ],
+   "improved": 7,
+   "harmed_draws": 0.6666666666666666
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "source-neural",
+   "energy": 0.9534270613091422,
+   "covered": 0.8876611804565882,
+   "tools": 14,
+   "gain": -0.22152807663815885,
+   "interval": [
+    -0.3359689199115714,
+    -0.12594380483028425
+   ],
+   "improved": 0,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "partial-neural",
+   "energy": 0.881221748869818,
+   "covered": 0.8178406286313924,
+   "tools": 14,
+   "gain": -0.1493227641988348,
+   "interval": [
+    -0.2532144205495603,
+    -0.057141434468372464
+   ],
+   "improved": 5,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 2,
+   "method": "aligned-neural",
+   "energy": 0.864441721103667,
+   "covered": 0.7486668400303592,
+   "tools": 14,
+   "gain": -0.13254273643268363,
+   "interval": [
+    -0.25227037219050846,
+    -0.02540786309139468
+   ],
+   "improved": 6,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "local",
+   "energy": 0.712191542743216,
+   "covered": 0.9565796640293543,
+   "tools": 14
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "pooled",
+   "energy": 0.8011351728652746,
+   "covered": 0.8753497398427739,
+   "tools": 14,
+   "gain": -0.08894363012205884,
+   "interval": [
+    -0.2221585956748524,
+    0.01868706293140732
+   ],
+   "improved": 4,
+   "harmed_draws": 0.6666666666666666
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "source",
+   "energy": 0.8173277844952148,
+   "covered": 0.9343795279940791,
+   "tools": 14,
+   "gain": -0.10513624175199889,
+   "interval": [
+    -0.2236222284054941,
+    0.0002955725566233878
+   ],
+   "improved": 2,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "partial",
+   "energy": 0.7989062799351625,
+   "covered": 0.8351213092892659,
+   "tools": 14,
+   "gain": -0.08671473719194654,
+   "interval": [
+    -0.22686983810610728,
+    0.032471296453507194
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "aligned",
+   "energy": 0.7727431277032741,
+   "covered": 0.7818099262565207,
+   "tools": 14,
+   "gain": -0.06055158496005838,
+   "interval": [
+    -0.2037198369224613,
+    0.047766941551560645
+   ],
+   "improved": 8,
+   "harmed_draws": 0.6666666666666666
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "source-neural",
+   "energy": 0.9487386926943404,
+   "covered": 0.8989768129474011,
+   "tools": 14,
+   "gain": -0.23654714995112466,
+   "interval": [
+    -0.323671940962009,
+    -0.16128802471877282
+   ],
+   "improved": 0,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "partial-neural",
+   "energy": 0.8792710572689818,
+   "covered": 0.8116041179895669,
+   "tools": 14,
+   "gain": -0.16707951452576594,
+   "interval": [
+    -0.2900020217653518,
+    -0.05682216760020265
+   ],
+   "improved": 3,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 4,
+   "method": "aligned-neural",
+   "energy": 0.8428958439621381,
+   "covered": 0.7725470185416005,
+   "tools": 14,
+   "gain": -0.13070430121892232,
+   "interval": [
+    -0.2412628770918842,
+    -0.03129115969225671
+   ],
+   "improved": 7,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "local",
+   "energy": 0.7215472632597447,
+   "covered": 0.9258984539234797,
+   "tools": 14
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "pooled",
+   "energy": 0.7963862820525053,
+   "covered": 0.8810217202245066,
+   "tools": 14,
+   "gain": -0.07483901879276067,
+   "interval": [
+    -0.1963293126567534,
+    0.03837767587736744
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "source",
+   "energy": 0.8197186782880809,
+   "covered": 0.9104410548553995,
+   "tools": 14,
+   "gain": -0.09817141502833618,
+   "interval": [
+    -0.2166057272970136,
+    0.022442002209832366
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "partial",
+   "energy": 0.775322561835437,
+   "covered": 0.7599430034285556,
+   "tools": 14,
+   "gain": -0.05377529857569232,
+   "interval": [
+    -0.1609779976510489,
+    0.05510124172075153
+   ],
+   "improved": 6,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "aligned",
+   "energy": 0.7691694959810021,
+   "covered": 0.7523508340071808,
+   "tools": 14,
+   "gain": -0.04762223272125748,
+   "interval": [
+    -0.1494715755077219,
+    0.05218194933383431
+   ],
+   "improved": 6,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "source-neural",
+   "energy": 0.9736686326122816,
+   "covered": 0.8725976501711795,
+   "tools": 14,
+   "gain": -0.252121369352537,
+   "interval": [
+    -0.3792937252197736,
+    -0.14859479360673178
+   ],
+   "improved": 0,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "partial-neural",
+   "energy": 0.8609996401613703,
+   "covered": 0.7657688363312718,
+   "tools": 14,
+   "gain": -0.13945237690162562,
+   "interval": [
+    -0.2560716074807846,
+    -0.03414418735243232
+   ],
+   "improved": 6,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "matwi",
+   "k": 8,
+   "method": "aligned-neural",
+   "energy": 0.8248603850883517,
+   "covered": 0.7288925516157199,
+   "tools": 14,
+   "gain": -0.10331312182860694,
+   "interval": [
+    -0.20139221065997367,
+    -0.01609455276864143
+   ],
+   "improved": 7,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "local",
+   "energy": 1.333498974163742,
+   "covered": 0.8833333333333333,
+   "tools": 12
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "pooled",
+   "energy": 1.6664493040917818,
+   "covered": 0.935,
+   "tools": 12,
+   "gain": -0.33295032992804,
+   "interval": [
+    -0.6997712252156161,
+    0.025044958296578407
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "source",
+   "energy": 1.71770764067574,
+   "covered": 0.935,
+   "tools": 12,
+   "gain": -0.3842086665119984,
+   "interval": [
+    -0.7852190875828525,
+    0.00017944500937688702
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "partial",
+   "energy": 1.52069395593496,
+   "covered": 0.95,
+   "tools": 12,
+   "gain": -0.18719498177121796,
+   "interval": [
+    -0.44774691594336696,
+    0.07521693031651305
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "aligned",
+   "energy": 1.3316238891866543,
+   "covered": 0.9683333333333333,
+   "tools": 12,
+   "gain": 0.0018750849770874517,
+   "interval": [
+    -0.08467009558435762,
+    0.08735860422625845
+   ],
+   "improved": 6,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "source-neural",
+   "energy": 1.7626768007441684,
+   "covered": 0.935,
+   "tools": 12,
+   "gain": -0.42917782658042664,
+   "interval": [
+    -0.8624003189969877,
+    -0.014524202646530215
+   ],
+   "improved": 5,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "partial-neural",
+   "energy": 1.5383708574152983,
+   "covered": 0.95,
+   "tools": 12,
+   "gain": -0.2048718832515566,
+   "interval": [
+    -0.4784195587666326,
+    0.06353010940602347
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 1,
+   "method": "aligned-neural",
+   "energy": 1.3671945012622528,
+   "covered": 0.9683333333333333,
+   "tools": 12,
+   "gain": -0.03369552709851149,
+   "interval": [
+    -0.12024999088283465,
+    0.05634718368840162
+   ],
+   "improved": 5,
+   "harmed_draws": 0.6666666666666666
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "local",
+   "energy": 1.284859823853857,
+   "covered": 0.8794326241134751,
+   "tools": 12
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "pooled",
+   "energy": 1.6533496916233548,
+   "covered": 0.9485815602836879,
+   "tools": 12,
+   "gain": -0.3684898677694976,
+   "interval": [
+    -0.7247427119293052,
+    -0.011148887307175863
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "source",
+   "energy": 1.7286109961420622,
+   "covered": 0.9432624113475176,
+   "tools": 12,
+   "gain": -0.44375117228820526,
+   "interval": [
+    -0.855937234893024,
+    -0.03913761462557375
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "partial",
+   "energy": 1.5063908777223727,
+   "covered": 0.953900709219858,
+   "tools": 12,
+   "gain": -0.22153105386851543,
+   "interval": [
+    -0.46232238111346424,
+    0.021101174627561
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "aligned",
+   "energy": 1.3673856129600666,
+   "covered": 0.973404255319149,
+   "tools": 12,
+   "gain": -0.08252578910620927,
+   "interval": [
+    -0.1735453499021449,
+    0.014105161990685506
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "source-neural",
+   "energy": 1.7748616187250474,
+   "covered": 0.9432624113475176,
+   "tools": 12,
+   "gain": -0.49000179487119017,
+   "interval": [
+    -0.9338072531599272,
+    -0.059123771787737416
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "partial-neural",
+   "energy": 1.5052387613013012,
+   "covered": 0.953900709219858,
+   "tools": 12,
+   "gain": -0.22037893744744386,
+   "interval": [
+    -0.4535558843395205,
+    0.01607502601405421
+   ],
+   "improved": 5,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 2,
+   "method": "aligned-neural",
+   "energy": 1.396757116347673,
+   "covered": 0.9787234042553191,
+   "tools": 12,
+   "gain": -0.11189729249381614,
+   "interval": [
+    -0.20808235739045478,
+    -0.013470708358552177
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "local",
+   "energy": 1.2184594408467764,
+   "covered": 0.8645833333333333,
+   "tools": 12
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "pooled",
+   "energy": 1.6048101696320052,
+   "covered": 0.9354166666666668,
+   "tools": 12,
+   "gain": -0.38635072878522897,
+   "interval": [
+    -0.757263357049264,
+    -0.042997665721234535
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "source",
+   "energy": 1.7193307818172403,
+   "covered": 0.9354166666666668,
+   "tools": 12,
+   "gain": -0.5008713409704643,
+   "interval": [
+    -0.9597660852648356,
+    -0.0847041251314594
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "partial",
+   "energy": 1.4764250790515663,
+   "covered": 0.9541666666666668,
+   "tools": 12,
+   "gain": -0.25796563820479,
+   "interval": [
+    -0.5306665933290912,
+    -0.00993248149123857
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "aligned",
+   "energy": 1.3691886941329259,
+   "covered": 0.9625,
+   "tools": 12,
+   "gain": -0.15072925328614975,
+   "interval": [
+    -0.3268151722566439,
+    0.014086651140648021
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "source-neural",
+   "energy": 1.7713061287577825,
+   "covered": 0.9291666666666668,
+   "tools": 12,
+   "gain": -0.5528466879110064,
+   "interval": [
+    -1.0374652565926699,
+    -0.11362666688533736
+   ],
+   "improved": 4,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "partial-neural",
+   "energy": 1.4885718617889827,
+   "covered": 0.9541666666666668,
+   "tools": 12,
+   "gain": -0.2701124209422063,
+   "interval": [
+    -0.5529726943475799,
+    -0.016390027105136994
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 4,
+   "method": "aligned-neural",
+   "energy": 1.4151673492278256,
+   "covered": 0.9625,
+   "tools": 12,
+   "gain": -0.19670790838104946,
+   "interval": [
+    -0.39070936330305983,
+    -0.025280931954296183
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "local",
+   "energy": 1.0191805775976237,
+   "covered": 0.931159420289855,
+   "tools": 12
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "pooled",
+   "energy": 1.530533104480738,
+   "covered": 0.960144927536232,
+   "tools": 12,
+   "gain": -0.5113525268831145,
+   "interval": [
+    -0.9834198742606444,
+    -0.09530781426399478
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "source",
+   "energy": 1.6919180143706123,
+   "covered": 0.9275362318840579,
+   "tools": 12,
+   "gain": -0.6727374367729886,
+   "interval": [
+    -1.2666028007984993,
+    -0.14694135946443215
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "partial",
+   "energy": 1.4137994050334293,
+   "covered": 0.9710144927536233,
+   "tools": 12,
+   "gain": -0.39461882743580573,
+   "interval": [
+    -0.7847818893345712,
+    -0.06517656253941416
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "aligned",
+   "energy": 1.3631251625509904,
+   "covered": 0.9710144927536233,
+   "tools": 12,
+   "gain": -0.3439445849533664,
+   "interval": [
+    -0.6713885656369353,
+    -0.06986386171455368
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "source-neural",
+   "energy": 1.7404637844187085,
+   "covered": 0.9275362318840579,
+   "tools": 12,
+   "gain": -0.7212832068210843,
+   "interval": [
+    -1.3415098549389095,
+    -0.1717297812031187
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "partial-neural",
+   "energy": 1.4103469616956035,
+   "covered": 0.960144927536232,
+   "tools": 12,
+   "gain": -0.3911663840979795,
+   "interval": [
+    -0.7809256738049218,
+    -0.062001309135248435
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nasa",
+   "k": 8,
+   "method": "aligned-neural",
+   "energy": 1.3678782308436102,
+   "covered": 0.9710144927536233,
+   "tools": 12,
+   "gain": -0.3486976532459865,
+   "interval": [
+    -0.6894912061845745,
+    -0.06631829133526333
+   ],
+   "improved": 4,
+   "harmed_draws": 1.0
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "local",
+   "energy": 0.7024369744701952,
+   "covered": 0.8825653847356979,
+   "tools": 10
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "pooled",
+   "energy": 0.6964419710227723,
+   "covered": 0.9155490006930191,
+   "tools": 10,
+   "gain": 0.005995003447422942,
+   "interval": [
+    -0.03091996905492125,
+    0.0641812726891757
+   ],
+   "improved": 2,
+   "harmed_draws": 0.5
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "source",
+   "energy": 0.6859641011667317,
+   "covered": 0.9125857797868705,
+   "tools": 10,
+   "gain": 0.016472873303463486,
+   "interval": [
+    -0.03220938442682638,
+    0.09899830569579646
+   ],
+   "improved": 2,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "partial",
+   "energy": 0.6905326091429356,
+   "covered": 0.9118135271746607,
+   "tools": 10,
+   "gain": 0.01190436532725973,
+   "interval": [
+    -0.02517676804232239,
+    0.07562649624977084
+   ],
+   "improved": 2,
+   "harmed_draws": 0.5
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "aligned",
+   "energy": 0.6824850497533447,
+   "covered": 0.9249916291160605,
+   "tools": 10,
+   "gain": 0.0199519247168505,
+   "interval": [
+    -0.014975543003900138,
+    0.07830760343108045
+   ],
+   "improved": 2,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "source-neural",
+   "energy": 0.697834485117358,
+   "covered": 0.9129895904074615,
+   "tools": 10,
+   "gain": 0.00460248935283718,
+   "interval": [
+    -0.03200920537266134,
+    0.06092466650553376
+   ],
+   "improved": 3,
+   "harmed_draws": 0.8333333333333334
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "partial-neural",
+   "energy": 0.6788062289654826,
+   "covered": 0.9229507170176916,
+   "tools": 10,
+   "gain": 0.023630745504712586,
+   "interval": [
+    -0.024748627907817893,
+    0.10506615897390376
+   ],
+   "improved": 2,
+   "harmed_draws": 0.0
+  },
+  {
+   "target": "nonastreda",
+   "k": 1,
+   "method": "aligned-neural",
+   "energy": 0.6773234229516616,
+   "covered": 0.9298206367196398,
+   "tools": 10,
+   "gain": 0.02511355151853346,
+   "interval": [
+    -0.01183189113699095,
+    0.0849425653586268
+   ],
+   "improved": 3,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "local",
+   "energy": 0.7017980933768315,
+   "covered": 0.9025019746562615,
+   "tools": 10
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "pooled",
+   "energy": 0.6891700362019128,
+   "covered": 0.9100361137758268,
+   "tools": 10,
+   "gain": 0.012628057174918727,
+   "interval": [
+    -0.0415726475750614,
+    0.09770096202405738
+   ],
+   "improved": 3,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "source",
+   "energy": 0.694905951945916,
+   "covered": 0.9081633726291996,
+   "tools": 10,
+   "gain": 0.006892141430915666,
+   "interval": [
+    -0.04656723798721006,
+    0.08792734919716183
+   ],
+   "improved": 3,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "partial",
+   "energy": 0.6860864600421556,
+   "covered": 0.9219538292850654,
+   "tools": 10,
+   "gain": 0.015711633334676095,
+   "interval": [
+    -0.02837408621151291,
+    0.0870776907250288
+   ],
+   "improved": 3,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "aligned",
+   "energy": 0.6790542970625304,
+   "covered": 0.9355884478223336,
+   "tools": 10,
+   "gain": 0.022743796314301214,
+   "interval": [
+    -0.01948884999768015,
+    0.09704226356844438
+   ],
+   "improved": 2,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "source-neural",
+   "energy": 0.7027751431638818,
+   "covered": 0.91067322429288,
+   "tools": 10,
+   "gain": -0.000977049787050066,
+   "interval": [
+    -0.046088772927791045,
+    0.06845402540328768
+   ],
+   "improved": 3,
+   "harmed_draws": 0.5
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "partial-neural",
+   "energy": 0.6885240182199103,
+   "covered": 0.9244195069964715,
+   "tools": 10,
+   "gain": 0.013274075156921394,
+   "interval": [
+    -0.027406635550919472,
+    0.07555186028034949
+   ],
+   "improved": 3,
+   "harmed_draws": 0.5
+  },
+  {
+   "target": "nonastreda",
+   "k": 2,
+   "method": "aligned-neural",
+   "energy": 0.6842670568957677,
+   "covered": 0.9338147589257836,
+   "tools": 10,
+   "gain": 0.01753103648106395,
+   "interval": [
+    -0.01866885683802083,
+    0.0790601798172879
+   ],
+   "improved": 2,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "local",
+   "energy": 0.7264529780626342,
+   "covered": 0.9065117256418441,
+   "tools": 10
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "pooled",
+   "energy": 0.6965328729131881,
+   "covered": 0.9123346859540908,
+   "tools": 10,
+   "gain": 0.02992010514944616,
+   "interval": [
+    -0.037022729795347875,
+    0.1410928736880884
+   ],
+   "improved": 4,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "source",
+   "energy": 0.695525880471437,
+   "covered": 0.8979482311163866,
+   "tools": 10,
+   "gain": 0.030927097591197113,
+   "interval": [
+    -0.043389876016162544,
+    0.1458357030977231
+   ],
+   "improved": 4,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "partial",
+   "energy": 0.6892338713183028,
+   "covered": 0.9271426558409698,
+   "tools": 10,
+   "gain": 0.03721910674433148,
+   "interval": [
+    -0.01650872936500058,
+    0.13253585989375702
+   ],
+   "improved": 4,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "aligned",
+   "energy": 0.6946387011663886,
+   "covered": 0.9381163075117563,
+   "tools": 10,
+   "gain": 0.03181427689624565,
+   "interval": [
+    -0.01852437523701445,
+    0.12307917772434082
+   ],
+   "improved": 3,
+   "harmed_draws": 0.3333333333333333
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "source-neural",
+   "energy": 0.6875180367042201,
+   "covered": 0.9112366025628771,
+   "tools": 10,
+   "gain": 0.03893494135841414,
+   "interval": [
+    -0.04163626777892231,
+    0.1737561281820244
+   ],
+   "improved": 3,
+   "harmed_draws": 0.16666666666666666
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "partial-neural",
+   "energy": 0.6818320929426264,
+   "covered": 0.9305297954309396,
+   "tools": 10,
+   "gain": 0.04462088512000789,
+   "interval": [
+    -0.014615945710247486,
+    0.14960653363968546
+   ],
+   "improved": 4,
+   "harmed_draws": 0.0
+  },
+  {
+   "target": "nonastreda",
+   "k": 4,
+   "method": "aligned-neural",
+   "energy": 0.6916909815892089,
+   "covered": 0.9366108880015191,
+   "tools": 10,
+   "gain": 0.03476199647342525,
+   "interval": [
+    -0.018770908623072263,
+    0.13262237689174108
+   ],
+   "improved": 3,
+   "harmed_draws": 0.3333333333333333
+  }
+ ],
+ "code": {
+  "commit": "af3b539d86e53e706c41378631d0a6c00115befa",
+  "clean": false
+ }
+}
