@@ -1,0 +1,66 @@
+# Encoders of track B. Weights are read from the local cache at these revisions; a digest or shape that differs is an error.
+encoders:
+  mantis:
+    kind: signal
+    source: paris-noah/Mantis-8M
+    revision: bc7d5ab40c02133386a28e2c127f35c17c86901d
+    licence: MIT
+    dim: 256
+    tokens: 32  # of one 512-sample window; the pooled class token is not used
+    frozen: true
+    files:
+      config.json: c9e8b1e5d9b95510c7d446d1e1ef46d5d36c3eae0c7a9b409c8d3c6c7ce7837c
+      model.safetensors: d5077b60438c477a627feeef0e7365588bdb351eaa5b5bcfb0b3d5fc5804f8c8
+    notes: patch tokens of the last layer, averaged in fours to 8 per window; input is one channel at 512 samples
+  multiscale:
+    kind: signal
+    source: trained here
+    revision: multiscale/1
+    licence: this repository
+    dim: 256
+    tokens: null
+    frozen: false
+    notes: patches of 32, 128 and 512 ms at half overlap, one linear map per channel type and scale, four pre-LN blocks with four heads
+  dinov2:
+    kind: image
+    source: facebook/dinov2-small
+    revision: ed25f3a31f01632728cabb09d1542f84ab7b0056
+    licence: Apache-2.0
+    dim: 384
+    tokens: 256  # 16 x 16 patches of 14 pixels at 224 x 224, without the class token
+    frozen: true
+    files:
+      config.json: 1809f83e3bdb1609a501a610ad4a742f4fd8ae44d72ca4aa0df52d1f2ac8628d
+      model.safetensors: ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1
+    notes: letterboxed, patches that show only padding are invalid
+  patches:
+    kind: image
+    source: trained here
+    revision: patches/1
+    licence: this repository
+    dim: 588  # 3 x 14 x 14 pixels
+    tokens: null
+    frozen: false
+    notes: raw pixel patches with a linear map; the control without pretraining
+  qwen3:
+    kind: text
+    source: Qwen/Qwen3-Embedding-0.6B
+    revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+    licence: Apache-2.0
+    dim: 1024
+    tokens: 128
+    frozen: true
+    files:
+      config.json: b5bf1f51fc45be473a54718cef92448d90a1be001bf9b9a44b8c7f10a19feaa9
+      model.safetensors: 0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd
+      tokenizer.json: def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a
+    notes: hidden states of the last layer per token, at most 128 tokens per chunk, plus the numbers of the clause through their own network
+  words:
+    kind: text
+    source: trained here
+    revision: words/1
+    licence: this repository
+    dim: 64
+    tokens: 128
+    frozen: false
+    notes: hashed words (signed hashing into 64 dimensions) with a linear map; the control without pretraining
