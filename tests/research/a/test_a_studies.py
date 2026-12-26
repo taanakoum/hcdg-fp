@@ -8,7 +8,7 @@ import pytest
 from p14_common import manifests
 from p14_common.contracts import ContractError
 from test_a_run import cli, finished  # noqa: F401  (the same finished rows)
-from wp12_research import run, studies
+from wp12_research import run, studies, worlds
 
 
 def cells(gain, tools=10, seeds=(17, 43)):
@@ -115,9 +115,23 @@ def test_cohorts_never_share_a_store_digest_and_each_is_kept_as_soon_as_it_is_do
     assert a[2].digest != b[2].digest and a[2].digest == fixture.setting("null", 0, tools=4, seed=100)[2].digest
     monkeypatch.setenv("P14_STATE", str(tmp_path))
     done = []
-    monkeypatch.setattr(studies, "synthetic_cohort", lambda effect, k, *a: done.append((effect, k)) or dict(effect=effect, cohort=k, full=0.5, level_only=0.6 if effect == "positive" else 0.5 - 0.01 * k, gain=0.1 if effect == "positive" else -0.01 * k))
+
+    class Fake:
+        def __init__(self, world, seed, where, small, tools):
+            self.about = world.name, seed, tools
+
+        def check(self, name):
+            done.append((name, *self.about))
+            yes = worlds.CHECKS[name].found
+            return dict(check=name, world=self.about[0], cohort=self.about[1], tools=self.about[2], expected=yes, control=1.0, candidate=0.9, gain=0.1 * yes, found=yes, worse=False)
+
+    monkeypatch.setattr(worlds, "Setting", Fake)
     config = run.read_config(run.ROOT / "configs/research/a/fixture.yaml")
-    assert studies.simulate(SimpleNamespace(row=3, tool="positive"), config) == 0 and len(done) == 3
-    assert studies.simulate(SimpleNamespace(row=3, tool=None), config) == 0 and len(done) == 6  # the first three were stored
-    body = json.loads(next((tmp_path / "studies").glob("synthetic.json")).read_text())
-    assert body["summary"]["positive"]["better"] == 3 and body["summary"]["null"]["better"] == 0 and body["summary"]["positive"]["cohorts"] == 3
+    assert studies.simulate(SimpleNamespace(row=3, tool="speed"), config) == 0 and len(done) == 3
+    assert studies.simulate(SimpleNamespace(row=3, tool="plain", sizes="10,30"), config) == 0
+    plain = [c for c, v in worlds.CHECKS.items() if v.world.name == "plain"]
+    assert len(done) == 2 * 3 * len(plain) and len(set(done)) == len(done)  # the first three were stored
+    body = {(r["check"], r["tools"]): r for r in json.loads((tmp_path / "studies/synthetic.json").read_text())["summary"]}
+    assert body["speed", 10]["found"] == 3 and body["no-acceleration", 30]["found"] == 0 and body["speed", 30]["cohorts"] == 3
+    with pytest.raises(ContractError, match="no check"):
+        studies.simulate(SimpleNamespace(row=1, tool="nothing"), config)

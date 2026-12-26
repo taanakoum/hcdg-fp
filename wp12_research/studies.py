@@ -53,7 +53,7 @@ def tool_of(row, config):
 
 LADDER = dict(
     particles=[dict(particles=p) for p in (256, 512, 1024, 2048)],
-    cells=[dict(nodes=q) for q in (15, 30, 60)],
+    cells=[dict(nodes=q) for q in (15, 30, 60, 120)],
     nodes=[dict(nodes=q, bank="nodes") for q in (9, 15, 25, 61)],
     tries=[dict(tries=m) for m in (1, 4, 8, 16)],
     draws=[dict(draws=n) for n in (512, 1024, 2048, 4096)],
@@ -105,58 +105,41 @@ def convergence(args, config):
     return 0
 
 
-# synthetic cohorts (E0, D2)
-
-def synthetic_cohort(effect, k, small, where):
-    """Scores of `full` and `level_only` on the tool left out of one cohort of ten SYNTHETIC tools, both told the measured wear."""
-    from p14_common import api
-    from p14_common.artifacts import score
-    from p14_common.replay import queries, visible_prefix
-    from p14_common.synthetic import REGISTRY
-
-    from . import fixture, scenarios
-    from . import progression_targets as pt
-    from . import train as tr
-    from .evaluate import path_protocol
-    c, scope, store, labels, out = fixture.setting(effect, k % 6, tools=10, seed=100 + k)
-    out._load = pt.loader(out._load)
-    stages, got = tr.Stages(where / "checkpoints", "synthetic"), {}  # a folder of its own: tools of different cohorts have the same names
-    for name, change in (("full", {}), ("level_only", dict(law=dict(progression=False)))):
-        m = tr.fit(scope, tr.configure(small, change), 17, stages, "synthetic", store, labels, c.records, c.links, log=lambda _: None)
-        a, asked = scope.predict[0], queries(c.records, scope.predict[0])
-        mine = [r for r in c.records if r.acquisition.asset == a]
-        f = scenarios.forecaster(m.parts, store, "anchored", labels, asked, draws=512)
-        with torch.no_grad():
-            P = [api.predict(visible_prefix(mine, c.links, q, None, REGISTRY), f, "anchored", None) for q in asked]
-        goal = where / "sealed" / digest([name, m.parts.digest])[:16]
-        if not goal.exists():
-            goal.parent.mkdir(parents=True, exist_ok=True)
-            api.seal(P, manifests.RunRow("a", "synthetic", m.parts.config_digest, dict(effect=effect, cohort=k), 17, "anchored", name), goal)
-        got[name] = score(goal, out, path_protocol(m.report["path_scale"]))["summary"]["energy"]["mean"]
-    return dict(effect=effect, cohort=k, gain=got["level_only"] - got["full"], **got)
-
+# synthetic worlds (E0, D2)
 
 def simulate(args, config):
-    """The whole pipeline on replicated cohorts of SYNTHETIC tools, with a rate effect and without: does the primary contrast find it, and
-    how often does it find one that is not there. --row: cohorts per effect; --tool positive or null: only that effect. Every cohort is stored when
-    it is done, so several processes can share the work."""
+    """The whole pipeline on replicated cohorts of SYNTHETIC tools whose truth is declared (worlds.py): how often is a change found where it is,
+    and how often where it is not? --row: cohorts per check; --tool: names of checks, or of worlds, separated by commas; default all; --sizes: training tools per cohort. Every result
+    is stored when it is done, so several processes can share the work. Fitted models are kept, checks of one world share them."""
     from . import train as tr
+    from . import worlds
     from .run import settings, state
-    n = args.row or 5
-    small = settings(config, None, "cpu")
-    small = tr.configure({k: v for k, v in small.items() if k not in ("reader",)}, dict(reader=dict(kind="ridge", device="cpu"), law=dict(steps=60), forecast=dict(steps=10, bridge=False)))
-    key, rows = digest(plain([tr.identity(small), tr.VERSION]))[:8], []
-    for effect in ("positive", "null"):
+    n, every = args.row or 5, settings(config, None, "cpu")
+    small = tr.configure({k: v for k, v in every.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu"), law=dict(steps=60), forecast=dict(steps=10, bridge=False), filter=dict(particles=128, nodes=15)))
+    key, sizes = digest(plain([tr.identity(small), tr.VERSION, worlds.VERSION]))[:8], tuple(int(v) for v in (getattr(args, "sizes", None) or "10").split(","))
+    wanted = [c for c, v in worlds.CHECKS.items() if args.tool is None or {c, v.world.name} & set(args.tool.split(","))]
+    if not wanted:
+        raise ContractError(f"no check or world of that name; there are {', '.join(worlds.CHECKS)}")
+    for size in sizes:
         for k in range(n):
-            name = f"synthetic/{key}/{effect}-{k}"
-            if not read(name) and args.tool in (None, effect):
-                save(name, synthetic_cohort(effect, k, small, state() / "studies" / name))
-            if read(name):
-                rows.append({v: read(name)[v] for v in ("effect", "cohort", "gain", "full", "level_only")})
-                print(rows[-1], flush=True)
-    some = {e: [r["gain"] for r in rows if r["effect"] == e] for e in ("positive", "null")}
-    save("synthetic", dict(synthetic=True, rows=rows, settings=tr.identity(small), key=key,
-                           summary={e: dict(mean_gain=float(np.mean(v)), sd=float(np.std(v, ddof=1)) if len(v) > 1 else None, better=int(np.sum(np.array(v) > 0)), cohorts=len(v)) for e, v in some.items() if v}))
+            for w in dict.fromkeys(worlds.CHECKS[c].world for c in wanted):
+                here = None
+                for c in [c for c in wanted if worlds.CHECKS[c].world == w]:
+                    name = f"synthetic/{key}/{size}/{c}-{k}"
+                    if read(name):
+                        continue
+                    here = here or worlds.cohort_of(w, 100 + k, state() / "studies" / f"synthetic/{key}/{size}/{w.name}-{k}", small, tools=size)
+                    t = time.perf_counter()
+                    save(name, dict(here.check(c), seconds=round(time.perf_counter() - t, 1), about=worlds.CHECKS[c].about, synthetic=True))
+    rows = [r for size in sizes for c in worlds.CHECKS for k in range(200) for r in [read(f"synthetic/{key}/{size}/{c}-{k}")] if r]
+    some = {}
+    for r in rows:
+        some.setdefault((r["check"], r["tools"]), []).append(r)
+    out = [dict(check=c, tools=size, world=v[0]["world"], about=v[0]["about"], expected="found" if v[0]["expected"] else "not found", cohorts=len(v), found=sum(r["found"] for r in v), worse=sum(r["worse"] for r in v),
+                mean_gain=float(np.mean([r["gain"] for r in v])), sd=float(np.std([r["gain"] for r in v], ddof=1)) if len(v) > 1 else None, control=float(np.mean([r["control"] for r in v]))) for (c, size), v in some.items()]
+    for r in out:
+        print({k: v for k, v in r.items() if k != "about"}, flush=True)
+    save("synthetic", dict(synthetic=True, settings=tr.identity(small), key=key, summary=out, rows=rows))
     return 0
 
 
@@ -175,14 +158,20 @@ def transfer(args, config):
         key = digest(["transfer-neural", 1, target, s])
         how = dict(process=s, between=D.BETWEEN, spread=D.SPREAD, draws=D.DRAWS, sizes=D.SIZES, version=D.VERSION)
         name = f"transfer-{target}-{digest(plain(how))[:8]}"
-        if read(name):
+        grid = f"transfer-grid-{target}-{digest(plain(dict(how, grid=D.GRID)))[:8]}"
+        if read(name) and read(grid):
             print(name, "finished before")
             continue
         (p, sigma, info), _, seconds = stages.get("transfer", key, dict(scope=digest(["all but", target]), config_digest=digest(s)), lambda t=target: D.neural_source(t, tables, s))
         fit = dict(info, seconds=seconds, sigma=sigma)
         print(target, "learned drift from the other cohorts:", fit, flush=True)
-        rows = D.study(target, (p, sigma), tables, log=lambda m: print(m, flush=True))
-        save(name, dict(target=target, settings=how, fit=fit, summary=D.summarise(rows), rows=rows))
+        tell = lambda m: print(m, flush=True)
+        if not read(name):
+            rows = D.study(target, (p, sigma), tables, log=tell)
+            save(name, dict(target=target, settings=how, fit=fit, summary=D.summarise(rows), rows=rows))
+        # the assumed spread between data sets, half and twice as wide, on the same reference sets
+        rows = [r for r in read(name)["rows"] if r["method"] in ("local", "partial", "partial-neural")] + D.study(target, (p, sigma), tables, methods=[f"partial{t}@{r:g}" for t in ("", "-neural") for r in D.GRID], log=tell)
+        save(grid, dict(target=target, settings=dict(how, grid=D.GRID), fit=fit, summary=D.summarise(rows), rows=rows))
     return 0
 
 
@@ -238,6 +227,104 @@ def explain(args, config):
     return 0
 
 
+# what the two branches give away (B4)
+
+def features(reader, events, store, noisy=None):
+    """{source: (reading, damage [n, 32], rate [n, 32], nuisance [n, 16])} of one tool. noisy: a generator that corrupts the inputs."""
+    from .readers import corrupt, look
+    out, meta = {}, reader.scaler(events.meta)
+    device = next(reader.encoder.parameters()).device
+    for k in np.unique(events.src):
+        name, i = reader.names[k], np.flatnonzero(events.src == k)
+        if name not in reader.encoder.sources:
+            continue
+        items = [look(store[events.ids[j]], *reader.shown) for j in i]
+        f = lambda key: torch.as_tensor(np.stack([v[key] for v in items]).astype(np.float32), device=device)
+        x, ok = f("tokens"), f("valid") > 0.5
+        if noisy is not None:
+            x, _ = corrupt(x, ok, 1.0, noisy)
+        with torch.no_grad():
+            o = reader.encoder(name, x, ok, torch.as_tensor(meta[i], dtype=torch.float32, device=device), f("numbers") if "numbers" in items[0] else None)
+        out[name] = (i, *(o[k].cpu().numpy() for k in ("damage", "rate", "nuisance")))
+    return out
+
+
+def probe(X, y, tool, Z=None, seed=0, steps=300):
+    """A fresh nonlinear probe: 64 hidden units, equal weight per tool and class. Returns ([n, classes] out-of-tool probabilities on X, the
+    same on Z from a fit on all tools, or None)."""
+    classes, y = np.unique(y, return_inverse=True)
+
+    def fit(use):
+        torch.manual_seed(seed)
+        m, s = X[use].mean(0), X[use].std(0) + 1e-6
+        net = torch.nn.Sequential(torch.nn.Linear(X.shape[1], 64), torch.nn.GELU(), torch.nn.Dropout(0.2), torch.nn.Linear(64, len(classes)))
+        cell = np.array([1 / np.sum((tool[use] == t) & (y[use] == c)) for t, c in zip(tool[use], y[use])])
+        a, b, w = torch.as_tensor((X[use] - m) / s, dtype=torch.float32), torch.as_tensor(y[use]), torch.as_tensor(cell / cell.sum(), dtype=torch.float32)
+        opt = torch.optim.AdamW(net.parameters(), 3e-3, weight_decay=0.05)
+        for _ in range(steps):
+            opt.zero_grad()
+            (torch.nn.functional.cross_entropy(net(a), b, reduction="none") * w).sum().backward()
+            opt.step()
+        net.eval()
+        return lambda v: torch.softmax(net(torch.as_tensor((v - m) / s, dtype=torch.float32)), -1).detach().numpy()
+    out = np.zeros((len(y), len(classes)))
+    for t in np.unique(tool):
+        out[tool == t] = fit(tool != t)(X[tool == t])
+    return out, None if Z is None else fit(np.ones(len(y), bool))(Z)
+
+
+def balanced(p, y, classes):
+    """Mean over classes of the share recognised."""
+    k = np.searchsorted(classes, y)
+    return float(np.mean([(p[k == c].argmax(1) == c).mean() for c in np.unique(k)]))
+
+
+def probes(args, config):
+    """How much the damage and the rate features of one reader say about the block, about injected noise and about the phase of life, beside
+    what level and exposure say. Probes learn on training tools. The forecast tool is used with its block names and with injected noise only:
+    neither its wear nor its life is read. A probe that finds nothing proves no disentanglement."""
+    from p14_common.replay import visible_prefix
+
+    from .observations import SOURCES, compile_events
+    from .run import beside, device_of, fitted
+    row = one_row(args)
+    model, store, _ = fitted(row, config, beside(args.config)[0], device_of(args, config), strict=True, until="reader")
+    torch.manual_seed(row.seed)
+    data, reader = model.data, model.data.fitted_reader["reader"]
+    reader.scaler = data.scaler
+    mine, link, asked, registry = tool_of(row, config)
+    last = compile_events(visible_prefix(mine, link, asked[-1], None, registry), SOURCES[data.dataset], store.quality)
+    tools = [*data.events, last]
+    life = [e.s[-1] for e in data.events]
+    rows = {}
+    for t, e in enumerate(tools):
+        rng = np.random.default_rng([row.seed, 41, t])
+        for noisy, got in ((0, features(reader, e, data.store)), (1, features(reader, e, data.store, rng))):
+            for name, (i, *parts) in got.items():
+                s = e.s[e.at[i]]
+                level = np.stack([reader.encoder.level[name](torch.as_tensor(parts[0], device=next(reader.encoder.parameters()).device)).detach().cpu().numpy()[:, 0], s], 1)
+                block = np.array([e.places[k] if k >= 0 else "" for k in e.place[i]])
+                phase = np.minimum((3 * s / life[t]).astype(int), 2) if t < len(life) else np.full(len(s), -1)
+                rows.setdefault(name, []).append((np.full(len(i), t), np.full(len(i), noisy), block, phase, level, *parts))
+    out, T = {}, len(data.events)
+    for name, v in rows.items():
+        tool, noisy, block, phase, level, damage, rate, nuisance = (np.concatenate(c) for c in zip(*v))
+        train, clean = tool < T, noisy == 0
+        for what, y, use in (("block", block, clean & (block != "")), ("noise", noisy, np.ones(len(tool), bool)), ("phase", phase, clean)):
+            fit, new = use & train, use & ~train & (what != "phase")
+            classes = np.unique(y[fit])
+            if len(classes) < 2 or len(np.unique(tool[fit])) < 3:
+                continue
+            cell = dict(chance=1 / len(classes), readings=int(fit.sum()))
+            for kind, X in (("level and exposure", level), ("damage", damage), ("rate", rate), ("nuisance", nuisance)):
+                p, q = probe(X[fit], y[fit], tool[fit], X[new] if new.any() else None, row.seed)
+                cell[kind] = dict(other_training_tools=balanced(p, y[fit], classes), forecast_tool=None if q is None else balanced(q, y[new], classes))
+            out.setdefault(name, {})[what] = cell
+            print(name, what, json.dumps(cell), flush=True)
+    save(f"probes-{row.run_id}", dict(row=row.run_id, asset=row.scope["predict"][0][1], candidate=row.candidate, seed=row.seed, probes=out))
+    return 0
+
+
 def rollout(args, config):
     """One forecast in words and numbers: --tool and --pass, or the row's own tool."""
     from p14_common.replay import visible_prefix
@@ -273,6 +360,24 @@ def collect(paths):
                 out.setdefault((r.candidate, scenario, protocol), {}).setdefault(r.seed, {})[tool] = {k: v["mean"] for k, v in s["summary"].items()} | dict(queries=s["queries"], failed=s["failed"])
             about.setdefault(r.candidate, []).append(dict(row=r.run_id, status=manifests.get_status(where)["status"], seed=r.seed, tool=r.scope["predict"][0][1].split("/")[-1]))
     return out, about
+
+
+def decision_tables(paths, wanted):
+    """{candidate: {circumstances: tables of decisions.py}} for the finished rows of the wanted candidates, over all their seeds."""
+    from . import decisions
+    from .run import folder
+    rows, lives = {}, {}
+    for r in (r for p in paths for r in manifests.read_rows(p)):
+        for f in sorted((folder(r) / "scores").glob("*-decisions.json")) if r.candidate in wanted else []:
+            rows.setdefault((r.candidate, f.stem.rsplit("-", 1)[0]), []).extend(json.loads(f.read_text(encoding="utf-8"))["rows"])
+            lives[tuple(r.scope["predict"][0])[-1], r.seed] = json.loads((folder(r) / "fit.json").read_text(encoding="utf-8")).get("lives")
+    out = {}
+    for (c, s), v in rows.items():
+        v = [dict(x, asset=x["asset"] if isinstance(x["asset"], str) else x["asset"][-1]) for x in v]
+        known = {(x["asset"], x["seed"]): lives.get((x["asset"], x["seed"])) for x in v}
+        out.setdefault(c, {})[s] = decisions.summary(v, known if all(known.values()) else None) | dict(
+            clock={("copied" if k else "recorded"): t for k, t in decisions.strata([x for x in v if x["scores"] and x["scores"]["remaining"] is not None], lambda x: bool(x["scores"]["copied_clock"])).items()})
+    return out
 
 
 def averaged(cell, seeds, name):
@@ -357,6 +462,13 @@ def report(args, config):
                 row[score], row["tools"] = float(np.mean(list(v.values()))), len(v)
         body["table"].append(row)
     where = Path(args.out) if args.out else ROOT / "docs/research/a/results"
+    from .decisions import cohort
+    choices = decision_tables(args.manifest.split(","), [n for n, v in names.items() if v["group"] == "primary"])
+    main = body["primary"].get("measured anchor: energy")
+    more = dict(tables=choices, cohort=cohort(main["per_tool"].values(), main["control_mean"]) if main else None, code=manifests.code_state(ROOT))
+    if choices:
+        manifests.write_atomic(where / "nonastreda-decisions.json", json.dumps(plain(more), indent=1, default=float) + "\n")
+        manifests.write_atomic(where / "nonastreda-decisions.md", decision_text(more))
     body |= dict(code=manifests.code_state(ROOT), rows_from=[Path(p).name for p in args.manifest.split(",")], job_code=sorted({r.code for p in args.manifest.split(",") for r in manifests.read_rows(p)}))
     manifests.write_atomic(where / "nonastreda-development.json", json.dumps(plain(body), indent=1, default=float) + "\n")
     manifests.write_atomic(where / "nonastreda-development.md", tables(body))
@@ -390,4 +502,29 @@ def tables(b):
     return "\n".join(out) + "\n"
 
 
-STAGES = dict(simulate=simulate, transfer=transfer, explain=explain, report=report, filter=convergence, rollout=rollout)
+def decision_text(b):
+    f = lambda v, d=2: "-" if v is None else f"{v:.{d}f}"
+    out = ["# Decisions with the forecasts of the development splits", "", "Written by `python -m wp12_research.run --stage report`. Registered endpoint; tools count equally. The records are replayed: nobody acted on these alarms,",
+           "so nothing here is a saving. The costs of an early and of a missed change are unknown, therefore no threshold is called best.", ""]
+    for c, of in b["tables"].items():
+        for s, t in of.items():
+            if s not in ("natural", "anchored"):
+                continue
+            out += [f"## `{c}`, {s}", "", f"{t['forecasts']} forecasts, {t['failed']} failed. Integrated Brier score {f(t['integrated_brier'], 3)}.", "", "| Interval | Coverage | Width (s) |", "|---|---:|---:|",
+                    *(f"| {k} | {f(v['covered'])} | {f(v['width'], 0)} |" for k, v in t["coverage"].items())]
+            if t["last_600_s"]:
+                out += ["", f"Last 600 s before the limit: absolute error {f(t['last_600_s']['absolute_error'], 0)} s, signed {f(t['last_600_s']['signed_error'], 0)} s ({t['last_600_s']['forecasts']} forecasts)."]
+            out += ["", "| Clock of the pass | Forecasts | Absolute error (s) | 90% coverage |", "|---|---:|---:|---:|", *(f"| {k} | {v['forecasts']} | {f(v['absolute_error'], 0)} | {f(v['covered_90'])} |" for k, v in t["clock"].items())]
+            out += ["", "Predicted against observed share of tools at the limit:", "", "| Within | Predicted between | Forecasts | Predicted | Observed |", "|---|---|---:|---:|---:|",
+                    *(f"| {h} | {r['low']:g} and {r['high']:g} | {r['forecasts']} | {f(r['predicted'])} | {f(r['observed'])} |" for h, v in t["reliability"].items() for r in v)]
+            out += ["", "First alarm, no delay:", "", "| Horizon (s) | In a row | Threshold | Cost ratio early : missed | Missed | Never | Too early | Cutting time given up (s) |", "|---:|---:|---:|---:|---:|---:|---:|---:|",
+                    *(f"| {r['horizon']:g} | {r['consecutive']} | {r['threshold']:g} | {f(r['cost_ratio'])} | {f(r['missed'])} | {f(r['never'])} | {f(r['early'])} | {f(r['discarded_s'], 0)} |" for r in t["frontier"] if r["delay"] == 0)]
+            out += ["", "Forecasts sent to an inspection by the distance between the sources:", "", "| Kept | Inspections per tool | Absolute error (s) | 90% width (s) | 90% coverage |", "|---:|---:|---:|---:|---:|",
+                    *(f"| {f(r['kept'])} | {f(r['inspections_per_tool'], 1)} | {f(r['absolute_error'], 0)} | {f(r['width_90'], 0)} | {f(r['covered_90'])} |" for r in t["selective"]["disagreement"]), ""]
+    if b["cohort"]:
+        out += ["## New tools that a confirmation would need", "", f"Smallest effect worth having, fixed beforehand: 10% of the control's path score, {f(b['cohort']['smallest_effect'], 4)}. The spread of ten tools that were used many times is itself a guess.", "",
+                "| Spread of paired differences | Tools for 80% power |", "|---:|---:|", *(f"| {f(r['spread'], 4)} | {r['tools_for_80_percent'] or 'more than 60'} |" for r in b["cohort"]["rows"])]
+    return "\n".join(out) + "\n"
+
+
+STAGES = dict(simulate=simulate, transfer=transfer, explain=explain, report=report, filter=convergence, rollout=rollout, probes=probes)

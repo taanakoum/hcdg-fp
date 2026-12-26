@@ -48,6 +48,14 @@ def test_a_population_moves_all_the_way_part_of_the_way_or_not_at_all():
     assert float(p.mu) == pytest.approx(np.log(40.0))  # the law that was borrowed is not changed
 
 
+def test_the_less_is_assumed_to_differ_between_data_sets_the_less_a_population_moves():
+    """The settings of the machine are hidden in Nonastreda. What they do to the rate has to fit into the assumed spread, so it is varied."""
+    p, sigma = D.static(START)
+    fast = tools(2, rate=110.0, spread=0.1, seed=3)
+    mu = [float(D.recentred(p, sigma, fast, 5.0, "partial", 0, r)[0].mu) for r in (0.25, None, 1.0)]
+    assert float(p.mu) < mu[0] < mu[1] < mu[2] and mu[1] == pytest.approx(float(D.recentred(p, sigma, fast, 5.0, "partial", 0, D.BETWEEN["rate"])[0].mu))
+
+
 def test_the_right_law_scores_better_and_readings_of_the_future_change_nothing():
     h = tools(10, seed=2)
     right, sigma = D.static(START)
@@ -88,8 +96,10 @@ def test_a_tool_without_a_pair_at_400_s_keeps_its_score_and_the_study_can_be_sav
     monkeypatch.setattr(D, "scores", lambda p, s, h, seed: (np.arange(len(h)) + 1.0, np.where(np.arange(len(h)) == 1, np.nan, 0.9)))
     args = SimpleNamespace(tool="nasa,matwi")
     assert studies.transfer(args, None) == 0
-    done = sorted((tmp_path / "studies").glob("transfer-*.json"))
+    done = sorted(f for f in (tmp_path / "studies").glob("transfer-*.json") if "grid" not in f.name)
     assert [f.name.split("-")[1] for f in done] == ["matwi", "nasa"]
+    grid = [studies.read(f.stem) for f in sorted((tmp_path / "studies").glob("transfer-grid-*.json"))]
+    assert len(grid) == 2 and all({r["method"] for r in b["summary"]} == {"local", "partial", "partial-neural", "partial@0.25", "partial@1", "partial-neural@0.25", "partial-neural@1"} for b in grid)
     for body in (studies.read(f.stem) for f in done):
         assert {r["covered"] for r in body["rows"]} == {0.9, None} and all(r["covered"] == pytest.approx(0.9) for r in body["summary"])
         assert len({r["tool"] for r in body["rows"]}) == 6

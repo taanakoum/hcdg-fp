@@ -21,7 +21,7 @@ CONFIG = ROOT / "configs/research/a/fixture.yaml"
 
 def cli(state, *args, ok=True):
     env = dict(os.environ, P14_STATE=str(state), OMP_NUM_THREADS="2", CUDA_VISIBLE_DEVICES="")
-    out = subprocess.run([sys.executable, "-B", "-m", "wp12_research.run", "--config", str(CONFIG), *map(str, args)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=110)
+    out = subprocess.run([sys.executable, "-B", "-m", "wp12_research.run", "--config", str(CONFIG), *map(str, args)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
     assert (out.returncode == 0) == ok, out.stdout[-2000:] + out.stderr[-3000:]
     return out.stdout + out.stderr
 

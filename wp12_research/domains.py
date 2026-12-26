@@ -37,6 +37,7 @@ VERSION = 1  # raised when the code changes a result of the study
 SIZES, DRAWS = (1, 2, 4, 8), 6
 SPREAD = (10.0, 15.0, 25.0)  # fixed divisors of the path score at 8, 16 and 32% of a rough life
 BETWEEN = dict(rate=0.5, start=8.0)  # assumed spread of the population between cohorts, fixed in advance: log rate, um
+GRID = (0.25, 1.0)  # the same spread of the log rate, half and twice as wide: what remains hidden of speed, feed and depth has to fit into it
 METHODS = ("local", "pooled", "source", "partial", "aligned", "source-neural", "partial-neural", "aligned-neural")
 
 
@@ -124,12 +125,13 @@ def moved(process, mu, sigma_u, w0_mean, w0_sd):
     return p.requires_grad_(False)
 
 
-def recentred(process, sigma, tools, own_sigma, how, seed):
-    """The law with the population of the reference tools; `partial` keeps part of the old one according to BETWEEN."""
+def recentred(process, sigma, tools, own_sigma, how, seed, rate=None):
+    """The law with the population of the reference tools; `partial` keeps part of the old one according to BETWEEN, or to another assumed spread
+    `rate` of the log rate between data sets."""
     u, w0 = population(process, sigma, tools, seed)
     k, su, sw = len(tools), float(process.sigma_u), float(process.w0_sd)
     pull = (lambda tau, sd: 1.0) if how == "aligned" else (lambda tau, sd: tau ** 2 / (tau ** 2 + sd ** 2 / k))
-    mu = float(process.mu) + pull(BETWEEN["rate"], su) * u.mean()
+    mu = float(process.mu) + pull(rate or BETWEEN["rate"], su) * u.mean()
     start = float(process.w0_mean) + pull(BETWEEN["start"], sw) * (w0.mean() - float(process.w0_mean))
     spread = math.sqrt((3 * su ** 2 + ((u - u.mean()) ** 2).sum()) / (3 + k - 1))
     noise = own_sigma if how == "aligned" else math.exp((k * math.log(own_sigma) + 2 * math.log(sigma)) / (k + 2))
@@ -200,6 +202,7 @@ def study(target, neural, tables, seed=17, sizes=SIZES, draws=DRAWS, methods=MET
                     laws["source" + tail] = lambda b=base: b
                     laws["partial" + tail] = lambda b=base: recentred(*b, mine, own["sigma"], "partial", seed)
                     laws["aligned" + tail] = lambda b=base: recentred(*b, mine, own["sigma"], "aligned", seed)
+                    laws |= {f"partial{tail}@{r:g}": lambda b=base, r=r: recentred(*b, mine, own["sigma"], "partial", seed, r) for r in GRID}
             for m in methods:
                 if m in laws:
                     e, c = scores(*laws[m](), rest, seed)
@@ -228,7 +231,7 @@ def summarise(rows, against="local"):
         by = {}
         for r in mine:
             by.setdefault(r["method"], {}).setdefault(r["tool"], {})[r["draw"]] = r
-        for m in [v for v in METHODS if v in by]:
+        for m in [v for v in (*METHODS, *sorted(set(by) - set(METHODS))) if v in by]:
             mean = {t: float(np.mean([v["energy"] for v in d.values()])) for t, d in by[m].items()}
             row = dict(target=target, k=k, method=m, energy=float(np.mean(list(mean.values()))), covered=float(np.mean([v["covered"] for d in by[m].values() for v in d.values() if v["covered"] is not None])), tools=len(mean))
             if m != against and against in by:

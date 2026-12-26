@@ -38,7 +38,7 @@ from p14_common.splits import FitScope, split_manifest
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "p14-a/1"
 FIELDS = {"schema", "name", "dataset", "splits", "seeds", "scenarios", "control", "draws", "settings"}
-STAGES = ("preflight", "prepare", "cache", "simulate", "pretrain", "train", "calibrate", "predict", "seal", "score", "ablate", "resume", "transfer", "explain", "report", "filter", "rollout")
+STAGES = ("preflight", "prepare", "cache", "simulate", "pretrain", "train", "calibrate", "predict", "seal", "score", "ablate", "resume", "transfer", "explain", "probes", "report", "filter", "rollout")
 
 
 def state():
@@ -59,11 +59,14 @@ def read_config(path):
     return c
 
 
+GROUPS = ("primary", "extension", "secondary", "tuning")  # the first two run with all seeds
+
+
 def read_candidates(path):
     c = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    if c.get("schema") != SCHEMA or set(c) - {"schema", "primary", "secondary", "tuning", "interventions"}:
+    if c.get("schema") != SCHEMA or set(c) - {"schema", *GROUPS, "interventions"}:
         raise ContractError(f"{path} is not a list of candidates")
-    return {n: dict(v or {}, group=g) for g in ("primary", "secondary", "tuning") for n, v in c.get(g, {}).items()}, c["interventions"]
+    return {n: dict(v or {}, group=g) for g in GROUPS for n, v in c.get(g, {}).items()}, c["interventions"]
 
 
 def settings(config, candidate=None, device=None):
@@ -129,20 +132,20 @@ def scope_of(d):
 
 
 def job_lists(config, candidates, extra, store_digest, code):
-    """{list name: rows}. The primary list has all seeds, the others the first one."""
+    """{list name: rows}. The primary list and the extension have all seeds, the others the first one."""
     from .train import identity
-    out, scopes = dict(primary=[], secondary=[], tuning=[], interventions=[]), splits(config)
+    out, scopes = {g: [] for g in (*GROUPS, "interventions")}, splits(config)
 
     def row(name, scope, seed, scenarios, group):
         c = candidates[name]
         return manifests.RunRow("a", "forecast", digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"]),
                                 dict(features=store_digest), (), code)
     for seed in config["seeds"]:
-        for name in [n for n, c in candidates.items() if c["group"] == "primary"]:
+        for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] in GROUPS[:2]]:
             for s in scopes:
-                out["primary"].append(row(name, s, seed, candidates[name].get("scenarios", config["scenarios"]), "primary"))
+                out[group].append(row(name, s, seed, candidates[name].get("scenarios", config["scenarios"]), group))
     first = config["seeds"][0]
-    for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] != "primary"]:
+    for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] not in GROUPS[:2]]:
         for s in scopes:
             out[group].append(row(name, s, first, candidates[name].get("scenarios", ["natural", "anchored"]), group))
     for group, names in extra.items():
@@ -186,6 +189,9 @@ def fitted(row, config, candidates, device, strict=False, until=None, log=print)
     if cfg["joint"]["mode"] != "off":
         from .joint import TrunkStore
         store = TrunkStore(store, w.name)
+    if (cfg["reader"]["encoder"], cfg["reader"]["features"]) != ("frozen", "tokens") and w.name == "nonastreda":
+        from .prepare import Extras
+        store = Extras(store, w.name)
     stages = train.Stages(state() / "checkpoints", row.code, strict)
     labels = w.labels()
     return train.fit(scope_of(row.scope), cfg, row.seed, stages, w.name, store, labels, w.records, w.links, log=log, until=until), store, labels
@@ -260,9 +266,10 @@ def _identity(config, candidate):
 # scoring, in its own process
 
 def protocols(fit, blocks=False):
+    from . import decisions
     from . import progression_targets as pt
     from .evaluate import bridged_protocol, event_protocol, path_protocol
-    out = dict(path=path_protocol(fit["path_scale"]), event=event_protocol(), registered=bridged_protocol())
+    out = dict(path=path_protocol(fit["path_scale"]), event=event_protocol(), registered=bridged_protocol(), decisions=decisions.protocol())
     if blocks:  # diagnostics of tools whose passes come in blocks
         out |= dict(ahead=dataclasses.replace(path_protocol((1.0, 1.0)), name="wear 8 and 16 passes later", definitions=pt.AHEAD),
                     same=dataclasses.replace(path_protocol(fit["path_scale"][1:]), name="wear 400 and 800 s later at the same block", definitions=pt.SAME))
@@ -399,7 +406,8 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--verify", action="store_true", help="preflight: check the digests of the feature stores")
     p.add_argument("--dirty", action="store_true", help="prepare: allow uncommitted code, for trials only")
-    p.add_argument("--tool", help="explain, rollout: tool")
+    p.add_argument("--tool", help="explain, rollout: tool; transfer: data sets; simulate: checks or worlds")
+    p.add_argument("--sizes", help="simulate: training tools per cohort, separated by commas")
     p.add_argument("--pass", type=int, dest="number", help="explain, rollout: pass")
     a = p.parse_args(argv)
     config = read_config(a.config)
@@ -427,6 +435,9 @@ def main(argv=None):
         if any(settings(config, c)["joint"]["mode"] != "off" for c in beside(a.config)[0].values()):
             from . import joint
             print(joint.build(config["dataset"], device=device_of(a, config)))
+        if any((r["encoder"], r["features"]) != ("frozen", "tokens") for r in (settings(config, c)["reader"] for c in beside(a.config)[0].values())):
+            from .prepare import build_extras
+            print(build_extras(config["dataset"], device_of(a, config)))
         return 0
     if a.stage in ("pretrain", "train", "calibrate", "predict", "ablate", "resume"):
         return run_rows(a, config, a.stage)
