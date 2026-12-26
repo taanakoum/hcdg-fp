@@ -1,0 +1,29 @@
+# A V4, the registered main full arm: A4.3, neural intensity with stochastic jumps (Part II, "registered main full arm").
+# Registered before any forecast of a tool was scored. It is never replaced by another arm after held-out results are seen.
+schema: p14-a/4
+version: "4"
+name: a43
+dataset: nonastreda
+upstream: ../full.yaml      # the V3.1 configuration: data, reading error, relaxation, readers. V4 starts where they end
+files: {arms: arms.yaml, folds: folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
+scenarios: [natural, anchored]
+seeds: [17, 43, 101]
+draws: 2048                 # simulated futures per forecast; 1024 are scored beside them (II.6)
+model:
+  law: jumps                # gamma: A4.1, flow: A4.2, jumps: A4.3
+  jumps: true
+  memory: stochastic        # none, deterministic, stochastic (rank four)
+  diffusion: state          # or constant
+  regimes: 4
+  rate: shared              # or experts: four independent heads
+  individual: true
+  support: false
+  bound: 1.0                # 2.0 doubles the bounds of drift and diffusion
+  max_step: 0.05            # ks
+  mesh: 0.05                # ks, the declared mesh of A4.2
+history: {encoder: graph, guide: graph, window: 16, dropout: 0.1}
+emission: {kind: mixture, components: 5, rank: 4, nu: 5.0, floor: 0.2, lasting: true, rate_evidence: true, shuffled_rate: false, calibration: local}
+posterior: {kind: learned, tilt: false}
+route: staged               # frozen cross-fitted proxies of V3.1; end_to_end sends gradients into adapters and encoders
+estimator: variational      # of the generative term: variational or particle
+filter: {particles: 1024, threshold: 0.5}

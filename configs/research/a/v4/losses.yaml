@@ -1,0 +1,30 @@
+# II.6. Initial coefficients and caps; a change is a new version of this file, made before the runs that use it.
+schema: p14-a/4-losses
+weights: {gen: 1.0, energy: 1.0, event: 1.0, resid: 0.5, rank: 0.1, align: 0.1, ssl: 0.2, transfer: 0.1, resolution: 0.0}
+normalise: true             # every term is divided by the size it has at the start of the stage
+stages:                     # epochs at most
+  synthetic: {epochs: 20, lr: 1.0e-4}
+  observation: {epochs: 40, lr: 1.0e-4}
+  proposal: {epochs: 30, lr: 1.0e-4}
+  joint: {epochs: 60, lr: 1.0e-4}
+  final: {epochs: 20, lr: 1.0e-4}       # native final blocks, end_to_end only
+lr_adapter: 3.0e-5
+lr_physical: 3.0e-3         # the few numbers with a unit: start wear, slopes, shifts, widths and lasting errors of the readings
+lr_native: 1.0e-5
+weight_decay: 1.0e-3
+clip: 1.0
+warmup: 5                   # epochs, or a tenth of a shorter stage
+patience: 10                # epochs without a better trajectory score on the monitor tools
+updates: 8                  # per epoch; with four tools and four landmarks each a stage meets every landmark several times
+tools: 4                    # of one update
+landmarks: 4                # per tool and update
+anchored: 0.5               # share of the landmarks at which the wear is measured
+paths: 64                   # simulated futures per landmark
+event_paths: 64
+event_step: 0.1             # ks, on the way to the limit; A4.2 keeps its mesh
+gen_paths: 16               # of the variational bound
+reference_particles: 256    # of the posterior that teaches the proposal
+temperature: {first: 2.0, last: 0.25, epochs: 20}   # um
+particles: {first: 32, last: 128}
+robust: 0.5                 # share of the tools of an update whose record loses readings
+transfer: {every: 4, support: 2, steps: 2, lr: 0.05, particles: 32}    # cross-tool episodes: one data set gives no second domain

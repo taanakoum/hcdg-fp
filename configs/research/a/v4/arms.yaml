@@ -1,0 +1,56 @@
+# Every arm of II.7. An arm changes one thing against the arm it is compared with, and says which. `change` is merged into full.yaml.
+# version 3.1 and 3.2 run through the V3.1 code with a candidate of configs/research/a/candidates.yaml or the change written here.
+schema: p14-a/4-arms
+main: a43
+arms:
+  # the registered main arm and its laws
+  a43: {version: "4", change: {}, against: v31, group: primary, says: "A4.3, neural intensity with stochastic jumps"}
+  a43_continuous: {version: "4", change: {model: {jumps: false}}, against: a43, group: primary, says: "A4.3 without jumps, its continuous restriction"}
+  a41: {version: "4", change: {model: {law: gamma}}, against: a43, group: primary, says: "A4.1, neural Gamma"}
+  a42: {version: "4", change: {model: {law: flow}}, against: a43, group: primary, says: "A4.2, positive conditional flow on the declared mesh"}
+  # earlier models
+  step16: {version: "16", change: {}, against: null, group: reference, says: "sealed forecasts of step 16, read and scored, never refitted"}
+  v31: {version: "3.1", change: {}, against: step16, group: primary, says: "the complete V3.1 model under its own configuration"}
+  v32: {version: "3.2", change: {process: {memory: 32, memory_kind: bridge}}, against: v31, group: primary, says: "V3.1 with the generative memory of the bridge"}
+  # one part taken away
+  no_memory: {version: "4", change: {model: {memory: none}}, against: a43, group: ablation, says: "no memory"}
+  steady_memory: {version: "4", change: {model: {memory: deterministic}}, against: a43, group: ablation, says: "memory without noise"}
+  constant_diffusion: {version: "4", change: {model: {diffusion: constant}}, against: a43, group: ablation, says: "diffusion that does not depend on the state"}
+  one_regime: {version: "4", change: {model: {regimes: 1}}, against: a43, group: ablation, says: "a single regime"}
+  rate_experts: {version: "4", change: {model: {rate: experts}}, against: a43, group: ablation, says: "four independent rate heads"}
+  no_individual: {version: "4", change: {model: {individual: false}}, against: a43, group: ablation, says: "no individual effect"}
+  wide_bounds: {version: "4", change: {model: {bound: 2.0}}, against: a43, group: ablation, says: "twice the stability bounds"}
+  no_graph: {version: "4", change: {history: {encoder: transformer}}, against: a43, group: ablation, says: "the same readings without relations, places or overlaps"}
+  shuffled_graph: {version: "4", change: {history: {encoder: graph_shuffled}}, against: a43, group: ablation, says: "as many neighbours, chosen at random"}
+  no_rate_evidence: {version: "4", change: {emission: {rate_evidence: false}}, against: a43, group: ablation, says: "levels only; no predicted change is read"}
+  shuffled_rate: {version: "4", change: {emission: {shuffled_rate: true}}, against: a43, group: ablation, says: "predicted changes exchanged between tools of equal damage"}
+  # posterior and observation law
+  tilted_increments: {version: "4", change: {posterior: {tilt: true}}, against: a43, group: inference, says: "the increment law is proposed too"}
+  cde_guide: {version: "4", change: {history: {guide: cde}}, against: a43, group: inference, says: "causal neural CDE as context of the proposal"}
+  grud_guide: {version: "4", change: {history: {guide: gru_d}}, against: a43, group: inference, says: "GRU-D as context of the proposal"}
+  particle_training: {version: "4", change: {estimator: particle}, against: a43, group: inference, says: "log normalisers of the filter instead of the variational bound"}
+  baseline_posterior: {version: "4", change: {estimator: particle, posterior: {kind: prior}}, against: particle_training, group: inference, says: "proposal from the transition; the same target law"}
+  student_observation: {version: "4", change: {emission: {kind: student}}, against: a43, group: observation, says: "the Student-t of V3.1"}
+  flow_observation: {version: "4", change: {emission: {kind: flow}}, against: a43, group: observation, says: "conditional autoregressive splines"}
+  # solver and mesh
+  coarse_mesh: {version: "4", change: {model: {law: flow, mesh: 0.1, max_step: 0.05}}, against: a42, group: solver, says: "A4.2 trained on a mesh of 0.1 ks"}
+  fine_mesh: {version: "4", change: {model: {law: flow, mesh: 0.025, max_step: 0.025}}, against: a42, group: solver, says: "A4.2 trained on a mesh of 0.025 ks"}
+  long_step: {version: "4", change: {losses: {weights: {resolution: 0.1}}}, against: a43, group: solver, says: "joint training with the resolution term"}
+  # path of the gradient
+  end_to_end: {version: "4", change: {route: end_to_end}, against: a43, group: route, says: "future scores reach the adapters and encoders"}
+  # rivals
+  direct_survival: {version: "4", change: {rival: direct_survival}, against: a43, group: rival, says: "hazard straight from the history"}
+  flow_matching: {version: "4", change: {rival: flow_matching}, against: a43, group: rival, says: "trajectory by a learned velocity field"}
+  diffusion: {version: "4", change: {rival: diffusion}, against: a43, group: rival, says: "trajectory by denoising"}
+  # calibration of the readings
+  zero_calibration: {version: "4", change: {emission: {calibration: zero}}, against: a43, group: calibration, says: "readings as the frozen reader gives them"}
+  shared_calibration: {version: "4", change: {emission: {calibration: shared}}, against: a43, group: calibration, says: "one calibration for all views of a family"}
+  support_adapter: {version: "4", change: {model: {support: true}}, against: a43, group: calibration, says: "drift features adapted to the support tools"}
+# circumstances of the main arm (III.2); the names are explained in wp12_research/scenarios.py and v4/circumstances.py
+interventions:
+  modalities: [feeds-111, feeds-110, feeds-101, feeds-100, feeds-011, feeds-010, feeds-001, feeds-000]
+  outages: [outage-signal, outage-vision, outage-everything]
+  corruption: [noise-20, noise-10, noise-0]
+  clock: [jitter-1, jitter-5, copied-80, copied-120, gaps-out]
+  delay: [late-2, late-8]
+  device: [shift-10]
