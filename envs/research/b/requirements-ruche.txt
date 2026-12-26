@@ -1,0 +1,14 @@
+# GPU environment of track B on Ruche. A NEW environment (p14-b); the existing `p14` is never changed. Versions as in requirements-cpu.lock.
+# torch first, from its own index: python -m pip install --no-cache-dir torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+numpy==2.4.6
+scipy==1.17.1
+pandas==2.3.3
+pyarrow==26.0.0
+pillow==13.0.0
+PyYAML==6.0.3
+safetensors==0.8.0
+transformers==5.20.2
+tokenizers==0.23.3
+huggingface-hub==2.3.0
+mantis-tsfm==1.1.0
+pytest==9.1.1
