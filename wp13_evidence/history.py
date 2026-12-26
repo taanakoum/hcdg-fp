@@ -80,7 +80,7 @@ class Timeline:
         self.queries = common.queries(self.records)
         self.ends = [q.order for q in self.queries]
         self._late = dict(self.intervention.late)
-        self._sights = {}
+        self._sights, self._whole = {}, None
 
     def _group(self, record):
         i = _first(record.release.order, self.ends)
@@ -129,10 +129,9 @@ class Timeline:
     def sight(self, number):
         if number not in self._sights:
             if self._simple():
-                last = len(self.queries) - 1
-                if last not in self._sights:
-                    self._sights[last] = self.exact(last)
-                full = self._sights[last]
+                if self._whole is None:
+                    self._whole = self.exact(len(self.queries) - 1)
+                full = self._whole
                 cut = _Cut(full.prefix, self.queries[number])
                 exposure, unit = _exposure(self.queries[number])
                 self._sights[number] = Sight(cut, self.asset, self.cohort.dataset, number, exposure, unit, tuple(e for e in full.events if e.group <= number), full.scenario)

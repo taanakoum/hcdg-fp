@@ -16,6 +16,25 @@ def test_fast_sights_equal_the_event_tables(world):
             assert t.sight(n).events == t.exact(n).events
 
 
+def test_the_order_of_questions_does_not_matter():
+    """Regression (first pilot on real tools): asking for the last query first left a cut history behind, and the next question crashed"""
+    c = synthetic.cohort("task", awkward=False, assets=2, passes=6)
+    for a in c.assets:
+        n = len(history.Timeline(c, a).queries)
+        for order in ([n - 1, 0, n - 1, 2], [1, n - 1, 0], range(n)):
+            t = history.Timeline(c, a)
+            assert t._simple()
+            for i in order:
+                now, exact = t.sight(i), t.exact(i)
+                assert now.events == exact.events and now.query_id == exact.query_id
+                for e in t.sight(n - 1).events:
+                    if e.group <= i:
+                        assert now.prefix.payload(c.payloads, e.event_id) is c.payloads[e.event_id]
+                    else:
+                        with pytest.raises(common.contracts.HiddenAccess):
+                            now.prefix.payload(c.payloads, e.event_id)
+
+
 def test_a_clause_that_comes_before_its_late_photo(world):
     """Regression: the clause of the late photo speaks for it until the photo itself arrives; a prefix cut out of the last query would miss that"""
     found = False
