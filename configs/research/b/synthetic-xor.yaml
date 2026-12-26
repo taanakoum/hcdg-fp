@@ -1,0 +1,19 @@
+# SYNTHETIC recovery study, world `xor`. Purpose and predictions: synthetic-task.yaml
+name: b-synthetic-xor
+seeds: [17]
+data: {datasets: [synthetic], world: xor, assets: 12, passes: 9}
+encoders: {signal: multiscale, image: patches, text: words, cache: null}
+model: {dim: 32, heads: 4, layers: 2, expansion: 64, dropout: 0.1}
+split: {role: development, held: 4, validation: 2}
+rates: {new: 2.0e-3, adapter: 2.0e-3, native: 1.0e-5}
+pretrain: {epochs: 12, patience: 4}
+plain: {epochs: 30, patience: 6, tune: full}
+teacher: {held: 1, groups: 4, replays: [0, 1]}
+gain: {epochs: 25, patience: 6}
+routing: {betas: [0, 1, 2], taus: [0.25, 1], epochs: 2}
+refine: {epochs: 10, patience: 4}
+arms: [plain, unsupervised, v3, v3-singleton, field, field-shuffled]
+primary: [life.synthetic, wear.synthetic, damage.synthetic]
+comparisons: [[unsupervised, field], [plain, field], [v3, field], [v3-singleton, v3], [field-shuffled, field]]
+transfer: {budgets: [0, 1, 2], draws: 3}
+explain: {queries: 2, random: 16}
