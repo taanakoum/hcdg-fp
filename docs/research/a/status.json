@@ -4,7 +4,8 @@
   "FIXTURE_PASSED": 26,
   "GPU_CHECKED": 5,
   "CPU_CHECKED": 6,
-  "IMPLEMENTED": 17,
+  "IMPLEMENTED": 16,
+  "EMPIRICALLY_EVALUATED": 1,
   "BLOCKED": 1,
   "PLANNED": 1
  },
@@ -126,7 +127,7 @@
   "A2-07": {
    "status": "CPU_CHECKED",
    "experiment": "E3",
-   "evidence": "replaces sampled constant biases, which collapsed the filter",
+   "evidence": "replaces sampled constant biases, which collapsed the filter; four parts per source, floor chosen in results/choice-floor.json",
    "blocker": ""
   },
   "A2-08": {
@@ -268,9 +269,9 @@
    "blocker": ""
   },
   "A4-08": {
-   "status": "IMPLEMENTED",
+   "status": "EMPIRICALLY_EVALUATED",
    "experiment": "E8",
-   "evidence": "",
+   "evidence": "results/transfer.md: borrowing does not help MATWI or NASA and does not reach a clear gain on Nonastreda",
    "blocker": ""
   },
   "A4-09": {

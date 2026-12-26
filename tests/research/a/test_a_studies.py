@@ -80,3 +80,28 @@ def test_the_report_is_made_of_scored_rows_only(finished, tmp_path):  # noqa: F8
     r = manifests.read_rows(jobs)[0]
     assert row["energy"] == json.loads((state / "runs" / r.run_id / "scores/natural-path.json").read_text())["summary"]["energy"]["mean"]
     assert "| full | natural |" in (tmp_path / "nonastreda-development.md").read_text()
+
+
+def test_the_report_compares_the_primary_pair_tool_by_tool_with_its_diagnostics(tmp_path, monkeypatch):
+    """Invented scores of ten tools: `full` is better by 0.1 everywhere, by 2 um eight passes later, and equal at the same block."""
+    from types import SimpleNamespace
+    seeds, data = (17, 43, 101), {}
+    for n, gain in (("level_only", 0.0), ("full", 0.1)):
+        for scenario in ("natural", "anchored", "matched")[:3 if gain else 2]:
+            cell = lambda f: {s: {f"T{t}": f(t) for t in range(1, 11)} for s in seeds}
+            data[n, scenario, "path"] = cell(lambda t: dict(energy=0.5 + 0.01 * t - gain, variogram=1.0))
+            data[n, scenario, "registered"] = cell(lambda t: dict(log_score=4.0 - gain, absolute_error=300.0 + t - 10 * gain))
+            data[n, scenario, "ahead"] = cell(lambda t: {"absolute_error_8 passes": 15.0 + t - 20 * gain, "absolute_error_16 passes": None if t == 1 else 20.0})
+            data[n, scenario, "same"] = cell(lambda t: dict(energy=0.4))
+    monkeypatch.setattr(studies, "collect", lambda paths: (data, {}))
+    monkeypatch.setattr(manifests, "read_rows", lambda p: [])
+    config = dict(seeds=seeds, dataset="none")
+    args = SimpleNamespace(manifest="x.jsonl", config=str(run.ROOT / "configs/research/a/full.yaml"), out=str(tmp_path))
+    assert studies.report(args, config) == 0
+    b = json.loads((tmp_path / "nonastreda-development.json").read_text())
+    c = b["primary"]["sensors only, shared damage: energy"]
+    assert c["control"] == "level_only/natural/path" and c["candidate"] == "full/matched/path" and abs(c["improvement"] - 0.1) < 1e-9 and c["improved"] == 10 and c["seeds"] == list(seeds)
+    d = b["diagnostics"]["measured anchor: wear 8 passes later, error in um"]
+    assert abs(d["improvement"] - 2) < 1e-9 and d["tools"] == 10 and b["diagnostics"]["measured anchor: wear 16 passes later, error in um"]["tools"] == 9
+    text = (tmp_path / "nonastreda-development.md").read_text()
+    assert "### Diagnostics of the same pair" in text and "| measured anchor: wear 8 passes later, error in um | 20.5 | 18.5 | 2.00 |" in text

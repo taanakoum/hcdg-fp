@@ -1,6 +1,6 @@
 # Model card: V3.1 progression model (`full`)
 
-**State on 25 December 2026:** implemented and tested on synthetic fixtures; fitted on one real split. No real forecast has been scored.
+**State on 26 December 2026:** implemented and tested on synthetic fixtures; fitted on one real split. No real forecast has been scored.
 Results will be in [RESULTS.md](RESULTS.md), the settings are in [full.yaml](../../../configs/research/a/full.yaml).
 
 ## What it does
@@ -43,7 +43,9 @@ scored several times.
 2. The sentences are generated from force and photos. They are not an independent source and count only when their recording is missing.
 3. The error of a wear reading is estimated together with the process, because no state was read twice.
 4. Process, graph and law have seen the wear of the training tools; only the readings behind the bridge are out of tool.
-5. Uncertainty of the fitted parameters is not integrated. Three seeds show a part of it.
-6. The meaning of the four blocks B1 to B4 is an inference.
-7. Licences of Mantis and DINOv2 are not stored with the weights and must be confirmed before anything is redistributed
+5. The wear estimate can be too sure of itself. On training tools left out of the law, its 90% intervals covered 83% of the readings below the limit, and 52%
+   on the worst tool. Sensors that err together on one tool are treated as if they erred separately ([protocol](PROTOCOL.md), 15).
+6. Uncertainty of the fitted parameters is not integrated. Three seeds show a part of it.
+7. The meaning of the four blocks B1 to B4 is an inference.
+8. Licences of Mantis and DINOv2 are not stored with the weights and must be confirmed before anything is redistributed
    ([registry](../../../configs/research/a/encoder_registry.yaml)).
