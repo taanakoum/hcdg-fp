@@ -16,6 +16,10 @@ has a normal posterior in closed form. Each particle carries that posterior, mea
 The passing error of a coordinate is never below FLOOR times its fixed scale. The three rates come from one small network and are nearly
 functions of each other; without the floor the law took those relations for measurements with an error of 0.02 um, and whatever a new tool
 did differently was then explained by its wear.
+
+Foreign readings (a comparison, E3): with a small probability per source, learned under a prior, a reading has nothing to do with this tool and looks like any
+reading of that source in the training tools. Such a reading moves neither the wear nor the bias. A Student-t alone cannot say this: it widens
+the error of a reading but still pulls toward it.
 """
 
 import math
@@ -47,16 +51,23 @@ def log_t(e, low, count, nu):
     return torch.lgamma((nu + d) / 2) - torch.lgamma(nu / 2) - 0.5 * d * torch.log(nu * math.pi) - half - (nu + d) / 2 * torch.log1p(q / nu)
 
 
+ESCALATED = [0]  # scale matrices that needed the larger jitter since the program began; every report states how many (2.2)
+
+
 def submatrix_cholesky(S, valid):
-    """Cholesky factor of S restricted to the valid coordinates, padded with ones. Jitter grows once, then the row fails."""
+    """(Cholesky factor of S restricted to the valid coordinates, padded with ones; number of matrices whose jitter had to grow).
+    It grows once, for these matrices alone, and is counted; then the row fails."""
     m = valid.to(S.dtype)
     A = S * m[..., :, None] * m[..., None, :] + torch.diag_embed(1 - m)
-    eye = torch.eye(S.shape[-1], dtype=S.dtype, device=S.device)
-    for jitter in (JITTER, 1e-5):
-        low, bad = torch.linalg.cholesky_ex(A + jitter * eye * m[..., None, :])
-        if not bool(bad.any()):
-            return low, jitter
-    raise NumericsError("the scale matrix of a reading is not positive definite")
+    eye = torch.eye(S.shape[-1], dtype=S.dtype, device=S.device) * m[..., None, :]
+    low, bad = torch.linalg.cholesky_ex(A + JITTER * eye)
+    n = int((bad != 0).sum())
+    if n:
+        ESCALATED[0] += n
+        low, bad = torch.linalg.cholesky_ex(A + torch.where(bad != 0, 1e-5, JITTER).to(S.dtype)[..., None, None] * eye)
+        if bool(bad.any()):
+            raise NumericsError("the scale matrix of a reading is not positive definite")
+    return low, n
 
 
 def faded(b, f):
@@ -93,9 +104,11 @@ class ObservationModel(nn.Module):
     biased = True  # False: no lasting error, every reading is independent given the state (a control)
 
     def __init__(self, sources, families, contexts=0, history=128, rank=4, nu=5.0, scale=(20.0, 10.0, 15.0, 25.0), coordinates=(True,) * 4, width=64,
-                 floor=FLOOR, biased=True, memory=0, dtype=torch.float64):
+                 floor=FLOOR, biased=True, memory=0, foreign=None, dtype=torch.float64):
         """families: position of the bias that each source shares with sources of the same physical origin.
-        memory: number of coordinates of the memory of the process that a reading may show beside the rate they cause (0: none)."""
+        memory: number of coordinates of the memory of the process that a reading may show beside the rate they cause (0: none).
+        foreign: (prior probability of a foreign reading per source, 0 for never; mean [S, D] and covariance [S, D, D] of the readings of each
+        source over the training tools, in units of the fixed scale), or None."""
         super().__init__()
         if rank not in (0, 4, 8):
             raise ValueError("the history term has rank 0, 4 or 8")
@@ -121,6 +134,12 @@ class ObservationModel(nn.Module):
             self.spread = nn.Parameter(torch.zeros(S, rank, D, dtype=dtype))
         if memory:
             self.recall = nn.Parameter(torch.zeros(S, memory, D, dtype=dtype))
+        self.mixed = foreign is not None and any(p > 0 for p in foreign[0])
+        if self.mixed:
+            p = torch.tensor(foreign[0], dtype=dtype)
+            for n, v in (("may", p > 0), ("before", torch.logit(p.clamp(1e-6, 0.5))), ("any_mean", torch.as_tensor(foreign[1], dtype=dtype)), ("any_cov", torch.as_tensor(foreign[2], dtype=dtype))):
+                self.register_buffer(n, v)
+            self.odds = nn.Parameter(self.before.clone())
 
     @property
     def biases(self):
@@ -235,10 +254,19 @@ class ObservationModel(nn.Module):
     def read(self, process, src, z, valid, W0, x, s, duration, baseline, h, C, noise, b):
         """The same with b [T, K, SIZE], the posterior of the one family that each reading belongs to."""
         e, low, count = self.residual(process, src, z, valid, W0, x, s, duration, baseline, h, C)
-        return self.absorb(src, valid, e, low, count, b, noise)
+        return self.absorb(src, valid, e, low, count, b, noise, self.anybody(src, z, valid))
 
-    def absorb(self, src, valid, e, low, count, b, noise):
-        """The same for residuals e [T, K, D]."""
+    def anybody(self, src, z, valid):
+        """[T] log density of a reading that has nothing to do with this tool, or None where the law has no such readings."""
+        if not self.mixed:
+            return None
+        valid = valid & self.use
+        e = torch.where(valid, torch.where(valid, z, torch.zeros_like(z)) / self.scale - self.any_mean[src], torch.zeros_like(z))
+        low, _ = submatrix_cholesky(0.6 * self.any_cov[src], valid)  # scale matrix of a Student-t (5) with this covariance
+        return log_t(e[:, None], low, valid.sum(-1), 5.0)[:, 0]
+
+    def absorb(self, src, valid, e, low, count, b, noise, other=None):
+        """The same for residuals e [T, K, D]. other [T]: log density of the reading if it is foreign."""
         T, K, D = e.shape
         L = self.loading(src) * (valid & self.use)[:, None].to(e.dtype)  # [T, BIAS, D]
         m, P = b[..., :BIAS], b[..., BIAS:]
@@ -278,6 +306,13 @@ class ObservationModel(nn.Module):
             lX = l * X[d]
             mean, spread = mean + lX * y[d], spread - lX[:, None] * X[d][None]
         new = torch.cat([mean, spread.flatten(0, 1)]).movedim(0, -1)
+        if other is not None:
+            # which of the two a reading is, is drawn per particle in proportion to the two terms; the weight is their sum
+            may, bad = self.may[src][:, None], F.logsigmoid(self.odds)[src][:, None] + other[:, None]
+            both = torch.logaddexp(F.logsigmoid(-self.odds)[src][:, None] + ll, bad)
+            with torch.no_grad():
+                drop = may & (torch.log(noise.at(what="foreign").uniform(ll.shape)) < bad - both)
+            ll, new = torch.where(may, both, ll), torch.where(drop[..., None], b, new)
         there = (count > 0)[:, None]
         return torch.where(there, ll, torch.zeros_like(ll)), torch.where(there[..., None], new, b)
 
@@ -292,6 +327,8 @@ class ObservationModel(nn.Module):
             out = out + 2.0 * ((self.up ** 2).sum() + (self.spread ** 2).sum())
         if hasattr(self, "recall"):
             out = out + 2.0 * (self.recall ** 2).sum()
+        if self.mixed:
+            out = out + ((self.odds - self.before) ** 2).sum() / 2  # the odds of a foreign reading, within a factor of e
         return out
 
 

@@ -227,3 +227,86 @@ def test_the_written_out_cholesky_equals_the_library():
     full = torch.linalg.cholesky(A.permute(2, 0, 1))
     assert all(torch.allclose(low[i][j], full[:, i, j], atol=1e-12, rtol=0) for i in range(4) for j in range(i + 1))
     assert torch.allclose(small_solve(low, b).T, torch.linalg.solve_triangular(full, b.T[..., None], upper=False)[..., 0], atol=1e-12, rtol=0)
+
+
+# foreign readings: with a small probability a reading has nothing to do with the tool
+
+def foreign(share=0.05, nu=5.0, spread=2.0):
+    o = law(nu)
+    m = ObservationModel(("photo", "force"), (0, 1), rank=0, nu=nu, scale=(20.0, 5.0, 5.0, 5.0), foreign=([0.0, share], np.tile([3.0, 1, 1, 1], (2, 1)), np.tile(spread ** 2 * np.eye(4), (2, 1, 1))))
+    m.load_state_dict(o.state_dict(), strict=False)
+    return o, m.requires_grad_(False)
+
+
+def test_a_law_with_foreign_readings_is_a_density_and_leaves_other_sources_alone():
+    o, m = foreign(0.2, nu=math.inf)
+    p, x, _, _, _ = readings(o)
+    one, ok = torch.ones(1, 1, dtype=D), torch.tensor([[True, False, False, False]])
+    grid = torch.arange(-1500.0, 1700.0, 2.0, dtype=D)
+    got = {}
+    for k, src in ((0, "photo"), (1, "force")):
+        for name, v in (("plain", o), ("mixed", m)):
+            ll = [v.assimilate(p, torch.tensor([k]), torch.tensor([[float(z), 0, 0, 0]], dtype=D), ok, x.W, x, one, 0 * one, no_baseline, None, torch.zeros(1, 0, dtype=D), Noise(0))[0] for z in grid]
+            got[src, name] = torch.stack(ll).flatten()
+            assert float(torch.exp(got[src, name]).sum()) * 2.0 / 20.0 == pytest.approx(1.0, abs=2e-3)  # in units of the fixed scale
+    assert torch.equal(got["photo", "plain"], got["photo", "mixed"]) and not torch.allclose(got["force", "plain"], got["force", "mixed"])
+
+
+def test_evidence_and_bias_equal_the_sum_over_which_readings_are_foreign():
+    """Four readings of the force at a fixed state, normal errors: all sixteen cases can be written down."""
+    import itertools
+    o, m = foreign(0.2, nu=math.inf)
+    p, x, z, ok, call = readings(o, n=4, K=1)
+    e = torch.stack([m.residual(*call(i))[0][0, 0] for i in range(4)]).numpy()
+    low = [m.residual(*call(i))[1][0].numpy() for i in range(4)]
+    L, valid = m.loading(torch.tensor([1]))[0].numpy(), ok.numpy()
+    other = [float(m.anybody(torch.tensor([1]), z[i:i + 1], ok[i:i + 1])) for i in range(4)]
+    log, mean = [], []
+    for case in itertools.product((False, True), repeat=4):
+        own = [i for i in range(4) if not case[i]]
+        value = sum(math.log(0.2) + other[i] for i in range(4) if case[i]) + len(own) * math.log(0.8)
+        post = np.zeros(4)
+        if own:
+            keep = np.concatenate([valid[i] for i in own])
+            H = np.concatenate([L.T for _ in own])[keep]
+            R = np.zeros((4 * len(own),) * 2)
+            for a, i in enumerate(own):
+                R[4 * a:4 * a + 4, 4 * a:4 * a + 4] = low[i] @ low[i].T
+            S, y = H @ H.T + R[np.ix_(keep, keep)], np.concatenate([e[i] for i in own])[keep]
+            value += stats.multivariate_normal(cov=S).logpdf(y)
+            post = H.T @ np.linalg.solve(S, y)
+        log.append(value), mean.append(post)
+    w = np.exp(np.array(log) - max(log))
+    exact, bias = max(log) + math.log(w.sum()), (w[:, None] * np.array(mean)).sum(0) / w.sum()
+    K = 40000
+    many, total = State(*(v.expand(1, K).contiguous() for v in (x.W, x.u, x.v)), m.know_nothing((1, K), D, "cpu")), torch.zeros(1, K, dtype=D)
+    for i in range(4):
+        _, src, zi, oi, _, _, s, d, base, h, C = call(i)
+        ll, post = m.assimilate(p, src, zi, oi, many.W, many, s, d, base, h, C, Noise(i))
+        many, total = replace(many, b=post), total + ll
+    v = torch.softmax(total[0], 0)
+    assert float(torch.logsumexp(total[0], 0)) - math.log(K) == pytest.approx(exact, abs=0.03)
+    got = (v[:, None] * m._of(torch.tensor([1]), many.b, SIZE)[0, :, :4]).sum(0).numpy()
+    assert np.allclose(got, bias, atol=0.03) and 0.02 < w[1:].sum() / w.sum()  # more than one case matters
+
+
+def test_the_share_of_foreign_readings_is_learned_from_the_training_tools():
+    """On made-up tools of which one force reading in five belongs to a random state, and on tools without any."""
+    from p14_common.synthetic import REGISTRY
+    from wp12_research import fixture
+    from wp12_research import train as tr
+    c, scope, store, labels, _ = fixture.setting("positive", 1, tools=5)
+    d, got = tr.TrainingData(scope, "synthetic", c.records, c.links, REGISTRY, store, labels), {}
+    for share in (0.0, 0.2):
+        rng, prox = np.random.default_rng(4), []
+        for t, e in enumerate(d.events):
+            true = d.wear[t][e.at - 1]
+            other = (rng.random(len(true)) < share) & (e.src == 0)
+            level = np.where(other, rng.uniform(0, 160, len(true)), true) + rng.normal(0, 4, len(true))
+            prox.append(tr.Proxies(np.column_stack([level, np.full((len(true), 3), np.nan)]), None, np.zeros((len(true), 0))))
+        s = tr.configure(dict(law=dict(history="none", foreign=0.05, paths=4, steps=40)))["law"]
+        p = WearProcess(ProcessSpec("static"), mu=3.9, sigma_u=0.4).requires_grad_(False)
+        paths = tr.reference_paths(d, p, 4.0, 0, 4, particles=96)
+        o, *_ = tr.train_law(d, prox, p, no_baseline, paths, s, 0, 40, list(range(len(d.events))))
+        got[share] = torch.sigmoid(o.odds).tolist()
+    assert got[0.2][0] > 0.10 > 0.06 > got[0.0][0], got  # the force; a sentence made from it has too few readings of its own or none

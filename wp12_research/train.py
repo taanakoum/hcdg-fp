@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from scipy import special, stats
 from torch import nn
 
 from p14_common import adapters
@@ -32,7 +33,7 @@ from p14_common.replay import Intervention, queries, visible_prefix
 
 from . import availability, histories, mechanisms, readers
 from . import progression_targets as pt
-from .conditional_innovations import SIZE, ObservationModel, faded
+from .conditional_innovations import BIAS, ESCALATED, SIZE, ObservationModel, faded
 from .evaluate import Forecaster, Parts, contexts, model_digest, without_offsets
 from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import energy, student
@@ -44,12 +45,12 @@ from .survival import EDGES, EndpointBridge, crossings, grid_paths, interval_nll
 
 SCHEMA = dict(
     data=dict(dataset="nonastreda", limit=110.0),
-    reader=dict(kind="neural", groups=2, pretrain_epochs=20, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
-                rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, corruption=0.05, sources=None, pairs=True, words=True, encoder="frozen", features="tokens", device="cpu"),
-    process=dict(kind="neural", clock=1.0, dispersion="rate", relaxation=1.0, max_step=0.05, steps=80, lr=1e-2, particles=48, nodes=9, individual=True, block_offsets=False,
+    reader=dict(kind="neural", groups=2, pretrain_epochs=60, stop=True, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
+                rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, match_error=0.0, corruption=0.05, sources=None, pairs=True, words=True, encoder="frozen", features="tokens", device="cpu"),
+    process=dict(kind="neural", clock=1.0, dispersion="rate", relaxation=1.0, profile=(0.25, 0.5, 1.0, 2.0, 4.0), profile_steps=40, error=0.0, max_step=0.05, steps=80, lr=1e-2, particles=48, nodes=9, individual=True, block_offsets=False,
                  offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80),
-    law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, bias="family", recall=True, floor=0.2, device="cpu"),
-    forecast=dict(steps=30, lr=5e-4, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True, worst=0.0),
+    law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, bias="family", recall=True, foreign=0.0, floor=0.2, device="cpu"),
+    forecast=dict(steps=120, lr=3e-4, stop=True, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True, worst=0.0),
     proposal=dict(steps=0, lr=1e-3, particles=128, gamma=False),
     filter=dict(particles=256, nodes=30, bank="cells", threshold=0.5, tries=8, evidence=1.0),
     augment=dict(kind="none", tools=8, steps=30),  # none, model, broken, repeat
@@ -57,11 +58,11 @@ SCHEMA = dict(
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, dynamics=3, memory=1, reader=2, law=6, forecast=2, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
+VERSION = dict(static=1, relaxation=1, dynamics=3, memory=1, reader=3, law=7, forecast=3, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
-LATER = dict(reader=dict(pairs=True, words=True, encoder="frozen", features="tokens"), process=dict(offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80), law=dict(bias="family", recall=True), forecast=dict(worst=0.0), proposal=dict(gamma=False),
+LATER = dict(reader=dict(pairs=True, words=True, encoder="frozen", features="tokens", stop=False, match_error=0.0), process=dict(profile=(), profile_steps=40, error=0.0, offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80), law=dict(bias="family", recall=True, foreign=0.0), forecast=dict(worst=0.0, stop=False), proposal=dict(gamma=False),
              filter=dict(evidence=1.0))
 FORMER = dict(data=dict(horizons="nominal", blocks=False), law=dict(shared_bias=True))  # settings that are gone, with the only value they ever had
 
@@ -206,10 +207,13 @@ class Stages:
 
 # dynamics
 
-def exact_static(data, c, individual=True):
-    """Dispersion, reading error and population of the static process by the exact grid sums of step 5, on the training tools' raw readings."""
+def exact_static(data, c, individual=True, error=0.0):
+    """Dispersion, reading error and population of the static process by the exact grid sums of step 5, on the training tools' raw readings.
+    error: assumed scale of a reading of the wear in um; 0: the most likely one. Without repeated readings the two are not told apart from
+    the dispersion by measurement, so several assumptions are compared (D1)."""
     from wp10_hcdg import dynamics
     from wp10_hcdg.train import KAPPAS, NOISES
+    NOISES = NOISES if not error else (float(error),)
     g = dynamics.grid(c, spacing=1.0)
     hyper = dynamics.Hyper() if individual else dynamics.Hyper(rate_sd=(0.02, 0.03))
     tables = [dynamics.grade_tables([None if np.isnan(v) else float(v) for v in w], 1000 * e.s[e.passes], c, KAPPAS, NOISES, g) for e, w in zip(data.events, data.wear)]
@@ -226,15 +230,38 @@ def grade_timeline(data, prox=None, dtype=torch.float64):
     return build_timeline(data.events, empty, grades=[{int(g): v for g, v in zip(e.passes, w) if np.isfinite(v)} for e, w in zip(data.events, data.wear)], dtype=dtype)
 
 
+def profile_relaxation(data, start, s):
+    """How fast the transient part of the wear rate forgets, lambda per ks: profiled on the training tools (C1). For every value the rest of
+    the process is fitted four times, each time without a quarter of the tools, and judged on their raw readings.
+
+    The value of `relaxation` stays unless another one is better by more than a standard error over the tools: a lasting offset and a very
+    slow transient look alike in the data. What lies within one standard error of the best is reported as equivalent."""
+    T, own = len(data.assets), float(s["relaxation"])
+    values, loss = sorted({own, *map(float, s["profile"])}), {}
+    if len(values) == 1:
+        return dict(relaxation=own, table={})
+    for lam in values:
+        each = np.zeros((s["profile_steps"] // 10 + 1, T))
+        for g in (v.tolist() for v in np.array_split(np.arange(T), min(4, T))):
+            each[:, g] = steps_on(data, grade_timeline(data), lambda: fresh_process(start, dict(s, relaxation=lam), 0), start["sigma"], s, 0, s["profile_steps"], s["lr"], g, patience=None)[2][:, g]
+        loss[lam] = each[int(np.argmin(each.sum(1)))]
+    error = lambda a, b: float((loss[a] - loss[b]).std(ddof=1) / math.sqrt(T)) if T > 1 else math.inf
+    best = min(values, key=lambda v: (loss[v].sum(), v))
+    chosen = best if loss[own].mean() - loss[best].mean() > error(own, best) else own
+    return dict(relaxation=chosen, best=best, equivalent=[v for v in values if loss[v].mean() - loss[best].mean() <= error(v, best) or v == best],
+                table={v: dict(held_out=round(float(loss[v].mean()), 4), by_tool=loss[v].round(3).tolist()) for v in values})
+
+
+def fresh_process(start, s, seed):
+    kappa = start["kappa"] if s["dispersion"] == "rate" else start["kappa"] * math.exp(start["mu"])
+    torch.manual_seed(seed)
+    return WearProcess(ProcessSpec(s["kind"], s["clock"], kappa, s["dispersion"], s["relaxation"], 0, s["max_step"], 32, start["w0_mean"]), start["mu"], start["sigma_u"], start["w0_mean"], start["w0_sd"])
+
+
 def fit_dynamics(data, start, s, seed):
     """The process from raw readings: from the exact static fit, then the transient part by its marginal likelihood."""
-    kappa = start["kappa"] if s["dispersion"] == "rate" else start["kappa"] * math.exp(start["mu"])
-    spec = ProcessSpec(s["kind"], s["clock"], kappa, s["dispersion"], s["relaxation"], 0, s["max_step"], 32, start["w0_mean"])
-
-    def new():
-        torch.manual_seed(seed)
-        return WearProcess(spec, start["mu"], start["sigma_u"], start["w0_mean"], start["w0_sd"])
-    return climb(data, grade_timeline(data), new, start["sigma"], s, seed, 0 if s["kind"] == "static" else s["steps"], s["lr"]) | dict(spec=spec, static=start)
+    new = lambda: fresh_process(start, s, seed)
+    return climb(data, grade_timeline(data), new, start["sigma"], s, seed, 0 if s["kind"] == "static" else s["steps"], s["lr"]) | dict(spec=new().spec, static=start)
 
 
 def fit_memory(data, prox, dyn, s, seed):
@@ -254,43 +281,44 @@ def fit_memory(data, prox, dyn, s, seed):
     return climb(data, grade_timeline(data, prox if driven else None), new, dyn["sigma"], s, seed, s["memory_steps"], 0.3 * s["lr"]) | dict(spec=spec, static=dyn["static"], before=dyn["steps"])
 
 
+def steps_on(data, tl, new, sigma, s, seed, steps, lr, held, patience=3):
+    """Steps on the marginal likelihood of the raw readings from the process that `new` makes, without the tools `held`. Returns (process,
+    history, minus log likelihood of every tool [check, tool], one check in ten steps, that ends once the tools left out got no better)."""
+    T, p = len(data.assets), new()
+    free = [q for n, q in p.named_parameters() if n not in ("gamma",) and (s["individual"] or n != "raw_sigma_u")]
+    opt, use = torch.optim.Adam(free, lr=lr), torch.tensor([t not in held for t in range(T)])
+    how, history, curve = Settings(s["particles"], s["nodes"], grades=True, readings=False, max_step=0.1), [], []
+
+    def watch():
+        with torch.no_grad():
+            curve.append(-torch.stack([Filter(p, settings=how, grade_sigma=sigma).run(tl, Noise(seed, stage="dynamics-watch", draw=j)).log_z for j in range(4)]).mean(0).numpy())
+    for k in range(steps):
+        if held and k % 10 == 0:
+            watch()
+            if patience and len(curve) - 1 - int(np.argmin([c[held].sum() for c in curve])) >= patience:
+                break
+        z = Filter(p, settings=how, grade_sigma=sigma).run(tl, Noise(seed, stage="dynamics", update=k)).log_z
+        loss = -z[use].sum() + p.penalty() * float(use.sum()) / T
+        opt.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(free, 1.0 * T)
+        opt.step()
+        history.append(round(float(loss.detach()), 3))
+    else:
+        if held:
+            watch()
+    return p, history, np.array(curve)
+
+
 def climb(data, tl, new, sigma, s, seed, most, lr):
-    """Steps on the marginal likelihood of the raw readings from the process that `new` makes, as many as were best for two tools left out."""
-    T = len(data.assets)
-
-    def run(steps, held):
-        p = new()
-        free = [q for n, q in p.named_parameters() if n not in ("gamma",) and (s["individual"] or n != "raw_sigma_u")]
-        opt, use = torch.optim.Adam(free, lr=lr), torch.tensor([t not in held for t in range(T)])
-        how, history, curve = Settings(s["particles"], s["nodes"], grades=True, readings=False, max_step=0.1), [], []
-
-        def watch():
-            with torch.no_grad():
-                curve.append(round(float(-torch.stack([Filter(p, settings=how, grade_sigma=sigma).run(tl, Noise(seed, stage="dynamics-watch", draw=j)).log_z[~use].sum()
-                                                       for j in range(4)]).mean()), 3))
-        for k in range(steps):
-            if held and k % 10 == 0:
-                watch()
-                if len(curve) - 1 - int(np.argmin(curve)) >= 3:
-                    break
-            z = Filter(p, settings=how, grade_sigma=sigma).run(tl, Noise(seed, stage="dynamics", update=k)).log_z
-            loss = -z[use].sum() + p.penalty() * float(use.sum()) / T
-            opt.zero_grad()
-            loss.backward()
-            nn.utils.clip_grad_norm_(free, 1.0 * T)
-            opt.step()
-            history.append(round(float(loss.detach()), 3))
-        else:
-            if held:
-                watch()
-        return p, history, curve
-    if not most:
-        p, history, curve, steps = *run(0, []), 0
-    else:  # as many steps as were best for two tools left out; none keeps the weak transient of the start
+    """As many steps as were best for two tools left out. None at all keeps the weak transient of the start."""
+    T, run = len(data.assets), lambda *a: steps_on(data, tl, new, sigma, s, seed, *a)
+    curve, steps = [], 0
+    if most:
         held = sorted(np.random.default_rng([seed, 12]).choice(T, 2 if T > 4 else 1, replace=False).tolist())
-        curve = run(most, held)[2]
+        curve = run(most, lr, held)[2][:, held].sum(1).round(3).tolist()
         steps = 10 * int(np.argmin(curve))
-        p, history, _ = run(steps, [])
+    p, history, _ = run(steps, lr, [])
     return dict(state={k: v.detach() for k, v in p.state_dict().items()}, sigma=sigma, history=history, watch=curve, steps=steps)
 
 
@@ -320,7 +348,27 @@ def make_law(data, prox, s, seed, memory=0):
     graph = histories.make(s["history"], len(names.names), 28 + D, window=s["window"]) if s["history"] != "none" else None
     coordinates = (True, *(s["progression"],) * 3)
     return ObservationModel(names.names, families, rank=s["rank"] if graph else 0, nu=math.inf if s["nu"] <= 0 else s["nu"], scale=scale, coordinates=coordinates, floor=s["floor"], biased=s["bias"] != "none",
-                            memory=memory), graph
+                            memory=memory, foreign=anybody(data, prox, scale, s["foreign"]) if s["foreign"] else None), graph
+
+
+def anybody(data, prox, scale, share):
+    """What a force reading looks like that has nothing to do with the tool (E3, contamination): the readings of that source over the training
+    tools, every tool counting once. (probability per source, means, covariances) in units of the fixed scale; other sources are never foreign."""
+    S = len(data.sources.names)
+    p, mean, cov = np.zeros(S), np.zeros((S, 4)), np.tile(np.eye(4), (S, 1, 1))
+    for k, name in enumerate(data.sources.names):
+        some = [v[np.isfinite(v).any(1)] for v in (q.z[e.src == k] / scale for q, e in zip(prox, data.events))]
+        some = [v for v in some if len(v)]
+        if "force" not in name or sum(map(len, some)) < 8:
+            continue
+        z, w = np.concatenate(some), np.concatenate([np.full(len(v), 1 / len(v) / len(some)) for v in some])
+        ok = np.isfinite(z)
+        z, share_of = np.where(ok, z, 0.0), np.maximum((w[:, None] * ok).sum(0), 1e-9)
+        mean[k] = (w[:, None] * z).sum(0) / share_of
+        e = np.where(ok, z - mean[k], 0.0)
+        cov[k] = np.where(np.eye(4) > 0, (w[:, None] * e ** 2).sum(0) / share_of, (e * w[:, None]).T @ e) + 0.01 * np.eye(4)
+        p[k] = share
+    return p.tolist(), mean, cov
 
 
 def reference_paths(data, process, sigma, seed, n, particles=384):
@@ -364,8 +412,34 @@ class LawFit:
     def start(self, use):
         """Closed-form start of the law on the tools of `use`: slope and intercept of every source and coordinate by regression on the mean
         reference state (for the rates beside wear and exposure, which move the target along the life of every tool), then the lasting and the passing part of its error, and how long the lasting part lasts, from the correlation of
-        readings one and four apart. Gradient steps from slopes of one are far too short to unlearn a reading without content."""
+        readings one and four apart. Gradient steps from slopes of one are far too short to unlearn a reading without content.
+
+        Where readings can be foreign, regression and chance of each reading to be one take turns: a spread measured with the foreign readings
+        in it is wide enough to pass them as ordinary, and gradient steps do not come back from there."""
+        o = self.obs
+        if not o.mixed:
+            return self._start(use, np.ones(len(self.t)))
+        other, may, own = o.anybody(self.src, self.z, self.valid).numpy(), o.may[self.src].numpy(), np.ones(len(self.t))
+        mine = np.isin(self.t.numpy(), use)
+        for _ in range(12):
+            left = self._start(use, own)
+            nu = o.nu if math.isfinite(o.nu) else 200.0
+            size = left[1] * math.sqrt((nu - 2) / nu)
+            with np.errstate(invalid="ignore"):
+                here = np.nansum(stats.t.logpdf(left[0] / size, nu) - np.log(size), axis=1)
+            odds = o.odds[self.src].numpy()
+            bad = special.expit(odds + other - here)
+            own = np.where(may & np.isfinite(left[0]).any(1), 1 - bad, 1.0)
+            for k in np.flatnonzero(o.may.numpy()):
+                i = np.flatnonzero((self.src.numpy() == k) & mine)
+                if len(i):  # share of the foreign ones, every tool counting once; the prior weighs as much as twenty readings
+                    share = (np.average(1 - own[i], weights=readers._equal(self.t.numpy()[i])) * len(i) + 20 * float(torch.sigmoid(o.before[k]))) / (len(i) + 20)
+                    o.odds[k] = float(special.logit(np.clip(share, 1e-4, 0.5)))
+
+    def _start(self, use, own):
+        """One regression, with weight `own` [rows] of every reading. Returns its residuals and their spread [2, rows, D]."""
         o, memory = self.obs, [[[] for _ in range(2)] for _ in range(self.obs.families)]
+        left = np.stack([np.full(self.z.shape, np.nan), np.ones(self.z.shape)])
         x = self.state
         base = (o.base(self.process, x, self.s, self.baseline, None).mean(1) / o.scale).numpy()
         W = x.W.mean(1).numpy() / 100
@@ -377,7 +451,7 @@ class LawFit:
                 if len(i) < 8 or len(names) < 2:
                     o.slope[k, j] = 1.0 if j == 0 else 0.0
                     continue
-                w, b, y, goal = readers._equal(tool[i]) * len(i), base[i, j], z[i, j], 1.0 if j == 0 else 0.0
+                w, b, y, goal = readers._equal(tool[i]) * len(i) * own[i], base[i, j], z[i, j], 1.0 if j == 0 else 0.0
                 A = np.ones((len(i), 1)) if j == 0 else np.stack([np.ones(len(i)), W[i], s[i]], 1)
                 H = np.linalg.solve(A.T @ (A * w[:, None]) + np.diag([0.0] + [0.1] * (A.shape[1] - 1)), (A * w[:, None]).T)
                 cb, cy = H @ b, H @ y
@@ -387,8 +461,12 @@ class LawFit:
                 n = len(i) if j == 0 else len(names)
                 slope = goal + (np.average(b * y, weights=w) - goal * var) * n / (var * n + 2 * var + 1e-3)
                 r = y - slope * b
-                apart = lambda m: [(r[at == t][m:] * r[at == t][:-m]).mean() for t in range(len(names)) if (at == t).sum() > m + 2]
+                pairs = lambda v, m: v[m:] * v[:-m]
+                apart = lambda m: [np.average(pairs(r[at == t], m), weights=pairs(own[i][at == t], m) + 1e-9) for t in range(len(names)) if (at == t).sum() > m + 2]
                 whole = float(np.average(r ** 2, weights=w))
+                every = np.flatnonzero((src == k) & ok[:, j])  # also the tools left out, for the chance of their readings to be foreign
+                B = np.ones((len(every), 1)) if j == 0 else np.stack([np.ones(len(every)), W[every], s[every]], 1)
+                left[0, every, j], left[1, every, j] = z[every, j] - B @ cy - slope * (base[every, j] - B @ cb), math.sqrt(max(whole, 1e-6))
                 near, far = (float(np.clip(np.mean(apart(m) or [0.0]), 0.02 * whole, 0.98 * whole)) for m in (1, 4))
                 step = [np.diff(s[i][at == t]).mean() for t in range(len(names)) if (at == t).sum() > 1]
                 f = float(np.clip((far / near) ** (1 / 3), 0.5, 0.99))
@@ -405,6 +483,7 @@ class LawFit:
             for j, v in enumerate(pair):
                 if v:
                     o.log_memory[k, j] = float(np.mean(v))
+        return left
 
     def density(self, noise):
         """[T] log density per tool, mean over its reference trajectories."""
@@ -413,14 +492,33 @@ class LawFit:
         e, low, count = o.residual(self.process, self.src, self.z, self.valid, self.W0, self.state, self.s, self.duration, self.baseline, h,
                                    torch.zeros(len(self.t), 0, dtype=torch.float64))
         b = o.know_nothing((len(self.chain), self.W0.shape[1]), e.dtype, "cpu")[..., :SIZE]
-        memory, total = o.memory[self.chain_family], 0.0
+        memory, total, other = o.memory[self.chain_family], 0.0, o.anybody(self.src, self.z, self.valid)
         for k in range(self.chain.shape[1]):
             r, there = self.chain[:, k].clamp_min(0), self.chain[:, k] >= 0
             f = torch.exp(-self.gap[:, k, None] / memory)[:, None]
             b = torch.where((self.gap[:, k] > 0)[:, None, None], faded(b, f), b)
-            ll, b = o.absorb(self.src[r], self.valid[r] & there[:, None], e[r], low[r], count[r] * there, b, noise.at(reading=k))
+            ll, b = o.absorb(self.src[r], self.valid[r] & there[:, None], e[r], low[r], count[r] * there, b, noise.at(reading=k), None if other is None else other[r])
             total = total + ll.mean(1)
         return torch.zeros(len(self.count), dtype=torch.float64).index_add(0, self.chain_tool, total)
+
+    @torch.no_grad()
+    def innovations(self, noise):
+        """What the law leaves unexplained of every reading, mean over the reference trajectories, in units of the fixed scale: with the state
+        alone, with the history beside it, and with what the earlier readings of its family said about their lasting error [3, rows, D]."""
+        lo, _ = contexts(self.graph, self.data.events, self.prox, self.data.scaler, self.obs.scale.numpy(), self.device)
+        h, o = None if lo is None else lo.cpu()[self.t, self.i].double(), self.obs
+        given = self.process, self.src, self.z, self.valid, self.W0, self.state, self.s, self.duration, self.baseline
+        empty = torch.zeros(len(self.t), 0, dtype=torch.float64)
+        alone = o.residual(*given, None if h is None else torch.zeros_like(h), empty)[0]
+        e, low, count = o.residual(*given, h, empty)
+        left, memory = e.clone(), o.memory[self.chain_family]
+        b = o.know_nothing((len(self.chain), self.W0.shape[1]), e.dtype, "cpu")[..., :SIZE]
+        for k in range(self.chain.shape[1]):
+            r, there = self.chain[:, k].clamp_min(0), self.chain[:, k] >= 0
+            b = torch.where((self.gap[:, k] > 0)[:, None, None], faded(b, torch.exp(-self.gap[:, k, None] / memory)[:, None]), b)
+            left[r[there]] = (e[r] - b[..., :BIAS] @ o.loading(self.src[r]))[there]
+            _, b = o.absorb(self.src[r], self.valid[r] & there[:, None], e[r], low[r], count[r] * there, b, noise.at(reading=k))
+        return torch.where(self.valid[None] & o.use, torch.stack([v.mean(1) for v in (alone, e, left)]), torch.nan).numpy()
 
     def penalty(self):
         g = 0.0 if self.graph is None else 1e-3 * sum((p ** 2).sum() for n, p in self.graph.named_parameters() if n.endswith("weight"))
@@ -428,18 +526,20 @@ class LawFit:
 
 
 def train_law(data, prox, process, baseline, paths, s, seed, steps, train, watch=False):
-    """Gradient steps on the law with the tools `train`. With `watch`, the tools left out say when to stop. Returns (law, graph, their curve, history)."""
+    """Gradient steps on the law with the tools `train`. With `watch`, the tools left out say when to stop, and the law and graph that were best
+    for them are returned instead of the last ones. Returns (law, graph, their curve, history)."""
     T = len(data.assets)
     obs, graph = make_law(data, prox, s, seed, process.spec.memory if s["recall"] else 0)
     graph = graph and graph.to(s["device"])
     fit = LawFit(data, prox, process, obs, graph, baseline, paths, s["device"])
     fit.start(train)
     body = [*obs.parameters(), *(graph.parameters() if graph else ())]
-    opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=0.0)
-    use, n, curve, history = torch.tensor([t in train for t in range(T)]), fit.count, [], []
+    odds = [obs.odds] if obs.mixed else []  # one number that has to cover a wide range; at the rate of the weights it would stay where it began
+    opt = torch.optim.AdamW([dict(params=[p for p in body if not any(p is o for o in odds)], times=1.0), *(dict(params=[o], times=25.0) for o in odds)], lr=s["lr"], weight_decay=0.0)
+    use, n, curve, history, best = torch.tensor([t in train for t in range(T)]), fit.count, [], [], None
     for k in range(steps):
         for g in opt.param_groups:
-            g["lr"] = s["lr"] * min(1.0, (k + 1) / 10)
+            g["lr"] = s["lr"] * g["times"] * min(1.0, (k + 1) / 10)
         if graph:
             graph.train()
         loss = (-(fit.density(Noise(seed, stage="law", update=k))[use]).sum() + fit.penalty()) / n[use].sum()
@@ -454,9 +554,11 @@ def train_law(data, prox, process, baseline, paths, s, seed, steps, train, watch
             with torch.no_grad():
                 v = torch.stack([fit.density(Noise(seed, stage="law-watch", draw=j)) for j in range(2)]).mean(0)
             curve.append(round(float(-(v[~use]).sum() / n[~use].sum()), 4))
+            if best is None or curve[-1] < min(curve[:-1]):
+                best = copy.deepcopy((obs, graph))
             if len(curve) - int(np.argmin(curve)) > s["patience"]:
                 break
-    return obs, graph, curve, history
+    return *(best or (obs, graph)), curve, history
 
 
 def fit_law(data, prox, process, sigma, baseline, s, seed):
@@ -465,10 +567,14 @@ def fit_law(data, prox, process, sigma, baseline, s, seed):
     T = len(data.assets)
     held = sorted(np.random.default_rng([seed, 11]).choice(T, 2 if T > 4 else 1, replace=False).tolist())
     run = lambda *a: train_law(data, prox, process, baseline, paths, s, seed, *a)
-    *_, curve, _ = run(s["steps"], [t for t in range(T) if t not in held], True)
+    *without, curve, _ = run(s["steps"], [t for t in range(T) if t not in held], True)
     steps = 10 * (int(np.argmin(curve)) + 1)
     obs, graph, _, history = run(steps, list(range(T)))
-    return dict(observation=obs.eval().requires_grad_(False), graph=None if graph is None else graph.cpu().eval().requires_grad_(False), steps=steps, watch=curve, history=history)
+    freeze = lambda m: None if m is None else m.cpu().eval().requires_grad_(False)
+    out = dict(observation=freeze(obs), graph=freeze(graph), steps=steps, watch=curve, history=history, held=held, without=[freeze(m) for m in without])  # `without` has not seen `held`
+    if obs.mixed:
+        out["foreign"] = {n: round(float(torch.sigmoid(obs.odds[k])), 4) for k, n in enumerate(data.sources.names) if bool(obs.may[k])}
+    return out
 
 
 # joint forecast stage
@@ -547,40 +653,77 @@ def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life
     return parts
 
 
-def fit_forecast(data, prox, process, observation, graph, baseline, sigma, s, seed):
-    """Composite predictive objective on future wear and the event. Clock and dispersion stay as fitted; discrete ancestors carry no gradient."""
+def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, held=()):
+    """`steps` steps on the composite objective with the tools `train`. Warm-up over five rounds of the tools, then a cosine down to the end of
+    s["steps"] (4.1). held: tools that are watched every second round, always at the same moments and with the same noise; the steps end once
+    these got no better for ten rounds. Clock and dispersion stay as fitted; discrete ancestors carry no gradient."""
     rng = np.random.default_rng([seed, 21])
-    process, observation = process.requires_grad_(True), observation.requires_grad_(True)
-    graph = None if graph is None else graph.requires_grad_(True)
+    torch.manual_seed(seed)  # the graph drops features at random; whatever ran before must not matter
+    process, observation, graph = (None if m is None else copy.deepcopy(m).requires_grad_(True) for m in models)
     body = [*process.parameters(), *observation.parameters(), *(graph.parameters() if graph else ())]
     opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=1e-3)
     width = torch.tensor(pt.scale(dict(enumerate(data.targets)), range(len(data.assets))), dtype=torch.float64)
-    life, history, reference = data.remaining(), [], None
+    life, history, reference, curve = data.remaining(), [], None, []
     anchor = [p.detach().clone() for p in body]
-    T = len(data.assets)
-    for k in range(s["steps"]):
-        pickd = sorted(rng.choice(T, min(s["tools"], T), replace=False).tolist())
-        ev, px = [data.events[t] for t in pickd], [prox[t] for t in pickd]
-        if graph:
-            graph.train()
+    epoch = max(1, round(len(train) / s["tools"]))
+    warm = max(1, min(5 * epoch, s["steps"] // 6))
+
+    def terms(tools, noise, rng, robust, s):
+        ev, px = [data.events[t] for t in tools], [prox[t] for t in tools]
         lo, _ = contexts(graph, ev, px, data.scaler, observation.scale.numpy())
         tl = build_timeline(ev, px, lo)
-        if s["robust"]:
-            tl = robust_mask(tl, ev, rng)
-        noise = Noise(seed, stage="forecast", update=k)
-        out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(tl, noise)
-        parts = predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng)
+        out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(robust_mask(tl, ev, rng) if robust else tl, noise)
+        return predictive_terms(data, process, out, tl, tools, s, noise, sigma, width, life, rng)
+
+    def total(parts):
+        return sum(s[a] * b / reference.setdefault(a, max(abs(float(b.detach())), 1e-4)) for a, b in parts.items())
+
+    def watch():
+        if graph:
+            graph.eval()
+        with torch.no_grad():
+            curve.append(round(float(total(terms(list(held), Noise(seed, stage="forecast-watch"), np.random.default_rng([seed, 22]), False, dict(s, landmarks=24, worst=0.0)))), 5))
+    for k in range(steps):
+        if held and k % (2 * epoch) == 0 and reference is not None:
+            watch()
+            if len(curve) - 1 - int(np.argmin(curve)) >= 5:
+                break
+        for g in opt.param_groups:
+            g["lr"] = s["lr"] * readers._lr(k, s["steps"], warm)
+        pickd = sorted(rng.choice(train, min(s["tools"], len(train)), replace=False).tolist())
+        if graph:
+            graph.train()
+        parts = terms(pickd, Noise(seed, stage="forecast", update=k), rng, s["robust"], s)
         if reference is None:
             reference = {a: max(abs(float(b.detach())), 1e-4) for a, b in parts.items()}
+            if held:
+                watch()  # before any step
         near = sum(((p - q) ** 2).sum() for p, q in zip(body, anchor))  # stay close to the likelihood fit
-        loss = sum(s[a] * b / reference.setdefault(a, max(abs(float(b.detach())), 1e-4)) for a, b in parts.items()) + 0.05 * near + 1e-3 * process.penalty()
+        loss = total(parts) + 0.05 * near + 1e-3 * process.penalty()
         opt.zero_grad()
         loss.backward()
         norm = float(nn.utils.clip_grad_norm_(body, 1.0))
         opt.step()
         history.append({a: round(float(b.detach()), 4) for a, b in parts.items()} | dict(gradient=round(norm, 3)))
+    else:
+        if held:
+            watch()
     freeze = lambda m: None if m is None else m.eval().requires_grad_(False)
-    return dict(process=freeze(process), observation=freeze(observation), graph=freeze(graph), history=history, reference=reference)
+    return dict(process=freeze(process), observation=freeze(observation), graph=freeze(graph), history=history, reference=reference, watch=curve), 2 * epoch
+
+
+def fit_forecast(data, prox, process, observation, graph, baseline, sigma, s, seed, without=None):
+    """Composite predictive objective on future wear and the event, for as many steps as were best for two tools left out.
+
+    without: (held tools, law, graph) fitted without them, from which the watched steps start; with the law of all tools these two would
+    look better before the first step than any new tool does."""
+    T, models = len(data.assets), (process, observation, graph)
+    if not s.get("stop") or T < 3:
+        return forecast_steps(data, prox, models, baseline, sigma, s, seed, s["steps"], list(range(T)))[0] | dict(steps=s["steps"])
+    held, law, context = without or (sorted(np.random.default_rng([seed, 11]).choice(T, 2 if T > 4 else 1, replace=False).tolist()), observation, graph)
+    seen, every = forecast_steps(data, prox, (process, law, context), baseline, sigma, s, seed, s["steps"], [t for t in range(T) if t not in held], held)
+    best = min(every * int(np.argmin(seen["watch"])), s["steps"])
+    return forecast_steps(data, prox, models, baseline, sigma, s, seed, best, list(range(T)))[0] | dict(steps=best, watch=seen["watch"], held=held)
 
 
 # proposal
@@ -796,9 +939,13 @@ def fit_dynamic_stages(scope, data, config, seed, stages, log, prefix=""):
     report, p = {}, identity(config)["process"]
     stage = _stage(stages, dict(scope=scope.digest, config_digest=digest(identity(config)), dataset=data.dataset, seed=seed, fit=sorted(a.key for a in scope.fit)), report, log, prefix)
     placed = [] if data.offsets is None else ["places", p.get("offset_growth", False)]
-    start, d_start = stage("static", [scope.digest, data.dataset, p["clock"], p["individual"], *placed], lambda: exact_static(data, p["clock"], p["individual"]))
-    plain = {k: v for k, v in p.items() if not k.startswith("memory")}  # the process below a memory is that of the model without one
-    dyn, d_dyn = stage("dynamics", [d_start, seed if p["kind"] != "static" else 0, plain], lambda: fit_dynamics(data, start, config["process"], seed))
+    error = p.get("error", 0.0)
+    start, d_start = stage("static", [scope.digest, data.dataset, p["clock"], p["individual"], *placed, *([["error", error]] if error else [])], lambda: exact_static(data, p["clock"], p["individual"], error))
+    plain, s = {k: v for k, v in p.items() if not k.startswith("memory")}, config["process"]  # the process below a memory is that of the model without one
+    if p.get("profile") and p["kind"] != "static" and p["steps"]:  # one profile for all seeds
+        lam, d_lam = stage("relaxation", [d_start, plain], lambda: profile_relaxation(data, start, s))
+        s, plain, report["relaxation"] = dict(s, relaxation=lam["relaxation"]), dict(plain, profiled=d_lam), lam
+    dyn, d_dyn = stage("dynamics", [d_start, seed if p["kind"] != "static" else 0, plain], lambda: fit_dynamics(data, start, s, seed))
     data.sigma = dyn["sigma"]
     return dyn, d_dyn, stage, report
 
@@ -816,14 +963,18 @@ def fit_physical(scope, data, prox, rd, config, seed, stages, log, prefix="", d_
     process = process_of(dyn).requires_grad_(False)
     law, d_last = stage("law", [d_dyn, d_reader, seed, c["law"]], lambda: fit_law(data, prox, process, sigma, rd["baseline"], config["law"], seed))
     last = dict(process=process, observation=law["observation"], graph=law["graph"])
+    if "foreign" in law:
+        report["foreign_readings"] = law["foreign"]
     if c["forecast"]["steps"]:
         f = {k: v for k, v in c["forecast"].items() if k != "bridge"}
-        last, d_last = stage("forecast", [d_last, seed, f], lambda: fit_forecast(data, prox, process, law["observation"], law["graph"], rd["baseline"], sigma, f_all, seed))
+        last, d_last = stage("forecast", [d_last, seed, f], lambda: fit_forecast(data, prox, process, law["observation"], law["graph"], rd["baseline"], sigma, f_all, seed,
+                                                                                               (law["held"], *law["without"])))
+        report["forecast_fit"] = dict(steps=last["steps"], watch=last.get("watch"))
     if c["augment"]["kind"] != "none":
         def more():
             a = c["augment"]
             wide, px = augmented(data, prox, last, a["kind"], a["tools"], seed)
-            return fit_forecast(wide, px, last["process"], last["observation"], last["graph"], rd["baseline"], sigma, dict(config["forecast"], steps=a["steps"]), seed + 1)
+            return fit_forecast(wide, px, last["process"], last["observation"], last["graph"], rd["baseline"], sigma, dict(config["forecast"], steps=a["steps"], stop=False), seed + 1)  # the same steps for every kind
         last, d_last = stage("augment", [d_last, seed, c["augment"], c["forecast"]], more)
     proposal = None
     if c["proposal"]["steps"]:
@@ -913,8 +1064,9 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
         rd, d_reader = stage("joint", [first.digest, d_reader, seed, c["joint"], joint.trunk_digest(data)], lambda: joint.fit(data, prox, first, rd, config["reader"], config["joint"], seed))
         report["joint_fit"] = {k: rd["report"][k] for k in ("level_error_um", "joint")}
         data.fitted_reader, data.reader_digest, prox = rd, d_reader, read()
+    grown = ESCALATED[0]
     parts, more = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
-    out = Fitted(parts, report | more, data, kind=kind)
+    out = Fitted(parts, report | more | dict(larger_jitter=ESCALATED[0] - grown), data, kind=kind)
     if kind in ("direct", "ratio", "mixture"):
         out.life, d_life = stage("life", [parts.digest, seed], lambda: mechanisms.fit_life(data, prox, latent_crossing(data, parts.process, data.sigma, seed)))
         out.report["life_fit"] = out.life.report

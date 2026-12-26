@@ -215,10 +215,14 @@ def neural_source(target, tables, settings, seed=17):
     """(process, sigma) with a learned drift, fitted on the readings of the two other cohorts."""
     from wp11_fleet.data import DATASETS
 
-    from .train import fit_dynamics, process_of
+    from .train import fit_dynamics, process_of, profile_relaxation
     others = [h for d in DATASETS if d != target for h in histories(d)]
-    d = fit_dynamics(cohort(others), tables.fit(others), settings, seed)
-    return process_of(d).requires_grad_(False), d["sigma"], {k: d[k] for k in ("steps", "watch")}
+    c, start, how = cohort(others), tables.fit(others), {}
+    if settings["profile"] and settings["steps"]:
+        how = profile_relaxation(c, start, settings)
+        settings = dict(settings, relaxation=how["relaxation"])
+    d = fit_dynamics(c, start, settings, seed)
+    return process_of(d).requires_grad_(False), d["sigma"], {k: d[k] for k in ("steps", "watch")} | ({k: how[k] for k in ("relaxation", "equivalent")} if how else {})
 
 
 def summarise(rows, against="local"):

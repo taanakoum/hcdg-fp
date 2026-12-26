@@ -6,6 +6,7 @@ import torch
 from scipy import stats
 
 from wp10_hcdg import dynamics
+from wp12_research import conditional_innovations as cond
 from wp12_research.conditional_innovations import ObservationModel, log_t, no_baseline, submatrix_cholesky
 from wp12_research.process import Noise, NumericsError, ProcessSpec, WearProcess
 from wp12_research.smc import Filter, Proposal, Settings, Timeline, diagnostics, joined, quadrature, systematic
@@ -113,14 +114,25 @@ def test_the_number_of_nodes_does_not_matter_once_it_is_large_enough(reference):
     assert abs(z[1] - z[2]) < 0.01 and abs(z[0] - z[2]) < 0.05
 
 
+def test_a_larger_jitter_is_counted_and_touches_only_the_matrix_that_needs_it():
+    good, flat = torch.eye(4, dtype=D), torch.ones(4, 4, dtype=D)
+    flat = flat - 1e-7 * torch.eye(4, dtype=D)  # an eigenvalue of -1e-7: the first jitter of 1e-8 is too small
+    before, ok = cond.ESCALATED[0], torch.ones(2, 4, dtype=torch.bool)
+    low, n = submatrix_cholesky(torch.stack([good, flat]), ok)
+    assert n == 1 and cond.ESCALATED[0] == before + 1
+    alone, _ = submatrix_cholesky(good[None], ok[:1])
+    assert torch.equal(low[0], alone[0])
+    assert torch.allclose(low[1] @ low[1].T, flat, atol=2e-5)
+
+
 def test_joint_density_equals_the_textbook_one_and_leaves_out_what_is_missing():
     A = np.array([[2.0, 0.3, 0.1, 0], [0.3, 1.5, 0.2, 0.1], [0.1, 0.2, 1.0, 0.3], [0, 0.1, 0.3, 0.8]])
     e = np.array([0.5, -1.0, 0.3, 2.0])
     for keep in ([0, 1, 2, 3], [0, 2], [3]):
         v = torch.zeros(4, dtype=torch.bool)
         v[keep] = True
-        low, jitter = submatrix_cholesky(torch.tensor(A)[None], v[None])
-        assert jitter == 1e-8
+        low, grown = submatrix_cholesky(torch.tensor(A)[None], v[None])
+        assert grown == 0
         r = torch.where(v, torch.tensor(e), torch.zeros(4, dtype=D))[None, None]
         for nu, law in ((5.0, stats.multivariate_t(shape=A[np.ix_(keep, keep)], df=5)), (math.inf, stats.multivariate_normal(cov=A[np.ix_(keep, keep)]))):
             assert abs(float(log_t(r, low, v[None].sum(-1), nu)) - law.logpdf(e[keep])) < 1e-6

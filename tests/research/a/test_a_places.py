@@ -110,10 +110,24 @@ def test_every_structure_of_the_lasting_errors_can_be_fitted(world):
         fitted(world, law=dict(bias="half"))
 
 
-def test_less_weight_on_the_readings_moves_the_forecast_towards_the_clock(world):
-    full, half, none = (forecasts(world, fitted(world, filter=dict(evidence=e))) for e in (1.0, 0.5, 0.0))
+def test_readings_without_weight_leave_the_clock_and_half_weight_is_the_root_of_the_density(world):
+    """Between the two the mean need not move in a straight line: at half weight a reading also says less about the lasting error of its source."""
+    from wp12_research.smc import Filter
+    plain = dict(tries=1, particles=128, nodes=9)
+    full, half, none = (fitted(world, filter=dict(plain, evidence=e)) for e in (1.0, 0.5, 0.0))
     wear = lambda P: np.array([p.point["wear"] for p in P])
-    assert np.abs(wear(half) - wear(none)).mean() <= np.abs(wear(full) - wear(none)).mean() + 0.5 and not np.allclose(wear(full), wear(none))
+    clock = wear(forecasts(world, full, "feeds-000"))
+    assert np.allclose(wear(forecasts(world, none)), clock) and not np.allclose(wear(forecasts(world, full)), clock)
+    c, scope, store, labels, *_ = world
+    prefix = visible_prefix(c.records, c.links, queries(c.records, scope.predict[0])[4], None, REGISTRY)
+    z = {}
+    for m in (full, half, none):
+        f = m.forecaster(store, draws=16)
+        tl = f.timeline(prefix)[2]
+        g = int(np.flatnonzero(tl.valid[0].reshape(tl.positions, -1).any(1).numpy())[0])
+        with torch.no_grad():
+            z[m.parts.settings.evidence] = float(Filter(m.parts.process, m.parts.observation, settings=m.parts.settings, baseline=m.parts.baseline).run(tl, Noise(3), stop=g).log_z)
+    assert z[0.0] == pytest.approx(0, abs=1e-9) and z[1.0] != 0 and z[0.5] <= z[1.0] / 2 + 1e-9  # Jensen, on the same particles
 
 
 def test_agreement_looks_only_at_other_sources_that_were_there(events):  # noqa: F811

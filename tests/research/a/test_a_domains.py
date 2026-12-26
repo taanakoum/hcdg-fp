@@ -105,3 +105,18 @@ def test_a_tool_without_a_pair_at_400_s_keeps_its_score_and_the_study_can_be_sav
         assert len({r["tool"] for r in body["rows"]}) == 6
     monkeypatch.setattr(D, "scores", None)  # a cohort that is stored is not computed again
     assert studies.transfer(args, None) == 0
+
+
+def test_the_learned_source_law_profiles_its_relaxation_without_the_target(monkeypatch):
+    from wp12_research import train as tr
+    seen = {}
+    monkeypatch.setattr(D, "histories", lambda name: [name])
+    monkeypatch.setattr(D, "cohort", lambda tools: tuple(tools))
+    monkeypatch.setattr(tr, "profile_relaxation", lambda c, start, s: seen.update(profiled=c) or dict(relaxation=2.0, equivalent=[1.0, 2.0]))
+    monkeypatch.setattr(tr, "fit_dynamics", lambda c, start, s, seed: seen.update(fitted=c, relaxation=s["relaxation"]) or dict(sigma=4.0, steps=20, watch=[1.0]))
+    monkeypatch.setattr(tr, "process_of", lambda d: torch.nn.Linear(1, 1))
+    tables = type("T", (), dict(fit=staticmethod(lambda tools: {})))
+    info = D.neural_source("nasa", tables, tr.SCHEMA["process"])[2]
+    assert seen["profiled"] == seen["fitted"] and set(seen["fitted"]) == {"nonastreda", "matwi"} and seen["relaxation"] == info["relaxation"] == 2.0
+    D.neural_source("nasa", tables, dict(tr.SCHEMA["process"], profile=()))
+    assert seen["relaxation"] == tr.SCHEMA["process"]["relaxation"]

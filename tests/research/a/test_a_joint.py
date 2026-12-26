@@ -66,7 +66,7 @@ def test_the_tail_continues_the_trunk_and_moves_only_what_it_may(mode):
 def started(tmp_path_factory):
     """A neural reader and the law on top of it, for the end-to-end stage to start from."""
     patch = pytest.MonkeyPatch()
-    patch.setattr(tr, "exact_static", lambda data, c, individual=True: dict(kappa=0.05, sigma=4.0, mu=4.2, sigma_u=0.4, w0_mean=12.0, w0_sd=4.0, log_evidence=0.0))
+    patch.setattr(tr, "exact_static", lambda data, c, individual=True, error=0.0: dict(kappa=0.05, sigma=4.0, mu=4.2, sigma_u=0.4, w0_mean=12.0, w0_sd=4.0, log_evidence=0.0))
     patch.setattr(en, "load", lambda name, device="cpu", dtype=None: tiny())
     c, scope, _, labels, out = fixture.setting("positive", 1)
     small = tr.configure(dict(reader=dict(kind="neural", pretrain_epochs=1, epochs=2, warmup=1), process=dict(kind="ou", steps=0), law=dict(steps=10, paths=4, history="graph", window=8),

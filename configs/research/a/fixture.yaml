@@ -9,7 +9,7 @@ control: level_only
 draws: 128
 settings:
   reader: {kind: ridge, device: cpu}
-  process: {kind: ou, steps: 0}
+  process: {kind: ou, steps: 0, profile: []}
   law: {steps: 20, paths: 8, window: 8, device: cpu}
   forecast: {steps: 2, paths: 16, particles: 16, nodes: 5}
   filter: {particles: 64, nodes: 9}

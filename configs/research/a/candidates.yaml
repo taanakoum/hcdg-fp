@@ -21,9 +21,11 @@ secondary:                 # seed 17
   described: {control: ridge, settings: {reader: {kind: ridge, features: described}}, hypothesis: E1}
   from_scratch: {control: numbers_only, settings: {reader: {encoder: compact, words: false}}, hypothesis: E1}
   no_ssl: {settings: {reader: {pretrain_epochs: 0}}, hypothesis: E1}
+  reader_lr_low: {settings: {reader: {lr: 1.0e-4}}, hypothesis: E1}
   source_ssl: {settings: {reader: {pairs: false}}, hypothesis: E1}
   tolerance_5: {settings: {reader: {tolerance: 5.0}}, hypothesis: E2}
   tolerance_20: {settings: {reader: {tolerance: 20.0}}, hypothesis: E2}
+  soft_matching: {settings: {reader: {match_error: 1.0}}, hypothesis: E2}
   align_weight_1: {settings: {reader: {align_weight: 1.0}}, hypothesis: E2}
   rank_weight_0: {settings: {reader: {rank_weight: 0.0}}, hypothesis: E2}
   rank_weight_1: {settings: {reader: {rank_weight: 1.0}}, hypothesis: E2}
@@ -45,6 +47,7 @@ secondary:                 # seed 17
   bias_source: {settings: {law: {bias: source}}, hypothesis: E3}
   bias_all: {settings: {law: {bias: all}}, hypothesis: E3}
   half_evidence: {settings: {filter: {evidence: 0.5}}, hypothesis: E3}
+  foreign_force: {settings: {law: {foreign: 0.05}}, hypothesis: E3}
   proposal: {settings: {proposal: {steps: 60}}, hypothesis: E3b}
   proposal_gamma: {control: proposal, settings: {proposal: {steps: 60, gamma: true}}, hypothesis: E3b}
   proposal_no_history: {settings: {proposal: {steps: 60}, law: {rank: 0}}, hypothesis: E3b}
@@ -61,13 +64,18 @@ secondary:                 # seed 17
   clock_150_neural: {settings: {process: {clock: 1.5}}, hypothesis: E4}
   fleet_rate: {settings: {process: {individual: false}}, hypothesis: E4}
   dispersion_mean: {control: likelihood_only, settings: {process: {dispersion: mean}, forecast: {steps: 0}}, hypothesis: E4}
-  slow_transient: {settings: {process: {relaxation: 0.25}}, hypothesis: E4}
+  relaxation_fixed: {settings: {process: {profile: []}}, hypothesis: E4}
+  slow_transient: {control: relaxation_fixed, settings: {process: {profile: [], relaxation: 0.25}}, hypothesis: E4}
+  fast_transient: {control: relaxation_fixed, settings: {process: {profile: [], relaxation: 4.0}}, hypothesis: E4}
+  wear_error_4: {settings: {process: {error: 4.0}}, hypothesis: D1}
+  wear_error_12: {settings: {process: {error: 12.0}}, hypothesis: D1}
   # training objective
   likelihood_only: {settings: {forecast: {steps: 0}}, hypothesis: D1}
   natural_views: {settings: {forecast: {robust: false}}, scenarios: [natural, anchored, copies-twice, feeds-011], hypothesis: D1}
   energy_only: {settings: {forecast: {event: 0.0, proxy: 0.0}}, hypothesis: D1}
   event_only: {settings: {forecast: {energy: 0.0, proxy: 0.0}}, hypothesis: D1}
   proxy_0: {settings: {forecast: {proxy: 0.0}}, hypothesis: D1}
+  forecast_lr_low: {settings: {forecast: {lr: 1.0e-4}}, hypothesis: D1}
   worst_tools: {settings: {forecast: {worst: 0.5}}, hypothesis: D1}
   # E5: other mechanisms, never part of the primary model
   direct: {settings: {mechanism: {kind: direct}}, hypothesis: E5}
@@ -85,6 +93,7 @@ tuning:                    # E1b: the last two encoder blocks and the heads unde
   joint_blocks: {control: joint_frozen, settings: {joint: {mode: blocks}}, hypothesis: E1b}
 interventions:             # further scenarios of the full model, seed 17
   E6: [late-3, late-5, late-3-arrival, late-5-arrival, copies-twice, independent-product]
+  redundant: [history-only]
   B2: [masks-alone, masks-and-content, severity--2, severity--1, severity-+1, severity-+2]
   clocks: [copied-80, copied-120, gaps-out]
   E7: [feeds-111, feeds-110, feeds-101, feeds-100, feeds-011, feeds-010, feeds-001, feeds-000]

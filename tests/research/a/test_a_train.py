@@ -95,7 +95,7 @@ def fitted(world, monkeypatch=None, **more):
 @pytest.fixture(autouse=True)
 def quick_grid(monkeypatch):
     """The exact grid fit of the static process takes most of a minute and has its own test."""
-    monkeypatch.setattr(tr, "exact_static", lambda data, c, individual=True: dict(kappa=0.05, sigma=4.0, mu=4.2, sigma_u=0.4 if individual else 0.02, w0_mean=12.0, w0_sd=4.0, log_evidence=0.0))
+    monkeypatch.setattr(tr, "exact_static", lambda data, c, individual=True, error=0.0: dict(kappa=0.05, sigma=4.0, mu=4.2, sigma_u=0.4 if individual else 0.02, w0_mean=12.0, w0_sd=4.0, log_evidence=0.0))
 
 
 def forecasts(world, model, name="natural", n=4, **about):
@@ -191,3 +191,85 @@ def test_labels_of_the_forecast_tool_are_never_read_while_fitting(world):
     assert {r[0] for r in labels.reads} - allowed == {d for d in {r[0] for r in labels.reads} if d not in allowed}
     for s in (scope, *scope.nested(2)):
         assert scope.predict[0] not in s.fit
+
+
+def profiled(monkeypatch, loss, own=1.0):
+    """The profile with made-up held-out losses. loss: {lambda: [per tool]}."""
+    class D:
+        assets, events, wear = tuple(range(8)), (), ()
+    seen = []
+
+    def steps_on(data, tl, new, sigma, s, seed, steps, lr, held, patience=3):
+        lam = new()
+        seen.append((lam, tuple(held)))
+        return None, [], np.stack([np.asarray(loss[lam]) + 5, np.asarray(loss[lam])])
+    monkeypatch.setattr(tr, "steps_on", steps_on)
+    monkeypatch.setattr(tr, "grade_timeline", lambda data: None)
+    monkeypatch.setattr(tr, "fresh_process", lambda start, s, seed: s["relaxation"])
+    s = dict(tr.SCHEMA["process"], profile=tuple(loss), profile_steps=10, relaxation=own)
+    return tr.profile_relaxation(D, dict(sigma=4.0), s), seen
+
+
+def test_the_relaxation_moves_only_for_a_gain_beyond_the_spread_over_the_tools(monkeypatch):
+    noise = np.array([1, -1, 1, -1, 1, -1, 1, -1.0])
+    flat = {0.25: 200 - 0.1 + noise, 1.0: np.full(8, 200.0), 4.0: 200 + 0.2 - noise}
+    out, seen = profiled(monkeypatch, flat)
+    assert out["relaxation"] == 1.0 and out["best"] == 0.25 and out["equivalent"] == [0.25, 1.0, 4.0]
+    assert sorted(t for lam, held in seen if lam == 4.0 for t in held) == list(range(8))  # every tool is judged once per value, by a fit without it
+    clear = flat | {4.0: 200 - 2 + 0.1 * noise}
+    out, _ = profiled(monkeypatch, clear)
+    assert out["relaxation"] == out["best"] == 4.0 and out["equivalent"] == [4.0]
+
+
+def test_the_profile_runs_on_the_process_itself(data):
+    d, start, _ = data
+    s = dict(tr.SCHEMA["process"], profile=(0.25, 4.0), profile_steps=10, particles=8, nodes=3)
+    out = tr.profile_relaxation(d, start, s)
+    assert set(out["table"]) == {0.25, 1.0, 4.0} and all(np.isfinite(v["by_tool"]).all() and len(v["by_tool"]) == len(d.events) for v in out["table"].values())
+    assert len({v["held_out"] for v in out["table"].values()}) == 3  # the value does enter the likelihood
+
+
+def test_the_joint_steps_end_where_two_tools_left_out_were_best(monkeypatch):
+    calls = []
+
+    def steps(data, prox, models, baseline, sigma, s, seed, n, train, held=()):
+        calls.append((models, n, tuple(train), tuple(held)))
+        return dict(process=models[0], observation=models[1], graph=models[2], history=[], reference={}, watch=[1.0, 0.8, 0.7, 0.9]), 4
+    monkeypatch.setattr(tr, "forecast_steps", steps)
+
+    class D:
+        assets = tuple(range(8))
+    s = dict(tr.SCHEMA["forecast"])
+    out = tr.fit_forecast(D, None, "p", "law", "graph", None, 8.0, s, 17, ([2, 5], "law without", "graph without"))
+    (a, n, train, held), (b, m, every, none) = calls
+    assert a == ("p", "law without", "graph without") and held == (2, 5) and not set(train) & {2, 5} and n == s["steps"] == 120
+    assert b == ("p", "law", "graph") and every == tuple(range(8)) and none == () and m == out["steps"] == 8
+    calls.clear()
+    tr.fit_forecast(D, None, "p", "law", "graph", None, 8.0, dict(s, stop=False, steps=7), 17)
+    assert [(c[1], c[3]) for c in calls] == [(7, ())]
+
+
+def test_watched_steps_change_nothing_and_leave_the_models_they_start_from_alone(world):
+    """The tools left out are looked at only: with and without the watch the same steps give the same numbers."""
+    m = fitted(world)
+    d, p = m.data, m.parts
+    rd = d.fitted_reader
+    prox = [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in d.events]
+    s = dict(tr.SCHEMA["forecast"], steps=4, paths=8, particles=8, nodes=3)
+    before = {k: v.clone() for k, v in p.process.state_dict().items()}
+    train, held = list(range(len(d.events) - 1)), [len(d.events) - 1]
+    run = lambda h: tr.forecast_steps(d, prox, (p.process, p.observation, p.graph), p.baseline, p.grade_sigma, s, 3, 4, train, h)[0]
+    a, b = run(held), run(())
+    assert len(a["watch"]) >= 2 and b["watch"] == [] and a["history"] == b["history"]
+    assert all(torch.allclose(x, y, rtol=0, atol=1e-8) for x, y in zip(a["process"].state_dict().values(), b["process"].state_dict().values()))  # two equal runs differ by 1e-12
+    assert all(torch.equal(before[k], v) for k, v in p.process.state_dict().items())
+    assert any(not torch.equal(before[k], v) for k, v in a["process"].state_dict().items())
+
+
+def test_an_assumed_reading_error_is_kept(monkeypatch):
+    monkeypatch.undo()
+    import inspect
+    text = inspect.getsource(tr.exact_static)
+    assert "NOISES = NOISES if not error else (float(error),)" in text
+    c = tr.configure(dict(process=dict(error=4.0)))
+    assert tr.identity(c)["process"]["error"] == 4.0 and "error" not in tr.identity(tr.configure())["process"]
