@@ -56,3 +56,9 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
 - **B-030.** `transfer.tuned` compares seven ways to use 0 to 8 target assets, `local` and `random` without any source knowledge. Every draw judges on another part of the target assets; within a draw all budgets and ways
   see the same ones. A clock whose unit the checkpoint never saw counts as unknown. Splits can hold out a device, a setting or a whole data set.
 - **B-031.** Windows refused to replace a status file that another program held for a moment, and a campaign stopped. Writes are tried again for a few seconds on exactly these two system errors; the foundation is unchanged.
+- **B-032 (26 Dec 2026).** A split by setting holds out one published condition per data set: cutting speed for MATWI, depth, feed and material for NASA, load for XJTU-SY. MATWI's complete settings table differs in every set, so
+  holding out a row of it would be the split by tool under another name. The XJTU-SY bearings ran on one test rig; their loads are settings, not devices, so XJTU-SY has no split by device.
+- **B-033.** Rejection of unknown faults: every fault class in turn is the one that nobody showed. Prototypes come from a third of the assets of the other classes, the threshold from another third, the test is the last third with all
+  assets of the missing class. The threshold cannot depend on the missing class, and a test shows it. It needs two known classes with three assets each, otherwise the row says `unsupported`.
+- **B-034.** The complete historical test suite, run in a clone, found that four files of this track edited Python's import path, which the repository allows in one adapter only. The scripts now run as modules
+  (`python -B -m scripts.research.b.<name>`), the test doubles are loaded by name, and a test of this track checks the rule.

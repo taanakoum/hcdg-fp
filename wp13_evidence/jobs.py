@@ -70,9 +70,13 @@ class World:
 
 
 def group_of(world, by):
-    """{asset: name of the group that a split keeps together}. device: camera, machine or rig; setting: equal published settings; dataset. Groups that are the
-    only one of their data set cannot be held out alone and are left out."""
-    named = dict(device=lambda c, a: c.device.get(a), dataset=lambda c, a: c.dataset, setting=lambda c, a: json.dumps(c.context.get(a, {}), sort_keys=True))[by]
+    """{asset: name of the group that a split keeps together}. device: camera position, machine or rig; setting: `registry.SETTING`, or everything published;
+    dataset. Groups that are the only one of their data set cannot be held out alone and are left out, and so is an asset whose condition is not published."""
+    def setting(c, a):
+        said = c.context.get(a, {})
+        keys = registry.SETTING.get(c.dataset, sorted(said))
+        return ", ".join(f"{k} {said[k]:g}" for k in keys) if keys and all(k in said for k in keys) else None
+    named = dict(device=lambda c, a: c.device.get(a), dataset=lambda c, a: c.dataset, setting=setting)[by]
     out = {a: None if (g := named(c, a)) is None else g if by == "dataset" else f"{c.dataset}: {g}" for c in world.cohorts.values() for a in c.assets}
     several = {d for d in world.cohorts if len({g for a, g in out.items() if a.dataset == d}) > 1}
     return {a: g for a, g in out.items() if g is not None and (by == "dataset" or a.dataset in several)}

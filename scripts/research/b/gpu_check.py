@@ -1,7 +1,7 @@
 """Is the GPU really used, and does it compute the same numbers? Runs before any campaign job on a new machine.
 
-    python -B scripts/research/b/gpu_check.py --out <folder>            on a GPU node
-    python -B scripts/research/b/gpu_check.py --out <folder> --rehearse on a laptop: the same steps on the CPU, marked as a rehearsal
+    python -B -m scripts.research.b.gpu_check --out <folder>            on a GPU node
+    python -B -m scripts.research.b.gpu_check --out <folder> --rehearse on a laptop: the same steps on the CPU, marked as a rehearsal
 
 SYNTHETIC data, registered network width. Checks: parameters, gradients and optimizer updates on the device for every utility network; float64 on the
 CPU against float64 on the GPU; bf16 against float32; all eight masked views against separate passes. Writes check.json; exits with 1 if a check fails.
@@ -16,10 +16,11 @@ import sys
 import time
 from pathlib import Path
 
+import torch
+
+from wp13_evidence import common, encoders, optim, registry, study, synthetic, train, views
+
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
-import torch  # noqa: E402
-from wp13_evidence import common, encoders, optim, registry, study, synthetic, train, views  # noqa: E402
 
 EXACT, MIXED = 1e-6, 0.05  # largest difference of a head parameter: float64 on two devices, bf16 against float32
 

@@ -53,6 +53,14 @@ def test_a_split_by_device_or_setting_holds_out_whole_groups(small):
         assert len({g[a] for a in v.predict}) == 1 and {g[a] for a in v.predict}.isdisjoint({g[a] for a in v.fit}) and len(v.fit) + len(v.predict) == 8
     assert [v.fold for v in jobs.scopes(config("device", [1]), world.assets, g)] == [1]
     assert len(set(jobs.group_of(world, "setting").values())) == 2  # two published speeds
+    said = {a: ({"cutting_speed": 120.0, "axial_depth": float(i)} if i else {"axial_depth": 0.0}) for i, a in enumerate(world.assets)}
+    said[world.assets[1]]["cutting_speed"] = 150.0
+    matwi = SimpleNamespace(cohorts={"matwi": SimpleNamespace(dataset="matwi", assets=[SimpleNamespace(dataset="matwi", key=a.key) for a in world.assets], device={}, context={})})
+    c = matwi.cohorts["matwi"]
+    c.assets = [common.contracts.Asset("matwi", a.key) for a in world.assets]
+    c.context = {n: said[a] for n, a in zip(c.assets, world.assets)}
+    g = jobs.group_of(matwi, "setting")  # depth differs for every tool and does not make a group; an unpublished speed joins none
+    assert c.assets[0] not in g and set(g.values()) == {"matwi: cutting_speed 120", "matwi: cutting_speed 150"}
     with pytest.raises(common.contracts.Unsupported):  # one data set alone cannot be left out
         jobs.scopes(config("dataset"), world.assets, jobs.group_of(world, "dataset"))
     alone = SimpleNamespace(cohorts={"synthetic": dataclasses.replace(small.cohort, device={a: "one" for a in world.assets})})
@@ -140,3 +148,23 @@ def test_support_labels_and_evaluation_labels_are_read_by_different_scopes(small
     assert seen and all(set(v) == set(held[:2]) for v in seen)
     adaptation.judged(m, s)
     assert set(seen[-1]) == set(held[2:]) and np.isfinite(registry.task("life.synthetic").width)
+
+
+def test_a_fault_that_nobody_showed_is_rejected_and_the_threshold_never_sees_it():
+    rng, X, y = np.random.default_rng(0), {}, {}
+    a = [common.contracts.Asset("d", f"d/{i}") for i in range(12)]
+    for i, v in enumerate(a):
+        ids = [f"{v.key}/{q}" for q in range(20)]
+        center = np.eye(6)[i % 4 if i < 11 else 3]
+        X[v], y[v] = (ids, torch.tensor(center + 0.05 * rng.normal(size=(20, 6)))), {q: i % 4 if i < 11 else 3 for q in ids}
+    rows = adaptation.unknowns(X, y, a, 17, 3)
+    assert {r["unknown"] for r in rows} == {"0", "1", "2", "3"} and all(r["status"] == "rejection" for r in rows)
+    assert all(r["unknown"] not in r["known"] and r["unknown_recall"] == 1 and r["false_rejection"] < 0.3 for r in rows)
+    t = report.rejections([dict(r, dataset="d", task="t", features="pretrained") for r in rows])
+    assert len(t) == 4 and t[0]["recall"] == 1 and t[0]["draws"] == 3
+    # moving the unknown class changes its recall and nothing else
+    Z = {v: (ids, x if y[v][ids[0]] != 0 else X[a[1]][1]) for v, (ids, x) in X.items()}
+    r, s = rows[0], adaptation.unknowns(Z, y, a, 17, 3)[0]
+    assert (r["threshold"], r["false_rejection"]) == (s["threshold"], s["false_rejection"]) and s["unknown_recall"] < 0.5
+    few = adaptation.unknowns({v: X[v] for v in a[:6]}, y, a[:6], 17, 3)
+    assert all(r["reason"].startswith("fewer_than_two") for r in few)

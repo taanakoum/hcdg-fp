@@ -1,9 +1,9 @@
 """Published against measured working conditions, asset by asset. Reads settings and recordings only, no label.
 
-    python -B scripts/research/b/check_conditions.py [--write docs/research/b/support/conditions.csv]
+    python -B -m scripts.research.b.check_conditions [--write docs/research/b/support/conditions.csv]
 
-Rotation comes from the comb of lines of a turning cutter (`wp13_evidence/conditions.py`), stroke is the length of one recorded cut. The clock of the MATWI
-recorder runs 1.2% off against its published speeds; the factor is estimated here from the sets that agree with the table and is reported, not applied.
+Rotation comes from the comb of lines of a turning cutter (`wp13_evidence/conditions.py`), stroke is the length of one recorded cut. The usual
+ratio of measured to published speed shows how far the clocks of the recordings can be trusted; it is reported, not applied.
 """
 
 import argparse
@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
 
 def rows(dataset, root):
@@ -24,7 +23,7 @@ def rows(dataset, root):
     found = defaultdict(lambda: defaultdict(list))
     for r in c.records:
         if r.event_id in c.payloads and r.acquisition.view == "raw" and r.acquisition.modality in ("force", "vibration"):
-            for k, v in c.payloads.about(r.event_id).items():
+            for k, v in c.payloads.rows[r.event_id].get("measured", {}).items():
                 found[r.acquisition.asset][k].append(float(v))
     out = []
     for a in c.assets:

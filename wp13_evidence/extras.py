@@ -179,6 +179,7 @@ def transfer(config, rows, world, args):
     common.write(base / "few_shot.jsonl", "".join(json.dumps(r) + "\n" for r in out))
     from . import report as tables
     common.write(base / "summary.csv", tables.table(tables.transfers(out)))
+    common.write(base / "unknown.csv", tables.table(tables.rejections(out)))
     if not args.shard:
         local = utility_transfer(config, rows, world, args)
         common.write(base / "utility.jsonl", "".join(json.dumps(r) + "\n" for r in local))
@@ -202,6 +203,7 @@ def _transfer(config, rows, row, world, args):
         for name, y in _classes(s, d, held).items():
             for features, source in ((X, "pretrained"), (R, "random")):
                 out += [dict(r, **about, task=name, features=source) for r in adaptation.few_shot(features, y, drawn, {m: methods[m] for m in t["methods"]})]
+                out += [dict(r, **about, task=name, features=source) for r in adaptation.unknowns(features, y, held, row.seed, t["draws"])]
         if t["tuned"]:
             out += [dict(r, **about) for r in adaptation.few_shot_tuned(model, s.fitted, s, drawn, t["tuned"], config.schedule("plain", t["epochs"]), row.seed, config.tasks, args.device, **config.batch)]
     return out

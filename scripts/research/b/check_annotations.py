@@ -1,6 +1,6 @@
 """Checks a filled-in annotation table and reports how far the raters agree.
 
-    python -B scripts/research/b/check_annotations.py onset.csv
+    python -B -m scripts.research.b.check_annotations onset.csv
 """
 
 import csv

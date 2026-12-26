@@ -634,12 +634,11 @@ def _settings(dataset, assets):
 
 
 def _devices(dataset, assets):
-    """Rig or camera setting, for held-device splits. matwi: the published crop differs where the camera was moved."""
+    """Rig or camera position, for held-device splits. matwi: the published crop differs where the camera was moved. The three groups of xjtu are loads of one
+    rig, so they are settings and no devices."""
     if dataset == "matwi":
         crops = _matwi_crops()
         return {a: str(crops[a.key.split("/")[1]]) for a in assets}
-    if dataset == "xjtu":
-        return {a: a.key.split("Bearing")[1][0] for a in assets}
     return {a: dataset for a in assets}
 
 

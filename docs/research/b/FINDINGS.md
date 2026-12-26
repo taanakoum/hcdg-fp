@@ -41,3 +41,13 @@ Nonastreda is C45 according to its paper, MATWI's sets 1 to 11 are CK45. Both na
 
 Binning `flank_wear` at the paper's limits of 71 and 110 um reproduces `image_label` in 487 of 512 inspections; the other 25 lie in neighbouring classes except 2 (graded dulled, measured below 71). The
 grade is therefore a coarse, slightly noisy reading of the wear task and never a second, independent outcome (B-015).
+
+## F-6. Speeds of all recordings, and a correction of F-1
+
+`scripts/research/b/check_conditions.py` compares published and measured speed over every prepared recording (table: `support/conditions.csv`).
+
+- **MATWI, 16 sets with a published speed:** 13 agree. The median ratio of measured to published speed is 0.9995, and the 13 lie between 0.998 and 1.004. Sets 2, 3 and 15 disagree (0.935, 0.937, 1.128), as in F-3;
+  some recordings of set 16 run at about 2,560 rpm instead of 3,184.
+- **Correction.** F-1 reports a common factor of 0.988. It came from four recordings per set read with one nominal sampling rate. The prepared data use the rate of the time stamps of each file, and there the factor is gone. In exchange,
+  single recordings scatter: the middle 90% of a set spans about 0.7% to each side.
+- **Nonastreda:** all ten tools at 4,000 rpm. The strokes last 96 to 97 s for T1 to T8, 81.1 s for T9 and 122.0 s for T10, so the ratios of F-2 hold.

@@ -149,6 +149,16 @@ def ages(results):
     return out
 
 
+def rejections(rows):
+    """Recall of a fault class that was never shown, at the realized false rejection of known ones; mean over draws and seeds"""
+    by = defaultdict(list)
+    for r in rows:
+        if r["status"] == "rejection":
+            by[r["dataset"], r["task"], r["features"], r["unknown"]].append(r)
+    mean = lambda v, k: float(np.mean([r[k] for r in v if r[k] is not None])) if any(r[k] is not None for r in v) else None
+    return [dict(dataset=d, task=t, features=f, unknown=c, draws=len(v), recall=mean(v, "unknown_recall"), false_rejection=mean(v, "false_rejection"), ties=mean(v, "ties")) for (d, t, f, c), v in sorted(by.items())]
+
+
 def transfers(rows):
     """Mean loss per data set, task, budget and method (draws and seeds averaged within an asset first), and what the source brought: loss of learning from
     the same support assets alone minus loss of the method. `worse` counts the assets on which the source did harm."""

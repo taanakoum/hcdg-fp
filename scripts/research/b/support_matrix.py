@@ -1,19 +1,17 @@
 """What can be learned: data set x asset x modality x task, counted from the event tables and the label readers.
 
-    python -B scripts/research/b/support_matrix.py --root <prepared data> --out docs/research/b/support
+    python -B -m scripts.research.b.support_matrix --root <prepared data> --out docs/research/b/support
 
 Writes matrix.csv (one row per data set, asset and task), modalities.csv (one row per data set, asset and modality) and SUPPORT.md. No label value is
 written, only counts and kinds.
 """
 
 import argparse
-import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from wp13_evidence import common, data, registry  # noqa: E402
-from wp13_evidence.report import table  # noqa: E402
+from wp13_evidence import common, data, registry
+from wp13_evidence.report import table
 
 SETS = ("nonastreda", "matwi", "nasa", "xjtu", "cwru")
 

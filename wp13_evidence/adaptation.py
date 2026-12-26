@@ -234,6 +234,35 @@ def rejection(rule, X, validation_known, test_known, test_unknown, share=0.95):
     return dict(threshold=c, false_rejection=rate(test_known), ties=float(np.mean(ties)) if ties else None, unknown_recall=rate(test_unknown), validation_scores=len(v))
 
 
+def unknowns(X, y, assets, seed, repeats=DRAWS):
+    """Every class in turn is the one that nobody showed: prototypes of the other classes from a third of their assets, the threshold from another third, and
+    the last third with all assets of the missing class as the test. An asset belongs to the class of most of its queries. A class with fewer than three assets
+    can be the unknown one, not a known one."""
+    main, out = {}, []
+    for a in assets:
+        own = [y[a][q] for q in X[a][0] if q in y.get(a, {})]
+        if own:
+            main[a] = max(sorted(set(own)), key=own.count)
+    by = {c: [a for a in assets if main.get(a) == c] for c in sorted(set(main.values()))}
+    for c in by:
+        known = {k: v for k, v in by.items() if k != c and len(v) >= 3}
+        if len(known) < 2:
+            out.append(dict(unknown=str(c), status="unsupported", reason="fewer_than_two_known_classes_with_three_assets"))
+            continue
+        for d in range(repeats):
+            parts = [[], [], []]
+            for k, v in known.items():
+                order = common.manifests.stream(seed, what="unknown class", hidden=c, known=k, draw=d).permutation(len(v))
+                for i, j in enumerate(order):
+                    parts[i % 3].append(v[int(j)])
+            at = lambda group, keep: [(a, i) for a in group if (i := [n for n, q in enumerate(X[a][0]) if keep(y.get(a, {}).get(q))])]
+            rule = Prototypes(X, {a: {q: k for q, k in y[a].items() if k in known} for a in parts[0]}, parts[0])
+            seen = lambda k: k in rule.classes
+            r = rejection(rule, X, at(parts[1], seen), at(parts[2], seen), at(by[c], lambda k: k == c))
+            out.append(dict(r, unknown=str(c), draw=d, known=[str(k) for k in rule.classes], assets=[len(p) for p in parts] + [len(by[c])], status="rejection"))
+    return out
+
+
 # few-shot protocol
 
 def draws(assets, seed, budgets=BUDGETS, repeats=DRAWS):

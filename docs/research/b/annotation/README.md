@@ -16,5 +16,5 @@ other rater's answers. The person who prepares the material keeps the list of co
 - A tool that shows nothing up to its last recording is *censored* there, not healthy for ever.
 - If a sensor behaves oddly and the tool does not, write *instrument* and not a tool fault.
 
-**Afterwards.** Report agreement before the third person decides: overlap of the onset intervals, and kappa per fault. Only adjudicated rows become labels. `python -B scripts/research/b/check_annotations.py
+**Afterwards.** Report agreement before the third person decides: overlap of the onset intervals, and kappa per fault. Only adjudicated rows become labels. `python -B -m scripts.research.b.check_annotations
 <file>` checks a filled-in table.

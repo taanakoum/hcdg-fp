@@ -171,3 +171,14 @@ def test_the_package_imports_without_the_foundation_and_without_the_other_track(
     assert r.stdout.strip() == "typed", r.stderr
     source = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "wp13_evidence").glob("*.py"))
     assert "wp12_research" not in source and "scheduler" not in source.replace("optimizer, scheduler", "")
+
+
+def test_scripts_and_tests_of_this_track_change_no_import_path():
+    """The repository allows that in one adapter only (`tests/test_repository.py`), and the scripts run as modules"""
+    word = "sys." + "path"
+    for folder in ("scripts/research/b", "tests/research/b", "wp13_evidence"):
+        for path in (ROOT / folder).rglob("*.py"):
+            assert word not in path.read_text(encoding="utf-8"), path
+    for name in ("gpu_check", "support_matrix", "check_conditions"):
+        r = subprocess.run([sys.executable, "-B", "-m", f"scripts.research.b.{name}", "--help"], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr

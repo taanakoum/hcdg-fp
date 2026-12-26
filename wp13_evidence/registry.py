@@ -18,6 +18,8 @@ CHANNELS = ("force_x", "force_y", "force_z", "vibration", "vibration_level", "so
             "vibration_fe", "synthetic_a", "synthetic_b")
 CONTEXT = ("cutting_speed", "rotation", "feed_per_tooth", "feed_rate", "radial_depth", "axial_depth", "teeth", "load", "steel", "stainless", "cast_iron",
            "stroke_seconds")  # published, or measured from the recording itself (conditions.py); the last is the length of one recorded cut
+SETTING = dict(matwi=("cutting_speed",), nasa=("axial_depth", "feed_rate", "steel"), xjtu=("load",))  # published condition that a split by setting holds out; MATWI's full
+# table has another row for every set, so holding out one row would be the usual split by tool
 UNITS = ("cutting_s", "sensor_megasamples", "operating_s")  # clocks; the first and the last count seconds
 SECONDS = dict(cutting_s=1.0, cutting_min=60.0, cutting_ks=1000.0, operating_s=1.0)
 

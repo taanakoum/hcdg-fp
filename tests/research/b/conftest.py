@@ -1,11 +1,14 @@
+import importlib.util
 import sys
 from pathlib import Path
 
 import pytest
 import torch
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [p for p in (str(ROOT), str(Path(__file__).parent / "fixtures")) if p not in sys.path]
+# the test doubles are loaded by name, so that no import path changes
+spec = importlib.util.spec_from_file_location("b_small", Path(__file__).parent / "fixtures" / "b_small.py")
+sys.modules["b_small"] = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sys.modules["b_small"])
 torch.set_num_threads(2)
 
 
