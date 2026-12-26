@@ -90,15 +90,18 @@ def small_solve(low, rhs):
 
 
 class ObservationModel(nn.Module):
+    biased = True  # False: no lasting error, every reading is independent given the state (a control)
+
     def __init__(self, sources, families, contexts=0, history=128, rank=4, nu=5.0, scale=(20.0, 10.0, 15.0, 25.0), coordinates=(True,) * 4, width=64,
-                 floor=FLOOR, dtype=torch.float64):
-        """families: position of the bias that each source shares with sources of the same physical origin."""
+                 floor=FLOOR, biased=True, memory=0, dtype=torch.float64):
+        """families: position of the bias that each source shares with sources of the same physical origin.
+        memory: number of coordinates of the memory of the process that a reading may show beside the rate they cause (0: none)."""
         super().__init__()
         if rank not in (0, 4, 8):
             raise ValueError("the history term has rank 0, 4 or 8")
         S, D, inputs = len(sources), len(COORDINATES), 5 + contexts
         self.sources, self.rank, self.nu, self.contexts, self.families = tuple(sources), rank, nu, contexts, max(families) + 1
-        self.floor = floor
+        self.floor, self.biased = floor, biased
         self.register_buffer("family", torch.tensor(families))
         self.register_buffer("scale", torch.tensor(scale, dtype=dtype))
         self.register_buffer("use", torch.tensor(coordinates))
@@ -116,6 +119,8 @@ class ObservationModel(nn.Module):
             self.down = nn.Parameter(torch.randn(S, history, rank, dtype=dtype) / math.sqrt(history))
             self.up = nn.Parameter(torch.zeros(S, rank, D, dtype=dtype))
             self.spread = nn.Parameter(torch.zeros(S, rank, D, dtype=dtype))
+        if memory:
+            self.recall = nn.Parameter(torch.zeros(S, memory, D, dtype=dtype))
 
     @property
     def biases(self):
@@ -123,7 +128,7 @@ class ObservationModel(nn.Module):
 
     def base(self, process, x, s, baseline, C):
         """What the state alone says about each coordinate, in um: [..., K, D]. baseline(W, s): expected changes at this damage [..., K, 3]."""
-        r = process.rate(x.u, x.v, C)
+        r = process.rate(x.u, x.drive, C)
         grow = torch.stack([r * process.elapsed(s, torch.as_tensor(h, dtype=r.dtype, device=r.device)) for h in WINDOWS], dim=-1)
         return torch.cat([x.W[..., None], grow - baseline(x.W, s)], dim=-1)
 
@@ -149,7 +154,10 @@ class ObservationModel(nn.Module):
         parts = [W0[..., None] / W_SCALE, x.W[..., None] / W_SCALE, x.u[..., None], x.v[..., None], (10 * duration)[..., None].expand(*x.W.shape, 1)]
         if self.contexts:
             parts.append(C[:, None].expand(*x.W.shape, self.contexts))
-        return base / self.scale * self.slope[src][:, None] + self.usual(src, x.W, s) + self.network(src, torch.cat(parts, dim=-1))
+        out = base / self.scale * self.slope[src][:, None] + self.usual(src, x.W, s) + self.network(src, torch.cat(parts, dim=-1))
+        if x.M is None or not hasattr(self, "recall"):
+            return out
+        return out + x.M[..., :self.recall.shape[1]].to(out.dtype) @ self.recall[src]
 
     def _of(self, src, b, n):
         """The n numbers of each row's family out of b [T, K, n * families]."""
@@ -158,7 +166,11 @@ class ObservationModel(nn.Module):
 
     def shift(self, src, b):
         """What given biases b [T, K, BIAS * families] add to the mean."""
-        return self._of(src, b, BIAS) @ self.load[src]
+        return self._of(src, b, BIAS) @ self.loading(src)
+
+    def loading(self, src):
+        """[T, BIAS, D] what each lasting error does to each coordinate of a reading."""
+        return self.load[src] if self.biased else torch.zeros_like(self.load[src])
 
     def network(self, src, a):
         """The small network of each row's source. Rows are grouped by source, so that no weight matrix is copied per row."""
@@ -228,7 +240,7 @@ class ObservationModel(nn.Module):
     def absorb(self, src, valid, e, low, count, b, noise):
         """The same for residuals e [T, K, D]."""
         T, K, D = e.shape
-        L = self.load[src] * (valid & self.use)[:, None].to(e.dtype)  # [T, BIAS, D]
+        L = self.loading(src) * (valid & self.use)[:, None].to(e.dtype)  # [T, BIAS, D]
         m, P = b[..., :BIAS], b[..., BIAS:]
         first = lambda v: v.movedim(-1, 0).contiguous()
         inverse = torch.linalg.solve_triangular(low, torch.eye(D, dtype=e.dtype, device=e.device).expand_as(low), upper=False).transpose(1, 2)
@@ -278,6 +290,8 @@ class ObservationModel(nn.Module):
         out = out + 2.0 * ((self.w3 ** 2).sum() + (self.b3 ** 2).sum()) + ((self.raw_diag - math.log(math.expm1(0.4))) ** 2).sum() / (2 * 1.0 ** 2)
         if self.rank:
             out = out + 2.0 * ((self.up ** 2).sum() + (self.spread ** 2).sum())
+        if hasattr(self, "recall"):
+            out = out + 2.0 * (self.recall ** 2).sum()
         return out
 
 

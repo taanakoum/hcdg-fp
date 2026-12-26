@@ -44,6 +44,17 @@ def admissible(events, E):
     return ok, rel, edge
 
 
+def peers(events, E):
+    """[T, E, E] weights that average, for every reading, the latest reading of each other source that was there when it arrived."""
+    out = np.zeros((len(events), E, E), np.float32)
+    for t, e in enumerate(events):
+        for i in range(len(e.ids)):
+            there = (e.release <= e.release[i]) & (e.at <= e.at[i]) & (e.src != e.src[i])
+            last = [max(np.flatnonzero(there & (e.src == k)), key=lambda j: (e.at[j], e.release[j])) for k in np.unique(e.src[there])]
+            out[t, i, last] = 1 / max(len(last), 1)
+    return out
+
+
 def recent(ok, src, order, window):
     """Split the neighbours of each reading into the last `window` of their source and older ones."""
     same_later = (src[:, :, None] == src[:, None, :]) & (order[:, :, None] > order[:, None, :])  # [T, j', j]: j' is a later one of the same source
@@ -97,7 +108,7 @@ class Layer(nn.Module):
 
 
 class EvidenceGraph(nn.Module):
-    def __init__(self, sources, features, contexts=0, window=16, dropout=0.1, layers=2, shuffled=False):
+    def __init__(self, sources, features, contexts=0, window=16, dropout=0.1, layers=2, shuffled=False, agreement=False):
         super().__init__()
         self.sources, self.window, self.shuffled, self._kept = sources, window, shuffled, None
         # no normalisation at the entry: it would erase the common size of the inputs, and size is what wear shows
@@ -109,13 +120,28 @@ class EvidenceGraph(nn.Module):
         self.trust = nn.Linear(16, 1)
         self.layers = nn.ModuleList(Layer(dropout) for _ in range(layers))
         self.leave = nn.Sequential(nn.LayerNorm(3 * WIDTH), nn.Linear(3 * WIDTH, WIDTH))
+        if agreement:  # a learned weight on how far a reading is from the other sources, zero at the start: a real change also makes sources disagree
+            self.agree = nn.Linear(2, 1, bias=False)
+            nn.init.zeros_(self.agree.weight)
 
-    def prepare(self, events, meta, context, device):
+    def agreement(self, features, peers):
+        """[T, E, 2]: distance of the level of each reading from the mean of the other sources' latest ones, and whether there is any."""
+        level, there = features[..., 0], features[..., 4]
+        w = peers * there[:, None]
+        n = w.sum(-1)
+        known = (n > 0) & (there > 0)
+        gap = level - (w * level[:, None]).sum(-1) / n.clamp_min(1e-6)
+        return torch.stack([torch.where(known, gap.abs().clamp_max(5), torch.zeros_like(gap)), known.to(level.dtype)], -1)
+
+    def prepare(self, events, meta, context, device, features=None):
         """Neighbours, edges and their quality. What does not depend on a weight is kept while the same tools are asked for again."""
         same = self._kept is not None and len(self._kept[0]) == len(events) and self._kept[1]["src"].device == device and all(a is b for a, b in zip(self._kept[0], events))
         if not same:
             self._kept = (list(events), self.neighbours(events, device))
-        return dict(self._kept[1], quality=F.logsigmoid(self.trust(meta))[..., 0],
+        trust = self.trust(meta)
+        if hasattr(self, "agree"):
+            trust = trust + self.agree(self.agreement(features, self._kept[1]["peers"]))
+        return dict(self._kept[1], quality=F.logsigmoid(trust)[..., 0],
                     context=self.context(torch.cat([context, torch.ones_like(context[:, :1])], dim=-1) if context.shape[-1] else torch.ones(len(events), 1, device=device)))
 
     def __getstate__(self):
@@ -138,13 +164,14 @@ class EvidenceGraph(nn.Module):
         n = w.sum(-1, keepdim=True)
         s = pad(lambda e: e.s[e.at]).float()
         length = pad(lambda e: e.s[e.at] - e.s[e.begin]).float()
-        return dict(E=E, inside=inside, rel=rel.long(), edge=edge, older=w / n.clamp_min(1), has_older=(n[..., 0] > 0), src=src, time=torch.stack([torch.log1p(s), 10 * length], dim=-1))
+        more = dict(peers=torch.as_tensor(peers(events, E), device=device)) if hasattr(self, "agree") else {}
+        return dict(more, E=E, inside=inside, rel=rel.long(), edge=edge, older=w / n.clamp_min(1), has_older=(n[..., 0] > 0), src=src, time=torch.stack([torch.log1p(s), 10 * length], dim=-1))
 
     def forward(self, events, features, meta, context=None):
         """events: list of Events; features [T, E, F], meta [T, E, 16] padded with zeros. Returns (h_minus, h_plus) [T, E, 128]."""
         device = features.device
         context = torch.zeros(len(events), 0, device=device) if context is None else context
-        g = self.prepare(events, meta, context, device)
+        g = self.prepare(events, meta, context, device, features)
         T, E = features.shape[:2]
         known = self.source(g["src"]) + self.time(g["time"])
         x = self.enter(features) + known

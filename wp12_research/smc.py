@@ -17,6 +17,7 @@ import torch
 from scipy.special import ndtr
 from torch import nn
 
+from .availability import log_mask
 from .conditional_innovations import SIZE, log_t
 from .process import W_SCALE, Noise, NumericsError, State, substeps
 
@@ -41,6 +42,8 @@ class Timeline:
     grade: torch.Tensor | None = None
     grade_valid: torch.Tensor | None = None
     keys: tuple = ()  # identity of the readings at every position, for replay
+    chance: torch.Tensor | None = None  # [T, G+1] log odds of a delivery without its wear term, nan where none was due (see availability.py)
+    came: torch.Tensor | None = None  # [T, G+1] whether it came
 
     @property
     def tools(self):
@@ -65,7 +68,7 @@ class Checkpoint:
     log_z: torch.Tensor  # [N]
     path: tuple  # wear at every position so far, [N, K] each, re-ordered with the particles
     ancestor: torch.Tensor  # [N, K] index of each particle's ancestor at position 0
-    moves: tuple = ()  # (position, W, v) of whole trajectories, with `trace`
+    moves: tuple = ()  # (position, W, v) of whole trajectories, with `trace`; with a memory also (M, m)
 
 
 @dataclass
@@ -92,6 +95,7 @@ def quadrature(n, dtype=torch.float64, device="cpu"):
 
 
 STRETCH = (1.0, 1.0, 1.0, 3.0, 1.0, 10.0, 1.0, 30.0)  # of the wear increment, for the candidates of one particle in turn
+LEARNED = (1, 2, 4)  # candidates that a learned Gamma proposal draws instead; the others keep the support of the transition
 GOLDEN = (math.sqrt(5) - 1) / 2
 REACH = 3.5  # sd of the prior of u; the outer cells take the rest
 
@@ -105,21 +109,32 @@ def cells(n, dtype=torch.float64, device="cpu"):
 
 
 class Proposal(nn.Module):
-    """A bounded tilt of the standard innovation of v, from the state before the last substep and a context that has seen the fresh reading."""
+    """A bounded tilt of the standard innovation of v, from the state before the last substep and a context that has seen the fresh reading.
 
-    def __init__(self, context=128, inputs=5, safe=0.1, dtype=torch.float64):
+    With `gamma` it also proposes the wear increment, as a Gamma law of its own (2.3, a separate experiment): shape and scale of the standard
+    draw are multiplied by up to e^1.5 and e^3.5 either way."""
+    gamma = False
+    wear = (None, None)  # logarithms of the two factors of the latest call
+
+    def __init__(self, context=128, inputs=5, safe=0.1, gamma=False, dtype=torch.float64):
         super().__init__()
-        self.safe = safe
-        self.net = nn.Sequential(nn.Linear(context + inputs, 128), nn.SiLU(), nn.Linear(128, 64), nn.SiLU(), nn.Linear(64, 2)).to(dtype)
+        self.safe, self.gamma = safe, gamma
+        self.net = nn.Sequential(nn.Linear(context + inputs, 128), nn.SiLU(), nn.Linear(128, 64), nn.SiLU(), nn.Linear(64, 4 if gamma else 2)).to(dtype)
         with torch.no_grad():  # start as the transition itself: no shift, unit scale
             self.net[-1].weight.zero_()
-            self.net[-1].bias.copy_(torch.tensor([0.0, 0.0], dtype=dtype))
+            self.net[-1].bias.zero_()
 
     def forward(self, h, x, d, total):
         """(shift, scale) [N, K]."""
         a = torch.stack([x.W / W_SCALE, x.u, x.v, (10 * d).expand(x.W.shape), (10 * total).expand(x.W.shape)], dim=-1)
         out = self.net(torch.cat([h[:, None].expand(*x.W.shape, h.shape[-1]), a], dim=-1))
+        if self.gamma:
+            self.wear = 1.5 * torch.tanh(out[..., 2]), 3.5 * torch.tanh(out[..., 3])
         return 3 * torch.tanh(out[..., 0]), 0.1 + 1.9 * torch.sigmoid(out[..., 1] + _UNIT)
+
+    def log_wear(self, y, shape, wear):
+        """Log density of the standard Gamma draw y under the learned law and the transition in the shares of this proposal."""
+        return torch.logaddexp(math.log1p(-self.safe) + log_gamma(y, shape * torch.exp(wear[0]), wear[1]), math.log(self.safe) + log_gamma(y, shape))
 
     def draw(self, shift, scale, noise):
         z, pick = noise.normal(shift.shape), noise.uniform(shift.shape) < self.safe
@@ -132,6 +147,12 @@ class Proposal(nn.Module):
 
 
 _UNIT = math.log(0.9 / 1.0)  # makes 0.1 + 1.9 sigmoid(_UNIT) = 1
+
+
+def log_gamma(y, shape, log_scale=0.0):
+    """Log density of a Gamma draw; y is never zero (see process.Noise.gamma)."""
+    log_scale = torch.as_tensor(log_scale, dtype=y.dtype, device=y.device)
+    return (shape - 1) * torch.log(y) - y * torch.exp(-log_scale) - torch.lgamma(shape) - shape * log_scale
 
 
 def standard_log_prob(eps):
@@ -190,6 +211,8 @@ class Settings:
     trace: bool = False  # keep the state at every position, for whole trajectories
     grades: bool = False  # use raw wear readings as evidence (training references, measured regime)
     readings: bool = True
+    severity: float = 0.0  # what 100 um of wear add to the log odds of a delivery; zero: the mask says nothing
+    evidence: float = 1.0  # power on the density of every sensor reading; below one it allows for errors that sources share (a sensitivity run)
 
 
 class Filter:
@@ -240,16 +263,36 @@ class Filter:
             if j == n - 1 and h is None and self.process.spec.kind != "static":
                 eps = at.at(what="tilt").normal(x.v.shape)
             if j == n - 1 and self.record is not None:
-                self.record.append(dict(position=g, before=x.map(torch.Tensor.detach), eps=eps, d=d / n, total=d, moves=(d > 0)[:, 0]))
+                self.record.append(dict(position=g, before=x.map(torch.Tensor.detach), eps=eps, d=d / n, total=d, moves=(d > 0)[:, 0], s=s, C=C))
             if h is not None and j == n - 1:
                 shift, scale = self.proposal(h, x, d / n, d)
                 shift, scale = torch.where(use, shift, torch.zeros_like(shift)), torch.where(use, scale, torch.ones_like(scale))
                 eps = self.proposal.draw(shift, scale, at.at(what="tilt")).detach()
                 ratio = torch.where(use, standard_log_prob(eps) - self.proposal.log_prob(eps, shift, scale), ratio)
-            if j == n - 1:
-                last = (x, s, d / n, C)
-            x = self.process.step(x, s, d / n, at, C, eps, stretch if j == n - 1 else None)
+            wear = tuple(torch.where(use, w, torch.zeros_like(w)) for w in self.proposal.wear) if h is not None and j == n - 1 and self.proposal.gamma else None
+            if j < n - 1:
+                x = self.process.step(x, s, d / n, at, C, eps)
+                continue
+            last, stretched, shaped = (x, s, d / n, C, wear), stretch, None
+            if wear is not None:
+                k = torch.arange(x.W.shape[1], device=x.W.device) % self.set.tries
+                own = torch.isin(k, torch.tensor(LEARNED, device=k.device)) if stretch is not None else at.at(what="which").uniform(x.W.shape) >= self.proposal.safe
+                shaped = torch.where(own, torch.exp(wear[0]), torch.ones_like(x.W)).detach()
+                stretched = torch.where(own, torch.exp(wear[1]), torch.ones_like(x.W) if stretch is None else stretch.expand(x.W.shape)).detach()
+            x = self.process.step(x, s, d / n, at, C, eps, stretched, shaped)
+            if self.record is not None:
+                self.record[-1]["after"] = x.W.detach()
+            if wear is not None and stretch is None:
+                y, shape = self.standard(last, x.W)
+                ratio = ratio + torch.where(use, log_gamma(y, shape) - self.proposal.log_wear(y, shape, wear), torch.zeros_like(y))
         return (x if x.b is None else replace(x, b=self.obs.fade(x.b, d))), ratio, last
+
+    def standard(self, last, W):
+        """(standard Gamma draw behind the wear W after the last substep, its shape under the transition)."""
+        shape, scale = self.process.gamma_law(last[0].u, last[0].drive, last[1], last[2], last[3])
+        moves = last[2] > 0
+        shape = torch.where(moves, shape, torch.ones_like(shape))
+        return torch.where(moves, (W - last[0].W) / scale, torch.ones_like(W)).clamp_min(torch.finfo(W.dtype).tiny), shape
 
     def candidates(self, x, tl, g, noise, Q):
         """`tries` continuations of every particle to position g: (states [N, K M] without biases, log transition minus log proposal minus log M,
@@ -264,10 +307,15 @@ class Filter:
         wide = replace(x, b=None).map(lambda t: t[:, parent])
         x, ratio, last = self.move(wide, tl, g, noise, Q, c.repeat(len(parent) // M))
         if last is not None:  # (state before the last substep, its start and length, contexts)
-            shape, scale = self.process.gamma_law(last[0].u, last[0].v, last[1], last[2], last[3])
+            shape, scale = self.process.gamma_law(last[0].u, last[0].drive, last[1], last[2], last[3])
             y = ((x.W - last[0].W) / scale)[..., None]
             mix = torch.logsumexp(-shape[..., None] * torch.log(c) - y / c, dim=-1) - math.log(M)
-            ratio = ratio + torch.where(d > 0, -y[..., 0] - mix, torch.zeros_like(mix))
+            step = -y[..., 0] - mix
+            if last[4] is not None:  # some candidates come from the learned Gamma law: again the density of the whole mixture
+                y, own = y[..., 0].clamp_min(torch.finfo(y.dtype).tiny), [k for k in LEARNED if k < M]
+                part = [log_gamma(y, shape * torch.exp(last[4][0]), last[4][1]) if k in own else log_gamma(y, shape, math.log(c[k])) for k in range(M)]
+                step = log_gamma(y, shape) - (torch.logsumexp(torch.stack(part), 0) - math.log(M))
+            ratio = ratio + torch.where(d > 0, step, torch.zeros_like(mix))
         return x, ratio - math.log(M), parent, None if b is None else Shared(self.obs.fade(b, d), parent)
 
     def evidence(self, tl, g, x, path, Q, noise, parent=None, shared=None):
@@ -302,8 +350,12 @@ class Filter:
                 else:
                     family = int(self.obs.family[take(tl.src)[0]])
                     ll, shared.own[family] = self.obs.read(*given, shared.of(family))
+                ll = ll if self.set.evidence == 1.0 else self.set.evidence * ll
                 full = full + ll
                 early = early + torch.where(self._rows(take(tl.early)[:, None], Q), ll, torch.zeros_like(ll))
+        if self.set.severity and tl.chance is not None:
+            ll = log_mask(self._rows(tl.chance[:, g:g + 1], Q), self._rows(tl.came[:, g:g + 1], Q), x.W, self.set.severity)
+            early, full = early + ll, full + ll  # whether a pass was recorded is known at its end
         if self.set.grades and tl.grade is not None and bool(tl.grade_valid[:, g].any()):
             # a reading of the wear follows the forecast of its own position
             ok, y = self._rows(tl.grade_valid[:, g:g + 1], Q), self._rows(tl.grade[:, g:g + 1], Q)
@@ -343,11 +395,12 @@ class Filter:
         old = c.logw if parent is None else c.logw[:, parent]
         prior, K = old + ratio, self.set.particles
         lw = prior + early
+        told, x = (x, x) if self.process.memory is None else (self.heard(tl, g, x, Q, k) for k in (tl.early[:, g], None))
         if parent is None:
-            out.early[g] = (x, self.combine(lw, c.log_z, quad, tl.tools))
+            out.early[g] = (told, self.combine(lw, c.log_z, quad, tl.tools))
         else:  # as many states as there are particles are kept for the forecast
             idx, z = systematic(lw.detach(), noise.at(position=g, what="early").uniform((lw.shape[0], 1)), K), torch.logsumexp(lw, dim=-1)
-            out.early[g] = (replace(x, b=None).map(lambda t: torch.gather(t, 1, idx)), self.combine((z - math.log(K))[:, None].expand(-1, K), c.log_z, quad, tl.tools))
+            out.early[g] = (replace(told, b=None).map(lambda t: chosen(t, idx)), self.combine((z - math.log(K))[:, None].expand(-1, K), c.log_z, quad, tl.tools))
         lw = prior + full
         z = torch.logsumexp(lw, dim=-1)
         if not bool(torch.isfinite(z).all()):
@@ -364,7 +417,7 @@ class Filter:
         ess = (torch.exp(-torch.logsumexp(2 * lw.detach(), dim=-1)) / K).clamp_max(1.0)
         out.ess.append(ess.reshape(tl.tools, Q))
         path, ancestor, moves = c.path if g else (), c.ancestor, c.moves
-        now, step = x.W, ((g, x.W.detach(), x.v.detach()),) if self.set.trace else ()
+        now, step = x.W, ((g, *(t.detach() for t in (x.W, x.v, x.M, x.m) if t is not None)),) if self.set.trace else ()
         low = ess < self.set.threshold if parent is None else torch.ones_like(ess, dtype=torch.bool)
         out.resampled.append(low.reshape(tl.tools, Q))
         if bool(low.any()):
@@ -372,9 +425,9 @@ class Filter:
             if parent is None:
                 idx = torch.where(low[:, None], idx, torch.arange(K, device=lw.device))
             column = idx if parent is None else parent[idx]  # columns in what was there before this position
-            back = lambda t: torch.gather(t, 1, column)
-            path, ancestor, moves = tuple(back(w) for w in path), back(ancestor), tuple((p, back(w), back(v)) for p, w, v in moves)
-            x, now, step = x.map(lambda t: chosen(t, idx)), torch.gather(now, 1, idx), tuple((p, torch.gather(w, 1, idx), torch.gather(v, 1, idx)) for p, w, v in step)
+            back = lambda t: chosen(t, column)
+            path, ancestor, moves = tuple(back(w) for w in path), back(ancestor), tuple((p, *map(back, more)) for p, *more in moves)
+            x, now, step = x.map(lambda t: chosen(t, idx)), torch.gather(now, 1, idx), tuple((p, *(chosen(t, idx) for t in more)) for p, *more in step)
             if shared is not None:
                 x = replace(x, b=shared.chosen(idx))
             lw = torch.full((len(lw), K), -math.log(K), dtype=lw.dtype, device=lw.device) if parent is not None else torch.where(low[:, None], torch.full_like(lw, -math.log(K)), lw)
@@ -382,6 +435,11 @@ class Filter:
         if self.set.keep == "all":
             out.checkpoints[g] = c
         return c
+
+    def heard(self, tl, g, x, Q, early=None):
+        """The state after the readings of position g have gone into a memory that they drive; from here on they are the past."""
+        ok = tl.valid[:, g] if early is None else tl.valid[:, g] & early[..., None]
+        return self.process.heard(x, self._rows(tl.src[:, g], Q), self._rows(tl.z[:, g], Q), self._rows(ok, Q))
 
     @staticmethod
     def combine(lw, log_z, quad, T):
@@ -418,9 +476,10 @@ def diagnostics(result):
 
 
 def trajectories(result, n, noise):
-    """n equally weighted whole trajectories per tool: (W [T, n, G], v [T, n, G], u [T, n]). Needs `trace`."""
+    """n equally weighted whole trajectories per tool: (W [T, n, G], v [T, n, G], u [T, n]), with a memory also (M [T, n, G, size],
+    m [T, n, G]). Needs `trace`."""
     c, T = result.last, result.timeline.tools
     lw = Filter.combine(c.logw, c.log_z, result.quadrature, T)
     x, idx = pick(joined(c.x, T), lw, n, noise)
-    take = lambda t: torch.gather(t.reshape(T, -1), 1, idx)
-    return torch.stack([take(w) for _, w, _ in c.moves], -1), torch.stack([take(v) for *_, v in c.moves], -1), x.u
+    W, v, *more = (torch.stack([chosen(t.reshape(T, -1, *t.shape[2:]), idx) for t in every], 2) for every in list(zip(*c.moves))[1:])
+    return W, v, x.u, *more

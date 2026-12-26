@@ -4,6 +4,7 @@ Everything here is label side. Four outcomes stay apart: raw readings and their 
 of the limit, and an independently annotated onset (which no data set here has).
 """
 
+import math
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -149,6 +150,88 @@ def scale(targets, tools):
         v = [np.nanstd(targets[t].change[:, j]) for t in tools if np.isfinite(targets[t].change[:, j]).sum() > 1]
         out.append(max(1.0, float(np.mean(v))))
     return tuple(out)
+
+
+MIDDLE = 1.0  # ks, where the constant part of an offset is taken
+
+
+@dataclass(frozen=True, eq=False)
+class Offsets:
+    """What a reading of the wear shows at each place more than the tool as a whole (C1): a + g (s - 1 ks), summing to zero over the places.
+
+    Partially pooled: `mean` belongs to every tool, `spread` is how much tools differ from it, `own` are the values of the training tools
+    between their own estimate and the mean. A new tool gets the mean, and the spread as uncertainty. The places are the registered blocks;
+    what they are on the tool is not verified."""
+    names: tuple
+    mean: np.ndarray  # [B, 2] um, um per ks
+    spread: np.ndarray  # [2] standard deviation between tools
+    own: np.ndarray  # [T, B, 2]
+
+    def of(self, block, s, tool=None):
+        """um at block (name or None) and exposure s [ks]."""
+        if block is None or str(block) not in self.names:
+            return 0.0
+        a, g = (self.mean if tool is None else self.own[tool])[self.names.index(str(block))]
+        return float(a + g * (s - MIDDLE))
+
+    def draw(self, normals):
+        """[n, B, 2] deviations of n new tools from the mean, summing to zero over the places. normals [n, B, 2]."""
+        B = len(self.names)
+        return (normals - normals.mean(1, keepdims=True)) * np.sqrt(B / max(B - 1, 1)) * self.spread
+
+
+def fit_offsets(s, wear, blocks, growth=False):
+    """Offsets from the readings of the training tools. s [ks], wear [um], blocks: one array per tool.
+
+    Per tool a least squares fit of a cubic course plus one constant (with `growth` also one slope) per place, by contrasts that sum to zero.
+    Between tools the method of moments: the spread is what the estimates differ by beyond their own error, and the mean is shrunk by its error."""
+    names = tuple(sorted({str(b) for v in blocks for b in v if b is not None}))
+    B, T = len(names), len(s)
+    if B < 2:
+        return Offsets(names, np.zeros((B, 2)), np.zeros(2), np.zeros((T, B, 2)))
+    contrast = np.linalg.svd(np.eye(B) - 1 / B)[0][:, :B - 1]
+    est, var = np.full((T, B, 2), np.nan), np.full((T, B, 2), np.nan)
+    for t, (x, y, b) in enumerate(zip(s, wear, blocks)):
+        ok = np.isfinite(y) & np.array([v is not None for v in b])
+        x, y, k = np.asarray(x)[ok], np.asarray(y)[ok], np.array([names.index(str(v)) for v, o in zip(b, ok) if o], int)
+        A = [x[:, None] ** np.arange(4), contrast[k]] + ([contrast[k] * (x - MIDDLE)[:, None]] if growth else [])
+        A = np.concatenate(A, 1)
+        if len(x) < A.shape[1] + 3 or len(np.unique(k)) < B:
+            continue
+        coef, _, rank, _ = np.linalg.lstsq(A, y, rcond=None)
+        if rank < A.shape[1]:
+            continue
+        cov = np.linalg.inv(A.T @ A) * ((y - A @ coef) ** 2).sum() / (len(x) - A.shape[1])
+        for j in range(1 + growth):
+            i = slice(4 + j * (B - 1), 4 + (j + 1) * (B - 1))
+            est[t, :, j], var[t, :, j] = contrast @ coef[i], np.einsum("bi,ij,bj->b", contrast, cov[i, i], contrast)
+    mean, spread, own = np.zeros((B, 2)), np.zeros(2), np.zeros((T, B, 2))
+    for j in range(1 + growth):
+        have = np.isfinite(est[:, 0, j])
+        if have.sum() < 3:
+            continue
+        e, v = est[have, :, j], var[have, :, j]
+        m = e.mean(0)
+        between = max(0.0, float(((e - m) ** 2).sum() / (len(e) - 1) / (B - 1) - v.mean() * B / (B - 1)))  # of one place, before the sum to zero
+        error = (between * (B - 1) / B + v.mean()) / len(e)
+        mean[:, j] = m * max(0.0, 1 - error * (B - 1) / max(float((m ** 2).sum()), 1e-12) * B / (B - 1))
+        spread[j] = np.sqrt(between * (B - 1) / B)
+        own[:, :, j] = mean[:, j]
+        trust = spread[j] ** 2 / np.maximum(spread[j] ** 2 + v, 1e-12)
+        d = trust * (e - mean[:, j])
+        own[have, :, j] += d - d.mean(1, keepdims=True)
+    return Offsets(names, mean, spread, own)
+
+
+def places_ahead(names, s, horizons=HORIZONS):
+    """The block that is due after each horizon if the machine goes on in the order seen so far; None before a whole round has been seen.
+
+    names, s: block and exposure of every pass up to now. Uses the plan of the passes, never a later record."""
+    now, before = names[-1], [i for i in range(len(names) - 1) if names[i] == names[-1]]
+    if now is None or not before:
+        return [None] * len(horizons)
+    period, step = len(names) - 1 - before[-1], float(np.median(np.diff(s)))
+    return [names[len(names) - 1 + k - period * math.ceil(k / period)] for k in (max(1, round(h / step)) for h in horizons)]
 
 
 def shift_by_block(t, blocks):

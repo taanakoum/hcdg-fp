@@ -15,6 +15,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from . import memory
+
 LIMIT = 110.0
 W_SCALE = 100.0
 KINDS = ("static", "ou", "neural")
@@ -36,6 +38,10 @@ class ProcessSpec:
     max_step: float = 0.05  # ks
     width: int = 32
     reference_wear: float = 20.0
+    memory: int = 0  # coordinates of the learned memory (see memory.py); none is V3.1
+    memory_kind: str = "sde"
+    memory_noise: bool = True
+    sources: int = 0  # of readings that drive the memory of kind "cde"
 
     def __post_init__(self):
         if self.kind not in KINDS or self.dispersion not in DISPERSIONS:
@@ -46,14 +52,28 @@ class ProcessSpec:
 
 @dataclass(frozen=True)
 class State:
-    """Particles: wear in um, persistent and transient log-rate deviation, bias coordinates. All [..., particle] or [..., particle, bias]."""
+    """Particles: wear in um, persistent and transient log-rate deviation, bias coordinates, memory and what it adds to the log rate.
+    All [..., particle] or [..., particle, coordinate]."""
     W: torch.Tensor
     u: torch.Tensor
     v: torch.Tensor
     b: torch.Tensor | None = None
+    M: torch.Tensor | None = None
+    m: torch.Tensor | None = None
 
     def map(self, f):
-        return State(f(self.W), f(self.u), f(self.v), None if self.b is None else f(self.b))
+        return State(*(None if t is None else f(t) for t in (self.W, self.u, self.v, self.b, self.M, self.m)))
+
+    @property
+    def drive(self):
+        """All of the log rate that changes along the life of a tool."""
+        return self.v if self.m is None else self.v + self.m
+
+    @staticmethod
+    def cat(states):
+        """Rows of several states under each other, without biases."""
+        one = [replace(x, b=None) for x in states]
+        return State(*(None if getattr(one[0], k) is None else torch.cat([getattr(x, k) for x in one]) for k in ("W", "u", "v", "b", "M", "m")))
 
 
 def inverse_softplus(x):
@@ -80,6 +100,12 @@ class WearProcess(nn.Module):
             with torch.no_grad():  # start from no drift, so that the first model is the plain OU process
                 self.drift[-1].weight.mul_(0.01)
                 self.drift[-1].bias.zero_()
+        self.memory = memory.make(spec) if spec.memory else None
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        if "memory" not in self._modules:  # stored before there was one
+            self.__dict__.setdefault("memory", None)
 
     sigma_u = property(lambda self: positive(self.raw_sigma_u))
     w0_mean = property(lambda self: positive(self.raw_w0_mean))
@@ -129,26 +155,37 @@ class WearProcess(nn.Module):
 
     # transitions
 
-    def step(self, x, s, d, noise, C=None, eps=None, stretch=None):
+    def step(self, x, s, d, noise, C=None, eps=None, stretch=None, shaped=None):
         """State after one substep of length d [..., 1] from exposure s. noise: see Noise. eps: innovation of v, drawn if not given.
-        stretch: factor on the standard Gamma draw of every particle, for proposals with a heavier tail (see smc.Filter.candidates)."""
+        stretch: factor on the standard Gamma draw of every particle, for proposals with a heavier tail (see smc.Filter.candidates).
+        shaped: factor on the shape of that draw, for a learned proposal."""
         d = torch.as_tensor(d, dtype=x.W.dtype, device=x.W.device)
         moves = d > 0
         if not bool(moves.any()):
             return x
-        shape, scale = self.gamma_law(x.u, x.v, s, d, C)
+        shape, scale = self.gamma_law(x.u, x.drive, s, d, C)
         # rows that do not move get a harmless shape and keep their state: a Gamma of shape zero is never built
         safe = torch.where(moves, shape, torch.ones_like(shape))
-        W = torch.where(moves, x.W + scale * noise.gamma(safe) * (1.0 if stretch is None else stretch), x.W)
+        W = torch.where(moves, x.W + scale * noise.gamma(safe if shaped is None else safe * shaped) * (1.0 if stretch is None else stretch), x.W)
         v = x.v
         if self.spec.kind != "static":
             mean, sd = self.ou(x.W, x.v, d, C)
             v = torch.where(moves, mean + sd * (noise.normal(x.v.shape) if eps is None else eps), x.v)
-        return replace(x, W=W, v=v)
+        if self.memory is None:
+            return replace(x, W=W, v=v)
+        M = torch.where(moves[..., None], self.memory.move(x, d.expand(x.W.shape[0], 1), noise, C), x.M)
+        return replace(x, W=W, v=v, M=M, m=self.memory.modulation(M))
+
+    def heard(self, x, src, z, valid):
+        """The state after readings that drive the memory (kind "cde"); any other process leaves it alone. See memory.Driven.hear."""
+        if self.memory is None or not self.memory.driven or not bool(valid.any()):
+            return x
+        M = self.memory.hear(x.M, src, z, valid)
+        return replace(x, M=M, m=self.memory.modulation(M))
 
     def log_transition(self, x, y, s, d, C=None):
         """log density of (W', v') given the left state, for tests and density corrections."""
-        shape, scale = self.gamma_law(x.u, x.v, s, d, C)
+        shape, scale = self.gamma_law(x.u, x.drive, s, d, C)
         g = y.W - x.W
         out = torch.where(g > 0, (shape - 1) * torch.log(g.clamp_min(1e-300)) - g / scale - torch.lgamma(shape) - shape * torch.log(scale), -torch.inf)
         if self.spec.kind != "static":
@@ -159,7 +196,7 @@ class WearProcess(nn.Module):
     def below(self, x, s, d, limit, C=None):
         """P(wear < limit after d | left state), analytic in the last increment. Differentiable in wear and rate; clock and dispersion are fixed."""
         room = torch.as_tensor(limit, dtype=x.W.dtype, device=x.W.device) - x.W
-        shape, scale = self.gamma_law(x.u, x.v, s, d, C)
+        shape, scale = self.gamma_law(x.u, x.drive, s, d, C)
         if self.spec.dispersion == "mean" and shape.requires_grad:
             raise NumericsError("the incomplete Gamma function has no gradient in its shape; use dispersion 'rate' for this stage")
         still = torch.as_tensor(d, dtype=x.W.dtype, device=x.W.device) <= 0
@@ -173,7 +210,13 @@ class WearProcess(nn.Module):
         m, sd = self.w0_mean, self.w0_sd
         low = torch.special.ndtr(-m / sd)
         W = m + sd * torch.special.ndtri((low + uniform * (1 - low)).clamp(1e-12, 1 - 1e-12))
-        return State(W.clamp_min(0.0), u.expand(uniform.shape), torch.zeros_like(uniform), b)
+        x = State(W.clamp_min(0.0), u.expand(uniform.shape), torch.zeros_like(uniform), b)
+        return x if self.memory is None else self.empty(x)
+
+    def empty(self, x):
+        """The state with the memory of an unused tool."""
+        M, m = self.memory.start(x.W)
+        return replace(x, M=M, m=m)
 
     def penalty(self):
         """Declared weak priors: half-normal on the two spreads, and shrinkage of the drift towards zero."""
@@ -182,7 +225,7 @@ class WearProcess(nn.Module):
             out = out + 0.5 * (self.sigma_v / 0.5) ** 2
         if self.spec.kind == "neural":
             out = out + 0.05 * sum((p ** 2).sum() for n, p in self.drift.named_parameters() if n.endswith("weight"))
-        return out
+        return out if self.memory is None else out + self.memory.penalty()
 
 
 def substeps(d, longest):

@@ -387,7 +387,7 @@ def fit(data, prox, first, rd, reader_settings, s, seed):
     trained = sum(p.numel() for t in tails.values() for p in t.trained())
     for m in (enc, *tails.values()):
         m.eval().requires_grad_(False).to("cpu")
-    reader = JointReader(enc, old.describer, data.sources.names, None, losses.center, losses.spread, np.asarray(losses.width), ns.rate, tails, data.store.image_grid)
+    reader = JointReader(enc, old.describer, data.sources.names, None, losses.center, losses.spread, np.asarray(losses.width), ns.rate, old.shown, tails=tails, grid=data.store.image_grid)
     vec = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32)
     place = {e: i for i, e in enumerate(rows.ids)}
     for e in data.events:

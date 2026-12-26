@@ -106,10 +106,37 @@ class Ridge:
         return np.where(np.isfinite(self.alpha), out, np.nan)
 
 
+def look(item, words=True, how="tokens"):
+    """What a reader is shown of one reading. how: "tokens" of the frozen encoders, "described" for plain measurements without any network
+    (geometric band, physical signal bands, colours) or "raw" for the recording itself. words False: of a sentence only its numbers."""
+    if "numbers" in item:
+        return item if words else dict(item, valid=np.zeros_like(item["valid"]))
+    if how == "described":
+        return dict(tokens=np.nan_to_num(np.asarray(item["described"], np.float32))[None], valid=np.ones(1, bool))
+    return item if how == "tokens" else dict(tokens=item["raw"], valid=item["raw_valid"])
+
+
+class Seen:
+    """A feature store through `look`."""
+
+    def __init__(self, store, words=True, how="tokens"):
+        self.store, self.words, self.how, self.digest = store, words, how, getattr(store, "digest", "")
+
+    def __getitem__(self, i):
+        return look(self.store[i], self.words, self.how)
+
+    def __contains__(self, i):
+        return i in self.store
+
+    def widths(self):
+        return self.store.widths()
+
+
 @dataclass
 class RidgeReader:
     sources: tuple
     models: dict = field(default_factory=dict)
+    shown: tuple = (True, "tokens")  # see `look`
 
     def fit(self, rows, X):
         """X: {source index: (row numbers, features)}."""
@@ -127,6 +154,7 @@ class RidgeReader:
         return raw
 
     def __call__(self, events, tokens):
+        tokens = tokens if self.shown == (True, "tokens") else {i: look(v, *self.shown) for i, v in tokens.items()}
         X = {k: (i, np.stack([flat(tokens[events.ids[j]]) for j in i])) for k in np.unique(events.src) for i in [np.flatnonzero(events.src == k)]}
         return self.predict(X, len(events.ids)), np.zeros((len(events.ids), 0), np.float32)
 
@@ -207,6 +235,7 @@ class NeuralSettings:
     proxy_weight: float = 0.5  # weight of the change density beside the level density
     tolerance: float = 10.0
     corruption: float = 0.05
+    pairs: bool = True  # self-supervision also matches the views of one pass; False: every source learns from itself alone
 
 
 def _lr(k, total, warmup):
@@ -243,7 +272,7 @@ def pretrain(encoder, data, tools, s, rng):
                     nxt.append(F.mse_loss(encoder.next(v[have]), goal))
             pairs, names = [], list(shared)
             place = lambda n: {(int(data.rows.tool[a]), int(data.rows.position[a])): r for r, a in enumerate(shared[n][0])}
-            for a in range(len(names)):
+            for a in range(len(names) if s.pairs else 0):
                 for b in range(a + 1, len(names)):
                     if encoder.kinds[names[a]] == encoder.kinds[names[b]] == "text":
                         continue
@@ -349,9 +378,10 @@ def corrupt(x, ok, share, rng):
     """Feature-level corruption of a few readings: noise at 10 or 20 dB on the tokens. Raw corruption is tested separately, on raw files."""
     hit = torch.as_tensor(rng.random(len(x)) < share, device=x.device)
     db = torch.as_tensor(rng.choice([10.0, 20.0], len(x)), dtype=x.dtype, device=x.device)
-    power = (x ** 2).mean((1, 2), keepdim=True)
-    noise = torch.randn_like(x) * torch.sqrt(power * 10 ** (-db[:, None, None] / 10))
-    return torch.where(hit[:, None, None], x + noise, x), hit
+    each = (-1,) + (1,) * (x.dim() - 1)
+    power = (x ** 2).mean(tuple(range(1, x.dim())), keepdim=True)
+    noise = torch.randn_like(x) * torch.sqrt(power * 10 ** (-db.view(each) / 10))
+    return torch.where(hit.view(each), x + noise, x), hit
 
 
 def supervised(encoder, data, losses, tools, held, s, rng, epochs=None):
@@ -440,10 +470,11 @@ class NeuralReader:
     spread: float
     width: np.ndarray
     rate: bool = True
+    shown: tuple = (True, "tokens")  # see `look`
 
     @torch.no_grad()
     def __call__(self, events, tokens):
-        n = len(events.ids)
+        n, tokens = len(events.ids), tokens if self.shown == (True, "tokens") else {i: look(v, *self.shown) for i, v in tokens.items()}
         raw, vec = np.full((n, 4), np.nan), np.zeros((n, en.SHARED + en.PRIVATE), np.float32)
         device = next(self.encoder.parameters()).device
         self.encoder.eval(), self.describer.eval()
@@ -464,7 +495,7 @@ class NeuralReader:
         return raw, vec
 
 
-def fit_neural(rows, store, sources, widths, groups, s, seed, device):
+def fit_neural(rows, store, sources, widths, groups, s, seed, device, compact=False):
     """Self-supervision on all training tools, then cross-fitted heads and one fit on all.
 
     The number of epochs of each cross-fitted model is the median of the best numbers of the OTHER ones, so no tool chooses for itself.
@@ -474,7 +505,9 @@ def fit_neural(rows, store, sources, widths, groups, s, seed, device):
     rng, data = np.random.default_rng([seed, 1]), Tensors(rows, store, sources, device)
     tools = np.unique(rows.tool)
     blocks = int(max(rows.block.max() + 1, 1))
-    encoder = en.EventEncoder({k: v for k, v in widths.items() if sources.index(k) in set(rows.src)}, blocks).to(device)
+    encoder = (en.CompactEvents if compact else en.EventEncoder)({k: v for k, v in widths.items() if sources.index(k) in set(rows.src)}, blocks).to(device)
+    if compact:
+        [encoder.measure(sources.names[k], v[0]) for k, v in data.kept.items()]
     report = dict(pretrain=pretrain(encoder, data, tools, s, rng) if s.pretrain_epochs else [], folds=[])
     describer = copy.deepcopy(encoder).eval().requires_grad_(False)
 

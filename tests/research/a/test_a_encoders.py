@@ -69,7 +69,7 @@ def test_signal_encoder_patches_validity_and_gradients():
     e = en.SignalEncoder(blocks=1)
     x = torch.randn(2, 3, 3, 1024)
     h, ok = e(x)
-    per = 63 + 15 + 3
+    per = 3 * (63 + 15 + 3)  # every channel has its own patches
     assert h.shape == (2, 3 * per, 128) and ok.all()
     y = x.clone()
     y[0, 1] = float("nan")
@@ -78,6 +78,12 @@ def test_signal_encoder_patches_validity_and_gradients():
     h.sum().backward()
     assert all(p.grad is not None for p in e.parameters())
     assert not torch.allclose(e(2 * x)[0], h)  # amplitude is kept
+    hide = torch.zeros(2, 3 * per, dtype=torch.bool)
+    hide[:, :5] = True
+    other = x.clone()
+    other[:, 0, 0, :32] += 9.0  # inside the hidden patches 0 and 1 of 32 samples, and in the first of 128 and 512
+    hide[:, [63 * 3, 63 * 3 + 15 * 3]] = True
+    assert torch.equal(e(x, None, hide)[0], e(other, None, hide)[0]) and not torch.equal(e(x)[0], e(other)[0])  # what is hidden reaches nobody
 
 
 def test_pooling_ignores_padding_and_survives_an_empty_row():

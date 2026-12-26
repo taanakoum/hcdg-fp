@@ -53,6 +53,7 @@ class Events:
     end_release: np.ndarray  # [G+1] release rank of the pass end at every position, -1 where a recording merely starts
     passes: np.ndarray  # [pass] position of every pass end
     unit: float = 1000.0  # exposure units per ks
+    places: tuple = ()  # name behind every number in `place`
 
     @property
     def early(self):
@@ -115,7 +116,7 @@ def compile_events(prefix, sources, quality=None, context=(), per_ks=1000.0):
     return Events(prefix.query.asset.key, tuple(r[0][3] for r in rows), tuple(r[1]["digest"] for r in rows), col(lambda r: r[0][2], int), col(lambda r: r[1]["begin"], int),
                   col(lambda r: r[0][0], int), col(lambda r: r[0][1], int), col(lambda r: r[1]["place"], int), col(lambda r: r[1]["wall"], float),
                   np.array([r[1]["meta"] for r in rows], float).reshape(-1, len(META)), s, np.asarray(context, float),
-                  _at(len(s), passes, [rank[c.release.order] for c in clocks]), passes)
+                  _at(len(s), passes, [rank[c.release.order] for c in clocks]), passes, places=tuple(places))
 
 
 def _at(n, where, values):

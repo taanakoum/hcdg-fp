@@ -4,18 +4,19 @@ part is the real one. Nothing measured here says anything about a real tool."""
 import hashlib
 
 import numpy as np
+import torch
 
 from p14_common.contracts import digest
 from p14_common.labels import LabelRegistry, OutcomeStore
 from p14_common.splits import FitScope
 from p14_common.synthetic import cohort
 
-from .encoders import numbers
+from .encoders import SignalEncoder, numbers
 
 WIDTHS = dict(force=("signal", 64), tool_photo=("image", 49), text_force=("text", 32), text_photo=("text", 32))
 
 
-def tokens(payload):
+def tokens(payload, raw=False):
     if isinstance(payload, str):
         words = payload.split()[:24]
         out = np.zeros((24, 32), np.float32)
@@ -23,6 +24,11 @@ def tokens(payload):
             out[i] = np.frombuffer(hashlib.sha256(w.encode()).digest(), np.uint8) / 127.5 - 1
         return dict(tokens=out, valid=np.arange(24) < len(words), numbers=numbers(payload))
     x = np.asarray(payload, np.float32)
+    if raw:
+        if x.shape[0] == 3:
+            return tokens(payload) | dict(raw=x[None], raw_valid=SignalEncoder.seen(torch.ones(1, 1, *x.shape, dtype=torch.bool)).numpy()[0], described=x.std(1))
+        g = x.transpose(2, 0, 1)
+        return tokens(payload) | dict(raw=np.round(255 * g).astype(np.uint8), raw_valid=np.ones(16, bool), described=(x.mean((1, 2)) > 0.5).sum(keepdims=True).astype(np.float32))
     if x.shape[0] == 3:  # signal [3, 512]: size of 64 bins in four windows per axis
         f = np.abs(np.fft.rfft(x.reshape(3, 4, 128), axis=-1))[..., 1:] / 64
         return dict(tokens=f.reshape(12, 64).astype(np.float32), valid=np.ones(12, bool))
@@ -33,8 +39,9 @@ def tokens(payload):
 class FixtureStore:
     quality = None
 
-    def __init__(self, c):
-        self.items = {k: tokens(v) for k, v in c.payloads.items()}
+    def __init__(self, c, raw=False):
+        """raw: with the recordings and plain measurements, as prepare.Extras."""
+        self.items = {k: tokens(v, raw) for k, v in c.payloads.items()}
         content = hashlib.sha256()
         for k in sorted(self.items):  # cohorts name their tools alike, so the names say nothing
             content.update(k.encode())

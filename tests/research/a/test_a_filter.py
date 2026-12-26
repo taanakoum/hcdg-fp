@@ -139,17 +139,30 @@ READ = [(1, 0, 0, 0, [20, 1, 2, 3], True), (1, 1, 1, 1, [22, float("nan"), 1, 2]
 
 
 @pytest.mark.parametrize("tries", [1, 8])
-def test_a_proposal_changes_the_effort_and_not_the_answer(tries):
+@pytest.mark.parametrize("gamma", [False, True])
+def test_a_proposal_changes_the_effort_and_not_the_answer(tries, gamma):
     p, o, tl = ou(), observation(rank=4), timeline(S, readings=READ, width=8)
     torch.manual_seed(0)
-    q = Proposal(8).requires_grad_(False)
+    q = Proposal(8, gamma=gamma).requires_grad_(False)
     plain = [Filter(p, o, settings=Settings(1500, 5), baseline=no_baseline).run(tl, Noise(k, t="p")) for k in range(6)]
     q.net[-1].weight.normal_(0, 0.02)
-    q.net[-1].bias.copy_(torch.tensor([0.25, -0.3]))
+    q.net[-1].bias.copy_(torch.tensor([0.25, -0.3, 0.4, 0.1][:4 if gamma else 2]))
     tilted = [Filter(p, o, q, Settings(1500 // tries, 5, tries=tries), baseline=no_baseline).run(tl, Noise(k, t="q")) for k in range(6)]
     a, b = (np.array([float(r.log_z[0]) for r in runs]) for runs in (plain, tilted))
     assert abs(a.mean() - b.mean()) < 3 * math.sqrt(a.var() / 6 + b.var() / 6) + 0.02
     assert abs(np.mean([mean_wear(r, 4) for r in plain]) - np.mean([mean_wear(r, 4) for r in tilted])) < 0.6
+
+
+def test_the_learned_gamma_density_integrates_to_one_and_starts_as_the_transition():
+    y = torch.exp(torch.linspace(-60, 8, 200_001, dtype=D))[None]
+    shape = torch.full_like(y, 0.6)
+    q = Proposal(2, gamma=True)
+    for wear in ((0.0, 0.0), (0.8, -1.0), (-0.5, 1.5)):
+        p = torch.exp(q.log_wear(y, shape, tuple(torch.tensor(v, dtype=D) for v in wear)))
+        assert abs(float(torch.trapezoid((p * y)[0], torch.log(y[0]))) - 1) < 1e-4
+    x = ou().initial(torch.full((1, 3), 0.5, dtype=D), torch.zeros(1, 1, dtype=D))
+    q(torch.zeros(1, 2, dtype=D), x, torch.tensor(0.05), torch.tensor(0.1))
+    assert all(float(w.detach().abs().max()) == 0 for w in q.wear)
 
 
 def test_the_mixture_density_integrates_to_one():

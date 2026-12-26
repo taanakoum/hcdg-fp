@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.utils.checkpoint
 from torch import nn
 from torch.nn import functional as F
 
@@ -198,35 +199,50 @@ def sinusoid(t, width=WIDTH, longest=100.0):
     return torch.cat([torch.sin(a), torch.cos(a)], dim=-1)
 
 
+def _through(blocks, h, valid=None):
+    """All blocks in turn; in training their activations are computed twice instead of kept, for a small GPU."""
+    for b in blocks:
+        h = torch.utils.checkpoint.checkpoint(b, h, valid, use_reentrant=False) if torch.is_grad_enabled() and h.requires_grad else b(h, valid)
+    return h
+
+
 class SignalEncoder(nn.Module):
-    """Patches of 32, 128 and 512 samples with half overlap at 1 kHz and four attention blocks inside each window."""
+    """Patches of 32, 128 and 512 samples with half overlap at 1 kHz, one linear map per channel and length, and four attention blocks inside
+    each window (1.3)."""
 
     def __init__(self, channels=3, patches=PATCHES, blocks=4, fs=1000.0):
         super().__init__()
         self.patches, self.fs = patches, fs
-        self.enter = nn.ModuleList(nn.Linear(2 * channels * p, WIDTH) for p in patches)
-        self.scale = nn.Embedding(len(patches), WIDTH)
+        self.enter = nn.ModuleList(nn.ModuleList(nn.Linear(2 * p, WIDTH) for _ in range(channels)) for p in patches)
+        self.scale, self.channel = nn.Embedding(len(patches), WIDTH), nn.Embedding(channels, WIDTH)
         self.blocks = nn.ModuleList(Block() for _ in range(blocks))
 
-    def forward(self, x, valid=None):
-        """x [N, window, channel, sample], valid the same shape or None -> (tokens [N, window * P, 128], valid)."""
+    @staticmethod
+    def seen(valid, patches=PATCHES):
+        """[N, window * token] whether at least half of a patch is there. valid [N, window, channel, sample], bool."""
+        n, k, c, length = valid.shape
+        parts = [valid.reshape(n * k, c, length).float().unfold(-1, p, p // 2).mean(-1).flatten(1) > 0.5 for p in patches if p <= length]
+        return torch.cat(parts, 1).reshape(n, -1)
+
+    def forward(self, x, valid=None, hide=None):
+        """x [N, window, channel, sample], valid the same shape or None -> (tokens [N, window * P, 128], valid). hide [N, window * P]: tokens
+        whose content no other token may see."""
         n, k, c, length = x.shape
         valid = torch.isfinite(x) if valid is None else valid & torch.isfinite(x)
-        x = torch.cat([torch.where(valid, x, torch.zeros_like(x)), valid.to(x.dtype)], dim=2).reshape(n * k, 2 * c, length)
-        tokens, seen = [], []
-        for i, (p, enter) in enumerate(zip(self.patches, self.enter)):
+        x, w = torch.where(valid, x, torch.zeros_like(x)).reshape(n * k, c, length), valid.to(x.dtype).reshape(n * k, c, length)
+        tokens = []
+        for i, (p, maps) in enumerate(zip(self.patches, self.enter)):
             if length < p:
                 continue
-            u = x.unfold(-1, p, p // 2)  # [N k, 2 c, P, p]
+            u = torch.cat([x.unfold(-1, p, p // 2), w.unfold(-1, p, p // 2)], -1)  # [N k, c, P, 2 p]
             t = (torch.arange(u.shape[2], device=x.device) * (p // 2) + p / 2) / self.fs
-            tokens.append(enter(u.permute(0, 2, 1, 3).flatten(2)) + sinusoid(t) + self.scale.weight[i])
-            seen.append(u[:, c:].mean((1, 3)) > 0.5)
-        h, ok = torch.cat(tokens, dim=1), torch.cat(seen, dim=1)
+            tokens += [m(u[:, j]) + sinusoid(t) + self.scale.weight[i] + self.channel.weight[j] for j, m in enumerate(maps)]
+        h, ok = torch.cat(tokens, dim=1), self.seen(valid, self.patches).reshape(n * k, -1)
+        if hide is not None:
+            h = torch.where(hide.reshape(n * k, -1)[..., None], torch.zeros_like(h), h)
         some = ok.any(1)
         ok = ok | ~some[:, None]  # a window without a valid patch is computed and then dropped
-        for b in self.blocks:
-            h = b(h, ok)
-        return h.reshape(n, -1, WIDTH), (ok & some[:, None]).reshape(n, -1)
+        return _through(self.blocks, h, ok).reshape(n, -1, WIDTH), (ok & some[:, None]).reshape(n, -1)
 
 
 class ImageEncoder(nn.Module):
@@ -238,14 +254,14 @@ class ImageEncoder(nn.Module):
         self.enter = nn.Conv2d(3, WIDTH, patch, patch)
         self.blocks = nn.ModuleList(Block() for _ in range(blocks))
 
-    def forward(self, x, valid=None):
+    def forward(self, x, valid=None, hide=None):
         h = self.enter(x)
         r, c = h.shape[-2:]
         pos = torch.cat([sinusoid(torch.arange(r, device=x.device) / 10, WIDTH // 2)[:, None].expand(r, c, -1), sinusoid(torch.arange(c, device=x.device) / 10, WIDTH // 2)[None].expand(r, c, -1)], -1)
         h = h.flatten(2).transpose(1, 2) + pos.reshape(1, r * c, WIDTH)
-        for b in self.blocks:
-            h = b(h)
-        return h, torch.ones(h.shape[:2], dtype=torch.bool, device=x.device) if valid is None else valid
+        if hide is not None:
+            h = torch.where(hide[..., None], torch.zeros_like(h), h)
+        return _through(self.blocks, h), torch.ones(h.shape[:2], dtype=torch.bool, device=x.device) if valid is None else valid
 
 
 # tokens to one description per reading
@@ -301,7 +317,8 @@ class EventEncoder(nn.Module):
         for m in (*self.level.values(), *self.change.values()):
             nn.init.zeros_(m.weight), nn.init.zeros_(m.bias)
 
-    def project(self, source, x, numbers=None):
+    def project(self, source, x, numbers=None, hidden=None):
+        """hidden: tokens that are about to be masked. Frozen tokens are masked afterwards; see CompactEvents."""
         h = self.pool[source].tokens(x)
         return h if numbers is None else torch.cat([h, self.number(numbers)], dim=1)
 
@@ -322,6 +339,33 @@ class EventEncoder(nn.Module):
         if numbers is not None:
             valid = torch.cat([valid, numbers.abs().sum(-1) > 0], dim=1)
         return self.heads(source, self.vector(source, h, valid, meta))
+
+
+class CompactEvents(EventEncoder):
+    """The same with signal and image encoders trained from scratch on the same recordings, in place of the pretrained ones (1.3)."""
+
+    def __init__(self, modalities, blocks=4, phases=3):
+        """modalities: {source: (kind, token width)}; the widths of signals and images are those of the compact encoders."""
+        raw = {s: k for s, (k, _) in modalities.items() if k != "text"}
+        super().__init__({s: (k, WIDTH if s in raw else w) for s, (k, w) in modalities.items()}, blocks, phases)
+        self.raw = nn.ModuleDict({s: SignalEncoder() if k == "signal" else ImageEncoder() for s, k in raw.items()})
+        for s, k in raw.items():  # one size per channel, from the training recordings
+            self.register_buffer(f"size_{s}", torch.ones(3))
+
+    def measure(self, source, x):
+        """Set the unit of a source from its training recordings: root mean square per channel [N, window, channel, sample]."""
+        if self.kinds[source] == "signal":
+            x = x.float()
+            getattr(self, f"size_{source}").copy_(torch.sqrt((x ** 2).mean((0, 1, 3)) / (x != 0).float().mean((0, 1, 3)).clamp_min(1e-6)).clamp_min(1e-6))
+
+    def project(self, source, x, numbers=None, hidden=None):
+        if source in self.raw:  # what is hidden must not reach its neighbours through the attention
+            if self.kinds[source] == "signal":
+                live = (x != 0).any(-1, keepdim=True).expand_as(x)
+                x = self.raw[source](x / getattr(self, f"size_{source}")[:, None], live, hidden)[0]
+            else:
+                x = self.raw[source]((x / 255 - 0.45) / 0.23, None, hidden)[0]
+        return super().project(source, x, numbers)
 
 
 # self-supervision
@@ -367,7 +411,7 @@ def token_code(p, device):
 
 def masked_loss(student, teacher, source, x, valid, meta, numbers, hidden):
     """1 - cosine between the guess for each hidden token and what the teacher sees there."""
-    h = student.project(source, x, numbers)
+    h = student.project(source, x, numbers, hidden)
     if numbers is not None:
         valid = torch.cat([valid, numbers.abs().sum(-1) > 0], dim=1)
         hidden = torch.cat([hidden, torch.zeros_like(valid[:, hidden.shape[1]:])], dim=1)

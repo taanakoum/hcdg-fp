@@ -7,19 +7,28 @@
     late-N             all photos reach the forecaster N passes late and are placed where they were made (no sentences, so no early copy)
     late-N-arrival     the same deliveries, wrongly taken for readings of the pass at which they arrive
     copies-twice       every recording counted twice, as if a copy of it were new evidence: the mistake that the lineage prevents
+    independent-product   every family of sources filtered alone and the posteriors multiplied as if they were independent (E6)
+    copied-80, copied-120   passes whose clock was copied from another pass last 20% less or more (1.1)
+    gaps-out           time that was filled in between passes does not count as cutting (1.1)
+    masks-alone        no reading at all; only whether the machine delivered its signal, by a release model fitted on training tools (B2)
+    masks-and-content  the same beside the readings
+    severity-D         the readings, and a mask whose log odds change by D per 100 um of wear: declared values, not estimates (B2)
 """
 
 import re
 from dataclasses import dataclass, replace
 
 import numpy as np
+import torch
 
 from p14_common.contracts import ContractError
 from p14_common.replay import Intervention
 from p14_common.splits import FitScope
 
+from . import availability
 from .evaluate import Forecaster
-from .observations import Proxies
+from .observations import SOURCES, Proxies
+from .process import Noise, State
 
 FEEDS = dict(signal=("force", "vibration", "current", "sound", "acoustic"), vision=("tool_photo", "chip_photo", "work_photo", "tool_band"),
              text=("text_force", "text_chip", "text_work", "text_photo", "text_series"))
@@ -33,6 +42,9 @@ class Scenario:
     matched: bool = False
     dating: str = "origin"
     twice: bool = False
+    clocks: tuple = ()  # (factor on copied durations, whether filled gaps are taken out)
+    product: bool = False
+    mask: tuple = ()  # (severity or None for the fitted one, whether the readings are used)
 
 
 def scenario(name):
@@ -44,6 +56,14 @@ def scenario(name):
         return Scenario(name, twice=True)
     if re.fullmatch(r"late-\d+-arrival", name):
         return Scenario(name, dating="arrival")
+    if name == "independent-product":
+        return Scenario(name, product=True)
+    if re.fullmatch(r"copied-\d+", name) or name == "gaps-out":
+        return Scenario(name, clocks=(1.0, True) if name == "gaps-out" else (int(name.split("-")[1]) / 100, False))
+    if name in ("masks-alone", "masks-and-content"):
+        return Scenario(name, mask=(None, name != "masks-alone"))
+    if re.fullmatch(r"severity-[+-]\d+(\.\d+)?", name):
+        return Scenario(name, mask=(float(name[9:]), True))
     raise ContractError(f"unknown scenario {name!r}")
 
 
@@ -94,6 +114,91 @@ class Wrong(Forecaster):
         return events, prox
 
 
+class Clocked(Forecaster):
+    """Other durations for the passes whose clock is in doubt. Everything after them moves along."""
+
+    def __init__(self, parts, store, clocks, **about):
+        super().__init__(parts, store, **about)
+        self.clocks = clocks
+
+    def timeline(self, prefix):
+        self.ends = [c.acquisition for c in prefix.clocks]
+        return super().timeline(prefix)
+
+    def adjust(self, events, prox):
+        return reclocked(events, [a.clock_quality == "copied" for a in self.ends], [(a.imputed_gap or 0.0) / events.unit for a in self.ends], *self.clocks), prox
+
+
+def reclocked(events, copied, gap, factor, without_gaps):
+    """The events with passes of another length. A recording keeps its length up to the end of its pass, or is scaled with the pass."""
+    P, s = events.passes, events.s
+    old = np.concatenate([[0.0], s[P]])
+    d = np.diff(old)
+    new_d = np.maximum(d - np.asarray(gap), 1e-3) if without_gaps else np.where(copied, factor, 1.0) * d
+    new, out = np.concatenate([[0.0], np.cumsum(new_d)]), s.copy()
+    for g in range(1, len(s)):
+        k = int(np.searchsorted(old, s[g] - 1e-9))  # the pass that s[g] lies in or ends
+        back = old[k] - s[g]
+        out[g] = max(new[k - 1], new[k] - (back if without_gaps else back * new_d[k - 1] / d[k - 1] if d[k - 1] > 0 else 0.0))
+    return replace(events, s=out)
+
+
+class Masked(Forecaster):
+    """What the machine delivered is evidence on the wear, by the release model of the training tools or a declared severity."""
+
+    def __init__(self, parts, store, severity, content, **about):
+        r = parts.release
+        if r is None:
+            raise ContractError("no release model was fitted")
+        delta = r.full[3] if severity is None else severity
+        every = tuple(range(len(SOURCES[parts.dataset].names)))
+        parts = replace(parts, settings=replace(parts.settings, severity=delta), digest=parts.digest + "/mask", **({} if content else dict(absent=every)))
+        super().__init__(parts, store, **about)
+        self.severity = severity
+
+    def timeline(self, prefix):
+        events, prox, tl = super().timeline(prefix)
+        s, came = availability.deliveries({r.event_id: r for r in (*prefix.records, *prefix.clocks)}.values(), FEEDS["signal"])
+        return events, prox, availability.told(tl, events, self.parts.release, came, self.severity)
+
+
+class Product(Forecaster):
+    """The control that treats sources as independent (E6): a normal law of (wear, u, v) from every family alone, multiplied with the common
+    part, the forecast without any reading, counted once. Errors that sources share, their order and their dependence on the state are lost."""
+
+    def __init__(self, parts, store, **about):
+        super().__init__(parts, store, **about)
+        if parts.process.memory is not None or self.anchors is not None or self.damage is not None or parts.offsets is not None:
+            raise ContractError("the product of independent posteriors is a control of the plain model")
+        families = SOURCES[parts.dataset].families
+        only = lambda f: Forecaster(replace(parts, absent=tuple(k for k, g in enumerate(families) if g != f), digest=f"{parts.digest}/{f}"), store, **about)
+        self.each, self.clock = {f: only(f) for f in sorted(set(families))}, only(None)
+
+    def present(self, prefix):
+        x, lw, _, anchor, (out, tl, _, _) = self.clock.present(prefix)
+        m0, P0 = moments(x, lw)
+        P, e = P0.copy(), P0 @ m0
+        events, prox, _ = self.timeline(prefix)
+        for f, one in self.each.items():
+            if any(SOURCES[self.parts.dataset].families[k] == f for k in events.src):
+                m, Pf = moments(*one.present(prefix)[:2])
+                value, axes = np.linalg.eigh(Pf - P0)
+                keep = axes[:, value > 0] @ axes[:, value > 0].T  # finite particles can make a posterior look wider than the prior somewhere
+                P, e = P + keep @ (Pf - P0) @ keep, e + keep @ (Pf @ m - P0 @ m0)
+        cov = np.linalg.inv(P)
+        z = Noise(self.parts.seed, "cpu", query=prefix.query.query_id, stage="product").normal((self.paths, 3)).numpy()
+        y = torch.as_tensor(cov @ e + z @ np.linalg.cholesky(cov).T, device=self.device)[None]
+        y = State(y[..., 0].clamp_min(0.0), y[..., 1], y[..., 2])
+        return y, torch.full_like(y.W, -float(np.log(self.paths))), y, anchor, (out, tl, events, prox)
+
+
+def moments(x, lw):
+    """(mean, precision) of (wear, u, v) under weights [1, N]."""
+    w, a = torch.exp(lw)[0].cpu().numpy(), torch.stack([x.W, x.u, x.v], -1)[0].cpu().numpy()
+    m = w @ a
+    return m, np.linalg.inv(((a - m) * w[:, None]).T @ (a - m) + np.diag([1e-2, 1e-6, 1e-6]))
+
+
 def forecaster(parts, store, name, labels=None, queries=None, control=None, make=Forecaster, **about):
     """The forecaster of one scenario. make: class or function with the arguments of Forecaster."""
     s = scenario(name)
@@ -105,4 +210,10 @@ def forecaster(parts, store, name, labels=None, queries=None, control=None, make
         about["damage"] = Forecaster(control, store, **{k: v for k, v in about.items() if k in ("draws", "quality", "memo")})
     if s.dating != "origin" or s.twice:
         return Wrong(parts, store, s, **about)
+    if s.clocks:
+        return Clocked(parts, store, s.clocks, **about)
+    if s.product:
+        return Product(parts, store, **about)
+    if s.mask:
+        return Masked(parts, store, *s.mask, **about)
     return make(parts, store, **about)

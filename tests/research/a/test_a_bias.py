@@ -190,7 +190,7 @@ def test_the_density_that_the_law_is_fitted_with_is_the_joint_one():
     p = WearProcess(ProcessSpec("static"), mu=3.5).requires_grad_(False)
     f = tr.LawFit(d, prox, p, o, None, no_baseline, (W, torch.zeros_like(W), torch.zeros(T, 1, dtype=D)))
     got = f.density(Noise(0))
-    e, low, _ = o.residual(p, f.src, f.z, f.valid, f.W0, State(f.W, f.u, f.v), f.s, f.duration, no_baseline, None, torch.zeros(len(f.t), 0, dtype=D))
+    e, low, _ = o.residual(p, f.src, f.z, f.valid, f.W0, f.state, f.s, f.duration, no_baseline, None, torch.zeros(len(f.t), 0, dtype=D))
     memory, family, s = o.memory.numpy(), o.family[f.src].numpy(), f.s[:, 0].numpy()
     for t in range(T):
         i = np.flatnonzero(f.t.numpy() == t)

@@ -10,17 +10,9 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .memory import Residual
 from .path_scores import energy
 from .process import W_SCALE, State, rollout
-
-
-class Residual(nn.Module):
-    def __init__(self, width):
-        super().__init__()
-        self.a, self.b, self.norm = nn.Linear(width, width), nn.Linear(width, width), nn.LayerNorm(width)
-
-    def forward(self, x):
-        return x + self.b(F.silu(self.a(self.norm(x))))
 
 
 class CoarseOperator(nn.Module):
@@ -39,6 +31,8 @@ class CoarseOperator(nn.Module):
             self.leave.bias.copy_(torch.tensor([0.5413, 0.0]))
 
     def forward(self, process, x, s, d, noise, C=None):
+        if x.M is not None:
+            raise ValueError("the long step is built for the process without a memory")
         d = torch.as_tensor(d, dtype=x.W.dtype, device=x.W.device).expand(x.W.shape[0], 1)
         s = torch.as_tensor(s, dtype=x.W.dtype, device=x.W.device).expand(x.W.shape[0], 1)
         z = noise.normal((*x.W.shape, self.innovations))

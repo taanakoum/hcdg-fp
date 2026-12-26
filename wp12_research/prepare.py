@@ -191,3 +191,105 @@ class Store:
         """{source: (kind, token width)} for the event encoder."""
         kind = dict(mantis="signal", dinov2="image")
         return {n: (kind.get(ROUTES[n], "text"), a["tokens"].shape[-1]) for n, a in self.arrays.items()}
+
+
+# recordings and plain measurements beside the frozen features (1.3: compact encoders, geometric band, no network at all)
+
+BAND = dict(rows=36, columns=74, first=4)  # tokens of the right two thirds of a tool photo with the edge on top, as in step 15
+
+
+@torch.inference_mode()
+def band_heights(model, items, payload, device):
+    """[photo, 2] height of the worn band in tokens and its logarithm, for the photos of one tool in their order. No wear reading is used.
+
+    Unworn flank is what the tool itself looked like below any wear in its first photos. A photo is compared only with photos up to itself."""
+    from PIL import Image
+
+    from wp11_fleet import bands
+    rows, columns = BAND["rows"], BAND["columns"]
+    mean, sd = (torch.tensor(v, device=device)[:, None, None] for v in ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)))
+    first, depths, out = [], [], []
+    for e in items:
+        im = Image.fromarray(np.round(payload(e) * 255).astype(np.uint8))
+        im = im.crop((im.width // 3, 0, im.width, im.height))  # the left third is mostly beside the cut
+        gray = im.convert("L")
+        gray = np.asarray(gray if gray.height <= 600 else gray.reduce(2), float)
+        x = torch.as_tensor(np.asarray(im.resize((14 * columns, 14 * rows), Image.Resampling.BICUBIC), np.float32) / 255, device=device).permute(2, 0, 1)
+        z = en.dino_tokens(model, torch.stack(((x - mean) / sd).chunk(2, dim=2))).reshape(2, rows, columns // 2, -1)
+        z, deep = torch.cat(list(z), 1).float().cpu().numpy(), bands.depth(bands.edge_line(gray), rows, columns)
+        if len(first) < BAND["first"]:
+            first.append(z), depths.append(deep)
+        h = adapters.band_height(z, deep, bands.own_flank(np.stack(first), np.stack(depths)))
+        out.append((h, np.log(h + bands.OFFSET)))
+    return np.array(out, np.float32)
+
+
+def colours(x):
+    """[8] mean and spread of the colours, sharpness and share of saturated pixels of a photo in 0..1."""
+    return np.array([*x.mean((0, 1)), *x.std((0, 1)), *en.image_quality(x)], np.float32)
+
+
+def build_extras(dataset, device="cuda"):
+    """Store the plain measurements and the recordings for the compact encoders. Returns {source: number of readings}."""
+    records, _ = adapters.records_of(dataset)
+    source, where, out = adapters.NonastredaPayloads(records), folder(dataset).parent.parent / "extras" / dataset, {}
+    kept, model = Store(dataset), None
+    for name, arrays in kept.arrays.items():
+        index = where / f"{name}.json"
+        rows = [r for r in records if r.acquisition.modality == name]
+        ids = [r.event_id for r in rows]
+        if ROUTES[name] == "qwen3-embedding" or index.exists():
+            continue
+        if ROUTES[name] == "mantis":
+            axis = np.asarray(arrays["valid"]).reshape(len(ids), -1, 3).any(1)
+            raw = np.nan_to_num(np.asarray(arrays["windows"])[:, [2, 5]]) * axis[:, None, :, None]
+            done = save(where, name, raw=raw.astype(np.float16), described=np.asarray(arrays["series"]),
+                        raw_valid=en.SignalEncoder.seen(torch.as_tensor(np.broadcast_to(axis[:, None, :, None], raw.shape).copy())).numpy())
+        else:
+            model = model or en.load("dinov2", device)
+            photo = lambda e: adapters.open_photo(source[e], dataset)
+            pixels, seen, plain = np.zeros((len(ids), 3, 224, 224), np.uint8), [], []
+            for i, e in enumerate(ids):
+                x = photo(e)
+                box, ok = en.letterbox(x)
+                pixels[i] = np.round(np.clip(box.numpy() * np.array([0.229, 0.224, 0.225])[:, None, None] + np.array([0.485, 0.456, 0.406])[:, None, None], 0, 1) * 255)
+                seen.append(ok.numpy()), plain.append(colours(x))
+            if name == "tool_photo":  # its geometry instead of its colours
+                plain = [None] * len(ids)
+                for a in sorted({r.acquisition.asset.key for r in rows}):
+                    mine = [i for i, r in enumerate(rows) if r.acquisition.asset.key == a]
+                    mine.sort(key=lambda i: (rows[i].acquisition.origin.end, rows[i].order_key))
+                    for i, h in zip(mine, band_heights(model, [ids[i] for i in mine], photo, device)):
+                        plain[i] = h
+            done = save(where, name, raw=pixels, raw_valid=np.stack(seen), described=np.stack(plain))
+        write_atomic(index, json.dumps(dict(name=name, ids=ids, files=done, revision=route_revision(ROUTES[name]), key=digest([done, ids, BAND]))))
+        out[name] = len(ids)
+    return out
+
+
+class Extras:
+    """A feature store whose items also carry the recording and its plain measurements. Read only."""
+
+    def __init__(self, store, dataset):
+        self.store, self.arrays, self.row, self.keys = store, {}, {}, {}
+        for index in sorted((folder(dataset).parent.parent / "extras" / dataset).glob("*.json")):
+            d = json.loads(index.read_text(encoding="utf-8"))
+            self.arrays[d["name"]] = {f.removeprefix(d["name"] + "-").removesuffix(".npy"): np.load(index.parent / f, mmap_mode="r") for f in d["files"]}
+            self.keys[d["name"]] = d["key"]
+            self.row |= {e: (d["name"], i) for i, e in enumerate(d["ids"])}
+        if not self.arrays:
+            raise FileNotFoundError(f"no plain measurements stored for {dataset}; run the cache stage")
+        self.digest, self.quality, self.image_grid = store.digest, store.quality, store.image_grid
+
+    def __getitem__(self, event_id):
+        out = dict(self.store[event_id])
+        if event_id in self.row:
+            name, i = self.row[event_id]
+            out |= {k: v[i] for k, v in self.arrays[name].items()}
+        return out
+
+    def __contains__(self, event_id):
+        return event_id in self.store
+
+    def widths(self):
+        return self.store.widths()

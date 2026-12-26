@@ -137,6 +137,6 @@ class Transformer(nn.Module):
 
 
 def make(name, sources, features, contexts=0, window=16, dropout=0.1):
-    if name in ("graph", "graph_shuffled"):
-        return EvidenceGraph(sources, features, contexts, window=window or None, dropout=dropout, shuffled=name == "graph_shuffled")
+    if name in ("graph", "graph_shuffled", "graph_agreement"):
+        return EvidenceGraph(sources, features, contexts, window=window or None, dropout=dropout, shuffled=name == "graph_shuffled", agreement=name == "graph_agreement")
     return dict(gru_d=GRUD, transformer=Transformer, late_fusion=lambda *a, **k: Transformer(*a, **k, late=True))[name](sources, features, contexts, dropout=dropout)
