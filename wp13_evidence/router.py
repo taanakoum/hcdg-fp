@@ -55,3 +55,31 @@ class Router(nn.Module):
         with torch.no_grad():
             mass = torch.cat([torch.einsum("qshak,qkm->qsam", w[..., :-1], one) / h, w[..., -1:].mean(2)], -1)
         return x + self.ff(x), mass
+
+
+class Joined(nn.Module):
+    """Another way to fuse, for a second family of teachers: the mean token of every source, zero with a missing bit where it is absent, joined with the query and
+    read by one network. No attention, no utility. Same call and same results as `Router`."""
+
+    def __init__(self, dim=256, heads=8, expansion=1024, dropout=0.1):
+        super().__init__()
+        self.norm, self.memory_norm = nn.LayerNorm(dim), nn.LayerNorm(dim)
+        n = SOURCES + 1
+        self.net = nn.Sequential(nn.Linear((1 + n) * dim + n, expansion), nn.GELU(), nn.Dropout(dropout), nn.Linear(expansion, dim), nn.Dropout(dropout))
+        self.ff = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, expansion), nn.GELU(), nn.Dropout(dropout), nn.Linear(expansion, dim), nn.Dropout(dropout))
+
+    def forward(self, q, tokens, mask, source, member, utility=None, beta=1.0, tau=1.0):
+        if utility is not None:
+            raise ValueError("a joined teacher has no place for a utility")
+        flat = self.memory_norm(tokens)
+        one = F.one_hot(torch.where(source < 0, OTHER, source), SOURCES + 1).to(flat.dtype)  # [Q, F, 4]
+        w = torch.einsum("qsf,qft,qfm->qsftm", member.to(flat.dtype), mask.to(flat.dtype), one)
+        n = w.sum((2, 3))  # [Q, S, 4]
+        e = torch.einsum("qftd,qsftm->qsmd", flat, w) / n.clamp(min=1)[..., None]
+        a = q.shape[1]
+        there = (n > 0).to(flat.dtype)
+        x = torch.cat([self.norm(q)[:, None].expand(-1, member.shape[1], -1, -1), e.flatten(-2)[:, :, None].expand(-1, -1, a, -1), there[:, :, None].expand(-1, -1, a, -1)], -1)
+        y = q[:, None] + self.net(x)
+        share = there / there.sum(-1, keepdim=True).clamp(min=1)
+        mass = torch.cat([share, (there.sum(-1, keepdim=True) == 0).to(flat.dtype)], -1)[:, :, None].expand(-1, -1, a, -1)
+        return y + self.ff(y), mass

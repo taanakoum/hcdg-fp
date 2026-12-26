@@ -16,7 +16,7 @@ from .encoders import MultiScale, full
 from .gains import EvidenceField, GainNet, PairNet, QualityGate, gather, modifier
 from .heads import Heads
 from .queries import Queries, plan
-from .router import Router
+from .router import Joined, Router
 from .views import MASKS, SOURCES
 
 FULL = -1  # the view that holds everything that arrived
@@ -45,8 +45,11 @@ class ModelConfig:
     modifier_grad: bool = False  # the task loss trains the utility network through the router (control without paired supervision)
     inputs_grad: bool = False  # utility losses reach the features the network reads (joint adaptation)
     checkpointing: bool = False
+    fusion: str = "attention"  # or `concat`: the second family of teachers of V5, a plain model that joins one mean vector per source
 
     def __post_init__(self):
+        if self.fusion not in ("attention", "concat") or self.fusion == "concat" and self.utility != "none":
+            raise ValueError("another fusion exists for plain teachers only")
         if self.utility not in UTILITIES:
             raise ValueError(f"unknown utility {self.utility!r}")
         if self.utility != "field" and (self.lam or self.inform):
@@ -106,7 +109,7 @@ class Model(nn.Module):
         self.fits, self.horizons = dict(fits), dict(horizons or {})
         native = {"signal": MultiScale(c.dims["signal"])} if c.native_signal == "multiscale" else {}
         self.backbone = Backbone(c.dims, c.dim, c.heads, c.layers, c.expansion, c.slots, c.dropout, native, c.checkpointing, c.inputs)
-        self.queries, self.router = Queries(c.dim, c.heads, c.expansion, c.dropout, c.inputs), Router(c.dim, c.heads, c.expansion, c.dropout)
+        self.queries, self.router = Queries(c.dim, c.heads, c.expansion, c.dropout, c.inputs), (Router if c.fusion == "attention" else Joined)(c.dim, c.heads, c.expansion, c.dropout)
         self.heads = Heads(fits, c.dim, c.dropout)
         self.gain = dict(none=lambda: None, quality=lambda: QualityGate(c.dim), v3=lambda: GainNet(c.dim), field=lambda: EvidenceField(c.dim))[c.utility]()
         self.pair = PairNet(c.dim, intercept=c.intercept) if c.utility == "v3" else None

@@ -170,6 +170,28 @@ def pairs(batch, study, hardest=32):
     return Pairs(a[some].to(d), b[some].to(d), near[b[some]].to(d), dict(pairs=int(some.sum()), skipped=int((~some).sum())))
 
 
+def pretext_loss(net, study, draws, rng, tally, device="cpu", sources=None, shuffled=False, patterns=4):
+    """The three pretext losses of one update; None if nothing can be asked. draws [(asset, query numbers)]: one row per asset, its history up to the latest of them"""
+    reveals = [study.reveals(a, [max(q)])[0] for a, q in draws]
+    if sources is not None:
+        reveals = [only(r, sources) for r in reveals]
+    variant = f"hide{1 + int(rng.integers(patterns))}"
+    clean, hidden = study.pack(reveals).to(device), study.pack(reveals, variant_of=lambda e: variant).to(device)
+    if not clean.event_ids[0]:  # nothing has arrived for any of these assets
+        return None
+    # whole recordings disappear with everything that was derived from them
+    root = {r: rng.random() < ROOT for r in sorted({r for rs in clean.event_roots for r in rs})}
+    drop = torch.tensor([any(root[r] for r in rs) for rs in clean.event_roots], device=device)
+    p = pairs(clean, study)
+    shuffle = torch.from_numpy(rng.permutation(len(p.a))).to(device) if shuffled else None
+    out = net(hidden, clean, drop, p, shuffle)
+    for k, (l, n, more) in out.items():
+        tally.add(k, float(l.detach()), 1.0, n)
+        for name, v in more.items():
+            tally.add(f"{k}.{name}", v, 1.0, n)
+    return sum(WEIGHTS[k] * l for k, (l, *_) in out.items()) if out else None
+
+
 def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval", "next"), shuffled=False, sources=None, device="cpu", assets=4, queries=8, stop_after=None, patterns=4):
     """Pretrain on every training asset of the study, without a label. Returns (Pretext, optim.Result, support).
 
@@ -182,25 +204,7 @@ def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval"
     sampler, tally = Sampler(everything, assets, queries), Tally()
 
     def run(draws, rng, tally):
-        # one row per asset: its history up to the latest of the drawn queries
-        reveals = [study.reveals(a, [max(q)])[0] for a, q in draws]
-        if sources is not None:
-            reveals = [only(r, sources) for r in reveals]
-        variant = f"hide{1 + int(rng.integers(patterns))}"
-        clean, hidden = study.pack(reveals).to(device), study.pack(reveals, variant_of=lambda e: variant).to(device)
-        if not clean.event_ids[0]:  # nothing has arrived for any of these assets
-            return None
-        # whole recordings disappear with everything that was derived from them
-        root = {r: rng.random() < ROOT for r in sorted({r for rs in clean.event_roots for r in rs})}
-        drop = torch.tensor([any(root[r] for r in rs) for rs in clean.event_roots], device=device)
-        p = pairs(clean, study)
-        shuffle = torch.from_numpy(rng.permutation(len(p.a))).to(device) if shuffled else None
-        out = net(hidden, clean, drop, p, shuffle)
-        for k, (l, n, more) in out.items():
-            tally.add(k, float(l.detach()), 1.0, n)
-            for name, v in more.items():
-                tally.add(f"{k}.{name}", v, 1.0, n)
-        return sum(WEIGHTS[k] * l for k, (l, *_) in out.items()) if out else None
+        return pretext_loss(net, study, draws, rng, tally, device, sources, shuffled, patterns)
 
     def step(epoch, i, rng):
         yield run(sampler.draw(rng), rng, tally)

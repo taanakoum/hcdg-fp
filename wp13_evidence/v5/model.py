@@ -289,7 +289,9 @@ class Model(nn.Module):
         film = None if code is None else [self.domain.film(code)] * c.graph
         memory = None if self.graph is None else self.graph(state.seen, tq, batch.f_member, film)
         features = None
-        if c.signal == "gain":
+        if beta == 0 and decode:
+            pass  # nothing is said about any source, so nothing has to be known
+        elif c.signal == "gain":
             detach = (lambda v: v) if c.inputs_grad else (lambda v: v.detach())
             before, source = _BEFORE.to(q.device), _SOURCE.to(q.device)
             h = detach(state.history)[:, None].expand(-1, g, -1, -1)
@@ -324,8 +326,6 @@ class Model(nn.Module):
         at, there = batch.f_event.clamp(min=0), batch.f_event >= 0
         tokens, ok = state.context.local.tokens[at], state.context.local.mask[at] & there[..., None]
         features = None if features is None else take(features.transpose(1, 2))  # [Q, S, G, 3, 14]
-        if beta == 0 and features is not None:
-            features = None
         dq = tq[:, None].expand(-1, s, -1, -1)
         summary = None if memory is None else take(memory.summary.transpose(1, 2))  # [Q, S, T, d]
         for block in self.memory:
@@ -413,7 +413,7 @@ class Model(nn.Module):
             raise ValueError("a V5 network is steered through its code, not through a table of gains")
         c, p = self.config, self.plan(batch.dataset)
         state = self.encode(batch, context, local) if state is None else state
-        asked = self._asks(batch, p, floating)
+        asked = self._asks(batch, p, floating, surface=decode and beta != 0)
         kinds = torch.tensor([registry.QUERY_TYPES.index(a.type) for a in asked[0]], device=batch.device)
         names = [t.name for t in registry.TASKS]
         q = self.ask(batch, state.context, kinds, torch.tensor([names.index(a.task) for a in asked[0]], device=batch.device), asked[1])
