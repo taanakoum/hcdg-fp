@@ -1,0 +1,4 @@
+# Native tokens of the pretrained encoders for every data set: python -m wp13_evidence.run --config <this> --stage cache
+# The tokens depend on no split and no seed, so every campaign below shares them.
+name: b-tokens
+data: {datasets: [nonastreda, xjtu, cwru, nasa, matwi]}

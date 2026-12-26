@@ -21,16 +21,22 @@ from .targets import TaskFit
 from .views import EDGES, FACES, MASKS
 
 
-def folds(scope, held=1):
-    """Scopes that leave out every asset once (held=1), or every pair of assets once (held=2). Pairs give each asset several teachers with
-    different training populations; the spread of their gains is the transfer variance."""
-    if held == 1:
-        return scope.nested(1)
-    if held != 2 or len(scope.fit) < 4:
-        raise ValueError("teachers leave out one asset, or two of at least four")
-    f = scope.fit
-    return [common.splits.FitScope("nested", tuple(a for a in f if a not in (f[i], f[j])), (f[i], f[j]), (*scope.predict, *scope.sealed), scope.fold)
-            for i in range(len(f)) for j in range(i + 1, len(f))]
+def folds(scope, held=1, groups=None):
+    """Scopes that leave out every part of the training assets once (held=1), or every pair of parts once (held=2). A part is one asset; with `groups`
+    it is every groups-th asset of each data set. Pairs give each asset several teachers with different training populations; the spread of their gains
+    is the transfer variance."""
+    if groups is None:
+        parts = [(a,) for a in scope.fit]
+    else:
+        by = defaultdict(list)
+        for a in scope.fit:
+            by[a.dataset].append(a)
+        parts = [p for g in range(groups) if (p := tuple(a for v in by.values() for a in v[g::groups]))]
+    if held not in (1, 2) or len(parts) < held + 1:
+        raise ValueError("teachers leave out one part of at least two, or two of at least three")
+    out = [(p,) for p in parts] if held == 1 else [(parts[i], parts[j]) for i in range(len(parts)) for j in range(i + 1, len(parts))]
+    out = [tuple(a for a in scope.fit if any(a in p for p in part)) for part in out]
+    return [common.splits.FitScope("nested", tuple(a for a in scope.fit if a not in part), part, (*scope.predict, *scope.sealed), scope.fold) for part in out]
 
 
 def forecast(model, study, asset, seed, replays=(0,), numbers=None, device="cpu", chunk=16, beta=None, override=None, modify=None):

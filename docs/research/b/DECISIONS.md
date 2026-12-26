@@ -35,3 +35,11 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
 - **B-019.** A channel marked unusable is replaced by a learned `missing` vector before the first attention layer, its stored values are set to zero on loading, and it enters no quality number. NASA stores values
   up to 1e34 in such channels; in MATWI one dead force channel made the clipping share of the whole recording 100%.
 - **B-020.** A query that nothing has reached keeps its clock forecast for lifetime and wear and abstains from fault statements with `insufficient_evidence`.
+- **B-021 (26 Dec 2026).** Router strength and scale are chosen from the registered grid (beta 0, 0.5, 1, 2; tau 0.25, 1, 2) by validation loss after two epochs of refinement from the same weights; ties go to
+  the weaker router. The first fixture campaign had both fixed at 1; predicted gains there were near 0.05 to 0.1, so the router hardly moved. Every routed arm, also the ones without paired
+  supervision, makes the same choice in the same way. How often beta = 0 wins is reported: then the arm is the plain model.
+- **B-022.** Corrections are fitted on the teachers' cross-fitted forecasts, but a student uses only the share of them that lowers the loss on its own validation assets (0 to 1 in quarters; ties and tasks
+  without a validation label: none). Reason: in the first fixture campaign the correction of weak teachers multiplied the damage logits of the students by 9.8 and raised the loss from 0.92 to 1.44.
+  The ablations and explanations of a student use the same accepted numbers as its sealed forecast; before, the ablation compared uncorrected with corrected forecasts.
+- **B-023.** A teacher may leave out a group of assets (`teacher.groups`), as the task file allows. The full campaign uses five groups and leaves out every pair of them: ten teachers per fit, and four teachers with
+  different training populations for every asset, which gives the transfer variance.

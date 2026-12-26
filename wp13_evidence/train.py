@@ -99,6 +99,23 @@ def supervised(model, study, schedule, seed, stage, trained, folder=None, device
     return result, tally.record()
 
 
+def select_routing(model, study, schedule, seed, trained, betas, taus, device="cpu", **more):
+    """Strength beta and scale tau of the router: every pair of the registered grid is refined from the same weights for a few epochs, and the lowest
+    validation loss wins. Ties go to the weaker router. The weights are put back; only the configuration of the model changes. Returns the log."""
+    if not study.validation:
+        return dict(beta=model.config.beta, tau=model.config.tau, reason="no validation asset: the configured values stay", losses=[])
+    start, rows = {k: v.detach().clone() for k, v in model.state_dict().items()}, []
+    for b, t in [(0.0, model.config.tau)] * (0 in betas) + [(b, t) for b in sorted(betas) if b for t in sorted(taus, reverse=True)]:
+        model.load_state_dict(start)
+        model.config = dataclasses.replace(model.config, beta=float(b), tau=float(t))
+        r, _ = supervised(model, study, schedule, seed, "routing", trained, None, device, **more)
+        rows.append(dict(beta=float(b), tau=float(t), validation=r.best, epoch=r.epoch))
+    best = min(rows, key=lambda r: r["validation"])  # the first of equals, and the list starts with the weakest router
+    model.load_state_dict(start)
+    model.config = dataclasses.replace(model.config, beta=best["beta"], tau=best["tau"])
+    return dict(beta=best["beta"], tau=best["tau"], reason="lowest validation loss", losses=rows)
+
+
 def plain(study, dims, schedule, seed, backbone=None, tune="frozen", folder=None, device="cpu", inputs="full", contextual=False, stop_after=None, size=None, **more):
     """Queries, decoder and heads on a pretrained backbone. backbone None: random start, trained along (control without pretraining).
 

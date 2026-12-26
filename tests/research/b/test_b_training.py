@@ -228,8 +228,14 @@ def table(world, fitted_plain, cross_fitted):
 def test_folds_leave_out_what_they_forecast(world):
     one, two = teacher.folds(world.scope), teacher.folds(world.scope, 2)
     n = len(world.scope.fit)
-    assert len(one) == n and len(two) == n * (n - 1) // 2
-    assert all(not set(f.fit) & (set(f.predict) | set(f.sealed)) and set(world.scope.predict) <= set(f.sealed) for f in (*one, *two))
+    three, pairs = teacher.folds(world.scope, 1, 3), teacher.folds(world.scope, 2, 3)
+    assert len(one) == n and len(two) == n * (n - 1) // 2 and len(three) == 3 and len(pairs) == 3
+    assert all(not set(f.fit) & (set(f.predict) | set(f.sealed)) and set(world.scope.predict) <= set(f.sealed) and {*f.fit, *f.predict} == {*world.scope.fit} for f in (*one, *two, *three, *pairs))
+    assert sorted(a.key for f in three for a in f.predict) == sorted(a.key for a in world.scope.fit)
+    count = [sum(a in f.predict for f in pairs) for a in world.scope.fit]
+    assert set(count) == {2}  # every asset is forecast by the same number of teachers, each trained on other assets
+    with pytest.raises(ValueError):
+        teacher.folds(world.scope, 2, 2)
 
 
 def test_labels_are_the_loss_differences_of_the_stored_forecasts(world, cross_fitted, table):
@@ -325,6 +331,31 @@ def test_joint_adaptation_replays_the_labels_through_a_trainable_student(world, 
     r, support = train.joint(m, world.study, table, optim.Schedule(epochs=1, steps=2), 17)
     moved = changed(before, state(m))
     assert any(k.startswith("backbone.") for k in moved) and any(k.startswith("gain.") for k in moved) and "pair" in support
+
+
+def test_the_router_takes_the_best_pair_of_the_grid_and_keeps_its_weights(world, fitted_plain):
+    m = train.arm(fitted_plain, 17, "v3")
+    before = state(m)
+    found = train.select_routing(m, world.study, optim.Schedule(epochs=1, steps=1), 17, [(m.router, "new"), (m.heads, "new")], [0, 0.5, 2], [0.25, 1])
+    assert not changed(before, state(m)) and (m.config.beta, m.config.tau) == (found["beta"], found["tau"])
+    rows = found["losses"]
+    assert [(r["beta"], r["tau"]) for r in rows] == [(0.0, 1.0), (0.5, 1.0), (0.5, 0.25), (2.0, 1.0), (2.0, 0.25)]  # the weaker router first: it wins ties
+    assert min(r["validation"] for r in rows) == next(r for r in rows if (r["beta"], r["tau"]) == (found["beta"], found["tau"]))["validation"]
+    alone = study.Study({"synthetic": world.cohort}, world.scope, world.readers)
+    assert "no validation" in train.select_routing(m, alone, optim.Schedule(epochs=1), 17, [(m.heads, "new")], [0, 1], [1])["reason"]
+
+
+def test_a_correction_that_hurts_the_student_is_not_used(world, fitted_plain):
+    """Regression: numbers fitted on weak teachers multiplied the logits of a student by ten and doubled its loss"""
+    from wp13_evidence import calibration
+    names = [t.name for t in world.study.supervision.tasks]
+    size = {t.name: calibration.SIZE[t.head] for t in world.study.supervision.tasks}
+    got, log = calibration.accept(fitted_plain, world.study, {n: [-4.0] * size[n] for n in names})
+    judged = [n for n in names if log[n]["assets"]]
+    assert len(judged) >= 4 and all(log[n]["curve"][str(log[n]["share"])] <= log[n]["curve"]["0.0"] for n in judged)
+    assert any(log[n]["share"] == 0 for n in judged) and all(got[n] == [log[n]["share"] * -4.0] * size[n] for n in names)
+    alone = study.Study({"synthetic": world.cohort}, world.scope, world.readers)
+    assert all(not any(v) for v in calibration.accept(fitted_plain, alone, {n: [-4.0] * size[n] for n in names})[0].values())
 
 
 def test_a_checkpoint_gives_the_same_forecast(world, fitted_plain, tmp_path):

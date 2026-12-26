@@ -1,0 +1,10 @@
+# The registered campaign (AMENDMENT-1): all data sets, ten folds that hold out one part of every data set, three seeds. For a GPU; the owner starts it.
+name: b-full
+seeds: [17, 43, 101]
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+split: {role: development, folds: 10, validation: 1}
+pretrain: {epochs: 100, controls: [timestamps, metadata, content, shuffled, source0, source1, source2]}
+teacher: {held: 2, groups: 5, replays: [0, 1, 2]}
+scenarios: [natural, history_without_0, history_without_1, history_without_2, feed_without_0, feed_without_1, feed_without_2, delay_2_1, corrupt_0_noise10, corrupt_2_blur3]
+arms: [plain, contextual, quality, unsupervised, unsupervised-v3, v3, v3-expansion, v3-singleton, v3-squared, v3-shuffled, field, field-damped, field-inform, field-shuffled, field-joint, field-free]
+amp: bf16

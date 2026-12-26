@@ -11,13 +11,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from . import scores
+from . import registry, scores
 from .heads import _ordinal, law, losses
 from .targets import INTERVAL, NONE, OBSERVED
 from .views import MASKS
 
 PULL = 0.05  # weight of the squared distance from no change
 ALPHAS = (0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5)
+SHARES = (0.0, 0.25, 0.5, 0.75, 1.0)
 SIZE = dict(student=1, survival=3, multilabel=1, categorical=1, status=1, onset=1, ordinal=0)
 
 
@@ -88,6 +89,32 @@ def fit(shards, supervision, tasks=None):
         opt.step(closure)
         out[t.name] = [float(v) for v in c.detach()]
         log[t.name] = dict(before=before, after=float(loss(c.detach())), assets=len({a for a, *_ in data}))
+    return out, log
+
+
+def accept(model, study, numbers, device="cpu"):
+    """How much of the teachers' correction this student may use. Teachers are other networks: a correction that helps them can hurt the student.
+
+    Every task takes the share of its numbers with the lowest loss on the student's validation assets, which trained neither. Ties, and tasks without a
+    validation label, take no correction. Returns ({task: numbers}, log).
+    """
+    by, eligible = defaultdict(lambda: defaultdict(list)), study.eligible(study.validation)
+    for a, n in eligible.items():
+        batch = study.pack(study.reveals(a, n)).to(device)
+        with torch.no_grad():
+            params = model.eval()(batch).params
+        for name, y in study.supervision.batch(batch.query_ids, [t for t in study.supervision.tasks if t.name in params and numbers.get(t.name)]).items():
+            t, p = registry.task(name), params[name].double().cpu()
+            for c in SHARES:
+                l = losses(t, model.fits[name], apply(t, p, [c * v for v in numbers[name]]), y)[:, 0]
+                if bool(torch.isfinite(l).any()):
+                    by[name][c].append(float(l[torch.isfinite(l)].mean()))
+    out, log = {}, {}
+    for name, c in numbers.items():
+        curve = {s: float(np.mean(v)) for s, v in by[name].items()}
+        share = min(curve, key=lambda s: (curve[s], s)) if curve else 0.0
+        out[name] = [share * v for v in c]
+        log[name] = dict(share=share, curve={str(s): v for s, v in curve.items()}, assets=len(by[name][0.0]) if curve else 0)
     return out, log
 
 

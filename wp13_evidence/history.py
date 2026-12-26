@@ -4,6 +4,7 @@
 The foundation's `visible_prefix` decides what is visible; nothing here looks at the tables on its own.
 """
 
+import re
 from dataclasses import dataclass
 
 from . import common, registry
@@ -155,6 +156,7 @@ class _Cut:
 
 # scenarios of the training mix and of the robustness tables
 
+TESTED = re.compile(r"natural|(history|feed)_without_[012]|delay_[012]_[1-9]|corrupt_[012]_(noise(10|20)|blur[13])")  # names that `tested` knows
 SCENARIOS = dict(natural=0.50, deletion=0.20, block=0.15, delay=0.10, corruption=0.05)
 
 

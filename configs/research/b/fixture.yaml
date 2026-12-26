@@ -1,0 +1,18 @@
+# SYNTHETIC world, small network, few updates: shows that every stage runs. Its numbers say nothing about a machine.
+name: b-fixture
+seeds: [17]
+data: {datasets: [synthetic], world: task, assets: 8, passes: 8}
+encoders: {signal: multiscale, image: patches, text: words, cache: null}
+model: {dim: 32, heads: 4, layers: 2, expansion: 64, dropout: 0.0}
+split: {role: development, held: 2, validation: 1}
+pretrain: {epochs: 2, steps: 2, controls: []}
+plain: {epochs: 3}
+teacher: {held: 1, replays: [0, 1], epochs: 2}
+gain: {epochs: 3}
+routing: {betas: [0, 2], taus: [0.25], epochs: 1}
+refine: {epochs: 2}
+arms: [plain, unsupervised, v3, field]
+primary: [life.synthetic, wear.synthetic, damage.synthetic]
+comparisons: [[unsupervised, field], [plain, v3], [v3, field]]
+transfer: {budgets: [0, 1], draws: 2}
+explain: {queries: 2, random: 8}
