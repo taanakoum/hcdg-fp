@@ -70,3 +70,73 @@ def test_neural_heads_learn_deviations_from_their_own_training_tools():
         with_mean.append(best_constant(rows, use, np.zeros(3))), without.append(best_constant(rows, use, base))
     size = lambda v: np.sqrt(np.mean(np.square(v), 0))
     assert (size(without) < 0.35 * size(with_mean)).all()  # not exactly zero: the density is heavy-tailed, the mean is not its best constant
+
+
+def test_what_wear_and_context_explain_is_removed_by_a_fit_on_the_other_tools():
+    """B4: the covariance penalty sees the nuisance and the damage part only after both lost what wear and context explain."""
+    rng = np.random.default_rng(5)
+    tool = torch.as_tensor(np.repeat(np.arange(4), 40))
+    A = torch.as_tensor(np.column_stack([np.ones(160), rng.normal(size=(160, 4))]))
+    left = torch.as_tensor(rng.normal(size=(160, 3)))
+    v = (A @ torch.as_tensor(rng.normal(size=(5, 3))) * 3 + 0.1 * left).float()
+    out = readers.beyond(A, v, tool, torch.unique(tool), pull=1e-6)
+    assert float((out - 0.1 * left).abs().mean()) < 0.03  # the rest stays
+    odd = v.clone()
+    odd[:40] += 100.0  # a tool of its own kind does not explain itself away
+    assert float(readers.beyond(A, odd, tool, torch.unique(tool), pull=1e-6)[:40].mean()) == pytest.approx(100, abs=1)
+
+
+def test_pairs_can_be_weighed_by_the_error_of_the_wear_readings(monkeypatch):
+    rows, _, _ = cohort(0)
+    seen = []
+    monkeypatch.setattr(readers.matches, "affinity", lambda y, t, a, b, sigma, tol: seen.append((sigma, tol)) or (np.zeros((len(y),) * 2),) * 3)
+    monkeypatch.setattr(readers.matches, "contrastive", lambda *a: (0.0, 0))
+    i = torch.arange(20)
+    for error in (0.0, 1.0):
+        losses = readers.Losses(rows, readers.NeuralSettings(match_error=error), 60.0, 30.0, np.ones(3), "cpu", np.zeros(3))
+        losses.alignment([(i, dict(damage=torch.randn(20, 32)))])
+    assert seen == [(0.0, 10.0), (3.0, 10.0)]  # 3 um is the estimated error of these rows
+
+
+def test_self_supervision_ends_where_two_tools_left_out_were_best(monkeypatch):
+    """The watched run decides on the number of epochs only; the run that is kept starts afresh and uses all training tools."""
+    calls = []
+
+    class Stop(Exception):
+        pass
+
+    def pretrain(encoder, data, tools, s, rng, held=(), epochs=None):
+        calls.append((tuple(tools), tuple(np.sort(held)), epochs, float(sum(p.sum() for p in encoder.parameters()))))
+        if len(calls) == 2:
+            raise Stop
+        for p in encoder.parameters():
+            p.data += 1.0  # must not reach the second run
+        return [], [[0, 0, 0, v] for v in (3.0, 2.0, 1.5, 1.7, 1.9)], 5
+    rows, _, _ = cohort(0)
+    store = {i: dict(tokens=np.zeros((4, 8), np.float32), valid=np.ones(4, bool)) for i in rows.ids}
+
+    class Sources:
+        names = ("force",)
+        index = staticmethod(("force",).index)
+    monkeypatch.setattr(readers, "pretrain", pretrain)
+    with pytest.raises(Stop):
+        readers.fit_neural(rows, store, Sources, dict(force=("signal", 8)), GROUPS, readers.NeuralSettings(), 17, "cpu")
+    (a, held, none, first), (b, no, epochs, second) = calls
+    assert len(held) == 2 and not set(a) & set(held) and set(a) | set(held) == set(range(8)) == set(b)
+    assert none is None and no == () and epochs == 3 and first == second
+
+
+def test_watching_does_not_change_the_epochs_that_are_watched():
+    from wp12_research import encoders as en
+    rows, _, _ = cohort(1, tools=5, n=8)
+    rng = np.random.default_rng(0)
+    store = {i: dict(tokens=rng.normal(size=(4, 8)).astype(np.float32), valid=np.ones(4, bool)) for i in rows.ids}
+    data = readers.Tensors(rows, store, type("S", (), dict(names=("force",), index=staticmethod(("force",).index))), "cpu")
+    out = []
+    for held in ((), (4,)):
+        torch.manual_seed(0)
+        e = en.EventEncoder(dict(force=("signal", 8)))
+        h, watch, steps = readers.pretrain(e, data, np.arange(4), readers.NeuralSettings(pretrain_epochs=3), np.random.default_rng(1), held)
+        out.append((h, steps, [p.detach().clone() for p in e.parameters()]))
+        assert len(watch) == (3 if held else 0)
+    assert np.allclose(out[0][0], out[1][0], equal_nan=True) and out[0][1] == out[1][1] == 3 and all(torch.equal(a, b) for a, b in zip(out[0][2], out[1][2]))

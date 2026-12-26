@@ -219,10 +219,16 @@ class SignalEncoder(nn.Module):
 
     @staticmethod
     def seen(valid, patches=PATCHES):
-        """[N, window * token] whether at least half of a patch is there. valid [N, window, channel, sample], bool."""
+        """[N, window * token] whether any sample of a patch is there; the map sees which ones (1.3). valid [N, window, channel, sample], bool."""
         n, k, c, length = valid.shape
-        parts = [valid.reshape(n * k, c, length).float().unfold(-1, p, p // 2).mean(-1).flatten(1) > 0.5 for p in patches if p <= length]
+        parts = [SignalEncoder.cut(valid.reshape(n * k, c, length).float(), p).amax(-1).flatten(1) > 0 for p in patches]
         return torch.cat(parts, 1).reshape(n, -1)
+
+    @staticmethod
+    def cut(x, p):
+        """Patches of p samples with half overlap; the last one is filled up with zeros on the right."""
+        length = x.shape[-1]
+        return F.pad(x, (0, max(p, p + -(-(length - p) // (p // 2)) * (p // 2)) - length)).unfold(-1, p, p // 2)
 
     def forward(self, x, valid=None, hide=None):
         """x [N, window, channel, sample], valid the same shape or None -> (tokens [N, window * P, 128], valid). hide [N, window * P]: tokens
@@ -232,9 +238,7 @@ class SignalEncoder(nn.Module):
         x, w = torch.where(valid, x, torch.zeros_like(x)).reshape(n * k, c, length), valid.to(x.dtype).reshape(n * k, c, length)
         tokens = []
         for i, (p, maps) in enumerate(zip(self.patches, self.enter)):
-            if length < p:
-                continue
-            u = torch.cat([x.unfold(-1, p, p // 2), w.unfold(-1, p, p // 2)], -1)  # [N k, c, P, 2 p]
+            u = torch.cat([self.cut(x, p), self.cut(w, p)], -1)  # [N k, c, P, 2 p]
             t = (torch.arange(u.shape[2], device=x.device) * (p // 2) + p / 2) / self.fs
             tokens += [m(u[:, j]) + sinusoid(t) + self.scale.weight[i] + self.channel.weight[j] for j, m in enumerate(maps)]
         h, ok = torch.cat(tokens, dim=1), self.seen(valid, self.patches).reshape(n * k, -1)
@@ -273,14 +277,14 @@ class Pool(nn.Module):
         super().__init__()
         self.heads = heads
         self.norm, self.enter = nn.LayerNorm(width), nn.Linear(width, WIDTH)
-        self.down, self.up = nn.Linear(WIDTH, 32), nn.Linear(32, WIDTH)
+        self.narrow, self.down, self.up = nn.LayerNorm(WIDTH), nn.Linear(WIDTH, WIDTH // 4), nn.Linear(WIDTH // 4, WIDTH)
         self.q = nn.Parameter(torch.randn(queries, WIDTH) / math.sqrt(WIDTH))
         self.key, self.value, self.out = (nn.Linear(WIDTH, WIDTH) for _ in range(3))
         self.null_key, self.null_value = nn.Parameter(torch.zeros(1, 1, WIDTH)), nn.Parameter(torch.zeros(1, 1, WIDTH))
 
     def tokens(self, x):
         h = self.enter(self.norm(x))
-        return h + self.up(F.gelu(self.down(h)))
+        return h + self.up(F.gelu(self.down(self.narrow(h))))
 
     def forward(self, x, valid, projected=False):
         h = x if projected else self.tokens(x)
@@ -306,8 +310,8 @@ class EventEncoder(nn.Module):
         self.merge = nn.Sequential(nn.Linear(WIDTH + 32, WIDTH), nn.GELU(), nn.LayerNorm(WIDTH))
         self.shared = nn.Linear(WIDTH, SHARED)
         self.private = nn.ModuleDict({s: nn.Linear(WIDTH, PRIVATE) for s in modalities})
-        head = lambda out: nn.Sequential(nn.Linear(SHARED + PRIVATE, 64), nn.GELU(), nn.Linear(64, out))
-        self.damage, self.progression, self.nuisance = head(32), head(32), head(16)
+        head = lambda width, out: nn.Sequential(nn.Linear(SHARED + PRIVATE, width), nn.GELU(), nn.Linear(width, out))
+        self.damage, self.progression, self.nuisance = head(64, 32), head(64, 32), head(32, 16)
         self.level = nn.ModuleDict({s: nn.Linear(32, 2) for s in modalities})  # location and log scale
         self.change = nn.ModuleDict({s: nn.Linear(32, 6) for s in modalities})
         self.block, self.phase, self.corrupt = nn.Linear(16, blocks), nn.Linear(16, phases), nn.Linear(16, 1)
