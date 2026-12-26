@@ -52,7 +52,7 @@ RUN with --config configs/research/a/fixture.yaml:
 | What do the rate readings change? | `--stage explain --manifest <list> --row N` |
 | One forecast in numbers | `--stage rollout --manifest <list> --row N --pass 20` |
 | Does the wear law carry over between data sets (E8)? | `--stage transfer` |
-| Does the comparison find an effect that was put in, and none that was not (E0)? | `--stage simulate --row 10` (cohorts per effect; `--tool positive` or `--tool null` for one effect, so that two processes can share the work) |
+| Does the pipeline find a change that was put into made-up tools, and none that was not (D2)? | `--stage simulate --row 10` (cohorts per check; `--tool past,no-past` for some checks or worlds, `--sizes 10,30` for the number of training tools; several processes can share the work) |
 | GPU evidence (F2) | `<python> -B scripts/research/a/gpu_pilot.py --part encoders --manifest <list> --row N`; other parts: `precision`, `filter`, `joint`, `latency` |
 
 ## When something goes wrong

@@ -1,11 +1,11 @@
 {
  "schema": "p14-a-status/1",
  "counts": {
-  "FIXTURE_PASSED": 26,
+  "FIXTURE_PASSED": 43,
   "GPU_CHECKED": 5,
-  "CPU_CHECKED": 6,
-  "IMPLEMENTED": 16,
-  "EMPIRICALLY_EVALUATED": 1,
+  "CPU_CHECKED": 7,
+  "IMPLEMENTED": 15,
+  "EMPIRICALLY_EVALUATED": 2,
   "BLOCKED": 1,
   "PLANNED": 1
  },
@@ -161,9 +161,9 @@
    "blocker": ""
   },
   "A2-13": {
-   "status": "IMPLEMENTED",
+   "status": "CPU_CHECKED",
    "experiment": "E4",
-   "evidence": "first two ladders failed and led to A2-07; the final ladder is outstanding",
+   "evidence": "docs/research/a/results/filter-noise.json; risks repeat within 0.01, the median life does not repeat within 5 s; ladder at 60 cells outstanding",
    "blocker": ""
   },
   "A2-14": {
@@ -293,7 +293,7 @@
    "blocker": ""
   },
   "A4-12": {
-   "status": "IMPLEMENTED",
+   "status": "FIXTURE_PASSED",
    "experiment": "E0",
    "evidence": "",
    "blocker": ""
@@ -337,12 +337,120 @@
   "R-06": {
    "status": "IMPLEMENTED",
    "experiment": "",
-   "evidence": "model card, runbook, schema and matrix written; integration notes, hand-over and state file outstanding",
+   "evidence": "model card, runbook, schema, matrix, state file, integration texts written; hand-over, experiments and claims after the scored runs",
    "blocker": ""
   },
   "R-07": {
    "status": "PLANNED",
    "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": "Several wear states need verified edges; nothing in the data verifies that a block is an edge (step 1)"
+  },
+  "A5-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-04": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-05": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3b",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-06": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-07": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-08": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-09": {
+   "status": "IMPLEMENTED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-10": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "B2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-11": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "B2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-12": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E6",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-13": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-14": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A5-15": {
+   "status": "EMPIRICALLY_EVALUATED",
+   "experiment": "E2",
+   "evidence": "docs/research/a/results/conditions-A.json;docs/research/a/results/conditions-BC.json",
+   "blocker": ""
+  },
+  "A6-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-X1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A6-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-X1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A6-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "A-X1",
    "evidence": "",
    "blocker": ""
   }

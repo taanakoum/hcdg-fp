@@ -162,3 +162,91 @@ forecast. No outcome was read and no score was computed.
     ([filter_noise.py](../../../scripts/research/a/filter_noise.py)). *Rule:* among the settings with at most twice the present 7,680 states, take
     the one with the smallest spread between streams of the 300 and 600 s risks, averaged over the queries. The present setting (30 cells of
     256) stays if the gain is below 20%. The same setting is used for every candidate and control.
+    *Outcome, 26 December 2026:* 60 cells of 256 have the smallest spread of the risks, 0.0026 against 0.0063 at present, a gain of 59%.
+    They are used from now on. No candidate had been scored. Figures: [R2](RESULTS.md) and [filter-noise.json](results/filter-noise.json).
+
+## Further additions of 26 December 2026, before any candidate was scored
+
+An audit against the specification found items that were missing. Each is added with the section it comes from. All run with seed 17 against
+`full` unless said otherwise, on the scores of the table above; they are descriptive like every secondary comparison. "Refuted" means: the 95%
+interval of the paired improvement over the ten tools does not lie above zero.
+
+17. **Places on the tool (2.2, 3.1, C1).** `block_offsets`: a reading of the wear and of the tool photo may show more or less than the tool
+    as a whole, by the block of the pass. The offsets sum to zero, are partially pooled between tools, and a forecast of a later reading uses the
+    offset of the block that is due then by the order of the passes so far. `static_offsets` is the same with a static rate, `offset_growth`
+    lets the offsets change with exposure (the branch in which places wear at different rates). Several wear states, one per edge, stay
+    **blocked**: nothing verifies that the blocks are edges. *Failure:* no better path energy than `full`, or a dynamic gain (`full` against
+    `static`) that vanishes when both have offsets (`block_offsets` against `static_offsets`); the second would say that the dynamics had
+    only followed the order of the blocks.
+18. **Errors that sources share (B5).** `bias_none`, `bias_source`, `bias_all` replace the lasting error per family by none, one per source, and one
+    for all sources together. `half_evidence` counts every reading half. `graph_agreement` lets the graph weigh a reading by its distance to the
+    other sources; its weight starts at zero because a real change also makes sources disagree. *Failure:* no gain in the event log score.
+19. **What the reader learns from (1.3, B4, D1, 4.2, E1).** `from_scratch`: small encoders for signals and images trained on the same recordings, no
+    pretrained one, text by its numbers. `described`: ridge on physical signal bands, the geometric band height and colours. `numbers_only`: text
+    without its embedding. `no_ssl`, `source_ssl`: no self-supervision, and none across sources. `tolerance_5`, `tolerance_20` (um, matching of
+    damage), `align_weight_1`, `rank_weight_0`, `rank_weight_1`, `nuisance_weight_0`, `nuisance_weight_01`; with `align_off` these are the grid of D1.
+    `energy_only`, `event_only`, `proxy_0`: one term of the forecast objective left out at a time. `worst_tools`: half of the weight on the worse half
+    of the tools. *Rule for `worst_tools`:* it counts as more robust only if the mean over the three worst tools improves and the mean over all tools
+    gets worse by less than 2%. `static_level_only` completes the 2 x 2 of rate supervision and dynamics with `static`, `level_only` and `full`.
+20. **A learned proposal for the wear itself (2.3, C3).** `proposal_gamma` against `proposal`. It changes how the filter searches and not what it
+    computes. *Failure of the claim of efficiency:* no larger effective sample size at the same time. *Failure of the implementation:* a change of
+    the forecasts beyond the difference between two random streams.
+21. **Records that are missing for a reason, and clocks in doubt (B2, 1.1).** Force is missing at 134 of 512 passes, the same ones whose clock was
+    copied from another pass. A release model (logistic: exposure, the pass before, wear) is fitted on the training tools. `masks-alone`,
+    `masks-and-content` and the natural forecast are compared; then the severity is set to -2, -1, +1 and +2 per 100 um and the change of the 300 and 600 s
+    risks is reported. No identification is claimed and nothing is reweighted. `copied-80`, `copied-120`: copied durations 20% shorter or longer;
+    `gaps-out`: filled gaps do not count as cutting. *Failure of the main result:* the sign of the primary improvement changes under one of them.
+    `independent-product` (E6): the posterior of every family of sources alone, multiplied as if independent.
+22. **What the features reveal (B4).** Fresh nonlinear probes on the 32 damage and the 32 rate features predict the block, injected noise and, on
+    training tools only, the third of life. Control: the same probe on level and exposure. The forecast tool is used for its block names and
+    injected noise, never for its wear. *Reported as a failure of the separation:* rate features that tell the block better than the control by more
+    than 0.05 balanced accuracy. A probe that finds nothing certifies nothing.
+23. **Cutting conditions that are not in the files (B2, E2).** The data paper states one tool type, C45 steel and one spindle speed and feed
+    for all ten tools ([Data in Brief 62, 111905](https://doi.org/10.1016/j.dib.2025.111905)). [conditions.py](../../../scripts/research/a/conditions.py)
+    checks this and asks what not knowing the values costs. *A, prediction:* the lowest line of the cut differs between tools by less than 0.1%, and the
+    share of a turn in the cut by less than 0.05. If not, the tools were not used at one setting and every pooled rate is in doubt. *B and C:* NASA
+    and MATWI, one tool's settings hidden at a time. Score: log density of that tool's log wear rate with the setting known, estimated from the
+    load of its first three passes, and hidden with a wider spread between tools. *An estimated setting is used in the transfer study only if* it beats
+    the hidden one in both datasets. In the transfer study the spread assumed between datasets, 0.5 in log rate, is also run at 0.25 and 1.0.
+
+## Extension: a learned degradation memory (asked for by the owner on 26 December 2026)
+
+24. **Question.** Can two tools with the same wear and the same present rate have different futures that depend on what they went through, and is
+    that visible in ten tools? The V3.1 model is the direct control and is nested exactly: with its output at zero the memory changes no bit of a
+    forecast ([test_a_memory.py](../../../tests/research/a/test_a_memory.py)).
+    *Model* ([memory.py](../../../wp12_research/memory.py)): 32 coordinates per particle, `dM = rho (tanh f(M, W, v, C) - M) ds + sqrt(2 rho) U diag(g) dB` with
+    two residual blocks of width 128, noise of rank 4, relaxation times from 0.1 to 4 ks; `log r = mu + u + v + alpha tanh(h(M) - h(0))` with alpha below 1. Every
+    reading enters as evidence once. The memory is fitted on top of the finished V3.1 process by the likelihood of the training tools' raw wear, for
+    as many steps as help two training tools left out; none is a possible answer and gives V3.1 back.
+    *Candidates, seeds 17, 43 and 101:* `memory` against `full`. *Controls that say why, against `memory`:* `memory_forgetful` (as large, but a function of
+    the present state alone), `memory_no_diffusion`, `memory_8` (8 coordinates), `memory_unread` (readings show nothing of it beside the rate),
+    `memory_cde` (the rival: a neural controlled differential equation driven by the earlier readings).
+    *Scores:* path energy in both regimes of the primary comparison (first), event log score (second).
+    *Validation before any real score:* made-up tools whose rate depends on a hidden load history, and made-up tools whose rate does not; the
+    memory has to win on the first and must not win on the second. *Supported if* `memory` improves the path energy with an interval above zero, no
+    single tool reverses the sign, and it also beats `memory_forgetful`. A gain that `memory_forgetful` shares is a gain of capacity and not of
+    memory. *Refuted if* the improvement is not above zero; that is then reported as the result, and `full` stays the model of the primary claim either way.
+    What the coordinates mean (heat, instability, a worn surface) is not claimed.
+25. **Made-up tools whose truth is declared (D2, step 2).** The worlds and checks are fixed in [worlds.py](../../../wp12_research/worlds.py): a rate effect or none, wear that
+    speeds itself up or not, a hidden past that the signals show, that they do not show, or none, cameras that read differently, tools withdrawn early, recordings lost with
+    the wear or at random, late photos, copies, a signal that says nothing, and tools that live longer than all before. One cohort has ten tools to learn from and eight
+    others to forecast. A treatment is *found* better if the 95% interval of its paired gain over the eight tools lies above zero.
+    *Expected:* found in most cohorts where the check says so, and in at most 10% of the cohorts where it says not. A check that fails its expectation is reported and
+    limits the claim it stands for: without `past` found, no gain of the memory on real tools is interpreted as memory; with `no-past` found, none is either.
+    Ten cohorts per check at ten training tools; `past`, `no-past`, `acceleration` and `no-acceleration` also at 30, to see what more tools would bring.
+    This replaces the two cohorts of the earlier plan (rate effect or none), of which only trial runs exist.
+    *Added before any of these cohorts was computed:* D2 also asks for "a setting where transfer is harmful". Two data sets are made; one lends its wear law, of the other
+    two tools are graded and eight are forecast. `lent`: both wear by the same law, borrowing has to help. `lent-foreign`: the lender wears 4.5 times as fast, its law as it
+    is has to do harm. `lent-guarded`: the same, and the law moved toward the own tools has to limit the harm. `lent-not-better`: it must not be found better than the own tools alone.
+    The check `twice` is scored by the interval score of the 90% band of the present wear against the true wear; the distance of the coverage from 90%, planned before, takes only
+    a few values in one tool. One trial cohort of the loans (seed 900, not among the registered ones) was looked at to test the code.
+26. **Reading wear on a device that was never seen (E2).** Photos come from four devices: three mountings of one camera in MATWI (set 1; sets 2 to 13; sets 14 to 17 without
+    the double insert of set 17) and the microscope of Nonastreda. Reading: log wear on one feature of a photo, by a calibration whose shift and scale differ between
+    devices and are drawn from a common law ([devices.py](../../../wp12_research/devices.py)). Features: the height of the worn band against the tool's own unworn flank (needs no
+    label), the same band by a layer learned on the source devices, and a ridge on whole-photo tokens without any reference ("semantic").
+    Treatments with 0, 1, 2 and 4 labelled reference tools of the new device: `none` (a new device is like the old ones), `shift`, `shift and scale`, `local` (the reference
+    tools alone). Score: mean log density of a tool's log wear readings; next to it the error and the coverage of the 90% interval. Reference sets: up to ten draws, nested.
+    *Unseen hardware:* sets 14 to 16 and all Nonastreda tools. *Unseen settings on known hardware:* stainless steel on the second mounting (sets 12 and 13) after steel C45 alone.
+    *Supported if* `shift and scale` has a better log density than `none` and than `local` with 1 and 2 reference tools on Nonastreda, with an interval above zero.
+    *Refuted if* `local` is as good: then nothing about a camera carries over. The pixel size of Nonastreda is not documented, so the "measured pixel scale" of
+    E2 can be given only for MATWI, where all mountings share one camera: there it is what `none` assumes.
