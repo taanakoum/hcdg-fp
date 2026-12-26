@@ -21,10 +21,11 @@ tools. **No forecast of a real tool has been scored**; that is step 20.
 | Future paths, crossing, life, coarse operator | `path_scores`, `survival`, `resolution` |
 | Competitors that never help the main model | `mechanisms`, `histories` |
 | Fitting, forecasts, end-to-end tuning, studies on fitted models | `train`, `joint`, `evaluate`, `run`, `studies` |
+| Density of the forecast, history alone, parts of the uncertainty | `predictive`, `uncertainty` |
 | Missing data and doubtful clocks, alarms, other data sets, new devices | `availability`, `scenarios`, `decisions`, `domains`, `devices` |
 | Made-up tools with a known truth | `fixture`, `worlds` |
 
-73 candidates and controls are registered in `configs/research/a/candidates.yaml`; the rules are in `docs/research/a/PROTOCOL.md`.
+81 candidates and controls are registered in `configs/research/a/candidates.yaml`; the rules are in `docs/research/a/PROTOCOL.md`.
 
 ## What was checked
 
@@ -35,12 +36,19 @@ tools. **No forecast of a real tool has been scored**; that is step 20.
 | Does a wear law carry over between data sets? (E8) | Worse on MATWI and NASA, no clear gain on Nonastreda | `docs/research/a/results/transfer.md` |
 | Speed, feed and depth of Nonastreda | One speed for all ten tools, measured from the force. Feed and depth cannot be recovered and stay hidden | R1 |
 
+## Second audit against the specification
+
+On 26 December the whole specification was read again and compared with the code. The process, filter, graph, reading law, scores and competitors were as written. Smaller than
+written were the self-supervision of the readers (20 epochs, still improving), the joint forecast stage (30 steps at a constant rate), the relaxation of the transient rate (fixed)
+and some smaller parts; several comparisons were missing. All are corrected and registered as additions 27 to 35 of the protocol, before any score. Because the readers changed, every
+row is fitted again. `test_a_spec.py` now holds the numbers that the specification fixes.
+
 ## Mistakes and what came of them
 
-Seven lessons (42 to 48) are ready for the skill file in `docs/research/a/integration/lessons.md`. The most costly: a filter that agreed with itself and was wrong,
+Ten lessons (42 to 51) are ready for the skill file in `docs/research/a/integration/lessons.md`. The most costly: a filter that agreed with itself and was wrong,
 and three outputs of one network taken for three independent measurements.
 
 ## Limits
 
 - Everything on the ten tools is exploratory: they have been looked at since step 7.
-- The laptop can carry the 60 primary rows. About 690 further rows need the cluster, and its job files wait for the owner's review.
+- The laptop can carry the 60 primary rows. 966 further rows need the cluster, and its job files wait for the owner's review.

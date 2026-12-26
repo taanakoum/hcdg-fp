@@ -35,7 +35,7 @@ RUN with --config configs/research/a/fixture.yaml:
 |---|---|---|
 | 1. Check assets | `--stage preflight --verify` | report on the screen; an error if something is missing |
 | 2. Frozen encoder outputs | `--stage cache --device cuda --require-cuda` | `cache/features`, `cache/trunk` |
-| 3. Job lists (needs committed code) | `--stage prepare --out <lists>` | `primary`, `secondary`, `tuning`, `interventions` as `.jsonl` |
+| 3. Job lists (needs committed code) | `--stage prepare --out <lists>` | `primary`, `extension`, `secondary`, `tuning`, `interventions`, `challenge` as `.jsonl` |
 | 4. One row: fit, forecast, seal | `--stage resume --manifest <lists>/primary.jsonl --row 0 --device cuda --require-cuda` | `runs/<run_id>` |
 | 5. All rows that are not finished | the same without `--row`; `--minutes 60` starts no new row after an hour | |
 | 5b. The same on one computer, side by side | `<python> -B scripts/research/a/local_queue.py --manifests <lists>/primary.jsonl,<lists>/secondary.jsonl`: readers on the GPU, the rest in three processes on the processor | logs in `logs/queue`; a file `stop` there ends it after the running rows |
@@ -51,6 +51,11 @@ RUN with --config configs/research/a/fixture.yaml:
 | Do particles, cells, draws, steps and random numbers matter? | `--stage filter --manifest <list> --row N` |
 | What do the rate readings change? | `--stage explain --manifest <list> --row N` |
 | One forecast in numbers | `--stage rollout --manifest <list> --row N --pass 20` |
+| How much of a reading does the history already say, and are the errors left over independent (3.3)? | `--stage conditioning --manifest <list> --row N` |
+| How many substeps does the process need, and could one learned long step replace them (4.1)? | `--stage resolution --manifest <list> --row N` |
+| Where does the width of a forecast come from: particles, paths, fits, few tools, the tool itself, the future (C3)? | `--stage uncertainty --manifest <list> --row N` |
+| What do the damage and rate features reveal (B4)? | `--stage probes --manifest <list> --row N` |
+| Signed error against exposure, one panel per tool (E3) | `<python> -B scripts/research/a/figures.py`, after `--stage report` |
 | Does the wear law carry over between data sets (E8)? | `--stage transfer` |
 | Does the pipeline find a change that was put into made-up tools, and none that was not (D2)? | `--stage simulate --row 10` (cohorts per check; `--tool past,no-past` for some checks or worlds, `--sizes 10,30` for the number of training tools; several processes can share the work) |
 | GPU evidence (F2) | `<python> -B scripts/research/a/gpu_pilot.py --part encoders --manifest <list> --row N`; other parts: `precision`, `filter`, `joint`, `latency` |

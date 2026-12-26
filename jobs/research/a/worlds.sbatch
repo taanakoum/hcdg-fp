@@ -1,6 +1,6 @@
 #!/bin/bash
 # Synthetic worlds with declared truth (protocol, addition 25), one world per array element, on processors only. Finished cohorts are skipped.
-#   sbatch --array=0-11 jobs/research/a/worlds.sbatch configs/research/a/full.yaml 10 10        cohorts per check, training tools per cohort
+#   sbatch --array=0-12 jobs/research/a/worlds.sbatch configs/research/a/full.yaml 10 10        cohorts per check, training tools per cohort
 # After all elements: the same command with --array=99 only gathers the table.
 #SBATCH --job-name=p14-a-worlds
 #SBATCH --partition=cpu_med

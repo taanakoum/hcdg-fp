@@ -1,10 +1,10 @@
 {
  "schema": "p14-a-status/1",
  "counts": {
-  "FIXTURE_PASSED": 43,
+  "FIXTURE_PASSED": 59,
   "GPU_CHECKED": 5,
   "CPU_CHECKED": 7,
-  "IMPLEMENTED": 15,
+  "IMPLEMENTED": 14,
   "EMPIRICALLY_EVALUATED": 2,
   "BLOCKED": 1,
   "PLANNED": 1
@@ -167,9 +167,9 @@
    "blocker": ""
   },
   "A2-14": {
-   "status": "IMPLEMENTED",
-   "experiment": "",
-   "evidence": "process and readings in the law; Monte Carlo by repeated seeds; parameters by seeds of the fit only",
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
    "blocker": ""
   },
   "A3-01": {
@@ -199,7 +199,7 @@
   "A3-05": {
    "status": "FIXTURE_PASSED",
    "experiment": "E4",
-   "evidence": "real-parameter run outstanding",
+   "evidence": "run with fitted parameters: stage resolution; outstanding",
    "blocker": ""
   },
   "A3-06": {
@@ -451,6 +451,96 @@
   "A6-03": {
    "status": "FIXTURE_PASSED",
    "experiment": "A-X1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-01": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-02": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-03": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-04": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-05": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-06": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-07": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-08": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-09": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D1",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-10": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-11": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-12": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E4",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-13": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "E3",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-14": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "D2",
+   "evidence": "",
+   "blocker": ""
+  },
+  "A7-15": {
+   "status": "FIXTURE_PASSED",
+   "experiment": "",
    "evidence": "",
    "blocker": ""
   }

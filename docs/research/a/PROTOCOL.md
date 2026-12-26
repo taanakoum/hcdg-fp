@@ -250,3 +250,50 @@ interval of the paired improvement over the ten tools does not lie above zero.
     *Supported if* `shift and scale` has a better log density than `none` and than `local` with 1 and 2 reference tools on Nonastreda, with an interval above zero.
     *Refuted if* `local` is as good: then nothing about a camera carries over. The pixel size of Nonastreda is not documented, so the "measured pixel scale" of
     E2 can be given only for MATWI, where all mountings share one camera: there it is what `none` assumes.
+
+## Corrections and additions after a second audit, 26 December 2026, before any candidate was scored
+
+On the owner's request the whole specification was read again and compared with the code number by number. Widths, masks, temperatures, equations and
+weights that are fixed there are now checked by [test_a_spec.py](../../../tests/research/a/test_a_spec.py). What was found to be smaller or simpler than
+written is corrected here. The corrections change the readers, so all rows are fitted anew; rows fitted before are discarded unscored.
+
+27. **Reader (1.3, B4, D1).**
+    - *Length of the self-supervision.* It ended after 20 epochs whatever happened, while the loss was still falling in every stored reader. It now runs for at most 60, on
+      the training tools without two of them, and ends after ten epochs without a gain on these two. The reader that is kept starts afresh and uses all training tools for
+      the best number of epochs.
+    - *Next-event loss.* The target of the teacher is normalised, as the masked-token loss already was; otherwise a teacher whose outputs shrink lowers the loss.
+    - *Nuisance penalty.* Both parts are first freed of what wear, its square and the sixteen metadata explain, by a ridge fitted on the other tools of the batch.
+    - *Small things:* the layer norm inside the residual bottleneck, the hidden layer of the nuisance head, and signal patches at the end of a recording, which count if any
+      of their samples is valid.
+    - *New candidates:* `soft_matching` weighs a pair by the error of its wear readings instead of by a fixed tolerance alone. `reader_lr_low` uses the 1e-4 of the
+      specification; the primary keeps 3e-4.
+28. **Relaxation of the transient rate (2.2, C1).** It was fixed at 1 per ks. It is now profiled over 0.25, 0.5, 1, 2 and 4 on the training tools of every split: four fits per
+    value, each without a quarter of the tools and judged on their raw readings. *Rule:* 1 stays unless another value is better by more than one standard error over the tools. Values
+    within one standard error of the best are reported as equivalent, because a slow transient and a lasting offset look alike. One profile serves all seeds. *Controls:*
+    `relaxation_fixed` (1 without a profile), and against it `slow_transient` (0.25) and `fast_transient` (4). *Failure:* the sign of the primary improvement differs between them.
+29. **Joint forecast stage (4.1, 4.2).** It took 30 steps at a constant rate. It now takes up to 120, with a warm-up over five rounds of the tools and a cosine down, and ends where two
+    training tools left out are served best; these two are unknown to the reading law from which the watched steps start. Then all training tools are used for the same number of steps. The
+    rate is 3e-4; `forecast_lr_low` uses the 1e-4 of the specification. The random numbers of this stage no longer depend on what ran before it.
+30. **Further sensitivities.** `wear_error_4` and `wear_error_12`: the error of a raw wear reading set to 4 and 12 um instead of estimated (D1). `foreign_force`: a force
+    reading may have nothing to do with the tool (E3, contamination). Its law is then a mixture with the readings of all training tools; the share starts at 5% and is fitted, and a reading taken
+    for foreign changes no state. *Failure:* no better event log score, or a wider interval at the same coverage.
+31. **Further scores and diagnostics of the primary pair, none of which decides the claim.**
+    - Log density of the joint change of the wear, reading error included (`log_density`), and the CRPS at every later reading that exists, not only near three horizons (2.4, 4.2).
+    - `history-only` (3.3): every reading is replaced by the one before of the same source. If this does as well as the natural forecast, a fresh reading adds nothing to the history.
+    - Stage `conditioning` (3.3): how much of each proxy a ridge on the history alone rebuilds, on wear and exposure alone and on both, over tools left out; and how far errors of successive and
+      of simultaneous readings still correlate once state, history and lasting error are taken off. *Reported as a failure of the conditional law:* a correlation above 0.2 that the law does not contain.
+    - The trade-off between future wear and life over all training objectives (4.2) as a table of the candidates that no other one beats in both. The primary model does not change by it.
+    - Signed error of the forecast life against exposure for every tool, all seeds, by [figures.py](../../../scripts/research/a/figures.py) (E3).
+32. **Long-lived tools (E3).** The three tools with the longest recorded cutting time are forecast by models that never saw another one of them (`long-lived held`), and by models that lack as
+    many other tools (`others held`), seed 17. The clock alone chooses the tools. *Reported:* the loss from having no long-lived tool to learn from. Three tools carry no interval.
+33. **One long step instead of many short ones (4.1).** Stage `resolution` compares 1, 2, 4, 8 and 16 substeps and the learned long step with the fitted fine process: at durations it was trained
+    on, at 0.32, 0.40 and 0.48 ks out of a band from 0.3 to 0.5 ks that is left out of its training, and at 1.2 ks, longer than any it saw. Each is also cut into unequal parts (0.15, 0.5 and 0.8 of the way) and
+    compared with the uncut step. *Accepted if* no probability of the wear being below 90, 110 or 130 um is off by more than 0.01 and no 5, 50 or 95% quantile by more than 0.5 um, beyond the
+    difference of two runs of the fine process. These two bounds are ours; the specification asks for measured errors and names none. The time saved is reported apart. No forecast uses the long step.
+34. **Smaller repairs.** A covariance that needs a larger jitter gets it alone and is counted in the forecast's record (C3). The made-up worlds also report how well the hidden rate and wear are recovered,
+    next to the gain in the forecast (4.2: latent against predictive recovery). The learned law that the transfer study lends (E8) has its relaxation profiled as in 28; that study is therefore
+    computed again. The reported tables of E8 stand until then.
+35. **Where the width of a forecast comes from (2.3, C3).** Stage `uncertainty` reports, for the early, middle and late third of a tool's record, five parts of the 300 and 600 s risks, of the mean
+    life and of the wear change after 400 s: the particles of the filter (four streams), the simulated paths (four streams for each), the fitted parameters (the three seeds of the same row), the few
+    training tools (the average log rate moved by one standard error of a mean over them), and the forecast itself, whose variance is split into the present wear, the lasting rate of
+    the tool and the future. Wear and rate are tied by the posterior, so both orders of knowing them count half. Descriptive; run on the primary rows of `full`.

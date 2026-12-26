@@ -18,3 +18,12 @@ To append after entry 41, under a heading "## Learned state models (track A, ste
     long run to its own file, and run the storing code once on a case with a missing value before the long run.
 48. **A change was committed after running only the tests that seemed to be affected** (step 18: a longer path broke a shape test in another file).
     Rule: after a change of a shared constant, search all tests for its old value.
+49. **Fixed budgets had quietly made the model smaller than planned** (step 18: 20 epochs and 30 steps, set while testing, were still in the
+    configuration of the real runs; the loss was falling when training ended). Rule: every length of training ends by a rule on tools left out, and its
+    curve is stored. A fixed number is only an upper bound; if the best point is the last one, raise the bound. Before a long run, compare the
+    specification with the code number by number in a test file.
+50. **A stage depended on what had run before it** (step 18: the joint steps drew the graph's dropout from the global random numbers, so a row resumed
+    from a checkpoint differed from a fresh one). Rule: every stage sets its own seed at its start; test by running it twice in one process.
+51. **A mixture never found its second part** (step 18: the spread had been measured with the foreign readings in it, so none of them looked
+    foreign, and gradient steps did not lead out of that). Rule: start a mixture by a few rounds of closed-form estimates, and test that a known share is found
+    and that a share of zero stays near zero.
