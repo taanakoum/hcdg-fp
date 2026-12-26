@@ -1,0 +1,212 @@
+"""What a query sees, as the event list the network reads, and the interventions of the training scenarios.
+
+`Sight` is one query with its active evidence. Every event carries its release group: the number of the first query that could see it (B-003).
+The foundation's `visible_prefix` decides what is visible; nothing here looks at the tables on its own.
+"""
+
+from dataclasses import dataclass
+
+from . import common, registry
+from .data import modality
+
+FRESH = "fresh"
+
+
+@dataclass(frozen=True)
+class Event:
+    """One recording as evidence. `variant` names the version of its payload that is read (encoders.VARIANTS)."""
+    event_id: str
+    modality: str  # registry.MODALITIES
+    group: int
+    source: int | None  # source group of the eight masks
+    exposure: float  # end of what it describes, in the unit of the clock
+    duration: float
+    released: float  # exposure at the first query that saw it
+    wall: tuple  # (acquired, delivered) in seconds, None where unknown
+    roots: tuple
+    acquisition_known: bool
+    variant: str = "clean"
+
+
+@dataclass(frozen=True)
+class Sight:
+    """The information set of one query. `prefix` is the only way to a payload."""
+    prefix: object
+    asset: object
+    dataset: str
+    number: int  # position of the query on its asset; orders groups, never an input
+    exposure: float
+    unit: str
+    events: tuple  # Events in order of group
+    scenario: str
+
+    @property
+    def query_id(self):
+        return self.prefix.query.query_id
+
+    @property
+    def fresh(self):
+        """What arrived since the previous query"""
+        return tuple(e for e in self.events if e.group == self.number)
+
+
+def _seconds(value, unit):
+    return None if value is None or unit is None else value * common.contracts.WALL[unit]
+
+
+def _exposure(q):
+    f = registry.SECONDS.get(q.unit)
+    if q.unit == "sensor_megasamples":
+        return q.exposure, "sensor_megasamples"
+    return q.exposure * f, "operating_s" if q.asset.dataset in ("xjtu", "cwru") else "cutting_s"
+
+
+def _first(order, ends):
+    return next((i for i, o in enumerate(ends) if o >= order), None)
+
+
+class Timeline:
+    """Queries of one asset and the prefixes behind them, under one intervention."""
+
+    def __init__(self, cohort, asset, intervention=None, derived="proxy", variants=None):
+        """derived: `proxy` lets a clause speak only for a recording whose feed was lost; `all` adds clauses as later views of known
+        recordings (text ablation). variants: {event ID: payload variant}"""
+        if derived not in ("proxy", "all"):
+            raise ValueError(f"unknown use of derived views {derived!r}")
+        self.cohort, self.asset, self.derived, self.variants = cohort, asset, derived, variants or {}
+        self.records, self.links = cohort.by_asset[asset], cohort.links_of.get(asset, [])
+        self.intervention = intervention or common.replay.Intervention()
+        self.queries = common.queries(self.records)
+        self.ends = [q.order for q in self.queries]
+        self._late = dict(self.intervention.late)
+        self._sights = {}
+
+    def _group(self, record):
+        i = _first(record.release.order, self.ends)
+        return i + self._late.get(record.event_id, 0)
+
+    def prefix(self, number):
+        return common.visible_prefix(self.records, self.links, self.queries[number], self.intervention, self.cohort.registry)
+
+    def exact(self, number):
+        """From the event tables, for this query alone."""
+        return self._sight(self.prefix(number), number)
+
+    def _event(self, r, group):
+        a, m = r.acquisition, modality(r)
+        f = registry.SECONDS.get(a.origin.unit, 1.0)
+        delivered = _seconds(r.release.available_at, a.wall_unit) if r.release.basis not in ("ordinal", "capture_time") and not r.release.basis.startswith("ordinal") else None
+        if r.event_id in self._late:
+            delivered = None
+        sources = {registry.source_of(self.cohort.dataset, m)} if m != "text" else {registry.source_of(self.cohort.dataset, self._modality(e)) for e in a.roots}
+        return Event(r.event_id, m, group, next(iter(sources)) if len(sources) == 1 else None, a.origin.end * f, (a.origin.end - a.origin.start) * f, _exposure(self.queries[group])[0],
+                     (_seconds(a.acquired_at, a.wall_unit), delivered), tuple(sorted(a.roots)), a.quality.known, self.variants.get(r.event_id, "clean"))
+
+    def _modality(self, event_id):
+        if not hasattr(self, "_names"):
+            self._names = {r.event_id: r.acquisition.modality for r in self.records}
+        return self._names[event_id]
+
+    def _sight(self, prefix, number):
+        records = list(prefix.active)
+        if self.derived == "all":
+            known = {r.event_id for r in records}
+            records += [r for r in prefix.records if r.acquisition.view == "clause" and r.event_id not in known and self.cohort.registry.refusal(r) is None]
+        q = self.queries[number]
+        exposure, unit = _exposure(q)
+        events = sorted((self._event(r, self._group(r)) for r in records), key=lambda e: (e.group, e.exposure, e.event_id))
+        return Sight(prefix, self.asset, self.cohort.dataset, number, exposure, unit, tuple(events), prefix.intervention)
+
+    def _simple(self):
+        """Evidence only accumulates: nothing is replaced, late, lost or delivered before its own recording, for which a clause would stand in until then."""
+        if not hasattr(self, "_plain"):
+            order = {r.event_id: r.release.order for r in self.records}
+            self._plain = not (self._late or self.intervention.lost or any(
+                r.acquisition.supersedes or any(order.get(e, -1) > r.release.order for e in r.acquisition.roots) for r in self.records))
+        return self._plain
+
+    def sight(self, number):
+        if number not in self._sights:
+            if self._simple():
+                last = len(self.queries) - 1
+                if last not in self._sights:
+                    self._sights[last] = self.exact(last)
+                full = self._sights[last]
+                cut = _Cut(full.prefix, self.queries[number])
+                exposure, unit = _exposure(self.queries[number])
+                self._sights[number] = Sight(cut, self.asset, self.cohort.dataset, number, exposure, unit, tuple(e for e in full.events if e.group <= number), full.scenario)
+            else:
+                self._sights[number] = self.exact(number)
+        return self._sights[number]
+
+
+class _Cut:
+    """An earlier query of a prefix whose evidence only accumulates. Payloads that were not delivered by then are refused."""
+
+    def __init__(self, full, query):
+        self._full, self.query, self.intervention, self.references = full, query, full.intervention, full.references
+        self._seen = frozenset(r.event_id for r in full.records if r.release.order <= query.order)
+
+    def payload(self, store, event_id):
+        if event_id not in self._seen:
+            raise common.contracts.HiddenAccess(f"{event_id} is not visible at {self.query.query_id}")
+        return self._full.payload(store, event_id)
+
+
+# scenarios of the training mix and of the robustness tables
+
+SCENARIOS = dict(natural=0.50, deletion=0.20, block=0.15, delay=0.10, corruption=0.05)
+
+
+def draw(cohort, asset, rng, mix=None):
+    """One scenario for one asset: (name, Intervention, payload variants, log). Applied once, to recordings; what was derived from them follows."""
+    I = common.replay.Intervention
+    names = list(mix or SCENARIOS)
+    p = [(mix or SCENARIOS)[n] for n in names]
+    name = names[int(rng.choice(len(names), p=[v / sum(p) for v in p]))]
+    records = cohort.by_asset[asset]
+    ends = [q.order for q in common.queries(records)]
+    raw = [r for r in records if r.acquisition.view == "raw" and _first(r.release.order, ends) is not None]
+    present = sorted({registry.source_of(cohort.dataset, r.acquisition.modality) for r in raw} - {None})
+    if name == "natural" or not present:
+        return "natural", I(), {}, {}
+    s = present[int(rng.integers(len(present)))]
+    mine = [r for r in raw if registry.source_of(cohort.dataset, r.acquisition.modality) == s]
+    at = {r.event_id: _first(r.release.order, ends) for r in mine}
+    if name == "deletion":
+        return name, I(f"deletion:{s}", never=frozenset(at)), {}, dict(source=s)
+    if name == "block":
+        length = int(rng.choice([1, 3, 5]))
+        start = int(rng.integers(0, max(ends and len(ends) - length + 1, 1)))
+        hit = frozenset(e for e, g in at.items() if start <= g < start + length)
+        # half of the outages lose only the feed: what was derived from the recording elsewhere still arrives
+        if rng.random() < 0.5:
+            return name, I(f"feed_outage:{s}", lost=hit), {}, dict(source=s, start=start, length=length, feed_only=True)
+        return name, I(f"outage:{s}", never=hit), {}, dict(source=s, start=start, length=length, feed_only=False)
+    if name == "delay":
+        n = int(rng.choice([1, 3]))
+        late = tuple((e, n) for e, g in sorted(at.items()) if rng.random() < 0.5)
+        exposure = [_exposure(q)[0] for q in common.queries(records)]
+        real = [exposure[g + n] - exposure[g] for e, g in at.items() if (e, n) in late and g + n < len(exposure)]
+        return name, I(f"delay:{s}:{n}", late=late), {}, dict(source=s, positions=n, terminal=sum(at[e] + n >= len(exposure) for e, _ in late), mean_exposure=float(sum(real) / len(real)) if real else None)
+    kind = registry.KIND[mine[0].acquisition.modality]
+    variant = str(rng.choice(["noise10", "noise20"] if kind == "signal" else ["blur1", "blur3"]))
+    return name, I(f"corruption:{s}:{variant}"), {e: variant for e in at if rng.random() < 0.5}, dict(source=s, variant=variant)
+
+
+def tested(cohort, asset, name):
+    """A named scenario for evaluation: natural, history_without_<source>, feed_without_<source>, delay_<source>_<n> or corrupt_<source>_<variant>."""
+    I, records = common.replay.Intervention, cohort.by_asset[asset]
+    if name == "natural":
+        return I(), {}
+    kind, s, *rest = name.replace("history_without", "history").replace("feed_without", "feed").split("_")
+    mine = frozenset(r.event_id for r in records if r.acquisition.view == "raw" and registry.source_of(cohort.dataset, r.acquisition.modality) == int(s))
+    if kind == "history":
+        return I(name, never=mine), {}
+    if kind == "feed":
+        return I(name, lost=mine), {}
+    if kind == "delay":
+        return I(name, late=tuple((e, int(rest[0])) for e in sorted(mine))), {}
+    if kind == "corrupt":
+        return I(name), {e: rest[0] for e in mine}
+    raise ValueError(f"unknown scenario {name!r}")
