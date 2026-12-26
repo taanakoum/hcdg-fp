@@ -1,0 +1,520 @@
+dataset,asset,task,primary,endpoint,definition,queries,labelled,observed,interval,right_censored,unsupported,classes,evidence,device
+nonastreda,nonastreda/T1,wear.nonastreda,True,raw_wear,,40,40,40,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T1,grade.nonastreda,False,severity,image_label,40,40,40,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T1,life.nonastreda,True,retrospective_rul,power-110,40,30,30,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T1,life.nonastreda-reading,False,latent_crossing,first-reading-110,40,28,0,28,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T1,status,False,,,40,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T1,onset,False,,,40,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T1,damage,False,,,40,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T1,fault,False,,,40,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T1,crossed,False,,,40,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T2,wear.nonastreda,True,raw_wear,,56,56,56,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T2,grade.nonastreda,False,severity,image_label,56,56,56,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T2,life.nonastreda,True,retrospective_rul,power-110,56,36,36,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T2,life.nonastreda-reading,False,latent_crossing,first-reading-110,56,40,0,40,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T2,status,False,,,56,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T2,onset,False,,,56,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T2,damage,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T2,fault,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T2,crossed,False,,,56,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T3,wear.nonastreda,True,raw_wear,,52,52,52,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T3,grade.nonastreda,False,severity,image_label,52,52,52,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T3,life.nonastreda,True,retrospective_rul,power-110,52,29,29,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T3,life.nonastreda-reading,False,latent_crossing,first-reading-110,52,20,0,20,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T3,status,False,,,52,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T3,onset,False,,,52,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T3,damage,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T3,fault,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T3,crossed,False,,,52,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T4,wear.nonastreda,True,raw_wear,,40,40,40,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T4,grade.nonastreda,False,severity,image_label,40,40,40,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T4,life.nonastreda,True,retrospective_rul,power-110,40,21,21,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T4,life.nonastreda-reading,False,latent_crossing,first-reading-110,40,22,0,22,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T4,status,False,,,40,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T4,onset,False,,,40,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T4,damage,False,,,40,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T4,fault,False,,,40,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T4,crossed,False,,,40,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T5,wear.nonastreda,True,raw_wear,,48,48,48,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T5,grade.nonastreda,False,severity,image_label,48,48,48,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T5,life.nonastreda,True,retrospective_rul,power-110,48,24,24,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T5,life.nonastreda-reading,False,latent_crossing,first-reading-110,48,16,0,16,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T5,status,False,,,48,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T5,onset,False,,,48,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T5,damage,False,,,48,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T5,fault,False,,,48,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T5,crossed,False,,,48,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T6,wear.nonastreda,True,raw_wear,,60,60,60,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T6,grade.nonastreda,False,severity,image_label,60,60,60,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T6,life.nonastreda,True,retrospective_rul,power-110,60,46,46,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T6,life.nonastreda-reading,False,latent_crossing,first-reading-110,60,40,0,40,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T6,status,False,,,60,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T6,onset,False,,,60,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T6,damage,False,,,60,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T6,fault,False,,,60,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T6,crossed,False,,,60,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T7,wear.nonastreda,True,raw_wear,,56,56,56,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T7,grade.nonastreda,False,severity,image_label,56,56,56,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T7,life.nonastreda,True,retrospective_rul,power-110,56,46,46,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T7,life.nonastreda-reading,False,latent_crossing,first-reading-110,56,49,0,49,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T7,status,False,,,56,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T7,onset,False,,,56,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T7,damage,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T7,fault,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T7,crossed,False,,,56,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T8,wear.nonastreda,True,raw_wear,,52,52,52,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T8,grade.nonastreda,False,severity,image_label,52,52,52,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T8,life.nonastreda,True,retrospective_rul,power-110,52,41,41,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T8,life.nonastreda-reading,False,latent_crossing,first-reading-110,52,38,0,38,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T8,status,False,,,52,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T8,onset,False,,,52,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T8,damage,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T8,fault,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T8,crossed,False,,,52,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T9,wear.nonastreda,True,raw_wear,,52,52,52,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T9,grade.nonastreda,False,severity,image_label,52,52,52,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T9,life.nonastreda,True,retrospective_rul,power-110,52,41,41,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T9,life.nonastreda-reading,False,latent_crossing,first-reading-110,52,44,0,44,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T9,status,False,,,52,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T9,onset,False,,,52,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T9,damage,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T9,fault,False,,,52,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T9,crossed,False,,,52,0,,,,,,queries_are_verified_before_crossing,
+nonastreda,nonastreda/T10,wear.nonastreda,True,raw_wear,,56,56,56,0,0,0,,published flank wear reading of the inspection after the query,nonastreda
+nonastreda,nonastreda/T10,grade.nonastreda,False,severity,image_label,56,56,56,0,0,0,3,"published wear class of the inspection after the query: a binned reading (71 and 110 um), never a second outcome beside wear",nonastreda
+nonastreda,nonastreda/T10,life.nonastreda,True,retrospective_rul,power-110,56,43,43,0,0,0,,"declared retrospective crossing of 110 um, not an observed event",nonastreda
+nonastreda,nonastreda/T10,life.nonastreda-reading,False,latent_crossing,first-reading-110,56,42,0,42,0,0,,interval between the last reading below and the first at or above 110 um,nonastreda
+nonastreda,nonastreda/T10,status,False,,,56,0,,,,,,no_verified_healthy_state,
+nonastreda,nonastreda/T10,onset,False,,,56,0,,,,,,no_independent_onset_annotation,
+nonastreda,nonastreda/T10,damage,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T10,fault,False,,,56,0,,,,,,no_mechanism_annotation,
+nonastreda,nonastreda/T10,crossed,False,,,56,0,,,,,,queries_are_verified_before_crossing,
+matwi,matwi/set1,wear.matwi,True,raw_wear,,97,91,91,0,0,0,,"expert flank wear of the photo after the query, rounded","(2470, 1000, 3070, 1400)"
+matwi,matwi/set1,damage.matwi,True,event_type,wear-type,97,91,91,0,0,0,2,expert description of the photo after the query,"(2470, 1000, 3070, 1400)"
+matwi,matwi/set1,status,False,,,97,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set1,onset,False,,,97,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set1,grade,False,,,97,0,,,,,,no_ordered_grade,
+matwi,matwi/set1,fault,False,,,97,0,,,,,,other_taxonomy,
+matwi,matwi/set1,crossed,False,,,97,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set2,wear.matwi,True,raw_wear,,114,96,96,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set2,damage.matwi,True,event_type,wear-type,114,96,96,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set2,status,False,,,114,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set2,onset,False,,,114,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set2,grade,False,,,114,0,,,,,,no_ordered_grade,
+matwi,matwi/set2,fault,False,,,114,0,,,,,,other_taxonomy,
+matwi,matwi/set2,crossed,False,,,114,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set3,wear.matwi,True,raw_wear,,105,103,103,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set3,damage.matwi,True,event_type,wear-type,105,103,103,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set3,status,False,,,105,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set3,onset,False,,,105,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set3,grade,False,,,105,0,,,,,,no_ordered_grade,
+matwi,matwi/set3,fault,False,,,105,0,,,,,,other_taxonomy,
+matwi,matwi/set3,crossed,False,,,105,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set4,wear.matwi,True,raw_wear,,105,98,98,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set4,damage.matwi,True,event_type,wear-type,105,98,98,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set4,status,False,,,105,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set4,onset,False,,,105,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set4,grade,False,,,105,0,,,,,,no_ordered_grade,
+matwi,matwi/set4,fault,False,,,105,0,,,,,,other_taxonomy,
+matwi,matwi/set4,crossed,False,,,105,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set5,wear.matwi,True,raw_wear,,68,61,61,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set5,damage.matwi,True,event_type,wear-type,68,61,61,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set5,status,False,,,68,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set5,onset,False,,,68,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set5,grade,False,,,68,0,,,,,,no_ordered_grade,
+matwi,matwi/set5,fault,False,,,68,0,,,,,,other_taxonomy,
+matwi,matwi/set5,crossed,False,,,68,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set6,wear.matwi,True,raw_wear,,213,147,147,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set6,damage.matwi,True,event_type,wear-type,213,147,147,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set6,status,False,,,213,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set6,onset,False,,,213,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set6,grade,False,,,213,0,,,,,,no_ordered_grade,
+matwi,matwi/set6,fault,False,,,213,0,,,,,,other_taxonomy,
+matwi,matwi/set6,crossed,False,,,213,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set7,wear.matwi,True,raw_wear,,102,100,100,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set7,damage.matwi,True,event_type,wear-type,102,100,100,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set7,status,False,,,102,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set7,onset,False,,,102,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set7,grade,False,,,102,0,,,,,,no_ordered_grade,
+matwi,matwi/set7,fault,False,,,102,0,,,,,,other_taxonomy,
+matwi,matwi/set7,crossed,False,,,102,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set8,wear.matwi,True,raw_wear,,101,99,99,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set8,damage.matwi,True,event_type,wear-type,101,99,99,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set8,status,False,,,101,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set8,onset,False,,,101,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set8,grade,False,,,101,0,,,,,,no_ordered_grade,
+matwi,matwi/set8,fault,False,,,101,0,,,,,,other_taxonomy,
+matwi,matwi/set8,crossed,False,,,101,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set9,wear.matwi,True,raw_wear,,102,100,100,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set9,damage.matwi,True,event_type,wear-type,102,100,100,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set9,status,False,,,102,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set9,onset,False,,,102,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set9,grade,False,,,102,0,,,,,,no_ordered_grade,
+matwi,matwi/set9,fault,False,,,102,0,,,,,,other_taxonomy,
+matwi,matwi/set9,crossed,False,,,102,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set10,wear.matwi,True,raw_wear,,102,100,100,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set10,damage.matwi,True,event_type,wear-type,102,100,100,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set10,status,False,,,102,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set10,onset,False,,,102,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set10,grade,False,,,102,0,,,,,,no_ordered_grade,
+matwi,matwi/set10,fault,False,,,102,0,,,,,,other_taxonomy,
+matwi,matwi/set10,crossed,False,,,102,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set11,wear.matwi,True,raw_wear,,102,100,100,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set11,damage.matwi,True,event_type,wear-type,102,100,100,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set11,status,False,,,102,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set11,onset,False,,,102,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set11,grade,False,,,102,0,,,,,,no_ordered_grade,
+matwi,matwi/set11,fault,False,,,102,0,,,,,,other_taxonomy,
+matwi,matwi/set11,crossed,False,,,102,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set12,wear.matwi,True,raw_wear,,53,50,50,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set12,damage.matwi,True,event_type,wear-type,53,50,50,0,0,0,1,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set12,status,False,,,53,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set12,onset,False,,,53,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set12,grade,False,,,53,0,,,,,,no_ordered_grade,
+matwi,matwi/set12,fault,False,,,53,0,,,,,,other_taxonomy,
+matwi,matwi/set12,crossed,False,,,53,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set13,wear.matwi,True,raw_wear,,51,50,50,0,0,0,,"expert flank wear of the photo after the query, rounded","(1150, 670, 1750, 1070)"
+matwi,matwi/set13,damage.matwi,True,event_type,wear-type,51,50,50,0,0,0,2,expert description of the photo after the query,"(1150, 670, 1750, 1070)"
+matwi,matwi/set13,status,False,,,51,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set13,onset,False,,,51,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set13,grade,False,,,51,0,,,,,,no_ordered_grade,
+matwi,matwi/set13,fault,False,,,51,0,,,,,,other_taxonomy,
+matwi,matwi/set13,crossed,False,,,51,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set14,wear.matwi,True,raw_wear,,158,148,148,0,0,0,,"expert flank wear of the photo after the query, rounded","(1790, 2030, 2390, 2430)"
+matwi,matwi/set14,damage.matwi,True,event_type,wear-type,158,148,148,0,0,0,2,expert description of the photo after the query,"(1790, 2030, 2390, 2430)"
+matwi,matwi/set14,status,False,,,158,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set14,onset,False,,,158,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set14,grade,False,,,158,0,,,,,,no_ordered_grade,
+matwi,matwi/set14,fault,False,,,158,0,,,,,,other_taxonomy,
+matwi,matwi/set14,crossed,False,,,158,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set15,wear.matwi,True,raw_wear,,51,50,50,0,0,0,,"expert flank wear of the photo after the query, rounded","(1790, 2030, 2390, 2430)"
+matwi,matwi/set15,damage.matwi,True,event_type,wear-type,51,50,50,0,0,0,2,expert description of the photo after the query,"(1790, 2030, 2390, 2430)"
+matwi,matwi/set15,status,False,,,51,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set15,onset,False,,,51,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set15,grade,False,,,51,0,,,,,,no_ordered_grade,
+matwi,matwi/set15,fault,False,,,51,0,,,,,,other_taxonomy,
+matwi,matwi/set15,crossed,False,,,51,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set16,wear.matwi,True,raw_wear,,101,99,99,0,0,0,,"expert flank wear of the photo after the query, rounded","(1790, 2045, 2390, 2445)"
+matwi,matwi/set16,damage.matwi,True,event_type,wear-type,101,99,99,0,0,0,2,expert description of the photo after the query,"(1790, 2045, 2390, 2445)"
+matwi,matwi/set16,status,False,,,101,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set16,onset,False,,,101,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set16,grade,False,,,101,0,,,,,,no_ordered_grade,
+matwi,matwi/set16,fault,False,,,101,0,,,,,,other_taxonomy,
+matwi,matwi/set16,crossed,False,,,101,0,,,,,,no_label_on_this_data_set,
+matwi,matwi/set17,wear.matwi,True,raw_wear,,75,75,75,0,0,0,,"expert flank wear of the photo after the query, rounded","(1790, 2045, 2390, 2445)"
+matwi,matwi/set17,damage.matwi,True,event_type,wear-type,75,75,75,0,0,0,2,expert description of the photo after the query,"(1790, 2045, 2390, 2445)"
+matwi,matwi/set17,status,False,,,75,0,,,,,,no_verified_healthy_state,
+matwi,matwi/set17,onset,False,,,75,0,,,,,,no_independent_onset_annotation,
+matwi,matwi/set17,grade,False,,,75,0,,,,,,no_ordered_grade,
+matwi,matwi/set17,fault,False,,,75,0,,,,,,other_taxonomy,
+matwi,matwi/set17,crossed,False,,,75,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case1,wear.nasa,False,raw_wear,,17,13,13,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case1,life.nasa,False,latent_crossing,first-reading-300,17,11,0,11,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case1,status,False,,,17,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case1,onset,False,,,17,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case1,grade,False,,,17,0,,,,,,no_ordered_grade,
+nasa,nasa/case1,damage,False,,,17,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case1,fault,False,,,17,0,,,,,,other_taxonomy,
+nasa,nasa/case1,crossed,False,,,17,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case2,wear.nasa,False,raw_wear,,14,13,13,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case2,life.nasa,False,latent_crossing,first-reading-300,14,10,0,10,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case2,status,False,,,14,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case2,onset,False,,,14,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case2,grade,False,,,14,0,,,,,,no_ordered_grade,
+nasa,nasa/case2,damage,False,,,14,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case2,fault,False,,,14,0,,,,,,other_taxonomy,
+nasa,nasa/case2,crossed,False,,,14,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case3,wear.nasa,False,raw_wear,,13,13,13,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case3,life.nasa,False,latent_crossing,first-reading-300,13,10,0,10,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case3,status,False,,,13,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case3,onset,False,,,13,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case3,grade,False,,,13,0,,,,,,no_ordered_grade,
+nasa,nasa/case3,damage,False,,,13,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case3,fault,False,,,13,0,,,,,,other_taxonomy,
+nasa,nasa/case3,crossed,False,,,13,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case4,wear.nasa,False,raw_wear,,7,7,7,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case4,life.nasa,False,latent_crossing,first-reading-300,7,4,0,4,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case4,status,False,,,7,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case4,onset,False,,,7,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case4,grade,False,,,7,0,,,,,,no_ordered_grade,
+nasa,nasa/case4,damage,False,,,7,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case4,fault,False,,,7,0,,,,,,other_taxonomy,
+nasa,nasa/case4,crossed,False,,,7,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case5,wear.nasa,False,raw_wear,,5,5,5,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case5,life.nasa,False,latent_crossing,first-reading-300,5,3,0,3,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case5,status,False,,,5,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case5,onset,False,,,5,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case5,grade,False,,,5,0,,,,,,no_ordered_grade,
+nasa,nasa/case5,damage,False,,,5,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case5,fault,False,,,5,0,,,,,,other_taxonomy,
+nasa,nasa/case5,crossed,False,,,5,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case7,wear.nasa,False,raw_wear,,8,7,7,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case7,life.nasa,False,latent_crossing,first-reading-300,8,6,0,6,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case7,status,False,,,8,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case7,onset,False,,,8,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case7,grade,False,,,8,0,,,,,,no_ordered_grade,
+nasa,nasa/case7,damage,False,,,8,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case7,fault,False,,,8,0,,,,,,other_taxonomy,
+nasa,nasa/case7,crossed,False,,,8,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case8,wear.nasa,False,raw_wear,,5,4,4,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case8,life.nasa,False,latent_crossing,first-reading-300,5,2,0,2,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case8,status,False,,,5,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case8,onset,False,,,5,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case8,grade,False,,,5,0,,,,,,no_ordered_grade,
+nasa,nasa/case8,damage,False,,,5,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case8,fault,False,,,5,0,,,,,,other_taxonomy,
+nasa,nasa/case8,crossed,False,,,5,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case9,wear.nasa,False,raw_wear,,9,9,9,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case9,life.nasa,False,latent_crossing,first-reading-300,9,6,0,6,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case9,status,False,,,9,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case9,onset,False,,,9,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case9,grade,False,,,9,0,,,,,,no_ordered_grade,
+nasa,nasa/case9,damage,False,,,9,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case9,fault,False,,,9,0,,,,,,other_taxonomy,
+nasa,nasa/case9,crossed,False,,,9,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case10,wear.nasa,False,raw_wear,,9,9,9,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case10,life.nasa,False,latent_crossing,first-reading-300,9,5,0,5,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case10,status,False,,,9,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case10,onset,False,,,9,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case10,grade,False,,,9,0,,,,,,no_ordered_grade,
+nasa,nasa/case10,damage,False,,,9,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case10,fault,False,,,9,0,,,,,,other_taxonomy,
+nasa,nasa/case10,crossed,False,,,9,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case11,wear.nasa,False,raw_wear,,23,20,20,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case11,life.nasa,False,latent_crossing,first-reading-300,23,15,0,15,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case11,status,False,,,23,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case11,onset,False,,,23,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case11,grade,False,,,23,0,,,,,,no_ordered_grade,
+nasa,nasa/case11,damage,False,,,23,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case11,fault,False,,,23,0,,,,,,other_taxonomy,
+nasa,nasa/case11,crossed,False,,,23,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case12,wear.nasa,False,raw_wear,,15,12,12,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case12,life.nasa,False,latent_crossing,first-reading-300,15,9,0,9,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case12,status,False,,,15,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case12,onset,False,,,15,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case12,grade,False,,,15,0,,,,,,no_ordered_grade,
+nasa,nasa/case12,damage,False,,,15,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case12,fault,False,,,15,0,,,,,,other_taxonomy,
+nasa,nasa/case12,crossed,False,,,15,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case13,wear.nasa,False,raw_wear,,15,13,13,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case13,life.nasa,False,latent_crossing,first-reading-300,15,6,0,6,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case13,status,False,,,15,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case13,onset,False,,,15,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case13,grade,False,,,15,0,,,,,,no_ordered_grade,
+nasa,nasa/case13,damage,False,,,15,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case13,fault,False,,,15,0,,,,,,other_taxonomy,
+nasa,nasa/case13,crossed,False,,,15,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case14,wear.nasa,False,raw_wear,,9,7,7,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case14,life.nasa,False,latent_crossing,first-reading-300,9,6,0,6,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case14,status,False,,,9,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case14,onset,False,,,9,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case14,grade,False,,,9,0,,,,,,no_ordered_grade,
+nasa,nasa/case14,damage,False,,,9,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case14,fault,False,,,9,0,,,,,,other_taxonomy,
+nasa,nasa/case14,crossed,False,,,9,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case15,wear.nasa,False,raw_wear,,7,6,6,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case15,life.nasa,False,latent_crossing,first-reading-300,7,4,0,4,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case15,status,False,,,7,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case15,onset,False,,,7,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case15,grade,False,,,7,0,,,,,,no_ordered_grade,
+nasa,nasa/case15,damage,False,,,7,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case15,fault,False,,,7,0,,,,,,other_taxonomy,
+nasa,nasa/case15,crossed,False,,,7,0,,,,,,no_label_on_this_data_set,
+nasa,nasa/case16,wear.nasa,False,raw_wear,,6,3,3,0,0,0,,"published flank wear VB, missing for some runs",nasa
+nasa,nasa/case16,life.nasa,False,latent_crossing,first-reading-300,6,5,0,5,0,0,,interval between the last reading below and the first at or above 300 um,nasa
+nasa,nasa/case16,status,False,,,6,0,,,,,,no_verified_healthy_state,
+nasa,nasa/case16,onset,False,,,6,0,,,,,,no_independent_onset_annotation,
+nasa,nasa/case16,grade,False,,,6,0,,,,,,no_ordered_grade,
+nasa,nasa/case16,damage,False,,,6,0,,,,,,no_mechanism_annotation,
+nasa,nasa/case16,fault,False,,,6,0,,,,,,other_taxonomy,
+nasa,nasa/case16,crossed,False,,,6,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing1_1,fault.bearing,True,event_type,bearing-fault,30,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),1
+xjtu,xjtu/Bearing1_1,life.xjtu,False,retrospective_rul,end-of-test,30,30,30,0,0,0,,observed end of the run to failure,1
+xjtu,xjtu/Bearing1_1,status,False,,,30,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing1_1,onset,False,,,30,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing1_1,wear,False,,,30,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing1_1,grade,False,,,30,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing1_1,damage,False,,,30,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing1_1,crossed,False,,,30,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing1_2,fault.bearing,True,event_type,bearing-fault,32,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),1
+xjtu,xjtu/Bearing1_2,life.xjtu,False,retrospective_rul,end-of-test,32,32,32,0,0,0,,observed end of the run to failure,1
+xjtu,xjtu/Bearing1_2,status,False,,,32,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing1_2,onset,False,,,32,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing1_2,wear,False,,,32,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing1_2,grade,False,,,32,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing1_2,damage,False,,,32,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing1_2,crossed,False,,,32,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing1_3,fault.bearing,True,event_type,bearing-fault,32,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),1
+xjtu,xjtu/Bearing1_3,life.xjtu,False,retrospective_rul,end-of-test,32,32,32,0,0,0,,observed end of the run to failure,1
+xjtu,xjtu/Bearing1_3,status,False,,,32,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing1_3,onset,False,,,32,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing1_3,wear,False,,,32,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing1_3,grade,False,,,32,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing1_3,damage,False,,,32,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing1_3,crossed,False,,,32,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing1_4,fault.bearing,True,event_type,bearing-fault,30,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),1
+xjtu,xjtu/Bearing1_4,life.xjtu,False,retrospective_rul,end-of-test,30,30,30,0,0,0,,observed end of the run to failure,1
+xjtu,xjtu/Bearing1_4,status,False,,,30,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing1_4,onset,False,,,30,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing1_4,wear,False,,,30,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing1_4,grade,False,,,30,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing1_4,damage,False,,,30,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing1_4,crossed,False,,,30,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing1_5,fault.bearing,True,event_type,bearing-fault,13,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),1
+xjtu,xjtu/Bearing1_5,life.xjtu,False,retrospective_rul,end-of-test,13,12,12,0,0,0,,observed end of the run to failure,1
+xjtu,xjtu/Bearing1_5,status,False,,,13,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing1_5,onset,False,,,13,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing1_5,wear,False,,,13,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing1_5,grade,False,,,13,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing1_5,damage,False,,,13,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing1_5,crossed,False,,,13,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing2_1,fault.bearing,True,event_type,bearing-fault,54,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),2
+xjtu,xjtu/Bearing2_1,life.xjtu,False,retrospective_rul,end-of-test,54,54,54,0,0,0,,observed end of the run to failure,2
+xjtu,xjtu/Bearing2_1,status,False,,,54,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing2_1,onset,False,,,54,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing2_1,wear,False,,,54,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing2_1,grade,False,,,54,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing2_1,damage,False,,,54,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing2_1,crossed,False,,,54,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing2_2,fault.bearing,True,event_type,bearing-fault,32,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),2
+xjtu,xjtu/Bearing2_2,life.xjtu,False,retrospective_rul,end-of-test,32,32,32,0,0,0,,observed end of the run to failure,2
+xjtu,xjtu/Bearing2_2,status,False,,,32,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing2_2,onset,False,,,32,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing2_2,wear,False,,,32,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing2_2,grade,False,,,32,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing2_2,damage,False,,,32,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing2_2,crossed,False,,,32,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing2_3,fault.bearing,True,event_type,bearing-fault,57,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),2
+xjtu,xjtu/Bearing2_3,life.xjtu,False,retrospective_rul,end-of-test,57,57,57,0,0,0,,observed end of the run to failure,2
+xjtu,xjtu/Bearing2_3,status,False,,,57,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing2_3,onset,False,,,57,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing2_3,wear,False,,,57,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing2_3,grade,False,,,57,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing2_3,damage,False,,,57,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing2_3,crossed,False,,,57,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing2_4,fault.bearing,True,event_type,bearing-fault,10,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),2
+xjtu,xjtu/Bearing2_4,life.xjtu,False,retrospective_rul,end-of-test,10,10,10,0,0,0,,observed end of the run to failure,2
+xjtu,xjtu/Bearing2_4,status,False,,,10,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing2_4,onset,False,,,10,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing2_4,wear,False,,,10,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing2_4,grade,False,,,10,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing2_4,damage,False,,,10,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing2_4,crossed,False,,,10,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing2_5,fault.bearing,True,event_type,bearing-fault,44,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),2
+xjtu,xjtu/Bearing2_5,life.xjtu,False,retrospective_rul,end-of-test,44,44,44,0,0,0,,observed end of the run to failure,2
+xjtu,xjtu/Bearing2_5,status,False,,,44,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing2_5,onset,False,,,44,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing2_5,wear,False,,,44,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing2_5,grade,False,,,44,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing2_5,damage,False,,,44,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing2_5,crossed,False,,,44,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing3_1,fault.bearing,True,event_type,bearing-fault,191,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),3
+xjtu,xjtu/Bearing3_1,life.xjtu,False,retrospective_rul,end-of-test,191,191,191,0,0,0,,observed end of the run to failure,3
+xjtu,xjtu/Bearing3_1,status,False,,,191,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing3_1,onset,False,,,191,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing3_1,wear,False,,,191,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing3_1,grade,False,,,191,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing3_1,damage,False,,,191,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing3_1,crossed,False,,,191,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing3_2,fault.bearing,True,event_type,bearing-fault,188,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),3
+xjtu,xjtu/Bearing3_2,life.xjtu,False,retrospective_rul,end-of-test,188,188,188,0,0,0,,observed end of the run to failure,3
+xjtu,xjtu/Bearing3_2,status,False,,,188,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing3_2,onset,False,,,188,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing3_2,wear,False,,,188,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing3_2,grade,False,,,188,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing3_2,damage,False,,,188,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing3_2,crossed,False,,,188,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing3_3,fault.bearing,True,event_type,bearing-fault,46,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),3
+xjtu,xjtu/Bearing3_3,life.xjtu,False,retrospective_rul,end-of-test,46,46,46,0,0,0,,observed end of the run to failure,3
+xjtu,xjtu/Bearing3_3,status,False,,,46,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing3_3,onset,False,,,46,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing3_3,wear,False,,,46,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing3_3,grade,False,,,46,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing3_3,damage,False,,,46,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing3_3,crossed,False,,,46,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing3_4,fault.bearing,True,event_type,bearing-fault,123,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),3
+xjtu,xjtu/Bearing3_4,life.xjtu,False,retrospective_rul,end-of-test,123,122,122,0,0,0,,observed end of the run to failure,3
+xjtu,xjtu/Bearing3_4,status,False,,,123,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing3_4,onset,False,,,123,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing3_4,wear,False,,,123,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing3_4,grade,False,,,123,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing3_4,damage,False,,,123,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing3_4,crossed,False,,,123,0,,,,,,no_label_on_this_data_set,
+xjtu,xjtu/Bearing3_5,fault.bearing,True,event_type,bearing-fault,28,2,2,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),3
+xjtu,xjtu/Bearing3_5,life.xjtu,False,retrospective_rul,end-of-test,28,28,28,0,0,0,,observed end of the run to failure,3
+xjtu,xjtu/Bearing3_5,status,False,,,28,0,,,,,,early_recordings_not_verified_healthy,
+xjtu,xjtu/Bearing3_5,onset,False,,,28,0,,,,,,no_independent_onset_annotation,
+xjtu,xjtu/Bearing3_5,wear,False,,,28,0,,,,,,no_wear_reading,
+xjtu,xjtu/Bearing3_5,grade,False,,,28,0,,,,,,no_ordered_grade,
+xjtu,xjtu/Bearing3_5,damage,False,,,28,0,,,,,,other_taxonomy,
+xjtu,xjtu/Bearing3_5,crossed,False,,,28,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/normal,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/normal,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/normal,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/normal,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/normal,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/normal,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/normal,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/ball_0.007in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/ball_0.007in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/ball_0.007in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/ball_0.007in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/ball_0.007in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/ball_0.007in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/ball_0.007in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/ball_0.014in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/ball_0.014in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/ball_0.014in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/ball_0.014in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/ball_0.014in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/ball_0.014in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/ball_0.014in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/ball_0.021in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/ball_0.021in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/ball_0.021in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/ball_0.021in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/ball_0.021in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/ball_0.021in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/ball_0.021in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/inner_race_0.007in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/inner_race_0.007in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/inner_race_0.007in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/inner_race_0.007in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/inner_race_0.007in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/inner_race_0.007in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/inner_race_0.007in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/inner_race_0.014in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/inner_race_0.014in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/inner_race_0.014in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/inner_race_0.014in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/inner_race_0.014in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/inner_race_0.014in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/inner_race_0.014in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/inner_race_0.021in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/inner_race_0.021in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/inner_race_0.021in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/inner_race_0.021in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/inner_race_0.021in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/inner_race_0.021in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/inner_race_0.021in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/outer_race_0.007in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/outer_race_0.007in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/outer_race_0.007in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/outer_race_0.007in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/outer_race_0.007in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/outer_race_0.007in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/outer_race_0.007in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/outer_race_0.014in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/outer_race_0.014in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/outer_race_0.014in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/outer_race_0.014in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/outer_race_0.014in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/outer_race_0.014in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/outer_race_0.014in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
+cwru,cwru/outer_race_0.021in,fault.bearing,True,event_type,bearing-fault,4,4,4,0,0,0,1,seeded fault (CWRU) or inspection after run to failure (XJTU-SY),cwru
+cwru,cwru/outer_race_0.021in,status,False,,,4,0,,,,,,one_healthy_bearing,
+cwru,cwru/outer_race_0.021in,onset,False,,,4,0,,,,,,seeded_faults_have_no_onset,
+cwru,cwru/outer_race_0.021in,wear,False,,,4,0,,,,,,no_wear_reading,
+cwru,cwru/outer_race_0.021in,grade,False,,,4,0,,,,,,fault_width_is_a_test_condition,
+cwru,cwru/outer_race_0.021in,damage,False,,,4,0,,,,,,other_taxonomy,
+cwru,cwru/outer_race_0.021in,crossed,False,,,4,0,,,,,,no_label_on_this_data_set,
