@@ -75,7 +75,7 @@ def test_history_and_long_steps_are_studied_on_a_finished_row(finished, monkeypa
     monkeypatch.setenv("P14_STATE", str(state))
     read = run.read_config
     monkeypatch.setattr(run, "read_config", lambda p: dict(read(p), resolution=dict(steps=4, rows=4, paths=8)))
-    monkeypatch.setattr(resolution.study, "__defaults__", (2, 400, dict(trained=(0.2,), left_out=(0.4,)), (0.3,), (1, 4), None))
+    monkeypatch.setattr(resolution.study.__wrapped__, "__defaults__", (2, 400, dict(trained=(0.2,), left_out=(0.4,)), (0.3,), (1, 4), None))
     base = ["--config", str(run.ROOT / "configs/research/a/fixture.yaml"), "--manifest", str(state / "jobs/primary.jsonl"), "--row", "0", "--device", "cpu", "--threads", "2"]
     assert run.main([*base, "--stage", "resolution"]) == 0
     r = json.loads(next((state / "studies").glob("resolution-*.json")).read_text())
