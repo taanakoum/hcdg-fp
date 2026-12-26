@@ -1,0 +1,23 @@
+# Decisions of track B (append-only)
+
+Numbers B-001... are local to this track. Entries for the central ledger are in `integration/`.
+
+- **B-001 (26 Dec 2026).** Order of authority: task file, then amendment 1 for the candidate, then the repository's rules. V3 is the control, the evidence field the candidate.
+- **B-002.** `CLAUDE.md` says heads never see total exposure. The task file requires exposure since the start in the time features and allows it "in process, positional or clock modules only, with
+  clock-only controls". Exposure therefore enters only through the clock module; a clock-only and a no-exposure variant are mandatory arms. Asset name, pass number and final length are never inputs.
+- **B-003.** One event = one physical recording. A *release group* = everything delivered between two consecutive queries: no forecast can be made in between, so its order cannot matter. All
+  slots of a group see each other and earlier groups.
+- **B-004.** Fresh reveal at pass end k: the recordings of pass k and the photos of pass k-1, which arrive after query k-1. Source groups for the eight masks: Nonastreda {force}, {tool photo}, {chip and
+  work photo}; MATWI {force and vibration}, {sound}, {tool photo}; NASA {current}, {vibration}, {sound}.
+- **B-005.** The age in the event metadata is the age at release, not at the query, so that an encoded prefix never changes. Time since release reaches the decoder through the query clock and the gain
+  network through its offsets.
+- **B-006.** `q` in the gain input is the query after the first decoder layer. It has seen the common prefix only, never the reveal.
+- **B-007.** `h(S)` is the mean of the slots of the last surviving release group, or the start state. The order inside a group is arbitrary, so one event cannot be singled out as "final".
+- **B-008.** Generated clauses are views of recordings. They become evidence only when the feed of their recording is lost (`choose` of the foundation). `derived_views: all` adds them as later groups for the
+  text ablation.
+- **B-009.** MATWI publishes no cutting seconds. Its exposure stays in sensor megasamples behind its own clock transform, and lifetime on MATWI is an unsupported cell.
+- **B-010.** New real labels found in the raw files: MATWI `type` (flank wear, adhesion, both) is an expert description of the damage pattern, coded as two labels that can coexist. Nonastreda `image_label` (sharp, used,
+  dulled) overlaps widely in wear (sharp up to 70 um, used 43 to 137, dulled 65 to 347), so it is not a bin of the wear reading; its rubric is undocumented, so the grade task is exploratory.
+- **B-011.** Bearing data: CWRU gives seeded faults per bearing, XJTU-SY failure modes found after run-to-failure on 15 bearings. A bearing is the unit of every split. The final failure mode of an
+  XJTU-SY bearing labels its last recordings only; early recordings are unlabelled, never "healthy". CWRU and KAIST have one normal unit each, so detection status has no asset-level support there.
+- **B-012.** Clips: a recording enters Mantis and the multiscale patches as the same 16 windows of 512 samples at 1 kHz (step 13), so both see identical inputs. NASA's 250 Hz levels are not upsampled.
