@@ -1,7 +1,7 @@
 # SYNTHETIC recovery study, world `null`. Purpose and predictions: synthetic-task.yaml
 name: b-synthetic-null
 seeds: [17]
-data: {datasets: [synthetic], world: null, assets: 12, passes: 9}
+data: {datasets: [synthetic], world: "null", assets: 12, passes: 9}
 encoders: {signal: multiscale, image: patches, text: words, cache: null}
 model: {dim: 32, heads: 4, layers: 2, expansion: 64, dropout: 0.1}
 split: {role: development, held: 4, validation: 2}

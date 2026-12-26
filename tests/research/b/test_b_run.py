@@ -124,6 +124,14 @@ def test_the_registered_configurations_are_valid(name, state):
     assert c.variants("signal") == (["clean", "hide1"] if name == "pilot" else ["clean", "hide1", "hide2", "hide3", "hide4", "noise10", "noise20"]) and "blur1" not in c.variants("signal")
 
 
+@pytest.mark.parametrize("world", ["task", "redundant", "xor", "null"])
+def test_the_recovery_study_differs_in_its_world_only(world, state):
+    from wp13_evidence import config, synthetic
+    c, first = (config.load(CONFIG.with_name(f"synthetic-{w}.yaml")) for w in (world, "task"))
+    assert c.data["world"] == world and world in synthetic.WORLDS and c.name == f"b-synthetic-{world}"
+    assert {k: v for k, v in c.values.items() if k not in ("name", "data")} == {k: v for k, v in first.values.items() if k not in ("name", "data")}
+
+
 def test_the_package_imports_without_the_foundation_and_without_the_other_track():
     """Importing needs neither; using the foundation when it is missing stops with a typed error"""
     code = ("import sys\n"

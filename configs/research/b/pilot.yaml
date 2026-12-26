@@ -6,7 +6,7 @@ seeds: [17]
 data: {datasets: [nonastreda]}
 encoders: {text: words}
 mix: {natural: 0.5, deletion: 0.22, block: 0.17, delay: 0.11}
-split: {role: development, held: 2, validation: 1}
+split: {role: development, folds: 5, only: [0], validation: 1}
 pretrain: {epochs: 4, steps: 4, patterns: 1}
 plain: {epochs: 8, steps: 6}
 teacher: {held: 2, groups: 3, replays: [0]}
