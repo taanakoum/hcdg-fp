@@ -6,6 +6,7 @@ A probability of zero gives an infinite loss, which the callers report as a nume
 import math
 from dataclasses import dataclass
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from scipy.stats import t as student
@@ -89,6 +90,49 @@ def student_between(m, s, low, high):
     """P(low < y <= high), from the side of the center on which the interval lies, so that far tails keep their digits"""
     a, b = ((float(v) - float(m)) / float(s) for v in (low, high))
     return float(student.sf(a, NU) - student.sf(b, NU)) if a > 0 else float(student.cdf(b, NU) - student.cdf(a, NU))
+
+
+# a mixture of K Student laws: 3 K numbers (log weight, location, raw scale) per law. Two numbers are one law, as in V3
+
+def student_parts(p):
+    """(log weights, locations, scales) [..., K] of parameters [..., 2] or [..., 3 K]"""
+    if p.shape[-1] == 2:
+        return torch.zeros_like(p[..., :1], dtype=torch.float64), p[..., :1].double(), student_scale(p[..., 1:])
+    w, m, s = p.double().unflatten(-1, (-1, 3)).unbind(-1)
+    return torch.log_softmax(w, -1), m, student_scale(s)
+
+
+def student_mixture_nll(p, y, sd=1.0):
+    w, m, s = student_parts(p)
+    return -torch.logsumexp(w - student_nll(m, s, y[..., None], sd), -1)
+
+
+def student_mixture_cdf(p, x):
+    """P(y <= x) of one law [3 K] at a number, and P(y > x), each from its own tail"""
+    w, m, s = (v.detach().cpu().numpy() for v in student_parts(p))
+    z, w = (float(x) - m) / s, np.exp(w)
+    return float((w * student.cdf(z, NU)).sum()), float((w * student.sf(z, NU)).sum())
+
+
+def student_mixture_quantile(p, level):
+    """Quantile of the mixture by bisection, never an average of the quantiles of its parts. p [3 K]"""
+    _, m, s = student_parts(p)
+    q = m + s * float(student.ppf(level, NU))
+    lo, hi = float(q.min()), float(q.max())
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if student_mixture_cdf(p, mid)[0] < level else (lo, mid)
+    return (lo + hi) / 2
+
+
+def student_mixture_kl(plus, minus, n=256):
+    """KL(plus || minus) by n midpoints in probability of every part of `plus`, weighted like the parts: the same points for both laws"""
+    w, m, s = student_parts(plus)
+    nodes = _NODES if n == len(_NODES) else torch.as_tensor(student.ppf((np.arange(n) + 0.5) / n, NU))
+    y = m[..., None] + s[..., None] * nodes.to(m.device)  # [..., K, n]
+    flat = y.flatten(-2)
+    d = student_mixture_nll(minus[..., None, :], flat) - student_mixture_nll(plus[..., None, :], flat)
+    return (torch.exp(w) * d.unflatten(-1, y.shape[-2:]).mean(-1)).sum(-1)
 
 
 # onset over monitored intervals

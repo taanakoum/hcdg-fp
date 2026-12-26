@@ -21,7 +21,7 @@ from .targets import CODE, NONE, Target, TaskFit
 from .views import EDGES, FACES, MASKS
 
 BETA_PROTOCOL = "track-b/1"
-PREDICTED = ("gain", "logvar", "inform", "transfer")
+PREDICTED = ("gain", "logvar", "inform", "transfer", "positive", "adverse", "q10", "q50", "q90")  # the last five from the gain laws of V5
 BEFORE, AFTER = ([1 + v[i] for v in EDGES] for i in (1, 2))  # rows of the stored views
 FIELDS = ("mean", "sd", "bins", "landmarks_free", "tail_events", "reference")
 
@@ -66,7 +66,7 @@ class Frozen:
                     at = [g for g, a in enumerate(asks) if a.task == k]
                     arrays[f"ask/{k}"] = np.array([asks[g].horizon or 0.0 for g in at])
                     for name in (*PREDICTED, "interaction"):
-                        v = getattr(out.predicted, name)
+                        v = getattr(out.predicted, name, None)
                         if v is not None:
                             arrays[f"u/{k}/{name}"] = v[i, at].double().cpu().numpy()
                     if batch.dataset in self.constant:
@@ -113,6 +113,9 @@ def summary(task, fit, p):
             v = one(l.quantile(level))
             out[name] = v if math.isfinite(v) and (v <= end or fit.tail_events) else None
         return out | {f"risk_{h:g}": one(l.risk(h)) for h in task.horizons}
+    if task.head == "student" and p.shape[-1] != 2:
+        w, m, _ = scores.student_parts(p.reshape(-1))
+        return dict(mean=float((torch.exp(w) * m).sum()) * fit.sd + fit.mean) | {n: scores.student_mixture_quantile(p.reshape(-1), q) * fit.sd + fit.mean for n, q in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95))}
     if task.head == "student":
         m, s = p[..., 0].double(), scores.student_scale(p[..., 1])
         return dict(mean=one(m) * fit.sd + fit.mean) | {n: one(scores.student_quantile(m, s, q)) * fit.sd + fit.mean for n, q in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95))}
@@ -233,14 +236,21 @@ def agreement(task, fit, arrays, o):
     name = f"wear.{task.dataset}"
     if not task.limits or f"p/{name}" not in arrays:
         return {}
-    f, (m, raw) = _fit(arrays, name), arrays[f"p/{name}"][0].tolist()
-    s, x = scores.student_scale(torch.tensor(raw)), [-math.inf, *((v - f.mean) / f.sd for v in task.limits), math.inf]
+    f, wear = _fit(arrays, name), torch.from_numpy(arrays[f"p/{name}"][0])
+    x = [-math.inf, *((v - f.mean) / f.sd for v in task.limits), math.inf]
+    if len(wear) == 2:
+        m, s = float(wear[0]), scores.student_scale(wear[1])
+        between = lambda lo, hi: scores.student_between(m, s, lo, hi)
+    else:
+        def between(lo, hi):
+            (a, up), (b, down) = scores.student_mixture_cdf(wear, lo), scores.student_mixture_cdf(wear, hi)
+            return b - a if a < 0.5 else up - down
     if task.head == "ordinal":
-        p = scores.student_between(m, s, x[int(o.value)], x[int(o.value) + 1])
+        p = between(x[int(o.value)], x[int(o.value) + 1])
         return dict(loss_from_wear=-math.log(p) if p > 0 else None)
     if fit.landmarks_free:
         return {}
-    return dict(threshold_gap=abs(float(torch.sigmoid(torch.tensor(arrays[f"p/{task.name}"][0, 0]))) - scores.student_between(m, s, x[1], x[2])))
+    return dict(threshold_gap=abs(float(torch.sigmoid(torch.tensor(arrays[f"p/{task.name}"][0, 0]))) - between(x[1], x[2])))
 
 
 def protocol_of(task, gains=True):

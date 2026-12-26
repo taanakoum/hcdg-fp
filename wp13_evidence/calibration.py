@@ -31,6 +31,10 @@ def apply(task, p, c):
     if not len(c):
         return p
     p, c = p.double(), torch.as_tensor(c, dtype=torch.float64)
+    if task.head == "student" and p.shape[-1] != 2:  # one factor for the scales of all parts
+        w, m, s = p.unflatten(-1, (-1, 3)).unbind(-1)
+        s = scores.student_scale(s) * torch.exp(c[0])
+        return torch.stack([w, m, _inverse_softplus((s - scores.MIN_SCALE).clamp(min=1e-6))], -1).flatten(-2)
     if task.head == "student":
         s = scores.student_scale(p[..., 1]) * torch.exp(c[0])
         return torch.stack([p[..., 0], _inverse_softplus((s - scores.MIN_SCALE).clamp(min=1e-6))], -1)
@@ -133,6 +137,8 @@ def log_law(task, f, p):
     if task.head == "student":
         y = torch.linspace(-12, 12, 513, dtype=torch.float64)
         mid = (y[1:] + y[:-1]) / 2
+        if p.shape[-1] != 2:
+            return torch.log_softmax(-scores.student_mixture_nll(p[..., None, :], mid.expand(*p.shape[:-1], -1)), -1)
         return torch.log_softmax(-scores.student_nll(p[..., :1], scores.student_scale(p[..., 1:2]), mid), -1)
     raise ValueError(f"no single law for {task.head}")
 

@@ -189,6 +189,9 @@ class Batch:
     event_ids: list = field(default_factory=list)
     event_roots: list = field(default_factory=list)
     row_assets: list = field(default_factory=list)
+    # read by the evidence graph of V5 only
+    ev_source: torch.Tensor | None = None  # [V] 0..2, -1 outside the source groups
+    ev_start: torch.Tensor | None = None  # [V] exposure at which the acquisition began, in the unit of ev_time
 
     @property
     def device(self):
@@ -273,7 +276,7 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
                     context=fitted.settings(*raw_context({**c.context.get(sight.asset, {}), **payload.measured})), unit=UNITS.index(unit),
                     time=(fitted.clocks(lead.exposure, unit), 0.0 if None in (at, origin) else at - origin, 0.0 if None in lead.wall else at - lead.wall[0]),
                     known=(fitted.knows(unit), None not in (at, origin), None not in lead.wall), ids=tuple(e.event_id for e in views), source=lead.source, exposure=lead.exposure,
-                    released=lead.released, roots=lead.roots))
+                    released=lead.released, roots=lead.roots, start=fitted.clocks(max(lead.exposure - max(lead.duration, 0.0), 0.0), unit)))
                 ev_items.append(found)
             out.append(event_index[key])
         return out
@@ -299,7 +302,7 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
 
     if not events:  # nothing has arrived for any query: one unreadable event that no row points to, so that every lookup has a row
         events.append(dict(modality=0, meta=np.zeros(META), quality=np.zeros(16), context=np.zeros(2 * len(CONTEXT)), unit=0, time=(0.0,) * 3, known=(False,) * 3, ids=(), source=None,
-                           exposure=0.0, released=0.0, roots=()))
+                           exposure=0.0, released=0.0, roots=(), start=0.0))
         ev_items.append([])
 
     def padded(lists, fill, width=None):
@@ -352,7 +355,8 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
         torch.from_numpy(member), torch.from_numpy(f_offset), torch.tensor([[r.valid(s) for s in range(MASKS)] for r in reveals]),
         torch.tensor([[r.edge(e) for e in EDGES] for r in reveals]), torch.tensor([[r.face(f) for f in FACES] for r in reveals]),
         padded(recent, -1, RECENT), torch.from_numpy(r_offset), torch.from_numpy(root),
-        [s.dataset for s in sights], [s.asset for s in sights], [s.query_id for s in sights], [e["ids"] for e in events], [e["roots"] for e in events], [o[0] for _, o, _ in rows])
+        [s.dataset for s in sights], [s.asset for s in sights], [s.query_id for s in sights], [e["ids"] for e in events], [e["roots"] for e in events], [o[0] for _, o, _ in rows],
+        torch.tensor([-1 if e["source"] is None else e["source"] for e in events], dtype=torch.int64), torch.tensor([e["start"] for e in events], dtype=torch.float64))
     return batch
 
 

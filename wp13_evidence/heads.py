@@ -1,7 +1,7 @@
 """Output heads and their losses. One head per endpoint; a survival curve is one joint law from which every risk is read.
 
 Parameters of a task are one tensor [..., D], so that the forecasts of a teacher can be stored and scored without the network:
-status, onset: logit | student: location, raw scale | ordinal: score, raw cutpoints | categorical, multilabel: logits | survival: already crossed, tail, bins
+status, onset: logit | student: location, raw scale, or 3 K numbers of a mixture (V5) | ordinal: score, raw cutpoints | categorical, multilabel: logits | survival: already crossed, tail, bins
 """
 
 import math
@@ -112,7 +112,8 @@ def losses(task, fit, p, target, horizon=None):
     if task.head == "status":
         v = scores.binary_nll(q[..., 0], y)
     elif task.head == "student":
-        v = scores.student_nll(q[..., 0], scores.student_scale(q[..., 1]), (y - fit.mean) / fit.sd, fit.sd)
+        z = (y - fit.mean) / fit.sd
+        v = scores.student_nll(q[..., 0], scores.student_scale(q[..., 1]), z, fit.sd) if q.shape[-1] == 2 else scores.student_mixture_nll(q, z, fit.sd)
     elif task.head == "ordinal":
         v = -_ordinal(q).gather(-1, y.long()[..., None])[..., 0]
     elif task.head == "categorical":
@@ -139,6 +140,8 @@ def divergence(task, fit, plus, minus, horizon=None, span=None):
             two = lambda v: torch.stack([v, torch.log(-torch.expm1(v))], -1)
             return scores.discrete_kl(two(s(a)), two(s(b)))
         return scores.discrete_kl(a.log_masses(), b.log_masses())
+    if task.head == "student" and plus.shape[-1] != 2:
+        return scores.student_mixture_kl(plus, minus)
     if task.head == "student":
         return scores.student_kl(plus[..., 0], scores.student_scale(plus[..., 1]), minus[..., 0], scores.student_scale(minus[..., 1]))
     if task.head == "ordinal":
