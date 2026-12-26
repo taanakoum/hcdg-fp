@@ -155,3 +155,10 @@ forecast. No outcome was read and no score was computed.
     tools, and only 52% on the worst one (T1). Errors of different sensors on one tool correlate by 0.2 to 0.5, which the law treats as independent.
     Halving the weight of every reading raised the coverage to 91% and the log score by 0.05; no further knob was added for that. These numbers come from
     a diagnostic on training tools, not from a registered comparison.
+16. **How the work of the filter is spent: rule, registered before the figures are computed.** The convergence ladder of the pilot row (commit
+    `c3dfa885`, seven queries, no outcome read) gives risks within 0.007 for 256 against 2,048 particles per cell, but 0.013 for 30 against 60
+    cells, and medians that move by 17 to 160 s at the hardest query. The target of 5 s for the median is therefore **not met** and will be
+    reported as such. To choose between more cells and more particles, the same row is forecast with four random streams for seven settings
+    ([filter_noise.py](../../../scripts/research/a/filter_noise.py)). *Rule:* among the settings with at most twice the present 7,680 states, take
+    the one with the smallest spread between streams of the 300 and 600 s risks, averaged over the queries. The present setting (30 cells of
+    256) stays if the gain is below 20%. The same setting is used for every candidate and control.
