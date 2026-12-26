@@ -7,6 +7,7 @@
     late-N             all photos reach the forecaster N passes late and are placed where they were made (no sentences, so no early copy)
     late-N-arrival     the same deliveries, wrongly taken for readings of the pass at which they arrive
     copies-twice       every recording counted twice, as if a copy of it were new evidence: the mistake that the lineage prevents
+    history-only       every reading replaced by the one before it of the same source: nothing in it that the history does not hold (3.3)
     independent-product   every family of sources filtered alone and the posteriors multiplied as if they were independent (E6)
     copied-80, copied-120   passes whose clock was copied from another pass last 20% less or more (1.1)
     gaps-out           time that was filled in between passes does not count as cutting (1.1)
@@ -42,6 +43,7 @@ class Scenario:
     matched: bool = False
     dating: str = "origin"
     twice: bool = False
+    stale: bool = False
     clocks: tuple = ()  # (factor on copied durations, whether filled gaps are taken out)
     product: bool = False
     mask: tuple = ()  # (severity or None for the fitted one, whether the readings are used)
@@ -54,6 +56,8 @@ def scenario(name):
         return Scenario(name, **{name: True})
     if name == "copies-twice":
         return Scenario(name, twice=True)
+    if name == "history-only":
+        return Scenario(name, stale=True)
     if re.fullmatch(r"late-\d+-arrival", name):
         return Scenario(name, dating="arrival")
     if name == "independent-product":
@@ -89,7 +93,8 @@ def measured(scope, labels, queries):
 
 
 class Wrong(Forecaster):
-    """Two mistakes on purpose, as controls: evidence dated at its arrival, and the same recording counted twice."""
+    """Mistakes on purpose, as controls: evidence dated at its arrival, the same recording counted twice, and readings that only repeat what
+    the source said before."""
 
     def __init__(self, parts, store, how, **about):
         super().__init__(parts, store, **about)
@@ -111,6 +116,13 @@ class Wrong(Forecaster):
             events = replace(events, ids=tuple(events.ids[j] + ("#again" if a else "") for j, a in zip(i, again)), digests=tuple(events.digests[j] for j in i),
                              **{k: getattr(events, k)[i] for k in ("src", "begin", "at", "release", "place", "wall", "meta")})
             prox = Proxies(prox.z[i], prox.sd[i], prox.vector[i])
+        if self.how.stale and len(events.ids):
+            z = prox.z.copy()
+            for k in np.unique(events.src):
+                i = np.flatnonzero(events.src == k)
+                z[i[1:]] = prox.z[i[:-1]]  # the readings are in the order in which they were made
+                z[i[0]] = np.nan  # before the first one the source had said nothing
+            prox = replace(prox, z=z)
         return events, prox
 
 
@@ -208,7 +220,7 @@ def forecaster(parts, store, name, labels=None, queries=None, control=None, make
         if control is None:
             raise ContractError("the matched regime needs the fitted control")
         about["damage"] = Forecaster(control, store, **{k: v for k, v in about.items() if k in ("draws", "quality", "memo")})
-    if s.dating != "origin" or s.twice:
+    if s.dating != "origin" or s.twice or s.stale:
         return Wrong(parts, store, s, **about)
     if s.clocks:
         return Clocked(parts, store, s.clocks, **about)

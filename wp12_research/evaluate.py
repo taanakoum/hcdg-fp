@@ -8,6 +8,7 @@ import torch
 from p14_common.contracts import EvidenceLineage, Prediction, TaskSupport, digest
 
 from . import progression_targets as targets
+from .conditional_innovations import ESCALATED
 from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import student
 from .process import LIMIT, Noise, NumericsError
@@ -192,6 +193,7 @@ class Forecaster:
     @torch.no_grad()
     def forecast(self, prefix, scenario, rng):
         q, p = prefix.query, self.parts
+        grown = ESCALATED[0]
         x, lw, y, anchor, (out, tl, events, prox) = self.present(prefix)
         noise, C = Noise(p.seed, self.device, query=q.query_id, stage="forecast"), tl.C[:, -1]
         y, path, low, high = self.future(y, tl, noise)
@@ -209,6 +211,8 @@ class Forecaster:
         arrays = dict(survival=curve, survival_edges=EDGES, grid=GRID, change=np.round(change.cpu().numpy(), 2), noise=np.round(e.cpu().numpy(), 2),
                       survival_90=curves[0].cpu().numpy()[::5], survival_130=curves[2].cpu().numpy()[::5],
                       wear_quantiles=torch.quantile(y.W[0], torch.tensor(QUANTILES, dtype=y.W.dtype, device=y.W.device)).cpu().numpy())
+        if self.shown is None:  # with offsets of the places the error of a reading is not one law
+            arrays["reading_error"] = np.array([p.grade_sigma, p.grade_nu if np.isfinite(p.grade_nu) else 0.0, float(anchor is not None)])  # degrees of freedom 0: normal
         if p.bridge is not None:
             arrays["survival_registered"] = p.bridge(torch.as_tensor(curve)[None])[0].detach().numpy()
         w = torch.exp(lw)
@@ -219,7 +223,7 @@ class Forecaster:
         now["wear_sd"] = float(torch.sqrt((w * (x.W - now["wear"]) ** 2).sum()))
         point = {k: v for k, v in (life | now).items()}
         point["mean_identified"], point["mean"], point["onset"] = life["mean"] is not None, life["restricted_mean"], None
-        d = diagnostics(out) | dict(recomputed=out.recomputed, floored=0, disagreement=disagreement(events, prox))
+        d = diagnostics(out) | dict(recomputed=out.recomputed, floored=0, larger_jitter=ESCALATED[0] - grown, disagreement=disagreement(events, prox))
         lineage = EvidenceLineage(prefix.lineage.used, prefix.lineage.excluded, prefix.lineage.sources)
         support = supported(point)
         return Prediction(q.query_id, q.asset, q.order, q.exposure, q.unit, self.digest, self.config_digest, p.scope.digest, p.seed, scenario, point, support, lineage,

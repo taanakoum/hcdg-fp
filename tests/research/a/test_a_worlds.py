@@ -119,3 +119,6 @@ def test_a_check_runs_through_the_real_pipeline(name, tmp_path, monkeypatch):
     r = s.check(name)
     assert r["of"] == 8 and np.isfinite([r["control"], r["candidate"]]).all() and r["control"] != r["candidate"] and r["expected"] is True
     assert s.check(name) == r  # from the seals
+    for who in ("control", "candidate"):  # 4.2: the hidden state beside the forecast
+        v = r["recovery"][who]
+        assert 0 < v["wear_error"] < 60 and all(v[f"covered_{h}"] is None or 0 <= v[f"covered_{h}"] <= 1 for h in (200, 400, 800)) and (v["rate_correlation"] is None or -1 <= v["rate_correlation"] <= 1)

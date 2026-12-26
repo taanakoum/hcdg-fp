@@ -20,7 +20,7 @@ from p14_common.contracts import Acquisition, Asset, Interval, Link, Outcome, Qu
 from p14_common.manifests import stream
 from p14_common.synthetic import DATASET, FS, LIMIT, REGISTRY, Cohort, photo
 
-VERSION = 1  # raised when the code changes a cohort or a result
+VERSION = 2  # raised when the code changes a cohort or a result
 KAPPA, BASE, STEP = 0.1, 50.0, 0.005  # dispersion [1/ks], usual speed [um/ks], integration step [ks]
 EARLY = 1.0  # ks
 SLOW = 0.6  # ks, both relaxation times of the hidden past
@@ -335,12 +335,35 @@ class Setting:
                 out.setdefault(r["asset"], []).append(r["scores"][key])
         return {a: float(np.mean(v)) for a, v in out.items()}
 
+    def recovery(self, treatment):
+        """Whether the hidden state is found, beside whether the forecast is right (4.2): correlation of the estimated with the true log speed over
+        all forecasts, mean error of the present wear in um, and the share of later readings inside the 90% band of the forecast. A model can
+        forecast well with a wrong state, and the other way round; both are shown."""
+        from p14_common import artifacts as art
+        s = art.open_seal(self.where / "sealed" / "-".join(treatment))
+        read = {o.query_id: o.value for o in self.cohort.outcomes["raw_wear", ""]} if treatment[1] == "anchored" else {}  # there, changes count from the reading
+        rates, wear, inside = [], [], {h: [] for h in (200, 400, 800)}
+        for p in s.predictions:
+            t, a = self.cohort.truth[p["asset"]], s.arrays(p)
+            at = lambda name: float(np.interp(p["exposure"], t["exposure"], t[name]))
+            rates.append((np.log(max(p["point"]["rate"], 1e-6)), at("log_speed")))
+            wear.append(abs(p["point"]["wear"] - at("wear")))
+            now = read.get(p["query_id"], at("wear"))
+            for j, h in enumerate(inside):
+                if p["exposure"] + h <= t["exposure"][-1]:
+                    x = a["change"][:, int(np.flatnonzero(a["grid"] == h)[0])]
+                    lo, hi = np.quantile(x, [0.05, 0.95])
+                    inside[h].append(float(lo <= float(np.interp(p["exposure"] + h, t["exposure"], t["wear"])) - now <= hi))
+        r = np.array(rates)
+        return dict(rate_correlation=float(np.corrcoef(r.T)[0, 1]) if r.std(0).min() > 1e-9 else None, wear_error=float(np.mean(wear)), **{f"covered_{h}": float(np.mean(v)) if v else None for h, v in inside.items()})
+
     def check(self, name):
         from p14_common.metrics import paired
         c = CHECKS[name]
         if replace(c.world) != self.world:
             raise ValueError(f"{name} belongs to the world {c.world.name}")
-        return result(c, name, self, self.score(c.control, c.score), self.score(c.candidate, c.score), paired)
+        out = result(c, name, self, self.score(c.control, c.score), self.score(c.candidate, c.score), paired)
+        return out | dict(recovery=dict(control=self.recovery(c.control), candidate=self.recovery(c.candidate)))
 
 
 __all__ = ["CHECKS", "Check", "Lending", "Loan", "Setting", "World", "broader", "build", "cohort_of"]

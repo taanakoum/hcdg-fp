@@ -117,3 +117,21 @@ def test_forecasts_without_a_registered_life_give_empty_tables_and_no_nan():
         out = dc.summary(rows)
         assert out["frontier"] == [] and out["last_600_s"] is None and out["forecasts"] == len(rows)
         plain(out)  # refuses a nan
+
+
+def test_signed_errors_are_drawn_for_every_tool(tmp_path):
+    """E3: one panel per tool, from the scored tables alone."""
+    import importlib.util
+    import json
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("figures", Path(__file__).resolve().parents[3] / "scripts/research/a/figures.py")
+    figures = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(figures)
+    rng = np.random.default_rng(0)
+    made = lambda b: dict(natural=dict(signed_error={f"T{t} seed {s}": [[100 * k, float(b + 40 * t - 3 * k + rng.normal(0, 20))] for k in range(20)] for t in range(1, 11) for s in (17, 43)}))
+    (tmp_path / "d.json").write_text(json.dumps(dict(tables=dict(full=made(100), level_only=made(300)))), encoding="utf-8")
+    figures.main(["--decisions", str(tmp_path / "d.json"), "--out", str(tmp_path)])
+    text = (tmp_path / "signed-errors.svg").read_text(encoding="utf-8")
+    assert all(f">T{t}<" in text for t in range(1, 11)) and "2 seeds" in text and "damage only" in text
+    figures.main(["--decisions", str(tmp_path / "d.json"), "--out", str(tmp_path)])
+    assert (tmp_path / "signed-errors.svg").read_text(encoding="utf-8") == text  # the same scores give the same file

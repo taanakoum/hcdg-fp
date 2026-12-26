@@ -105,6 +105,45 @@ def convergence(args, config):
     return 0
 
 
+def resolution(args, config):
+    """How many substeps the fitted process needs, and whether one learned long step can stand in for them (4.1). The learned step is trained here,
+    with its own optimizer, after the process is final; no forecast uses it unless it is accepted."""
+    from . import resolution as rs
+    from .evaluate import LIMITS
+    from .process import Noise
+    from .run import beside, device_of, fitted
+    row, how = one_row(args), dict(dict(steps=2000, rows=64, paths=64, lr=3e-4), **config.get("resolution", {}))
+    model, _, _ = fitted(row, config, beside(args.config)[0], device_of(args, config), strict=True)
+    process = model.parts.process
+    if process.spec.memory:
+        raise ContractError("the long step is built for the process without a memory")
+    torch.manual_seed(row.seed)
+    noise, operator, t = Noise(row.seed, stage="resolution"), rs.CoarseOperator(contexts=process.spec.contexts), time.perf_counter()
+    loss = rs.train(process, operator, noise.at(part="train"), contexts=process.spec.contexts, without=rs.BAND, **how)
+    seconds = time.perf_counter() - t
+    save(f"resolution-{row.run_id}", dict(row=row.run_id, asset=row.scope["predict"][0][1], trained=dict(how, seconds=round(seconds, 1), first=float(np.mean(loss[:20])), last=float(np.mean(loss[-20:]))),
+                                          **rs.study(process, operator, noise.at(part="study"), LIMITS, C=torch.zeros(8, process.spec.contexts, dtype=torch.float64) if process.spec.contexts else None)))
+    return 0
+
+
+def uncertainty(args, config):
+    """Where the width of the forecasts of one row comes from (C3). The other rows of the list with the same tool and candidate, fitted from other
+    random starts, give the part of the parameters."""
+    from p14_common.replay import visible_prefix
+
+    from . import uncertainty as un
+    from .run import beside, device_of, fitted, folder
+    row, names = one_row(args), beside(args.config)[0]
+    same = [r for r in manifests.read_rows(args.manifest) if (r.candidate, r.scope, r.scenario) == (row.candidate, row.scope, row.scenario) and r.seed != row.seed]
+    loaded = [fitted(r, config, names, device_of(args, config), strict=True) for r in (row, *(r for r in same if manifests.get_status(folder(r))["status"] == "SUCCEEDED"))]
+    mine, link, asked, registry = tool_of(row, config)
+    rows = un.study([m for m, *_ in loaded], loaded[0][1], [visible_prefix(mine, link, q, None, registry) for q in asked[2::5]], loaded[0][1].quality, config["draws"])
+    body = dict(row=row.run_id, asset=row.scope["predict"][0][1], candidate=row.candidate, fits=[m.parts.seed for m, *_ in loaded], summary=un.summary(rows), rows=rows)
+    print(json.dumps(body["summary"], indent=1))
+    save(f"uncertainty-{row.run_id}", body)
+    return 0
+
+
 # synthetic worlds (E0, D2)
 
 def simulate(args, config):
@@ -115,7 +154,7 @@ def simulate(args, config):
     from . import worlds
     from .run import settings, state
     n, every = args.row or 5, settings(config, None, "cpu")
-    small = tr.configure({k: v for k, v in every.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu"), law=dict(steps=60), forecast=dict(steps=10, bridge=False), filter=dict(particles=128, nodes=15)))
+    small = tr.configure({k: v for k, v in every.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu"), process=dict(profile=()), law=dict(steps=60), forecast=dict(steps=10, stop=False, bridge=False), filter=dict(particles=128, nodes=15)))
     key, sizes = digest(plain([tr.identity(small), tr.VERSION, worlds.VERSION]))[:8], tuple(int(v) for v in (getattr(args, "sizes", None) or "10").split(","))
     wanted = [c for c, v in worlds.CHECKS.items() if args.tool is None or {c, v.world.name} & set(args.tool.split(","))]
     if not wanted:
@@ -135,8 +174,10 @@ def simulate(args, config):
     some = {}
     for r in rows:
         some.setdefault((r["check"], r["tools"]), []).append(r)
+    latent = lambda v, who, what: (lambda x: float(np.mean(x)) if x else None)([r["recovery"][who][what] for r in v if r.get("recovery") and r["recovery"][who][what] is not None])
     out = [dict(check=c, tools=size, world=v[0]["world"], about=v[0]["about"], expected="found" if v[0]["expected"] else "not found", cohorts=len(v), found=sum(r["found"] for r in v), worse=sum(r["worse"] for r in v),
-                mean_gain=float(np.mean([r["gain"] for r in v])), sd=float(np.std([r["gain"] for r in v], ddof=1)) if len(v) > 1 else None, control=float(np.mean([r["control"] for r in v]))) for (c, size), v in some.items()]
+                mean_gain=float(np.mean([r["gain"] for r in v])), sd=float(np.std([r["gain"] for r in v], ddof=1)) if len(v) > 1 else None, control=float(np.mean([r["control"] for r in v])),
+                recovery={who: {what: latent(v, who, what) for what in ("rate_correlation", "wear_error", "covered_200", "covered_400", "covered_800")} for who in ("control", "candidate")}) for (c, size), v in some.items()]
     for r in out:
         print({k: v for k, v in r.items() if k != "about"}, flush=True)
     save("synthetic", dict(synthetic=True, settings=tr.identity(small), key=key, summary=out, rows=rows))
@@ -325,6 +366,48 @@ def probes(args, config):
     return 0
 
 
+# what a reading adds to the history (3.3)
+
+def conditioning(args, config):
+    """On the training tools of one row, with readings by models that had not seen the tool: how much of every proxy the history before its
+    release already says, and whether the errors of successive and of simultaneous readings still go together once state, history and lasting
+    error are taken into account. No label of the forecast tool is read."""
+    from . import predictive, train
+    from .evaluate import contexts
+    from .observations import Proxies
+    from .process import Noise
+    from .run import beside, device_of, fitted
+    row = one_row(args)
+    model, store, _ = fitted(row, config, beside(args.config)[0], device_of(args, config), strict=True)
+    d, p, rd = model.data, model.parts, model.data.fitted_reader
+    prox = [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in d.events]
+    paths = train.reference_paths(d, p.process, p.grade_sigma, row.seed, 16)
+    law = train.LawFit(d, prox, p.process, p.observation, p.graph, p.baseline, paths)
+    names, tool, src, i = d.sources.names, law.t.numpy(), law.src.numpy(), law.i.numpy()
+    at, s = np.array([d.events[t].at[k] for t, k in zip(tool, i)]), law.s[:, 0].numpy()
+    z, W = np.where(law.valid.numpy(), law.z.numpy(), np.nan), law.state.W.mean(1).numpy()
+    with torch.no_grad():
+        lo, _ = contexts(p.graph, d.events, prox, d.scaler, p.observation.scale.numpy())
+    h = np.zeros((len(tool), 0)) if lo is None else lo.numpy()[tool, i]
+    out = dict(row=row.run_id, asset=row.scope["predict"][0][1], candidate=row.candidate, seed=row.seed, history={}, dependence={})
+    for j, what in ((0, "level"), (2, "change over 400 s")):
+        for k in np.unique(src):
+            m = np.flatnonzero(src == k)
+            before = np.full((len(m), 2), 0.0)  # what the source itself said last, and whether it had spoken
+            for n, r in enumerate(m):
+                b = m[(tool[m] == tool[r]) & (at[m] < at[r]) & np.isfinite(z[m, j])]
+                if len(b):
+                    before[n] = z[b[np.argmax(at[b])], j], 1.0
+            v = predictive.history_share(np.column_stack([h[m], before]), z[m, j], tool[m], np.column_stack([W[m], s[m]]))
+            if v:
+                out["history"].setdefault(what, {})[names[k]] = v
+        for stage, e in zip(("state", "state and history", "state, history and lasting error"), law.innovations(Noise(row.seed, stage="conditioning"))):
+            out["dependence"].setdefault(what, {})[stage] = predictive.dependence(e[:, j], tool, src, at, names)
+    print(json.dumps(out, indent=1, default=float))
+    save(f"conditioning-{row.run_id}", out)
+    return 0
+
+
 def rollout(args, config):
     """One forecast in words and numbers: --tool and --pass, or the row's own tool."""
     from p14_common.replay import visible_prefix
@@ -346,12 +429,14 @@ def rollout(args, config):
 
 # tables
 
-def collect(paths):
+def collect(paths, stage="forecast"):
     """{(candidate, scenario, protocol): {seed: {tool: {score: value}}}} of scored rows, with what each row reported."""
     from .run import folder
     out, about = {}, {}
     for path in paths:
         for r in manifests.read_rows(path):
+            if r.stage != stage:  # rows of the long-life challenge learn from other tools
+                continue
             where = folder(r)
             for f in sorted((where / "scores").glob("*.json")) if (where / "scores").exists() else []:
                 scenario, protocol = f.stem.rsplit("-", 1)
@@ -367,7 +452,7 @@ def decision_tables(paths, wanted):
     from . import decisions
     from .run import folder
     rows, lives = {}, {}
-    for r in (r for p in paths for r in manifests.read_rows(p)):
+    for r in (r for p in paths for r in manifests.read_rows(p) if r.stage == "forecast"):
         for f in sorted((folder(r) / "scores").glob("*-decisions.json")) if r.candidate in wanted else []:
             rows.setdefault((r.candidate, f.stem.rsplit("-", 1)[0]), []).extend(json.loads(f.read_text(encoding="utf-8"))["rows"])
             lives[tuple(r.scope["predict"][0])[-1], r.seed] = json.loads((folder(r) / "fit.json").read_text(encoding="utf-8")).get("lives")
@@ -407,6 +492,17 @@ DIAGNOSTICS = (("wear 8 passes later, error in um", "ahead", "absolute_error_8 p
                ("energy at 400 and 800 s, same block", "same", "energy"))
 
 
+def challenge(paths, seeds):
+    """Tools that lived long, forecast by models that knew no other long-lived tool, against models that lack as many tools of usual life (E3)."""
+    held, usual = collect(paths, "long-lived held")[0], collect(paths, "others held")[0]
+    out = []
+    for scenario, protocol, score in (("anchored", "path", "energy"), ("natural", "path", "energy"), ("natural", "registered", "log_score"), ("natural", "registered", "absolute_error"), ("natural", "registered", "signed_error"),
+                                      ("natural", "registered", "covered")):
+        a, b = (averaged(d.get(("full", scenario, protocol), {}), seeds, score) for d in (usual, held))
+        out += [dict(tool=t, scenario=scenario, protocol=protocol, score=score, without_others=a[t], without_long_lived=b[t]) for t in sorted(set(a) & set(b))]
+    return out
+
+
 def earlier(data, path, seeds):
     """`full` against the models of the earlier steps on the same pairs of split and tool (E0). path: result of compare_earlier.py."""
     old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
@@ -419,6 +515,7 @@ def earlier(data, path, seeds):
 
 
 def report(args, config):
+    from . import predictive
     from .run import ROOT, beside
     if not args.manifest:
         raise ContractError("--manifest: one or more job lists, separated by commas")
@@ -437,6 +534,10 @@ def report(args, config):
             c = contrast(data, ("level_only", a, "registered"), ("full", b, "registered"), score, use)
             if c:
                 body["primary"][f"{regime}: event {score}"] = c
+        for what, score in (("log density of the changes (nats)", "log_density"), ("CRPS at every later reading (um)", "crps_every_gap")):
+            c = contrast(data, ("level_only", a, "progress"), ("full", b, "progress"), score, use)
+            if c:
+                body["diagnostics"][f"{regime}: {what}"] = c
     for regime, a, b in (("measured anchor", "anchored", "anchored"), ("sensors only, own damage", "natural", "natural")):
         for what, protocol, score in DIAGNOSTICS:
             c = contrast(data, ("level_only", a, protocol), ("full", b, protocol), score, use)
@@ -453,6 +554,11 @@ def report(args, config):
     old = ROOT / "docs/research/a/results/earlier-models.json"
     if config["dataset"] == "nonastreda" and old.exists():
         body["secondary"] = earlier(data, old, use) + body["secondary"]
+    mean = lambda key, score: (lambda v: float(np.mean(list(v.values()))) if v else None)(averaged(data.get(key, {}), first, score))
+    points = {n: (mean((n, "anchored", "path"), "energy"), mean((n, "natural", "registered"), "log_score")) for n in ("full", *(n for n, v in names.items() if v.get("hypothesis") == "D1"))}
+    good = predictive.frontier(points)
+    body["long_lived"] = challenge(args.manifest.split(","), first)
+    body["trade_off"] = [dict(candidate=n, future_wear=points[n][0], life=points[n][1], not_beaten=good[n]) for n in good]
     for key, cell in sorted(data.items()):
         s = [v for v in seeds if v in cell]
         row = dict(candidate=key[0], scenario=key[1], protocol=key[2], seeds=s)
@@ -494,6 +600,14 @@ def tables(b):
         scenario, protocol = c["candidate"].split("/")[1:]
         out.append(f"| {c['hypothesis']} | {c['name']} | {c['control'].split('/')[0]} | {scenario} | {'' if protocol == 'path' else protocol + ' '}{c['score']} | {f(c['control_mean'], d)} | {f(c['candidate_mean'], d)} | "
                    f"{f(c['improvement'], d + 1)} | {f(c['interval'][0], d + 1)} to {f(c['interval'][1], d + 1)} | {c['improved']}/{c['tools']} |")
+    if b.get("long_lived"):
+        out += ["", "## Tools that lived long, forecast without any other long-lived tool (E3)", "", "Seed 17. A retrospective challenge on three tools: a description, no test. The control lacks as many tools of usual life.", "",
+                "| Tool | Regime | Score | Without as many others | Without the long-lived |", "|---|---|---|---:|---:|",
+                *(f"| {r['tool']} | {r['scenario']} | {'' if r['protocol'] == 'path' else r['protocol'] + ' '}{r['score']} | {f(r['without_others'])} | {f(r['without_long_lived'])} |" for r in b["long_lived"])]
+    if b.get("trade_off"):
+        out += ["", "## Future wear against life (4.2)", "", "Seed 17. Energy score of the changes from a measured start, and log score of the registered endpoint from sensors only. Lower is better on both.", "",
+                "| Training objective | Future wear | Life | Beaten on both by another one |", "|---|---:|---:|---|",
+                *(f"| {r['candidate']} | {f(r['future_wear'])} | {f(r['life'])} | {'no' if r['not_beaten'] else 'yes'} |" for r in b["trade_off"])]
     for title, kind, names in (("Future wear", "path", PATH), ("Registered endpoint, through the bridge", "registered", EVENT), ("Latent passage scored against the registered endpoint", "event", EVENT)):
         rows = [r for r in b["table"] if r["protocol"] == kind]
         out += ["", f"## {title}", "", "| Candidate | Circumstances | Seeds | Tools | " + " | ".join(names) + " |", "|---|---|---:|---:|" + "---:|" * len(names)]
@@ -527,4 +641,4 @@ def decision_text(b):
     return "\n".join(out) + "\n"
 
 
-STAGES = dict(simulate=simulate, transfer=transfer, explain=explain, report=report, filter=convergence, rollout=rollout, probes=probes)
+STAGES = dict(simulate=simulate, transfer=transfer, explain=explain, conditioning=conditioning, resolution=resolution, uncertainty=uncertainty, report=report, filter=convergence, rollout=rollout, probes=probes)

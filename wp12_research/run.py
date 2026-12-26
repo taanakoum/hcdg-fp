@@ -12,7 +12,7 @@
     score      joins sealed forecasts with the outcomes, in a process that loads no model
     ablate     rows of the secondary and intervention lists, start to seal
     resume     every row of a list that has not finished
-    transfer, explain, report, filter, rollout   see the runbook
+    transfer, explain, conditioning, report, filter, rollout   see the runbook
 
 A row is one candidate, split, seed and set of circumstances. Its folder has the row, a status, the fit report and one seal per scenario.
 """
@@ -38,7 +38,7 @@ from p14_common.splits import FitScope, split_manifest
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "p14-a/1"
 FIELDS = {"schema", "name", "dataset", "splits", "seeds", "scenarios", "control", "draws", "settings"}
-STAGES = ("preflight", "prepare", "cache", "simulate", "pretrain", "train", "calibrate", "predict", "seal", "score", "ablate", "resume", "transfer", "explain", "probes", "report", "filter", "rollout")
+STAGES = ("preflight", "prepare", "cache", "simulate", "pretrain", "train", "calibrate", "predict", "seal", "score", "ablate", "resume", "transfer", "explain", "conditioning", "resolution", "uncertainty", "probes", "report", "filter", "rollout")
 
 
 def state():
@@ -122,6 +122,24 @@ def splits(config):
     raise ContractError(f"unknown set of splits {name!r}")
 
 
+def long_lived_splits(config, many=3):
+    """{arm: splits} of the challenge of E3: the `many` tools with the longest recorded cutting time, each forecast by a model that never saw
+    another of them; and, as a control, by one that lacks as many of the other tools. The clock alone decides, no outcome is read."""
+    from p14_common.replay import queries
+    w, base = world(config["dataset"]), splits(config)
+    tools = sorted({a for s in base for a in (*s.fit, *s.predict)}, key=lambda a: a.key)
+    longest = sorted(tools, key=lambda a: -queries([r for r in w.records if r.acquisition.asset == a], a)[-1].exposure)[:many]
+    out = {"long-lived held": [], "others held": []}
+    for s in (s for s in base if s.predict[0] in longest):
+        gone = [a for a in s.fit if a in longest]
+        rest = [a for a in s.fit if a not in longest]
+        rng = manifests.stream(17, purpose="long-lived control", asset=s.predict[0].key)
+        other = [rest[i] for i in sorted(rng.choice(len(rest), len(gone), replace=False))]
+        for arm, lost in (("long-lived held", gone), ("others held", other)):
+            out[arm].append(dataclasses.replace(s, fit=tuple(a for a in s.fit if a not in lost), sealed=(*s.sealed, *lost)))
+    return out
+
+
 def plain_scope(s):
     return plain(dict(role=s.role, fit=[[a.dataset, a.name] for a in s.fit], predict=[[a.dataset, a.name] for a in s.predict], sealed=[[a.dataset, a.name] for a in s.sealed], fold=s.fold))
 
@@ -136,9 +154,9 @@ def job_lists(config, candidates, extra, store_digest, code):
     from .train import identity
     out, scopes = {g: [] for g in (*GROUPS, "interventions")}, splits(config)
 
-    def row(name, scope, seed, scenarios, group):
+    def row(name, scope, seed, scenarios, group, stage="forecast"):
         c = candidates[name]
-        return manifests.RunRow("a", "forecast", digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"]),
+        return manifests.RunRow("a", stage, digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"]),
                                 dict(features=store_digest), (), code)
     for seed in config["seeds"]:
         for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] in GROUPS[:2]]:
@@ -151,6 +169,8 @@ def job_lists(config, candidates, extra, store_digest, code):
     for group, names in extra.items():
         for s in scopes:
             out["interventions"].append(row("full", s, first, names, group))
+    if config["dataset"] == "nonastreda":
+        out["challenge"] = [row("full", s, first, ["natural", "anchored"], "challenge", arm) for arm, v in long_lived_splits(config).items() for s in v]
     return out
 
 
@@ -286,6 +306,7 @@ def blocks_of(records, asset):
 
 def score_row(row, dataset):
     """Scores of every seal of a finished row. Reads forecasts and outcomes, never a model."""
+    from . import predictive
     from . import progression_targets as pt
     where, scope = folder(row), scope_of(row.scope)
     if scope.role == "outer":
@@ -295,11 +316,12 @@ def score_row(row, dataset):
     store._load = pt.loader(store._load, blocks)
     fit, out = json.loads((where / "fit.json").read_text(encoding="utf-8")), {}
     for seal in sorted((where / "sealed").iterdir()):
-        for name, p in protocols(fit, bool(blocks)).items():
+        for name, p in (protocols(fit, bool(blocks)) | dict(progress=None)).items():
             goal = where / "scores" / f"{seal.name}-{name}.json"
             if name == "registered" and "bridge" not in fit:
                 continue
             if not goal.exists():
+                p = p or predictive.protocol(seal, store)
                 manifests.write_atomic(goal, json.dumps(plain(artifacts.score(seal, store, p)), default=float) + "\n")
             out[seal.name, name] = goal
     return out

@@ -50,16 +50,19 @@ def scales(process, x, s, d, C):
     return torch.stack([r.mean(-1).detach().clamp_min(1.0), torch.full_like(r[:, 0], 0.3)], dim=-1)
 
 
-def starts(process, rows, noise, longest):
-    """Start states over the range the filter visits: wear 0 to 150 um, rates from the prior, exposure 0 to 6 ks, durations 0.02 to `longest`."""
+def starts(process, rows, noise, longest, without=None):
+    """Start states over the range the filter visits: wear 0 to 150 um, rates from the prior, exposure 0 to 6 ks, durations 0.02 to `longest`,
+    none of them inside the band `without`."""
     n = noise.at(what="starts")
-    s, d = 6 * n.uniform((rows, 1)), 0.02 + (longest - 0.02) * n.uniform((rows, 1))
+    a, b = without or (longest, longest)
+    s, d = 6 * n.uniform((rows, 1)), 0.02 + (longest - 0.02 - (b - a)) * n.uniform((rows, 1))
+    d = torch.where(d < a, d, d + (b - a))
     one = lambda t: t
     x = State(150 * n.uniform((rows, 1)), process.sigma_u * n.normal((rows, 1)), 0.3 * n.normal((rows, 1)))
     return x.map(one), s, d
 
 
-def train(process, operator, noise, steps=300, rows=64, paths=64, longest=0.8, lr=3e-4, contexts=0):
+def train(process, operator, noise, steps=300, rows=64, paths=64, longest=0.8, lr=3e-4, contexts=0, without=None):
     """Energy distance between joint (wear, rate) after a long step and the detached fine reference. Returns the loss history."""
     opt = torch.optim.AdamW(operator.parameters(), lr=lr, weight_decay=1e-3)
     held = [p.requires_grad for p in process.parameters()]
@@ -69,7 +72,7 @@ def train(process, operator, noise, steps=300, rows=64, paths=64, longest=0.8, l
     try:
         for k in range(steps):
             at = noise.at(update=k)
-            x, s, d = starts(process, rows, at, longest)
+            x, s, d = starts(process, rows, at, longest, without)
             C = at.at(what="context").normal((rows, contexts)) if contexts else None
             many = x.map(lambda t: t.expand(rows, paths))
             with torch.no_grad():
@@ -113,3 +116,51 @@ def fixed_substeps(process, n, C=None):
             x = process.step(x, s + d * j / n, d / n, noise.at(step=j), C)
         return x
     return go
+
+
+def apart(a, b, limits):
+    """Largest gap between two samples of wear [rows, paths] in P(wear < limit) and in the 5, 50 and 95% quantiles, um."""
+    q = torch.tensor([0.05, 0.5, 0.95], dtype=a.dtype)
+    return max(float(((a < v).double().mean(-1) - (b < v).double().mean(-1)).abs().max()) for v in limits), [float(v) for v in (torch.quantile(a, q, dim=-1) - torch.quantile(b, q, dim=-1)).abs().amax(-1)]
+
+
+BAND = (0.3, 0.5)  # ks; durations the operator is never trained on
+DURATIONS = dict(trained=(0.1, 0.2, 0.6, 0.8), left_out=(0.32, 0.4, 0.48), longer=(1.2,))
+SPLITS = (0.15, 0.5, 0.8)  # where a duration is cut into two unequal or equal parts
+ACCEPT = dict(probability=0.01, quantile_um=0.5)
+
+
+@torch.no_grad()
+def study(process, operator, noise, limits, rows=8, paths=50_000, durations=DURATIONS, splits=SPLITS, substeps=(1, 2, 4, 8, 16), C=None):
+    """What 1, 2, 4, 8 and 16 substeps and the learned long step cost in accuracy, against the fine process (4.1).
+
+    Per method and kind of duration: error in probability and quantiles against the fine process, and the disagreement of one step over the
+    whole duration with two steps over unequal parts, which keep their own start exposure. `noise_floor` is the same figure for two fine runs with
+    different noise: nothing smaller can be seen. The time is reported beside it and is no part of the verdict."""
+    x, s, _ = starts(process, rows, noise, 0.8)
+    many = x.map(lambda t: t.expand(rows, paths))
+    fine = lambda y, a, d, n: rollout(process, y, a, [a + d], n, C, longest=process.spec.max_step / 4)[0][0]
+    methods = {f"{n} substeps": fixed_substeps(process, n, C) for n in substeps} | dict(fine=lambda y, a, d, n: fine(y, a, d, n))
+    if operator is not None:
+        methods["learned long step"] = lambda y, a, d, n: operator(process, y, a, d, n, C)
+    out = {m: {} for m in methods}
+    for kind, some in durations.items():
+        for m, go in methods.items():
+            seen = dict(probability=0.0, quantiles_um=[0.0] * 3, partition_probability=0.0, partition_quantiles_um=[0.0] * 3, seconds=0.0)
+            worst = lambda a, b: [max(p, q) for p, q in zip(a, b)]
+            for d in some:
+                truth, t0 = fine(many, s, d, noise.at(what="truth", d=d)), time.perf_counter()
+                direct = go(many, s, d, noise.at(what="direct", d=d))
+                seen["seconds"] += time.perf_counter() - t0
+                p, q = apart(truth.W, direct.W, limits)
+                seen["probability"], seen["quantiles_um"] = max(seen["probability"], p), worst(seen["quantiles_um"], q)
+                for f in splits:
+                    half = go(many, s, f * d, noise.at(what="first", d=d, f=f))
+                    p, q = apart(direct.W, go(half, s + f * d, (1 - f) * d, noise.at(what="second", d=d, f=f)).W, limits)
+                    seen["partition_probability"], seen["partition_quantiles_um"] = max(seen["partition_probability"], p), worst(seen["partition_quantiles_um"], q)
+            out[m][kind] = seen
+    floor = out.pop("fine")
+    for v in out.values():
+        for kind, seen in v.items():
+            seen["accepted"] = seen["probability"] <= ACCEPT["probability"] + floor[kind]["probability"] and max(seen["quantiles_um"]) <= ACCEPT["quantile_um"] + max(floor[kind]["quantiles_um"])
+    return dict(methods=out, noise_floor=floor, durations={k: list(v) for k, v in durations.items()}, never_trained_on=list(BAND), splits=list(splits), accept=ACCEPT, rows=rows, paths=paths)

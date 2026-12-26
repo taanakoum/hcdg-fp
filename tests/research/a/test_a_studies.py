@@ -69,6 +69,24 @@ def test_convergence_rollout_and_explanation_use_the_stored_model(finished, monk
     assert run.main([*base, "--stage", "rollout", "--pass", "4"]) == 0
 
 
+def test_history_and_long_steps_are_studied_on_a_finished_row(finished, monkeypatch):  # noqa: F811
+    from wp12_research import resolution
+    state, _ = finished
+    monkeypatch.setenv("P14_STATE", str(state))
+    read = run.read_config
+    monkeypatch.setattr(run, "read_config", lambda p: dict(read(p), resolution=dict(steps=4, rows=4, paths=8)))
+    monkeypatch.setattr(resolution.study, "__defaults__", (2, 400, dict(trained=(0.2,), left_out=(0.4,)), (0.3,), (1, 4), None))
+    base = ["--config", str(run.ROOT / "configs/research/a/fixture.yaml"), "--manifest", str(state / "jobs/primary.jsonl"), "--row", "0", "--device", "cpu", "--threads", "2"]
+    assert run.main([*base, "--stage", "resolution"]) == 0
+    r = json.loads(next((state / "studies").glob("resolution-*.json")).read_text())
+    assert set(r["methods"]) == {"1 substeps", "4 substeps", "learned long step"} and r["never_trained_on"] == [0.3, 0.5] and r["trained"]["steps"] == 4
+    assert all(0 <= v["left_out"]["partition_probability"] <= 1 and isinstance(v["left_out"]["accepted"], bool) for v in r["methods"].values())
+    assert run.main([*base, "--stage", "conditioning"]) == 0
+    h = json.loads(next((state / "studies").glob("conditioning-*.json")).read_text())
+    assert h["asset"] == "S1" or "S1" in h["asset"]
+    assert "history" in h and "dependence" in h
+
+
 def test_the_report_is_made_of_scored_rows_only(finished, tmp_path):  # noqa: F811
     state, _ = finished
     jobs = state / "jobs/primary.jsonl"
@@ -93,7 +111,13 @@ def test_the_report_compares_the_primary_pair_tool_by_tool_with_its_diagnostics(
             data[n, scenario, "registered"] = cell(lambda t: dict(log_score=4.0 - gain, absolute_error=300.0 + t - 10 * gain))
             data[n, scenario, "ahead"] = cell(lambda t: {"absolute_error_8 passes": 15.0 + t - 20 * gain, "absolute_error_16 passes": None if t == 1 else 20.0})
             data[n, scenario, "same"] = cell(lambda t: dict(energy=0.4))
-    monkeypatch.setattr(studies, "collect", lambda paths: (data, {}))
+            data[n, scenario, "progress"] = cell(lambda t: dict(log_density=9.0 - 5 * gain, crps_every_gap=6.0 - 10 * gain))
+    # one more objective: worse on both sides; and three long-lived tools that are missed by more when no other long-lived tool was seen
+    data["energy_only", "anchored", "path"] = {17: {f"T{t}": dict(energy=0.9) for t in range(1, 11)}}
+    data["energy_only", "natural", "registered"] = {17: {f"T{t}": dict(log_score=9.0) for t in range(1, 11)}}
+    few = lambda e: {("full", "anchored", "path"): {17: {f"T{t}": dict(energy=e) for t in (3, 9, 10)}}}
+    arms = {"forecast": data, "long-lived held": few(0.8), "others held": few(0.5)}
+    monkeypatch.setattr(studies, "collect", lambda paths, stage="forecast": (arms[stage], {}))
     monkeypatch.setattr(manifests, "read_rows", lambda p: [])
     config = dict(seeds=seeds, dataset="none")
     args = SimpleNamespace(manifest="x.jsonl", config=str(run.ROOT / "configs/research/a/full.yaml"), out=str(tmp_path))
@@ -104,6 +128,11 @@ def test_the_report_compares_the_primary_pair_tool_by_tool_with_its_diagnostics(
     d = b["diagnostics"]["measured anchor: wear 8 passes later, error in um"]
     assert abs(d["improvement"] - 2) < 1e-9 and d["tools"] == 10 and b["diagnostics"]["measured anchor: wear 16 passes later, error in um"]["tools"] == 9
     text = (tmp_path / "nonastreda-development.md").read_text()
+    e = b["diagnostics"]["measured anchor: log density of the changes (nats)"], b["diagnostics"]["sensors only, own damage: CRPS at every later reading (um)"]
+    assert [round(v["improvement"], 6) for v in e] == [0.5, 1.0]
+    assert {r["candidate"]: r["not_beaten"] for r in b["trade_off"]} == {"full": True, "energy_only": False}
+    assert [(r["tool"], r["without_others"], r["without_long_lived"]) for r in b["long_lived"]] == [("T10", 0.5, 0.8), ("T3", 0.5, 0.8), ("T9", 0.5, 0.8)]
+    assert "| energy_only | 0.900 | 9.000 | yes |" in text and "| T9 | anchored | energy | 0.500 | 0.800 |" in text
     assert "### Diagnostics of the same pair" in text and "| measured anchor: wear 8 passes later, error in um | 20.5 | 18.5 | 2.00 |" in text
 
 

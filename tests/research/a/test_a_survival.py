@@ -129,3 +129,28 @@ def test_the_coarse_operator_learns_without_touching_the_physics(neural):
     assert np.mean(loss[-10:]) < 0.9 * np.mean(loss[:5])
     assert all(torch.equal(v, before[k]) for k, v in neural.state_dict().items())
     assert all(p.grad is None for p in neural.parameters())
+
+
+def test_durations_left_out_of_the_training_are_left_out():
+    a, b = resolution.BAND
+    d = resolution.starts(WearProcess(ProcessSpec("static")), 4000, N.at(t="band"), 0.8, (a, b))[2].numpy()
+    assert not ((d > a) & (d < b)).any() and 0.02 <= d.min() < 0.05 and 0.75 < d.max() <= 0.8
+    assert stats.kstest(np.where(d < a, d, d - (b - a))[:, 0], stats.uniform(0.02, 0.58).cdf).pvalue > 0.01  # even over what is left
+    for k in ("left_out",):
+        assert all(a < v < b for v in resolution.DURATIONS[k])
+    assert all(not a <= v <= b and v <= 0.8 for v in resolution.DURATIONS["trained"]) and min(resolution.DURATIONS["longer"]) > 0.8
+
+
+def test_the_study_finds_a_method_that_is_wrong_and_one_that_depends_on_the_partition(neural):
+    """A step that loses wear, and more of it over a long duration, must fail; the many short steps must pass and agree over unequal parts."""
+    class Short(torch.nn.Module):
+        def forward(self, process, x, s, d, noise, C=None):
+            y = resolution.fixed_substeps(process, 8)(x, s, d, noise)
+            return y.__class__(x.W + 0.9 * (y.W - x.W) - 2.0 * (d > 0.3), y.u, y.v, y.b)
+    out = resolution.study(neural, Short(), N.at(t="study"), (60, 110), rows=2, paths=30_000, durations=dict(trained=(0.4,), left_out=(0.45,)), splits=(0.4,), substeps=(1, 8))
+    good, bad = out["methods"]["8 substeps"], out["methods"]["learned long step"]
+    for kind in ("trained", "left_out"):
+        assert good[kind]["accepted"] and not bad[kind]["accepted"]
+        assert max(bad[kind]["quantiles_um"]) > 2 * max(good[kind]["quantiles_um"])
+        assert max(bad[kind]["partition_quantiles_um"]) > max(good[kind]["partition_quantiles_um"])
+        assert out["noise_floor"][kind]["probability"] < 0.015

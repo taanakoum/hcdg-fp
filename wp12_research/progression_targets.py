@@ -106,11 +106,12 @@ def outcomes(raw, blocks=None):
     by = {}
     for o in raw:
         by.setdefault(o.asset, []).append(o)
-    out = {n: [] for n in (*NAMES, *AHEAD, *(SAME if blocks else ()))}
+    every = tuple(f"{k} passes" for k in range(1, 25))  # the evaluation at all supported gaps (3.1); AHEAD are two of them
+    out = {n: [] for n in (*NAMES, *every, *(SAME if blocks else ()))}
     for rows in by.values():
         rows = sorted(rows, key=lambda o: o.at)
         s, wear = np.array([o.at for o in rows]), np.array([o.value for o in rows], float)
-        index = dict(zip(NAMES, make(s, wear).index.T)) | dict(zip(AHEAD, passes_ahead(s, wear)[0].T))
+        index = dict(zip(NAMES, make(s, wear).index.T)) | dict(zip(every, passes_ahead(s, wear, range(1, 25))[0].T))
         if blocks and all(o.query_id in blocks for o in rows):  # known for the tool that is scored, not for all
             index |= dict(zip(SAME, make(s, wear, [blocks[o.query_id] for o in rows]).index[:, 1:].T))
         for n, k in index.items():
