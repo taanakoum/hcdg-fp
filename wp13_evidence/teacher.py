@@ -1,0 +1,190 @@
+"""Frozen teachers and the labels made from them.
+
+A teacher is a plain model that never saw the assets it forecasts: not in pretraining, scales, stopping or heads. It forecasts all eight views of every
+query of them. These forecasts are sealed as a shard before a label is read; the join comes later and in another function.
+"""
+
+import dataclasses
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from . import common, registry
+from .gains import contrasts
+from .heads import divergence, losses
+from .study import replay_of
+from .targets import TaskFit
+from .views import EDGES, FACES, MASKS
+
+
+def folds(scope, held=1):
+    """Scopes that leave out every asset once (held=1), or every pair of assets once (held=2). Pairs give each asset several teachers with
+    different training populations; the spread of their gains is the transfer variance."""
+    if held == 1:
+        return scope.nested(1)
+    if held != 2 or len(scope.fit) < 4:
+        raise ValueError("teachers leave out one asset, or two of at least four")
+    f = scope.fit
+    return [common.splits.FitScope("nested", tuple(a for a in f if a not in (f[i], f[j])), (f[i], f[j]), (*scope.predict, *scope.sealed), scope.fold)
+            for i in range(len(f)) for j in range(i + 1, len(f))]
+
+
+def forecast(model, study, asset, seed, replays=(0,), numbers=None, device="cpu", chunk=16, beta=None, override=None, modify=None):
+    """Parameters of all eight views of every query of one asset: {task: [N, 8, D]} with validity, for each replay. Reads no label."""
+    out, masks = [], torch.arange(MASKS)
+    model.eval()
+    with torch.no_grad(), common.labels.inference():
+        for r in replays:
+            replay = replay_of(study.cohorts[asset.dataset], asset, seed, r)
+            if modify is not None:
+                replay = modify(replay)
+            reveals = study.reveals(asset, numbers, replay)
+            parts = defaultdict(list)
+            for i in range(0, len(reveals), chunk):
+                b = study.pack(reveals[i:i + chunk]).to(device)
+                y = model(b, masks.expand(len(b), -1), beta=beta, override=override)
+                for k, v in y.params.items():
+                    parts["params/" + k].append(v.double().cpu().numpy())
+                for k in ("mask_valid", "edge_valid", "face_valid"):
+                    parts[k].append(getattr(b, k).cpu().numpy())
+                parts["query"] += b.query_ids
+            out.append(dict({k: v if k == "query" else np.concatenate(v) for k, v in parts.items()}, replay=r, scenario=replay[0]))
+    return out
+
+
+# shards
+
+def write_shard(folder, forecasts, about, fits):
+    """about: parent scope, excluded assets, checkpoint digest, seed, code. Written once; its digest covers the numbers and what they belong to."""
+    folder = Path(folder)
+    if folder.exists():
+        raise PermissionError(f"{folder} exists; a teacher shard is never replaced")
+    part = folder.with_name(folder.name + ".part")
+    part.mkdir(parents=True, exist_ok=True)
+    arrays, rows = {}, []
+    for i, f in enumerate(forecasts):
+        arrays |= {f"{i}/{k}": v for k, v in f.items() if isinstance(v, np.ndarray)}
+        rows.append(dict(query=f["query"], replay=f["replay"], scenario=f["scenario"]))
+    np.savez_compressed(part / "forecasts.npz", **arrays)
+    body = dict(about=about, rows=rows, fits={k: dataclasses.asdict(v) for k, v in fits.items()}, boundary="fresh release group", forecasts=common.manifests.file_digest(part / "forecasts.npz"))
+    body = json.loads(json.dumps(body, allow_nan=False))
+    common.manifests.write_atomic(part / "about.json", json.dumps(dict(body, digest=common.contracts.digest(body)), indent=1))
+    part.rename(folder)
+    return folder
+
+
+def read_shard(folder):
+    folder = Path(folder)
+    head = json.loads((folder / "about.json").read_text(encoding="utf-8"))
+    body = {k: v for k, v in head.items() if k != "digest"}
+    if common.contracts.digest(body) != head["digest"] or common.manifests.file_digest(folder / "forecasts.npz") != head["forecasts"]:
+        raise common.contracts.ContractError([f"{folder} was changed after it was written"])
+    z = np.load(folder / "forecasts.npz")
+    head["fits"] = {k: TaskFit(**dict(v, counts=tuple(v["counts"]), horizon_reference={float(h): x for h, x in v["horizon_reference"].items()})) for k, v in head["fits"].items()}
+    head["rows"] = [dict(r, **{k.split("/", 1)[1]: z[k] for k in z.files if k.split("/", 1)[0] == str(i)}) for i, r in enumerate(head["rows"])]
+    return head
+
+
+# labels
+
+@dataclass
+class Row:
+    """Labels of one query under one replay, averaged over its teachers. gain, inform, spread [G, 12]; pair [G, 6]; NaN where invalid."""
+    gain: np.ndarray
+    pair: np.ndarray
+    inform: np.ndarray
+    spread: np.ndarray
+    df: int
+
+
+@dataclass
+class GainTable:
+    """{data set: gain asks}, {(query ID, replay): Row}"""
+    asks: dict
+    rows: dict
+    log: dict
+
+    def batch(self, dataset, query_ids, replays, device="cpu"):
+        """gain, pair, inform, spread as tensors [Q, G, .] and the degrees of freedom of the spread"""
+        g = len(self.asks[dataset])
+        empty = Row(np.full((g, len(EDGES)), np.nan), np.full((g, len(FACES)), np.nan), np.full((g, len(EDGES)), np.nan), np.full((g, len(EDGES)), np.nan), 0)
+        r = [self.rows.get((q, k), empty) for q, k in zip(query_ids, replays)]
+        t = lambda name: torch.from_numpy(np.stack([getattr(v, name) for v in r])).to(device)
+        return t("gain"), t("pair"), t("inform"), t("spread"), max([v.df for v in r], default=0)
+
+    def shuffled(self, seed):
+        """Control: labels permuted among the queries of a data set, task and horizon. Validity patterns move with them."""
+        out, by = {}, defaultdict(list)
+        for k in sorted(self.rows):
+            by[k[0].split("/")[0]].append(k)
+        for d, keys in by.items():
+            g = self.rows[keys[0]].gain.shape[0]
+            new = {k: Row(*(getattr(self.rows[k], n).copy() for n in ("gain", "pair", "inform", "spread")), self.rows[k].df) for k in keys}
+            for j in range(g):
+                order = common.manifests.stream(seed, what="shuffled gains", dataset=d, ask=j).permutation(len(keys))
+                for k, o in zip(keys, order):
+                    for n in ("gain", "pair", "inform", "spread"):
+                        getattr(new[k], n)[j] = getattr(self.rows[keys[o]], n)[j]
+            out |= new
+        return GainTable(self.asks, out, dict(self.log, shuffled=True))
+
+
+def score_views(task, fit, params, target, horizon=None):
+    """Loss [N, 8] of stored parameters"""
+    return losses(task, fit, torch.as_tensor(params), target, horizon)
+
+
+def join(shards, supervision, asks, reference, expected=None):
+    """Forecasts of the teachers + labels of the parent scope -> GainTable.
+
+    asks: {data set: gain asks of the student's plan}; reference: {task: TaskFit of the parent}: one positive scale per task for both arms.
+    expected: {"parent": digest of the parent scope}. A forecast of an asset that its teacher was trained on is refused, and so is a duplicate.
+    """
+    found, seen, log = defaultdict(list), set(), dict(shards=len(shards), invalid_edges=0, valid_edges=0)
+    for s in shards:
+        about = s["about"]
+        if expected and about["parent"] != expected["parent"]:
+            raise common.contracts.ContractError([f"a shard of parent {about['parent'][:12]} cannot supervise {expected['parent'][:12]}"])
+        if set(about["excluded"]) & set(about["fit"]):
+            raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
+        for row in s["rows"]:
+            asset = "/".join(row["query"][0].split("/")[:2])
+            if asset not in about["excluded"]:
+                raise common.contracts.ContractError([f"{asset} was not held out from the teacher that forecasts it"])
+            key = (about["checkpoint"], asset, row["replay"])
+            if key in seen:
+                raise common.contracts.ContractError([f"two shards hold the same forecast {key}"])
+            seen.add(key)
+            dataset = asset.split("/")[0]
+            y = supervision.batch(row["query"])
+            edges, faces = torch.from_numpy(row["edge_valid"]), torch.from_numpy(row["face_valid"])
+            gain, pair, inform = ([] for _ in range(3))
+            for a in asks[dataset]:
+                t, name = registry.task(a.task), "params/" + a.task
+                h = a.horizon if a.type == "risk" else None
+                scale = None if a.task not in reference else reference[a.task].reference if h is None else reference[a.task].horizon_reference.get(h)
+                if name not in row or a.task not in y or scale is None:
+                    n = len(row["query"])
+                    gain.append(torch.full((n, 12), torch.nan)), pair.append(torch.full((n, 6), torch.nan)), inform.append(torch.full((n, 12), torch.nan))
+                    continue
+                fit, p = s["fits"][a.task], torch.from_numpy(row[name])
+                g, i = contrasts(score_views(t, fit, p, y[a.task], h), scale, edges, faces)
+                before, after = (torch.tensor(v) for v in list(zip(*EDGES))[1:])
+                span = y[a.task].span[:, None].expand(-1, 12)
+                kl = divergence(t, fit, p[:, after], p[:, before], h, span) / scale
+                gain.append(g), pair.append(i), inform.append(torch.where(torch.isfinite(g), kl, torch.nan))
+            gain, pair, inform = (torch.stack([v.double() for v in x], 1).numpy() for x in (gain, pair, inform))
+            log["valid_edges"], log["invalid_edges"] = log["valid_edges"] + int(edges.sum()), log["invalid_edges"] + int((~edges).sum())
+            for n, q in enumerate(row["query"]):
+                if np.isfinite(gain[n]).any():
+                    found[q, row["replay"]].append((gain[n], pair[n], inform[n]))
+    rows = {}
+    for k, v in found.items():
+        g, p, i = (np.stack(x) for x in zip(*v))
+        df = len(v) - 1
+        rows[k] = Row(g.mean(0), p.mean(0), i.mean(0), g.var(0, ddof=1) if df else np.full_like(g[0], np.nan), df)
+    return GainTable({d: tuple(a) for d, a in asks.items()}, rows, dict(log, labelled=len(rows), teachers={k: len(v) for k, v in found.items()} and max(len(v) for v in found.values())))
