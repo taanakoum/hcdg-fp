@@ -1,0 +1,280 @@
+"""State, memory and one step of the latent dynamics (V4, II.1 to II.4)."""
+
+import math
+from dataclasses import replace
+
+import numpy as np
+import pytest
+import torch
+from v4_kit import D, dyn, shake
+
+from wp12_research.process import Noise, NumericsError
+from wp12_research.v4 import dynamics as dy
+from wp12_research.v4 import increments, memory, paths, state
+
+LAWS = ("gamma", "flow", "jumps")
+
+
+def start(d, N=2, P=16, seed=5):
+    ctx = d.context(torch.zeros(N, d.design.contexts, dtype=D))
+    n = Noise(seed)
+    x = d.prior.location(ctx)[0][:, None] + n.normal((N, P, d.prior.size))
+    k = torch.randint(0, d.design.regimes, (N, P), generator=torch.Generator().manual_seed(seed))
+    return d.prior.unpack(x, k, D), ctx
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_shapes_positive_rate_and_no_change_without_exposure(law):
+    d = shake(dyn(law))
+    x, ctx = start(d)
+    h = d.heads(x, ctx)
+    assert h.b.shape == (2, 16, 193) and h.drift.shape == (2, 16, 64) and h.spread.shape == (2, 16, 64, 8) and h.memory.shape == (2, 16, 32) and h.memory_spread.shape == (2, 16, 32, 4)
+    assert (h.rate > 0).all() and h.rate.dtype == D
+    out = d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.tensor([[0.0], [0.05]], dtype=D), Noise(1)).x
+    for n in ("W", "z", "m", "e", "k"):
+        assert torch.equal(getattr(out, n)[0], getattr(x, n)[0])  # to the last bit
+    assert (out.W[1] > x.W[1]).all() and not torch.equal(out.z[1], x.z[1]) and torch.equal(out.e, x.e)
+    with pytest.raises(NumericsError):
+        d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.full((2, 1), -0.01, dtype=D), Noise(1))
+
+
+def test_the_rate_scale_multiplies_the_whole_expression():
+    d = dyn()
+    x, ctx = start(d)
+    r = d.heads(x, ctx).rate
+    d.scales = replace(d.scales, rate=2 * d.scales.rate)
+    assert torch.allclose(d.heads(x, ctx).rate, 2 * r, rtol=1e-12)
+    with torch.no_grad():
+        d.rate[-1].weight.zero_(), d.rate[-1].bias.fill_(-800.0)
+    assert torch.allclose(d.heads(x, ctx).rate, torch.full_like(r, 1e-6 * d.scales.rate), rtol=1e-9)
+
+
+def test_the_state_moves_by_the_left_point_rule_with_eight_and_four_innovations():
+    d = shake(dyn())
+    x, ctx = start(d)
+    assert d.innovations == 12
+    xi, dt = Noise(9).normal((2, 16, 12)), torch.full((2, 1), 0.04, dtype=D)
+    h = d.heads(x, ctx)
+    out = d.step(x, ctx, torch.zeros(2, 1, dtype=D), dt, Noise(1), dy.Choice(x.k, xi)).x
+    want = x.z + h.drift * 0.04 + 0.2 * torch.einsum("npij,npj->npi", h.spread, xi[..., :8])
+    assert torch.allclose(out.z, want, atol=1e-12)
+    want = x.m + h.memory * 0.04 + 0.2 * torch.einsum("npij,npj->npi", h.memory_spread, xi[..., 8:])
+    assert torch.allclose(out.m, want, atol=1e-12)
+    assert (h.drift + 0.1 * x.z).abs().max() <= 3 and h.spread.abs().max() <= 0.5 / math.sqrt(8) + 1e-12
+    twice = dy.Dynamics(replace(d.design, bound=2.0)).double()
+    twice.load_state_dict(d.state_dict())
+    assert torch.allclose(twice.heads(x, ctx).drift + 0.1 * x.z, 2 * (h.drift + 0.1 * x.z))
+    assert set(d.saturation(x, ctx)) == {"drift", "diffusion", "memory"}
+
+
+def test_the_memory_starts_empty_and_its_absence_is_an_arm():
+    for kind, n in (("none", 0), ("deterministic", 0), ("stochastic", 4)):
+        d = dyn(memory=kind)
+        x, ctx = start(d)
+        assert (x.m == 0).all() and d.innovations == 8 + n
+        out = d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.full((2, 1), 0.05, dtype=D), Noise(1)).x
+        assert bool((out.m == 0).all()) == (kind == "none")
+    d = dyn(memory="deterministic")
+    b, m = torch.zeros(1, 1, 193, dtype=D), torch.ones(1, 1, 32, dtype=D)
+    f, _ = d.memory(b, m)
+    assert torch.allclose(f, torch.tanh(d.memory.drift(b)) - math.log(2), atol=1e-12)  # softplus(0) = log 2
+
+
+def test_the_generator_is_one_and_its_rows_use_their_own_embedding():
+    d = shake(dyn(), 1.0)
+    x, ctx = start(d)
+    Q = d.generator_matrix(x, ctx)
+    assert Q.sum(-1).abs().max() < 1e-12 and (Q[..., ~torch.eye(4, dtype=bool)] > 0).all()
+    for k in range(4):
+        b = d.features(replace(x, k=torch.full_like(x.k, k)), ctx)
+        q = torch.nn.functional.softplus(d.generator(b).double())
+        assert torch.allclose(Q[..., k, [j for j in range(4) if j != k]], q[..., [j for j in range(4) if j != k]])
+    for dt in (0.0, 0.05, 3.0):
+        p = torch.exp(d.log_regimes(x, ctx, dt))
+        full = torch.linalg.matrix_exp(Q * dt)
+        assert torch.allclose(p, torch.stack([torch.stack([full[i, j, x.k[i, j]] for j in range(16)]) for i in range(2)]), atol=1e-12)
+        assert (p.sum(-1) - 1).abs().max() < 1e-10
+    one = dyn(regimes=1)
+    y, c = start(one)
+    assert (one.log_regimes(y, c, 0.1) == 0).all() and one.generator is None
+
+
+def test_a_relabelled_regime_gives_the_same_law():
+    """The numbers of the regimes have no meaning: exchanging the embeddings and the columns of the generator changes nothing."""
+    d = shake(dyn(rate="experts"), 1.0)
+    e = dy.Dynamics(d.design).double()
+    e.load_state_dict(d.state_dict())
+    perm = torch.tensor([2, 0, 3, 1])  # old label of new label
+    with torch.no_grad():
+        e.regime.weight.copy_(d.regime.weight[perm])
+        for f in ("weight", "bias"):
+            getattr(e.generator[-1], f).copy_(getattr(d.generator[-1], f)[perm])
+            for a, b in enumerate(perm.tolist()):
+                for l in (0, 2):
+                    getattr(e.rate.experts[a][l], f).copy_(getattr(d.rate.experts[b][l], f))
+    x, ctx = start(d)
+    y = replace(x, k=torch.argsort(perm)[x.k])
+    assert torch.allclose(d.heads(x, ctx).rate, e.heads(y, ctx).rate, atol=1e-10)
+    assert torch.allclose(d.log_regimes(x, ctx, 0.4)[..., perm], e.log_regimes(y, ctx, 0.4), atol=1e-10)
+
+
+def test_experts_are_independent_heads_chosen_by_the_regime():
+    d = dyn(rate="experts")
+    x, ctx = start(d, P=8)
+    d.heads(x, ctx).rate[x.k == 2].sum().backward()
+    grads = [sum(float(p.grad.abs().sum()) if p.grad is not None else 0 for p in f.parameters()) for f in d.rate.experts]
+    assert grads[2] > 0 and grads[0] == grads[1] == grads[3] == 0
+
+
+def test_the_declared_mesh_draws_once_and_queries_only_read_the_line():
+    """A4.2: one more output time changes nothing, and a cell is drawn a single time whatever the substeps."""
+    d = shake(dyn("flow"))
+    x, ctx = start(d)
+    s = torch.zeros(2, 1, dtype=D)
+    few = paths.rollout(d, x, ctx, s, [0.2, 0.4], Noise(1))
+    assert few.wear.shape == (2, 16, 2)
+    y = d.step(x, ctx, s, torch.full((2, 1), 0.02, dtype=D), Noise(4)).x
+    z = d.step(y, ctx, s + 0.02, torch.full((2, 1), 0.03, dtype=D), Noise(5))
+    assert z.dW is None  # still the same cell: nothing is drawn
+    assert torch.allclose(z.x.W[..., 0], y.cell.right) and torch.allclose(y.W[..., 0], y.cell.left + 0.4 * (y.cell.right - y.cell.left))
+    assert (z.x.W > y.W).all()
+
+
+def test_steps_stop_at_every_point_of_the_declared_mesh():
+    m = dy.mesh(torch.tensor([0.0, 0.03], dtype=D), torch.tensor([0.12, 0.05], dtype=D), 0.05, 0.05)
+    assert np.allclose(m.numpy(), [[0.05, 0.05, 0.02], [0.02, 0, 0]])
+    free = dy.mesh(torch.tensor([0.0, 0.03], dtype=D), torch.tensor([0.12, 0.05], dtype=D), 0.05)
+    assert free.shape == (2, 3) and torch.allclose(free.sum(1), torch.tensor([0.12, 0.02], dtype=D)) and free.max() <= 0.05
+    with pytest.raises(ValueError):
+        dy.Design(law="flow", max_step=0.03)
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_the_first_passage_agrees_with_the_wear_at_every_offset(law):
+    """P(T > h) = P(W(h) < limit), path by path, for all three laws."""
+    d = shake(dyn(law, seed=2))
+    x, ctx = start(d, N=1, P=400)
+    at = np.arange(0.05, 0.85, 0.1)
+    f = paths.rollout(d, x, ctx, torch.zeros(1, 1, dtype=D), at, Noise(2), (30.0, 60.0))
+    for i, b in enumerate((30.0, 60.0)):
+        for j, h in enumerate(at):
+            assert torch.equal(f.high[i, 0] <= h + 1e-12, f.wear[0, :, j] >= b)
+    assert (f.low <= f.high).all() and (f.wear.diff(dim=-1) >= 0).all()
+    assert (f.low == f.high)[torch.isfinite(f.high)].all() == (law != "gamma")
+
+
+@pytest.mark.parametrize("law", ["gamma", "jumps"])
+def test_refining_the_solver_converges_with_coupled_noise(law):
+    """0.1, 0.05, 0.025 and 0.0125 ks with innovations that are sums of the finest ones: the state differences shrink with the step."""
+    from wp12_research.v4.refine import refine
+    d = shake(dyn(law, seed=3), 0.5)
+    x, ctx = start(d, N=1, P=300)
+    out = refine(d, x, ctx, torch.zeros(1, 1, dtype=D), 0.4, Noise(1), steps=(0.1, 0.05, 0.025, 0.0125))
+    err = [out[h]["state_rms"] for h in (0.1, 0.05, 0.025)]
+    assert err[0] > err[1] > err[2] > 0 and out[0.0125]["state_rms"] == 0
+    assert out[0.05]["wear_mean_um"] < 1.0
+
+
+def test_no_support_is_the_identity_and_a_support_set_changes_the_drift():
+    d = dyn(support=True)
+    x, ctx = start(d)
+    a = d.heads(x, ctx).drift
+    d.adapt(None)
+    assert torch.equal(d.heads(x, ctx).drift, a)
+    S = torch.randn(3, 128, dtype=D)
+    d.adapt(S)
+    assert torch.equal(d.heads(x, ctx).drift, a)  # the residual starts at zero
+    with torch.no_grad():
+        d.adapter.net[-1].weight.normal_(0, 0.1)
+    d.adapt(S)
+    b = d.heads(x, ctx).drift
+    d.adapt(S[[2, 0, 1]])
+    assert not torch.equal(a, b) and torch.allclose(d.heads(x, ctx).drift, b)  # the order of the support tools does not matter
+
+
+def test_the_start_has_the_fitted_wear_and_the_right_density():
+    p = state.Prior(state.Scales(), (15.0, 4.0)).double()
+    raw = p.w0_mean + torch.nn.functional.softplus(p.w0_raw_sd) * Noise(1).normal((200_000,))
+    W = p.wear(raw)
+    assert abs(float(W.mean()) - 15) < 0.6 and abs(float(W.std()) - 4) < 0.5 and W.min() > 0
+    h = 1e-6
+    assert torch.allclose(p.log_slope(raw[:50]), torch.log((p.wear(raw[:50] + h) - p.wear(raw[:50] - h)) / (2 * h)), atol=1e-6)
+    assert state.Prior(state.Scales()).size == 81 and state.Prior(state.Scales(), individual=False).size == 65
+
+
+def test_equal_strata_give_every_arm_the_same_wear_and_report_what_is_lost():
+    rng = np.random.default_rng(1)
+    base, w = rng.normal(60, 8, 4000), np.ones(4000) / 4000
+    st = state.Strata.build(base, w, 110.0)
+    assert np.isclose(np.diff(st.edges[:-1]), 0.5).all() and st.edges[-1] == np.inf and np.isclose(st.p.sum(), 1)
+    u = rng.random((20_000, 2))
+    other = rng.normal(70, 12, 6000)
+    ow = np.exp(-((other - 66) / 9) ** 2)
+    a, b = state.matched(base, w, st, 0, u), state.matched(other, ow / ow.sum(), st, 0, u)
+    ok = (a.index >= 0) & (b.index >= 0)
+    assert np.abs(base[a.index[ok]] - other[b.index[ok]]).max() <= 0.5  # the same stratum draw by draw
+    assert a.lost == 0 and b.lost < 0.01
+    gone = state.matched(other[other > 60], np.ones((other > 60).sum()) / (other > 60).sum(), st, 0, u)
+    assert abs(gone.lost - st.p[:120].sum()) < 0.01 and (gone.index[gone.stratum < 119] == -1).all()  # half the support is missing, and that is said
+    fine = state.Strata.build(base, w, 110.0, 0.25)
+    assert len(fine.p) == 2 * (len(st.p) - 1) + 1
+    rate = base * 0 + rng.gamma(9, 8, 4000)
+    rs = state.RateStrata.build(base, rate, w, st)
+    m = state.matched(base, w, st, 0, u, rate, rs)
+    assert m.lost == 0 and np.isclose(rs.joint.sum(), 1)
+    assert abs(np.average(rate[m.index]) - rate.mean()) < 1.5
+
+
+# the bridge and the path of the history
+
+def test_the_bridge_without_effect_is_the_control_to_the_last_bit():
+    from wp12_research.process import ProcessSpec, WearProcess, rollout
+    torch.manual_seed(1)
+    plain = WearProcess(ProcessSpec(kind="ou"))
+    torch.manual_seed(1)
+    bridge = WearProcess(ProcessSpec(kind="ou", memory=32, memory_kind="bridge"))
+    assert isinstance(bridge.memory, memory.BridgeMemory) and abs(float(bridge.memory.alpha.detach()) - 2 / (1 + math.exp(2))) < 1e-6
+    n = Noise(3)
+    go = lambda p: rollout(p, p.initial(n.at(a=1).uniform((2, 200)), 0.3 * n.at(a=2).normal((2, 200))), torch.zeros(2, 1, dtype=D), [0.3, 0.8], n.at(a=3))[-1][0]
+    with torch.no_grad():
+        a, b = go(plain), go(bridge)
+        assert not torch.equal(a.W, b.W) and a.W.shape == b.W.shape
+        bridge.memory.fixed_alpha = 0.0
+        c = go(bridge)
+    assert torch.equal(a.W, c.W) and torch.equal(a.v, c.v)
+
+
+def test_the_neural_cde_sees_no_future_and_holds_its_state_through_an_outage():
+    torch.manual_seed(0)
+    cde = memory.CDEHistory().double()
+    with torch.no_grad():
+        cde.field[-1].weight.mul_(10)
+    assert cde.field[-1].out_features == 4352 == 128 * 34 and cde.substeps == 4
+    N, G = 2, 6
+    h, there = torch.randn(N, G, 128, dtype=D), torch.ones(N, G, dtype=torch.bool)
+    s, clock = torch.cumsum(torch.rand(N, G, dtype=D) * 0.1, 1), torch.cumsum(torch.rand(N, G, dtype=D), 1)
+    out = cde(h, there, s, clock)
+    g = h.clone()
+    g[:, 4:] = 50.0
+    assert torch.equal(cde(g, there, s, clock)[:, :4], out[:, :4])  # what comes later changes nothing before it
+    gone = there.clone()
+    gone[:, 3] = False
+    a, b = cde(h, gone, s, clock), cde(g, gone, s, clock)
+    assert torch.equal(a[:, 3], b[:, 3]) and not torch.allclose(a[:, 3], a[:, 2])  # the content is held, the clocks go on
+    fine = memory.CDEHistory(substeps=32).double()
+    fine.load_state_dict(cde.state_dict())
+    assert (fine(h, there, s, clock) - out).abs().max() < 0.02 * out.abs().max()
+    with pytest.raises(NumericsError):
+        cde(h, there, s.flip(1), clock)
+
+
+def test_jumps_can_be_switched_off_and_leave_the_rate_alone():
+    a, b = dyn(seed=4), dyn(seed=4, jumps=False)
+    x, ctx = start(a)
+    go = lambda d: d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.full((2, 1), 0.05, dtype=D), Noise(1))
+    with torch.no_grad():
+        a.intensity[-1].bias.fill_(6.0)
+    p, q = go(a), go(b)
+    assert torch.allclose(q.x.W - x.W, 0.05 * q.heads.rate[..., None]) and torch.equal(p.heads.rate, q.heads.rate) and (p.x.W > q.x.W).any()
+    assert (a.speed(p.heads) > p.heads.rate).all() and torch.equal(b.speed(q.heads), q.heads.rate)
+    assert isinstance(p.dW, increments.Increment)

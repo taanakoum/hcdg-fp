@@ -129,6 +129,9 @@ class Driven(Memory):
 
 
 def make(spec):
+    if spec.memory_kind == "bridge":  # V3.2, see v4/memory.py
+        from .v4.memory import BridgeMemory
+        return BridgeMemory(spec.memory, spec.contexts)
     if spec.memory_kind not in KINDS:
         raise ValueError(f"unknown memory {spec.memory_kind!r}")
     return Driven(spec.memory, spec.sources) if spec.memory_kind == "cde" else Memory(spec.memory, spec.contexts, spec.memory_kind, spec.memory_noise)
