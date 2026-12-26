@@ -1053,11 +1053,11 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     placed = [] if data.offsets is None else [d_dyn]  # the readers of all processes with one reading error are the same; not so with offsets
     rd, d_reader = stage("reader", [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma, *placed, *([getattr(store, "keys", None)] if {"encoder", "features"} & set(c["reader"]) else [])], lambda: fit_reader(data, config["reader"], seed))
     report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs")}
+    data.fitted_reader, data.reader_digest = rd, d_reader
     if until == "reader":
         return Fitted(None, report, data)
     read = lambda: [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in data.events]
     prox = read()
-    data.fitted_reader, data.reader_digest = rd, d_reader
     if config["joint"]["mode"] != "off":  # tune the encoders under the law that was fitted on top of them, then fit the law again on what they say now
         from . import joint
         first, _ = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
