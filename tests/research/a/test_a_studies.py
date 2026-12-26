@@ -105,3 +105,19 @@ def test_the_report_compares_the_primary_pair_tool_by_tool_with_its_diagnostics(
     assert abs(d["improvement"] - 2) < 1e-9 and d["tools"] == 10 and b["diagnostics"]["measured anchor: wear 16 passes later, error in um"]["tools"] == 9
     text = (tmp_path / "nonastreda-development.md").read_text()
     assert "### Diagnostics of the same pair" in text and "| measured anchor: wear 8 passes later, error in um | 20.5 | 18.5 | 2.00 |" in text
+
+
+def test_cohorts_never_share_a_store_digest_and_each_is_kept_as_soon_as_it_is_done(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from wp12_research import fixture
+    a, b = (fixture.setting("null", 0, tools=4, seed=s) for s in (100, 106))
+    assert a[2].digest != b[2].digest and a[2].digest == fixture.setting("null", 0, tools=4, seed=100)[2].digest
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    done = []
+    monkeypatch.setattr(studies, "synthetic_cohort", lambda effect, k, *a: done.append((effect, k)) or dict(effect=effect, cohort=k, full=0.5, level_only=0.6 if effect == "positive" else 0.5 - 0.01 * k, gain=0.1 if effect == "positive" else -0.01 * k))
+    config = run.read_config(run.ROOT / "configs/research/a/fixture.yaml")
+    assert studies.simulate(SimpleNamespace(row=3, tool="positive"), config) == 0 and len(done) == 3
+    assert studies.simulate(SimpleNamespace(row=3, tool=None), config) == 0 and len(done) == 6  # the first three were stored
+    body = json.loads(next((tmp_path / "studies").glob("synthetic.json")).read_text())
+    assert body["summary"]["positive"]["better"] == 3 and body["summary"]["null"]["better"] == 0 and body["summary"]["positive"]["cohorts"] == 3

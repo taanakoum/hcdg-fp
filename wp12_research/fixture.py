@@ -35,7 +35,11 @@ class FixtureStore:
 
     def __init__(self, c):
         self.items = {k: tokens(v) for k, v in c.payloads.items()}
-        self.digest = digest([c.effect, len(self.items)])
+        content = hashlib.sha256()
+        for k in sorted(self.items):  # cohorts name their tools alike, so the names say nothing
+            content.update(k.encode())
+            [content.update(np.ascontiguousarray(v).tobytes()) for v in self.items[k].values() if v is not None]
+        self.digest = digest([c.effect, content.hexdigest()])
 
     def __getitem__(self, k):
         return self.items[k]

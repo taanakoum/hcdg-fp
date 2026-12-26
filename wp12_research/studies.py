@@ -107,9 +107,8 @@ def convergence(args, config):
 
 # synthetic cohorts (E0, D2)
 
-def simulate(args, config):
-    """The whole pipeline on replicated cohorts of SYNTHETIC tools, with a rate effect and without: does the primary contrast find it, and
-    how often does it find one that is not there."""
+def synthetic_cohort(effect, k, small, where):
+    """Scores of `full` and `level_only` on the tool left out of one cohort of ten SYNTHETIC tools, both told the measured wear."""
     from p14_common import api
     from p14_common.artifacts import score
     from p14_common.replay import queries, visible_prefix
@@ -119,33 +118,45 @@ def simulate(args, config):
     from . import progression_targets as pt
     from . import train as tr
     from .evaluate import path_protocol
+    c, scope, store, labels, out = fixture.setting(effect, k % 6, tools=10, seed=100 + k)
+    out._load = pt.loader(out._load)
+    stages, got = tr.Stages(where / "checkpoints", "synthetic"), {}  # a folder of its own: tools of different cohorts have the same names
+    for name, change in (("full", {}), ("level_only", dict(law=dict(progression=False)))):
+        m = tr.fit(scope, tr.configure(small, change), 17, stages, "synthetic", store, labels, c.records, c.links, log=lambda _: None)
+        a, asked = scope.predict[0], queries(c.records, scope.predict[0])
+        mine = [r for r in c.records if r.acquisition.asset == a]
+        f = scenarios.forecaster(m.parts, store, "anchored", labels, asked, draws=512)
+        with torch.no_grad():
+            P = [api.predict(visible_prefix(mine, c.links, q, None, REGISTRY), f, "anchored", None) for q in asked]
+        goal = where / "sealed" / digest([name, m.parts.digest])[:16]
+        if not goal.exists():
+            goal.parent.mkdir(parents=True, exist_ok=True)
+            api.seal(P, manifests.RunRow("a", "synthetic", m.parts.config_digest, dict(effect=effect, cohort=k), 17, "anchored", name), goal)
+        got[name] = score(goal, out, path_protocol(m.report["path_scale"]))["summary"]["energy"]["mean"]
+    return dict(effect=effect, cohort=k, gain=got["level_only"] - got["full"], **got)
+
+
+def simulate(args, config):
+    """The whole pipeline on replicated cohorts of SYNTHETIC tools, with a rate effect and without: does the primary contrast find it, and
+    how often does it find one that is not there. --row: cohorts per effect; --tool positive or null: only that effect. Every cohort is stored when
+    it is done, so several processes can share the work."""
+    from . import train as tr
     from .run import settings, state
-    rows, n = [], args.row or 5
+    n = args.row or 5
     small = settings(config, None, "cpu")
     small = tr.configure({k: v for k, v in small.items() if k not in ("reader",)}, dict(reader=dict(kind="ridge", device="cpu"), law=dict(steps=60), forecast=dict(steps=10, bridge=False)))
-    where = state() / "studies" / "synthetic"
+    key, rows = digest(plain([tr.identity(small), tr.VERSION]))[:8], []
     for effect in ("positive", "null"):
-        for seed in range(n):
-            c, scope, store, labels, out = fixture.setting(effect, seed % 6, tools=10, seed=100 + seed)
-            out._load = pt.loader(out._load)
-            stages, got = tr.Stages(where / "checkpoints", "synthetic"), {}
-            for name, change in (("full", {}), ("level_only", dict(law=dict(progression=False)))):
-                m = tr.fit(scope, tr.configure(small, change), 17, stages, "synthetic", store, labels, c.records, c.links, log=lambda _: None)
-                a, asked = scope.predict[0], queries(c.records, scope.predict[0])
-                mine = [r for r in c.records if r.acquisition.asset == a]
-                f = scenarios.forecaster(m.parts, store, "anchored", labels, asked, draws=512)
-                with torch.no_grad():
-                    P = [api.predict(visible_prefix(mine, c.links, q, None, REGISTRY), f, "anchored", None) for q in asked]
-                goal = where / "sealed" / digest([effect, seed, name, m.parts.digest])[:16]
-                if not goal.exists():
-                    goal.parent.mkdir(parents=True, exist_ok=True)
-                    api.seal(P, manifests.RunRow("a", "synthetic", m.parts.config_digest, dict(effect=effect, cohort=seed), 17, "anchored", name), goal)
-                got[name] = score(goal, out, path_protocol(m.report["path_scale"]))["summary"]["energy"]["mean"]
-            rows.append(dict(effect=effect, cohort=seed, gain=got["level_only"] - got["full"], **got))
-            print(rows[-1], flush=True)
-    body = dict(synthetic=True, rows=rows, settings=tr.identity(small),
-                summary={e: dict(mean_gain=float(np.mean([r["gain"] for r in rows if r["effect"] == e])), positive=int(sum(r["gain"] > 0 for r in rows if r["effect"] == e)), cohorts=n) for e in ("positive", "null")})
-    save("synthetic", body)
+        for k in range(n):
+            name = f"synthetic/{key}/{effect}-{k}"
+            if not read(name) and args.tool in (None, effect):
+                save(name, synthetic_cohort(effect, k, small, state() / "studies" / name))
+            if read(name):
+                rows.append({v: read(name)[v] for v in ("effect", "cohort", "gain", "full", "level_only")})
+                print(rows[-1], flush=True)
+    some = {e: [r["gain"] for r in rows if r["effect"] == e] for e in ("positive", "null")}
+    save("synthetic", dict(synthetic=True, rows=rows, settings=tr.identity(small), key=key,
+                           summary={e: dict(mean_gain=float(np.mean(v)), sd=float(np.std(v, ddof=1)) if len(v) > 1 else None, better=int(np.sum(np.array(v) > 0)), cohorts=len(v)) for e, v in some.items() if v}))
     return 0
 
 
