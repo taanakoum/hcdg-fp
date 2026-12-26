@@ -72,12 +72,12 @@ def crossings(process, x, s, horizon, noise, limits=(LIMIT,), C=None, longest=No
 
 
 def survival_from_hits(low, high, edges=EDGES, w=None):
-    """P(T > edge) of weighted crossing brackets in ks; inside a bracket the time is spread evenly. [T, edge]"""
+    """P(T > edge) of weighted crossing brackets in ks; inside a bracket the time is spread evenly, an exact time is a bracket without width. [T, edge]"""
     e = torch.as_tensor(np.asarray(edges) / 1000, dtype=low.dtype, device=low.device)
     w = torch.full_like(low, 1 / low.shape[-1]) if w is None else w
     lo, hi = low[..., None], high[..., None]
     never, now = torch.isinf(lo), (hi == 0)
-    inside = ((hi - e) / torch.where(hi > lo, hi - lo, torch.ones_like(hi))).clamp(0, 1)
+    inside = ((hi - e) / torch.where(hi > lo, hi - lo, torch.full_like(hi, 1e-12))).clamp(0, 1)  # a time that is known exactly is a step
     p = torch.where(never, torch.ones_like(inside), torch.where(now, torch.zeros_like(inside), inside))
     return (p * w[..., None]).sum(-2)
 
