@@ -85,7 +85,6 @@ def ask_slurm(path):
 
 
 def list_problems(where):
-    sys.path.insert(0, str(ROOT)) if str(ROOT) not in sys.path else None
     from p14_common import manifests
     out, where, code = [], Path(where), manifests.code_state(ROOT)
     names = ("upstream", "tier1", "tier2")

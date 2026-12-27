@@ -126,6 +126,7 @@ def test_the_report_is_written_with_most_arms_missing_and_says_that_it_is_synthe
     page = scoring.report([made.root / "jobs.jsonl"], c, made.root / "report").read_text(encoding="utf-8")
     body = json.loads((made.root / "report/v4.json").read_text(encoding="utf-8"))
     state = {m["arm"]: m["state"] for m in body["matrix"]}
+    assert page.index("## Known truth") < page.index("Gradient audits: 0 of 0") < page.index("## The main arm against")  # nothing about a tool is read before it
     assert "**SYNTHETIC" in page and "NumericsError: made up" in page and state["a43"] == "FIXTURE_PASSED" and state["a42"] == "FAILED" and state["diffusion"] == "PLANNED"
     assert len(state) == len(c.arms["arms"]) and body["main_family"][0]["control"] == "a41" and body["main_family"][0]["improvement"] == pytest.approx(0.5)
     # the support counts, by hand: a reading within a quarter of the horizon

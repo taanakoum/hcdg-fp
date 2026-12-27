@@ -28,7 +28,21 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 ## Tests
 
-@TESTS@
+In a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
+
+| Command | Result |
+|---|---|
+| `python -B -m pytest -q --import-mode=importlib tests/research/common` | 109 passed |
+| `python -B -m pytest -q --import-mode=importlib tests/research/a --ignore=tests/research/a/v4` | 322 passed, 1 skipped |
+| `python -B -m pytest -q --import-mode=importlib tests/research/a/v4` | 166 passed, 4 skipped (they need a GPU) |
+| the 4 GPU tests with torch 2.7.1+cu118 on the laptop card | 4 passed |
+| `python -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage fixture` into an empty folder | 14 rows, 72 score files |
+| `python -B -m pytest -q tests --ignore=tests/research` (earlier steps, default import mode) | 2 failed, 57 skipped, the others passed |
+
+The two failures: `test_baseline_code_is_imported_only_through_the_adapter` found a line in `check_jobs.py` that edits the import path; corrected in the next commit.
+`test_unseen_sets_are_not_among_the_ones_used_for_design` of step 15 reads `data/common/nonastreda-series.npz`, which is generated and not in git, so it cannot pass in a clean clone.
+
+The check of protected files names 12 files of the submodule: they have other line ends than on the day the reference was made. Their content is that of the pinned commit.
 
 ## Runs
 

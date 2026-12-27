@@ -523,6 +523,14 @@ def page(b):
     out += ["## What can be asked", "", f"{s['readings']} readings on {s['tools']} tools; {s['complete']} of them have a later reading near all three horizons.", "", "| Horizon | Supported | Tools | Lost, record ends | Lost, no reading in the window | Mean wear where supported (um) | Mean wear where lost (um) |", "|---|---:|---:|---:|---:|---:|---:|",
             *(f"| {k} | {v['pairs']} | {v['tools']} | {v['record_ends']} | {v['no_reading_in_window']} | {number(v['wear_supported'], 1)} | {number(v['wear_lost'], 1)} |" for k, v in s["horizons"].items()), "",
             "| Tool | Readings | 200 s | 400 s | 800 s | All three |", "|---|---:|---:|---:|---:|---:|", *(f"| {t} | {v['readings']} | {v['200s']} | {v['400s']} | {v['800s']} | {v['complete']} |" for t, v in s["per_tool"].items()), ""]
+    r = b["recovery"]
+    out += ["## Known truth (synthetic)", "", "The same tools with recordings that show their past and with recordings that do not. In the null world the past has no effect.", "", "| World | Cohorts | Without | With | Gain | 95% interval | Better |", "|---|---:|---:|---:|---:|---|---:|",
+            *(f"| {k} | {v['cohorts']} | {number(v['without'])} | {number(v['with_past'])} | {number(v['gain'], 4)} | {number(v['interval'][0], 4)} to {number(v['interval'][1], 4)} | {v['better']}/{v['cohorts']} |" for k, v in r["worlds"].items()), "",
+            "Whether the hidden numbers themselves are found is another question:", "", "| World | " + " | ".join(next(iter(r["latent"].values()), {})) + " |" if r["latent"] else "No cohort is finished.", *(["|---|" + "---|" * len(next(iter(r["latent"].values())))] if r["latent"] else []),
+            *(f"| {k} | " + " | ".join(", ".join(number(x, 2) for x in w) for w in v.values()) + " |" for k, v in r["latent"].items()), ""]
+    held = [k for k, v in b["audits"].items() if v["passed"] < v["audits"]]
+    out += ["Read this first. A gain from the past in the null world means that H1 is not believed on real tools. No gain in the other world means that a missing gain on real tools says nothing.", "",
+            f"Gradient audits: {sum(v['passed'] for v in b['audits'].values())} of {sum(v['audits'] for v in b['audits'].values())} passed" + (f"; not all of {', '.join(held)}." if held else "."), ""]
     for title, rows, note in (("The main arm against its laws and its predecessors", b["main_family"], "Holm's correction runs over the five controls of one question."),
                               ("From the same present wear", b["matched_family"], "All arms start from the same draws of the present wear, taken from `no_rate_evidence`. A gain that disappears here was a better estimate of the present, not of the progression. `matched-rate` matches the estimated present rate as well."),
                               ("Queries with all three horizons only", b["complete_cases"], ""), ("Against the models of the earlier steps", b["earlier"], "Life only: these models forecast no path."), ("Laws and versions, one change at a time", b["laws"], "")):
@@ -538,11 +546,6 @@ def page(b):
             "| Group | Circumstance | What was left | Path energy | Life, log score | Life, absolute error (s) | Event within 1200 s, Brier | No evidence | Failed |", "|---|---|---|---|---|---|---|---:|---:|", *lines, ""]
     out += ["## Overlap of the matched comparison", "", "| Arm | Kind | Queries | With empty strata | Mean probability lost | Largest | Particles needed |", "|---|---|---:|---:|---:|---:|---|",
             *(f"| {o['arm']} | {o['name']} | {o['queries']} | {o['with_empty_strata']} | {number(o['probability_lost'], 4)} | {number(o['most_lost'], 3)} | {', '.join(f'{k}: {v}' for k, v in o['particles'].items())} |" for o in b["overlap"]), ""]
-    r = b["recovery"]
-    out += ["## Known truth (synthetic)", "", "The same tools with recordings that show their past and with recordings that do not. In the null world the past has no effect.", "", "| World | Cohorts | Without | With | Gain | 95% interval | Better |", "|---|---:|---:|---:|---:|---|---:|",
-            *(f"| {k} | {v['cohorts']} | {number(v['without'])} | {number(v['with_past'])} | {number(v['gain'], 4)} | {number(v['interval'][0], 4)} to {number(v['interval'][1], 4)} | {v['better']}/{v['cohorts']} |" for k, v in r["worlds"].items()), "",
-            "Whether the hidden numbers themselves are found is another question:", "", "| World | " + " | ".join(next(iter(r["latent"].values()), {})) + " |" if r["latent"] else "No cohort is finished.", *(["|---|" + "---|" * len(next(iter(r["latent"].values())))] if r["latent"] else []),
-            *(f"| {k} | " + " | ".join(", ".join(number(x, 2) for x in w) for w in v.values()) + " |" for k, v in r["latent"].items()), ""]
     out += ["## Numerics", ""]
     for arm, v in b["solver"].items():
         out += [f"### {arm}", "", "Worst tool. Targets: risk within 0.01 and median life within 5 s when the effort doubles.", ""]
