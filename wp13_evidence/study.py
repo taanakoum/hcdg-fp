@@ -22,6 +22,7 @@ def replay_of(cohort, asset, seed, number, mix=None):
     in every process, so a teacher and a student see the same one. Negative numbers: silent stretches, for the utility of older observations."""
     if number == 0:
         return "natural", common.replay.Intervention(), {}, {}
+    seed = seed if getattr(cohort, "replay_seed", None) is None else cohort.replay_seed
     if number < 0:
         return history.aged(cohort, asset, common.manifests.stream(seed, what="aged replay", asset=asset.key, number=-number))
     return history.draw(cohort, asset, common.manifests.stream(seed, what="replay", asset=asset.key, number=number), mix)

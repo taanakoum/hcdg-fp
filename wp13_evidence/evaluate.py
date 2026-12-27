@@ -14,16 +14,17 @@ import torch
 from . import common, registry, scores
 from .calibration import apply as correct
 from .calibration import tempered, whole_view
-from .heads import _ordinal, divergence, law, losses
+from .heads import _ordinal, divergence, law, losses, wear_law
 from .model import FULL
 from .registry import QUERY_TYPES
 from .targets import CODE, NONE, Target, TaskFit
 from .views import EDGES, FACES, MASKS
 
 BETA_PROTOCOL = "track-b/1"
-PREDICTED = ("gain", "logvar", "inform", "transfer", "positive", "adverse", "q10", "q50", "q90")  # the last five from the gain laws of V5
+PREDICTED = ("gain", "logvar", "inform", "transfer", "positive", "adverse", "q10", "q50", "q90", "beyond10", "beyond25")  # the last seven from the gain laws of V5
 BEFORE, AFTER = ([1 + v[i] for v in EDGES] for i in (1, 2))  # rows of the stored views
 FIELDS = ("mean", "sd", "bins", "landmarks_free", "tail_events", "reference")
+FORMS = ("", "flow")  # how a wear law was written down; stored by its number
 
 
 class Frozen:
@@ -47,32 +48,34 @@ class Frozen:
         with torch.no_grad():
             out = self.model(batch, masks, beta=self.beta, override=None if self.override is None else self.override(batch, self.model))
         for k in out.params:
-            out.params[k] = correct(registry.task(k), out.params[k], self.calibration.get(k, ()))
+            out.params[k] = correct(registry.task(k), out.params[k], self.calibration.get(k, ()), self.model.fits[k])
         p, asks = self.model.plan(batch.dataset), None
+        read = {k: summaries(registry.task(k), self.model.fits[k], v[:, 0].double().cpu()) for k, v in out.params.items()}
         for i, n in enumerate(numbers):
             arrays = {f"p/{k}": np.nan_to_num(v[i].double().cpu().numpy()) for k, v in out.params.items()}
             arrays |= dict(valid=batch.mask_valid[i].cpu().numpy(), edge=batch.edge_valid[i].cpu().numpy(), face=batch.face_valid[i].cpu().numpy(), mass=out.mass[i, 0].double().cpu().numpy())
             looks = n - reveals[i].boundary
+            arrays |= {name: v[i].cpu().numpy() for name, v in getattr(out, "extra", {}).items()}
             arrays["age"] = np.array([looks, self.timeline.sight(n).exposure - reveals[i].fresh[0].released if reveals[i].fresh else -1.0], float)
             for k in out.params:
                 if k in self.alphas:
                     arrays[f"alpha/{k}"] = np.array([float(self.alphas[k].get(str(m), 1.0)) for m in range(3)])
                 f = self.model.fits[k]
-                arrays[f"fit/{k}"] = np.array([float(getattr(f, name)) for name in FIELDS])
+                arrays[f"fit/{k}"] = np.array([*(float(getattr(f, name)) for name in FIELDS), float(FORMS.index(f.form))])
                 arrays[f"horizons/{k}"] = np.array([[h, r] for h, r in sorted(f.horizon_reference.items())]).reshape(-1, 2)
             if out.predicted is not None:
                 asks = asks or [p.asks[j] for j in p.gain]
                 for k in out.params:
                     at = [g for g, a in enumerate(asks) if a.task == k]
                     arrays[f"ask/{k}"] = np.array([asks[g].horizon or 0.0 for g in at])
-                    for name in (*PREDICTED, "interaction"):
+                    for name in (*PREDICTED, "interaction", "cdf"):
                         v = getattr(out.predicted, name, None)
                         if v is not None:
-                            arrays[f"u/{k}/{name}"] = v[i, at].double().cpu().numpy()
+                            arrays[f"u/{k}/{name}"] = (v[i, at] if name == "cdf" else v[i, at].double()).cpu().numpy()
                     if batch.dataset in self.constant:
                         arrays[f"u/{k}/constant"] = np.nan_to_num(np.array(self.constant[batch.dataset], float)[at])
             events = reveals[i].sight.events
-            self._ready[n] = arrays, dict(evidence=len(events), fresh=len(reveals[i].fresh), present=reveals[i].present, problem=reveals[i].problem,
+            self._ready[n] = arrays, dict(evidence=len(events), fresh=len(reveals[i].fresh), present=reveals[i].present, problem=reveals[i].problem, read={k: v[i] for k, v in read.items()},
                                           groups=sorted({e.group for e in events})[-1:] or None)
 
     def forecast(self, prefix, scenario, rng):
@@ -92,7 +95,7 @@ class Frozen:
                 point[k] = None
                 support.append(common.contracts.TaskSupport(k, False, "insufficient_evidence"))
                 continue
-            value = summary(t, self.model.fits[k], torch.from_numpy(arrays[f"p/{k}"][:1]))
+            value = info["read"][k]
             point |= {f"{k}/{name}": v for name, v in value.items()}
             support += [common.contracts.TaskSupport(f"{k}/{name}", False, "beyond_the_supported_range") for name, v in value.items() if v is None]
             support.append(common.contracts.TaskSupport(k, True))
@@ -100,34 +103,41 @@ class Frozen:
         support += [common.contracts.TaskSupport(t, False, registry.reason(dataset, t)) for t in QUERY_TYPES[:7] if t not in have]
         support.append(common.contracts.TaskSupport("evidence", not nothing, "insufficient_evidence" if nothing else None))
         return common.contracts.Prediction(q.query_id, q.asset, q.order, q.exposure, q.unit, self.digest, self.config_digest, self.scope.digest, self.seed, prefix.intervention, point,
-                                           tuple(support), prefix.lineage, q.clock_quality, arrays, {k: v for k, v in info.items() if v is not None and k != "groups"})
+                                           tuple(support), prefix.lineage, q.clock_quality, arrays, {k: v for k, v in info.items() if v is not None and k not in ("groups", "read")})
+
+
+def summaries(task, fit, p):
+    """[numbers for a reader] of the laws [N, D], all at once. None where a law does not reach far enough."""
+    n, whole = len(p), lambda v: v.reshape(len(p)).tolist()
+    if task.head == "survival":
+        l = law(task, fit, p)
+        end, out = fit.bins * task.width, dict(restricted_mean=whole(l.restricted_mean()), tail=whole(l.tail_mass()))
+        for name, level in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95)):
+            out[name] = [v if math.isfinite(v) and (v <= end or fit.tail_events) else None for v in whole(l.quantile(level))]
+        out |= {f"risk_{h:g}": whole(l.risk(h)) for h in task.horizons}
+    elif task.head == "student":
+        levels = (("q05", 0.05), ("q50", 0.5), ("q95", 0.95))
+        if p.shape[-1] != 2:
+            l = wear_law(fit)
+            mean, points = l.mean(p.double()), {k: l.quantiles(p, q) for k, q in levels}
+        else:
+            m, s = p[..., 0].double(), scores.student_scale(p[..., 1])
+            mean, points = m, {k: scores.student_quantile(m, s, q) for k, q in levels}
+        out = {k: whole(v * fit.sd + fit.mean) for k, v in dict(mean=mean, **points).items()}
+    elif task.head in ("ordinal", "categorical", "multilabel"):
+        q = p.double()
+        v = torch.exp(_ordinal(q)) if task.head == "ordinal" else torch.softmax(q, -1) if task.head == "categorical" else torch.exp(scores.multilabel_margins(p, len(task.classes))[0])
+        out = {f"p_{c}": whole(x) for c, x in zip(task.classes, v.unbind(-1))}
+    elif task.head == "status":
+        out = dict(p_abnormal=whole(torch.sigmoid(p.double())))
+    else:
+        out = dict(rate_per_minute=whole(torch.nn.functional.softplus(p.double())))
+    return [{k: v[i] for k, v in out.items()} for i in range(n)]
 
 
 def summary(task, fit, p):
-    """Numbers for a reader from parameters [1, D]. None where the law does not reach far enough."""
-    one = lambda v: float(v.reshape(-1)[0])
-    if task.head == "survival":
-        l = law(task, fit, p)
-        end, out = fit.bins * task.width, dict(restricted_mean=one(l.restricted_mean()), tail=one(l.tail_mass()))
-        for name, level in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95)):
-            v = one(l.quantile(level))
-            out[name] = v if math.isfinite(v) and (v <= end or fit.tail_events) else None
-        return out | {f"risk_{h:g}": one(l.risk(h)) for h in task.horizons}
-    if task.head == "student" and p.shape[-1] != 2:
-        w, m, _ = scores.student_parts(p.reshape(-1))
-        return dict(mean=float((torch.exp(w) * m).sum()) * fit.sd + fit.mean) | {n: scores.student_mixture_quantile(p.reshape(-1), q) * fit.sd + fit.mean for n, q in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95))}
-    if task.head == "student":
-        m, s = p[..., 0].double(), scores.student_scale(p[..., 1])
-        return dict(mean=one(m) * fit.sd + fit.mean) | {n: one(scores.student_quantile(m, s, q)) * fit.sd + fit.mean for n, q in (("q05", 0.05), ("q50", 0.5), ("q95", 0.95))}
-    if task.head == "ordinal":
-        return {f"p_{c}": one(v) for c, v in zip(task.classes, torch.exp(_ordinal(p.double())).unbind(-1))}
-    if task.head == "categorical":
-        return {f"p_{c}": one(v) for c, v in zip(task.classes, torch.softmax(p.double(), -1).unbind(-1))}
-    if task.head == "multilabel":
-        return {f"p_{c}": one(v) for c, v in zip(task.classes, torch.sigmoid(p.double()).unbind(-1))}
-    if task.head == "status":
-        return dict(p_abnormal=one(torch.sigmoid(p.double())))
-    return dict(rate_per_minute=one(torch.nn.functional.softplus(p.double())))
+    """The same for the first law of [..., D]"""
+    return summaries(task, fit, p.reshape(-1, p.shape[-1])[:1])[0]
 
 
 def forecast_asset(frozen, scenario="natural", rng=None, numbers=None, chunk=32):
@@ -143,56 +153,119 @@ def forecast_asset(frozen, scenario="natural", rng=None, numbers=None, chunk=32)
 # scoring
 
 def _fit(arrays, task):
-    v = dict(zip(FIELDS, arrays[f"fit/{task}"]))
+    row = arrays[f"fit/{task}"]
+    v = dict(zip(FIELDS, row))
     return TaskFit(mean=v["mean"], sd=v["sd"], bins=int(v["bins"]), landmarks_free=bool(v["landmarks_free"]), tail_events=int(v["tail_events"]), reference=v["reference"],
+                   form=FORMS[int(row[len(FIELDS)])] if len(row) > len(FIELDS) else "",
                    horizon_reference={float(h): float(r) for h, r in arrays[f"horizons/{task}"]})
 
 
-def _target(o):
-    f = lambda v: torch.tensor([math.nan if v is None else float(v)], dtype=torch.float64)
-    value, lower = o.value, o.value if o.lower is None else o.lower
-    upper = math.inf if o.status == "right_censored" else o.value if o.upper is None else o.upper
-    return Target(torch.tensor([CODE.get(o.status, NONE)]), f(value), f(lower), f(upper), f(None))
+def _targets(outcomes):
+    """Target of outcomes that one after the other would be a Target of one row"""
+    f = lambda v: math.nan if v is None else float(v)
+    rows = [(CODE.get(o.status, NONE), f(o.value), f(o.value if o.lower is None else o.lower), math.inf if o.status == "right_censored" else f(o.value if o.upper is None else o.upper)) for o in outcomes]
+    code, *rest = zip(*rows)
+    return Target(torch.tensor(code), *(torch.tensor(v, dtype=torch.float64) for v in rest), torch.full((len(rows),), math.nan, dtype=torch.float64))
+
+
+CHUNK = 64  # forecasts that are scored together
+
+
+def _measure(task, items, gains):
+    """(blocks, errors) of forecasts that share fit, asks and shapes. blocks {name: [n], [n, 8], [n, 12] or [n, 6]}, NaN where an outcome or a view gives no number"""
+    name, (first, _), n = task.name, items[0], len(items)
+    take = lambda k: np.stack([a[k] for a, _ in items]) if k in first else None
+    fit, y, x = _fit(first, name), _targets([o for _, o in items]), torch.from_numpy(take(f"p/{name}"))
+    l = losses(task, fit, x, y).numpy()
+    read = summaries(task, fit, x[:, 0])
+    found = [errors(task, fit, s, o) | agreement(task, fit, a, o) for s, (a, o) in zip(read, items)]
+    out = dict(loss=l[:, 0], normalized=l[:, 0] / fit.reference)
+    if not gains:
+        return out, found
+    valid, edge, face = (take(k).astype(bool) for k in ("valid", "edge", "face"))
+    out["loss_view"] = np.where(valid, l[:, 1:], np.nan)
+    if "age" in first:
+        out["age"] = take("age")
+    if f"chosen/{name}" in first:  # a selector of sources: which view it used when it was free to take everything
+        out["chosen"] = take(f"chosen/{name}")[:, 0]
+    if f"experts/{name}" in first:
+        out["expert"] = take(f"experts/{name}")
+    for i, (a, _) in enumerate(items):
+        found[i] |= tempering(task, fit, x[i], y.at(slice(i, i + 1)), a)
+    asks, u = first.get(f"ask/{name}", np.array([0.0])), {k: take(f"u/{name}/{k}") for k in (*PREDICTED, "constant", "cdf", "interaction")}
+    cells = u["cdf"] if u["cdf"] is not None or u["gain"] is None else scores.normal_cells(u["gain"], u["logvar"]).numpy()
+    before, after = [v[1] for v in EDGES], [v[2] for v in EDGES]
+    for g, h in enumerate(asks):
+        reference = fit.reference if h == 0 else fit.horizon_reference.get(float(h), math.nan)
+        if task.head == "student" and x.shape[-1] != 2:
+            belief = wear_law(fit).between(x, (AFTER, BEFORE)).numpy() / reference
+        else:
+            belief = divergence(task, fit, x[:, AFTER], x[:, BEFORE], float(h) or None, 60.0).numpy() / reference
+        r = (l if h == 0 else losses(task, fit, x, y, float(h)).numpy())[:, 1:] / reference
+        with np.errstate(invalid="ignore"):
+            v = np.where(edge, r[:, before] - r[:, after], np.nan)
+        ok, tag = np.isfinite(v), f"/{h:g}"
+        if not ok.any():
+            continue
+        v = np.where(ok, v, np.nan)
+        out["gain" + tag], out["belief" + tag] = v, np.where(ok, belief, np.nan)
+        for k in (*PREDICTED, "constant"):
+            if u[k] is not None:
+                out[f"{k}_hat{tag}"] = np.where(ok, u[k][:, g], np.nan)
+        if cells is not None:
+            out["cells_hat" + tag] = np.where(ok, scores.gain_cells(cells[:, g], np.where(ok, v, 0.0)).numpy(), np.nan)
+        corners = r[:, np.array([[s, sm, sn, smn] for _, _, s, sm, sn, smn in FACES])]  # [n, 6, 4]
+        there = face & np.isfinite(corners).all(-1)
+        with np.errstate(invalid="ignore"):
+            out["pair" + tag] = np.where(there, corners[..., 1] + corners[..., 2] - corners[..., 3] - corners[..., 0], np.nan)
+        if u["interaction"] is not None:
+            out["pair_hat" + tag] = np.where(there, u["interaction"][:, g], np.nan)
+    return out, found
+
+
+def measure(task, items, gains=True):
+    """Yields (positions in items, blocks, errors) for (arrays, outcome) of one task; what has no forecast or no outcome is in none of them"""
+    groups = defaultdict(list)
+    for i, (a, o) in enumerate(items):
+        if f"p/{task.name}" in a and o.status != "unsupported":
+            same = [a.get(f"{k}/{task.name}", np.zeros(0)) for k in ("fit", "horizons", "ask")]
+            groups[(a[f"p/{task.name}"].shape, *(v.tobytes() for v in same), *(k for k in ("age",) if k in a))].append(i)
+    for at in groups.values():
+        for j in range(0, len(at), CHUNK):
+            part = at[j:j + CHUNK]
+            yield part, *_measure(task, [items[i] for i in part], gains)
+
+
+def _row(blocks, i):
+    """One forecast of the blocks as {name: number}. A view that cannot occur is None; a gain that does not exist has no name."""
+    out, none = {}, lambda v: None if math.isnan(v) else float(v)
+    for k, v in blocks.items():
+        if k in ("loss", "normalized", "chosen"):
+            out[k] = float(v[i])
+        elif k == "loss_view":
+            out |= {f"loss_view{s}": none(x) for s, x in enumerate(v[i])}
+        elif k == "age":
+            out |= {"age/looks": float(v[i, 0]), "age/seconds": float(v[i, 1])}
+        elif k == "expert":
+            out |= {f"expert/{j}": float(w) for j, w in enumerate(v[i])}
+        else:
+            base, h = k.split("/")
+            own = blocks[("pair/" if base.startswith("pair") else "gain/") + h][i]
+            out |= {f"{base}/{h}/{e}": float(x) for e, x in enumerate(v[i]) if math.isfinite(own[e])}
+    return out
 
 
 def metric_of(task, gains=True):
     """Function for `Protocol.metric`: the proper loss of the full view, readable errors, and the realized gain of every edge beside the predicted one"""
     def metric(p, arrays, outcome, protocol):
-        if f"p/{task.name}" not in arrays or outcome.status == "unsupported":
-            return {}
-        fit, y, x = _fit(arrays, task.name), _target(outcome), torch.from_numpy(arrays[f"p/{task.name}"])[None]
-        l = losses(task, fit, x, y)[0].numpy()
-        out = dict(loss=float(l[0]), normalized=float(l[0] / fit.reference), **errors(task, fit, x[0, :1], outcome), **agreement(task, fit, arrays, outcome))
-        if gains:
-            valid, edge = arrays["valid"].astype(bool), arrays["edge"].astype(bool)
-            out |= {f"loss_view{s}": float(l[1 + s]) if valid[s] else None for s in range(MASKS)}
-            asks = arrays.get(f"ask/{task.name}", np.array([0.0]))
-            out |= {"age/looks": float(arrays["age"][0]), "age/seconds": float(arrays["age"][1])} if "age" in arrays else {}
-            out |= tempering(task, fit, x[0], y, arrays)
-            for g, h in enumerate(asks):
-                belief = divergence(task, fit, x[0][AFTER], x[0][BEFORE], float(h) or None, 60.0).numpy() / (fit.reference if h == 0 else fit.horizon_reference.get(float(h), math.nan))
-                r = l[1:] / fit.reference if h == 0 else losses(task, fit, x, y, float(h))[0].numpy()[1:] / fit.horizon_reference.get(float(h), math.nan)
-                for e, (_, before, after) in enumerate(EDGES):
-                    v = r[before] - r[after] if edge[e] else math.nan
-                    if math.isfinite(v):
-                        out[f"gain/{h:g}/{e}"], out[f"belief/{h:g}/{e}"] = float(v), float(belief[e])
-                        for name in (*PREDICTED, "constant"):
-                            u = arrays.get(f"u/{task.name}/{name}")
-                            if u is not None:
-                                out[f"{name}_hat/{h:g}/{e}"] = float(u[g, e])
-                for f, (_, _, s, sm, sn, smn) in enumerate(FACES):
-                    if arrays["face"][f] and np.isfinite(r[[s, sm, sn, smn]]).all():
-                        out[f"pair/{h:g}/{f}"] = float(r[sm] + r[sn] - r[smn] - r[s])
-                        u = arrays.get(f"u/{task.name}/interaction")
-                        if u is not None:
-                            out[f"pair_hat/{h:g}/{f}"] = float(u[g, f])
-        return out
+        for _, blocks, found in measure(task, [(arrays, outcome)], gains):
+            return _row(blocks, 0) | found[0]
+        return {}
     return metric
 
 
-def errors(task, fit, p, o):
-    """What an engineer would ask for: error in the unit of the task, coverage with width, risks at the reported horizons"""
-    s = summary(task, fit, p)
+def errors(task, fit, s, o):
+    """What an engineer would ask for: error in the unit of the task, coverage with width, risks at the reported horizons. s: `summary` of the forecast"""
     if task.head == "survival":
         out = {}
         for h in task.horizons:
@@ -209,9 +282,10 @@ def errors(task, fit, p, o):
         q = np.array(list(s.values()))
         return dict(correct=float(int(q.argmax()) == int(o.value)), probability=float(q[int(o.value)]))
     if task.head == "multilabel":
-        bits = [(int(o.value) >> j) & 1 for j in range(len(task.classes))]
+        bits, annotated = (v.tolist() for v in scores.findings(torch.tensor(float(o.value)), len(task.classes)))
         q = list(s.values())
-        return {f"loss_{c}": -math.log(max(v if b else 1 - v, 1e-300)) for c, v, b in zip(task.classes, q, bits)} | dict(correct=float(all((v > 0.5) == bool(b) for v, b in zip(q, bits))))
+        return {f"loss_{c}": -math.log(max(v if b else 1 - v, 1e-300)) if a else None for c, v, b, a in zip(task.classes, q, bits, annotated)} | dict(
+            correct=float(all((v > 0.5) == bool(b) for v, b, a in zip(q, bits, annotated) if a)))
     if task.head == "status":
         return dict(brier=(s["p_abnormal"] - o.value) ** 2)
     return {}
@@ -243,7 +317,7 @@ def agreement(task, fit, arrays, o):
         between = lambda lo, hi: scores.student_between(m, s, lo, hi)
     else:
         def between(lo, hi):
-            (a, up), (b, down) = scores.student_mixture_cdf(wear, lo), scores.student_mixture_cdf(wear, hi)
+            (a, up), (b, down) = (wear_law(f).cdf(wear, v) for v in (lo, hi))
             return b - a if a < 0.5 else up - down
     if task.head == "ordinal":
         p = between(x[int(o.value)], x[int(o.value) + 1])
@@ -353,7 +427,7 @@ def utility_rows(scored):
                 m, before, _ = EDGES[int(e)]
                 out.append(dict(asset=r["asset"], query=r["query_id"], seed=r["seed"], horizon=float(h), edge=int(e), source=m, before=before, realized=x,
                                 belief=v.get(f"belief/{h}/{e}"), looks=v.get("age/looks"), age=v.get("age/seconds"),
-                                **{n: v.get(f"{n}_hat/{h}/{e}") for n in (*PREDICTED, "constant")}))
+                                **{n: v.get(f"{n}_hat/{h}/{e}") for n in (*PREDICTED, "constant", "cells")}))
     return out
 
 
@@ -415,7 +489,7 @@ def compare(control, candidate, seed=0):
 def merge(scored):
     """Results of several folds or seeds as one: per-asset means with seeds averaged first"""
     rows = [r for s in scored for r in s["rows"]]
-    names = dict.fromkeys(k for r in rows for k in (r["scores"] or {}) if "/" not in k and not k.startswith("loss_view"))
+    names = dict.fromkeys(k for r in rows for k in (r["scores"] or {}) if "/" not in k and k != "chosen" and not k.startswith("loss_view"))
     summary = {}
     for n in names:
         use = [dict(asset=r["asset"], seed=r["seed"], value=None if r["scores"] is None else r["scores"][n]) for r in rows if r["scores"] is None or r["scores"].get(n) is not None]

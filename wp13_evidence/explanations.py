@@ -92,7 +92,7 @@ def older(frozen, number, rng, limit=4):
         t = history.Timeline(frozen.timeline.cohort, frozen.timeline.asset, i, frozen.timeline.derived, frozen.timeline.variants)
         with common.labels.inference(), torch.no_grad():
             p = model(frozen.study.pack([views.reveal(t, number, frozen.streaming)]).to(frozen.device), torch.tensor([[FULL]]), beta=frozen.beta).params
-        return {k: evaluate.correct(registry.task(k), v, frozen.calibration.get(k, ()))[0, 0].double().cpu() for k, v in p.items()}
+        return {k: evaluate.correct(registry.task(k), v, frozen.calibration.get(k, ()), frozen.model.fits[k])[0, 0].double().cpu() for k, v in p.items()}
     whole, out, q = params(frozen.timeline.intervention), [], prefix.query
     for e, i in found:
         less = params(i)
@@ -157,14 +157,15 @@ def matched(payload, hidden, rng, draws=RANDOM):
     return out
 
 
-def localize(frozen, number, event_id, task_name, rng, draws=RANDOM, chunk=8):
+def localize(frozen, number, event_id, names, rng, draws=RANDOM):
     """Deletes one region at a time before the encoder reads the recording, and compares each change with random deletions of equal size.
+    names: a task or several; a deletion is read once and answers for all of them.
 
     Returns regions with the informativeness of what they hold (KL of the full forecast from the one without) and the share of random deletions that
     moved it as much. A region is uncertain if that share exceeds 0.05.
     """
     from . import views
-    task, model = registry.task(task_name), frozen.model
+    names, model = (names,) if isinstance(names, str) else tuple(names), frozen.model
     reveal = views.reveal(frozen.timeline, number)
     event = next(e for e in reveal.sight.events if e.event_id == event_id)
     payload = reveal.sight.prefix.payload(frozen.study.cohorts[event_id.split("/")[0]].payloads, event_id)
@@ -173,24 +174,27 @@ def localize(frozen, number, event_id, task_name, rng, draws=RANDOM, chunk=8):
         return []
     with common.labels.inference(), torch.no_grad():
         def run(hiddens):
-            out = []
-            for i in range(0, len(hiddens), chunk):
-                for h in hiddens[i:i + chunk]:  # one packed batch per deletion: the same event cannot have two contents in one batch
-                    b = frozen.study.pack([reveal], hidden=None if h is None else {event_id: h}).to(frozen.device)
-                    out.append(model(b, torch.tensor([[FULL]])).params[task_name][0].double())
-            return torch.cat(out)
+            out = {n: [] for n in names}
+            for h in hiddens:  # one packed batch per deletion: the same event cannot have two contents in one batch
+                b = frozen.study.pack([reveal], hidden=None if h is None else {event_id: h}).to(frozen.device)
+                params = model(b, torch.tensor([[FULL]])).params
+                for n in names:
+                    out[n].append(params[n][0].double().cpu())
+            return {n: torch.cat(v) for n, v in out.items()}
         base, single = run([None]), run([h for _, h in found])
         random = run(matched(payload, found[0][1], rng, draws))
-    fit = model.fits[task_name]
-    kl = lambda p: divergence(task, fit, base.expand(len(p), -1), p, span=60.0).numpy()
-    noise = kl(random)
-    by_chance = expected_largest(noise, len(found))
     out = []
-    for (where, _), v, p in zip(found, kl(single), single):
-        share = float((1 + (noise >= v).sum()) / (1 + len(noise)))
-        out.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, random=by_chance, uncertain=share > 0.05,
-                        change=_change(_number(task, fit, base[0]), _number(task, fit, p))))
-    return sorted(out, key=lambda r: -r["informativeness"])
+    for n in names:
+        task, fit, full = registry.task(n), model.fits[n], base[n]
+        kl = lambda p: divergence(task, fit, full.expand(len(p), -1), p, span=60.0).numpy()
+        noise, rows = kl(random[n]), []
+        by_chance = expected_largest(noise, len(found))
+        for (where, _), v, p in zip(found, kl(single[n]), single[n]):
+            share = float((1 + (noise >= v).sum()) / (1 + len(noise)))
+            rows.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, random=by_chance, uncertain=share > 0.05,
+                             change=_change(_number(task, fit, full[0]), _number(task, fit, p)), task=n))
+        out += sorted(rows, key=lambda r: -r["informativeness"])
+    return out
 
 
 def expected_largest(noise, k):
@@ -234,7 +238,7 @@ def schema():
     number, text = {"type": ["number", "null"]}, {"type": "string"}
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "evidence record", "type": "object",
             "required": ["query_id", "asset", "at", "scenario", "model", "status", "limitations"],
-            "properties": dict(query_id=text, asset=text, at={"type": "object"}, scenario=text, model=text, status={"enum": ["supported", "abstained"]}, reason=text, task=text, evidence=text,
+            "properties": dict(arm=text, seed={"type": "integer"}, query_id=text, asset=text, at={"type": "object"}, scenario=text, model=text, status={"enum": ["supported", "abstained"]}, reason=text, task=text, evidence=text,
                                source={"type": "array", "items": text}, event_ids={"type": "array", "items": text}, origin={"type": "array"}, released={"type": "array", "items": number},
                                forecast={"type": ["number", "object", "null"]}, concealed={"type": ["number", "object", "null"]}, change={"type": ["number", "object", "null"]},
                                given={"type": "array", "items": {"type": "integer"}}, informativeness=number, interval={"type": "array", "items": number}, predicted_gain=number, gain_variance=number,

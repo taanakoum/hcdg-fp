@@ -37,6 +37,48 @@ def multilabel_nll(z, y, known):
     return (binary_nll(z, torch.where(known > 0, y.double(), 0.0)) * known).sum(-1) / known.sum(-1)
 
 
+def multilabel_parts(p, classes):
+    """(log weights [..., K], logits [..., K, C]) of C margins, or of a mixture of K laws written as K (1 + C) numbers"""
+    if p.shape[-1] == classes:
+        return torch.zeros_like(p[..., :1], dtype=torch.float64), p[..., None, :].double()
+    if p.shape[-1] % (1 + classes):
+        raise ValueError(f"{p.shape[-1]} numbers are no law over {classes} findings")
+    q = p.double().unflatten(-1, (-1, 1 + classes))
+    return torch.log_softmax(q[..., 0], -1), q[..., 1:]
+
+
+def multilabel_joint_nll(p, y, known):
+    """Score of all annotated findings as one outcome, divided by their number. One law gives the mean binary score; a mixture also knows which findings come
+    together. y, known [..., C]"""
+    w, z = multilabel_parts(p, y.shape[-1])
+    known = known.double()
+    if bool((known.sum(-1) == 0).any()):
+        raise ValueError("a query without any annotated entry has no score")
+    l = (binary_nll(z, torch.where(known > 0, y.double(), 0.0)[..., None, :]) * known[..., None, :]).sum(-1)
+    return -torch.logsumexp(w - l, -1) / known.sum(-1)
+
+
+def multilabel_margins(p, classes):
+    """log P(yes) and log P(no) [..., C] of every finding"""
+    w, z = multilabel_parts(p, classes)
+    return torch.logsumexp(w[..., None] + F.logsigmoid(z), -2), torch.logsumexp(w[..., None] + F.logsigmoid(-z), -2)
+
+
+def multilabel_kl(plus, minus, classes):
+    """KL of two joint laws over the 2^C outcomes, divided by C"""
+    bits = torch.tensor([[(v >> j) & 1 for j in range(classes)] for v in range(2 ** classes)], device=plus.device)
+    one = torch.ones_like(bits)
+    a, b = (-multilabel_joint_nll(p[..., None, :], bits.expand(*p.shape[:-1], -1, -1), one.expand(*p.shape[:-1], -1, -1)) * classes for p in (plus, minus))
+    return discrete_kl(a, b) / classes
+
+
+def findings(value, classes):
+    """(bits, annotated) [..., C] of a coded label: the findings in the low C bits, and in the next C bits a mark for every finding that nobody judged"""
+    v = value.long()
+    bits = torch.stack([(v >> j) & 1 for j in range(classes)], -1)
+    return bits, 1 - torch.stack([(v >> (classes + j)) & 1 for j in range(classes)], -1)
+
+
 def categorical_nll(z, y):
     z = z.double()
     return torch.logsumexp(z, -1) - z.gather(-1, y[..., None]).squeeze(-1)
@@ -114,15 +156,28 @@ def student_mixture_cdf(p, x):
     return float((w * student.cdf(z, NU)).sum()), float((w * student.sf(z, NU)).sum())
 
 
-def student_mixture_quantile(p, level):
-    """Quantile of the mixture by bisection, never an average of the quantiles of its parts. p [3 K]"""
-    _, m, s = student_parts(p)
-    q = m + s * float(student.ppf(level, NU))
-    lo, hi = float(q.min()), float(q.max())
-    for _ in range(80):
+def student_cdf(z):
+    """P(T <= z) of a Student law with five degrees of freedom, in closed form, so that thousands of laws are inverted at once"""
+    a = torch.atan(z / math.sqrt(NU))
+    s, c = torch.sin(a), torch.cos(a)
+    return 0.5 + (a + s * c * (1 + 2 / 3 * c * c)) / math.pi
+
+
+def student_mixture_quantiles(p, level):
+    """[...]: quantiles of the mixtures by bisection, never averages of the quantiles of their parts. p [..., 3 K]"""
+    w, m, s = student_parts(p)
+    w, q = torch.exp(w), m + s * float(student.ppf(level, NU))
+    lo, hi = q.min(-1).values, q.max(-1).values
+    for _ in range(60):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if student_mixture_cdf(p, mid)[0] < level else (lo, mid)
+        low = (w * student_cdf((mid[..., None] - m) / s)).sum(-1) < level
+        lo, hi = torch.where(low, mid, lo), torch.where(low, hi, mid)
     return (lo + hi) / 2
+
+
+def student_mixture_quantile(p, level):
+    """The same for one law [3 K]"""
+    return float(student_mixture_quantiles(p, level))
 
 
 def student_mixture_kl(plus, minus, n=256):
@@ -170,6 +225,7 @@ class SurvivalLaw:
     width: float
     crossed: torch.Tensor | None = None
     tail: torch.Tensor | None = None
+    parts: int = 1  # bins of this law per bin of the common score: a continuous law is written down on a finer grid, and is judged on the same bins as the others
 
     @property
     def bins(self):
@@ -200,8 +256,8 @@ class SurvivalLaw:
         return -torch.expm1(self.log_survival(float(horizon))[..., 0])
 
     def event_bin(self, t):
-        """Number of the bin ((j-1) width, j width] that contains t; 0 is the mass at zero."""
-        return torch.ceil(torch.as_tensor(t, dtype=torch.float64) / self.width).long()
+        """Number of the common bin ((j-1) w, j w], w = parts * width, that contains t; 0 is the mass at zero."""
+        return torch.ceil(torch.as_tensor(t, dtype=torch.float64) / (self.width * self.parts)).long()
 
     def log_mass(self, t):
         """Log probability of the bin that contains an exactly known event time [...]. Beyond the grid the bins go on with the tail rate."""
@@ -209,12 +265,26 @@ class SurvivalLaw:
         j = self.event_bin(t)
         if self.crossed is None and bool((j == 0).any()):
             raise ValueError("an event at time zero needs the already-crossed head")
-        lo, hi = self.log_survival((torch.clamp(j - 1, min=0) * self.width)[..., None])[..., 0], self.log_survival((torch.clamp(j, min=1) * self.width)[..., None])[..., 0]
+        w = self.width * self.parts
+        lo, hi = self.log_survival((torch.clamp(j - 1, min=0) * w)[..., None])[..., 0], self.log_survival((torch.clamp(j, min=1) * w)[..., None])[..., 0]
         body = logdiffexp(lo, hi)
         return body if self.crossed is None else torch.where(j == 0, F.logsigmoid(self.crossed.double()), body)
 
-    def nll(self, status, lower, upper=None):
-        """observed: the bin of the event; interval (lower, upper]; right_censored at lower. One status for the whole batch."""
+    def nll(self, status, lower, upper=None, entry=None):
+        """observed: the bin of the event; interval (lower, upper]; right_censored at lower. One status for the whole batch.
+        entry [...]: seconds until which the asset is known to be free of the event, 0 for none; the law is conditioned on having survived until then."""
+        if entry is not None and bool((entry > 0).any()):
+            if bool(((torch.as_tensor(lower) < entry) & (entry > 0)).any()):
+                raise ValueError("an event or the end of the observation before the entry")
+            on = torch.as_tensor(entry, dtype=torch.float64, device=self.logits.device)
+            start = torch.where(on > 0, self.log_survival(on[..., None].clamp(min=0))[..., 0], 0.0)
+            if status == "observed":  # the part of the bin that lies after the entry
+                w = self.width * self.parts
+                hi = self.event_bin(lower) * w
+                lo = torch.maximum(hi - w, on)
+                late = logdiffexp(self.log_survival(lo[..., None])[..., 0], self.log_survival(hi[..., None])[..., 0])
+                return torch.where(on > 0, start - late, self.nll(status, lower))
+            return start + self.nll(status, lower, upper)
         if status == "observed":
             return -self.log_mass(lower)
         lower = torch.as_tensor(lower, dtype=torch.float64, device=self.logits.device)
@@ -253,6 +323,9 @@ class SurvivalLaw:
         """[..., K+2]: at zero, every bin, beyond the grid. The first is -inf without the already-crossed head."""
         z, e = self.logits.double(), self.log_edges()
         zero = torch.full_like(e[..., :1], -math.inf) if self.crossed is None else F.logsigmoid(self.crossed.double())[..., None]
+        if self.parts > 1:
+            step = -F.logsigmoid(-z).unflatten(-1, (-1, self.parts)).sum(-1)
+            return torch.cat([zero, e[..., :-1:self.parts] + torch.log(-torch.expm1(-step)), e[..., -1:]], -1)
         return torch.cat([zero, e[..., :-1] + F.logsigmoid(z), e[..., -1:]], -1)
 
 
@@ -280,6 +353,29 @@ def discrete_kl(log_plus, log_minus):
     return (torch.where(keep, torch.exp(log_plus), 0.0) * d).sum(-1)
 
 
+def grid_kl(nll, p, pairs, low, high, n=512):
+    """KL(a || b) for several pairs of the laws of one row [Q, E], from the densities of all laws at one set of points. A sum over the points of every part of a
+    mixture needs the square of the number of parts; this needs the number itself.
+
+    nll(p, y): p [Q, V, D], y [n, Q, 1] -> [n, Q, V]. pairs: (indices a, indices b) into V. low, high [Q]: the 1 % and 99 % points of the outermost laws. The points
+    are the midpoints in probability of a wider Student law. Rows in which a density does not integrate to one get finer points.
+    """
+    (a, b), reach = pairs, float(student.ppf(0.99, NU))
+    center, scale = (low + high) / 2, ((high - low) / (2 * reach) * 1.2).clamp(min=MIN_SCALE)
+    out, rows = torch.full((len(p), len(a)), math.nan, dtype=torch.float64), torch.arange(len(p))
+    while len(rows):
+        z, coarse = torch.as_tensor(student.ppf((np.arange(n) + 0.5) / n, NU))[:, None], []
+        for r in rows.split(max(1, 2 ** 26 // (n * p[0].numel()))):  # half a gigabyte at a time
+            l = -nll(p[r], (center[r] + scale[r] * z)[..., None])
+            weight = torch.exp(l + student_nll(torch.zeros(()), scale[r], scale[r] * z)[..., None])  # density over that of the points
+            mass, value = weight.mean(0), (weight[..., a] * (l[..., a] - l[..., b])).mean(0)
+            fine = ((mass - 1).abs().amax(-1) < 1e-4) | (n >= 2 ** 16)
+            out[r[fine]] = value[fine]
+            coarse.append(r[~fine])
+        rows, n = torch.cat(coarse), n * 4
+    return out
+
+
 _NODES = torch.as_tensor(student.ppf((torch.arange(256).double().numpy() + 0.5) / 256, NU))
 
 
@@ -292,3 +388,26 @@ def student_kl(m1, s1, m0, s0):
 def normal_quasi_nll(g, u, v):
     """0.5 (exp(-v) (g - u)^2 + v), with v already bounded"""
     return 0.5 * (torch.exp(-v) * (g - u) ** 2 + v)
+
+
+# a law of a gain
+
+GAIN_CELLS = (-5.0, -2.0, -1.0, -0.5, -0.25, -0.1, -0.05, -0.02, -0.01, 0.0, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0)  # in units of the reference loss
+GAIN_FLOOR = 1e-6  # share of an even law: a point forecast that is wrong would otherwise cost infinitely much and hide every other difference
+
+
+def gain_cells(cdf, gain):
+    """Negative log chance of the cell (a, b] that holds a realized gain. Every law is judged by its distribution at the same edges, so a density, a point mass at
+    zero and a spline compare. cdf [..., 19] at GAIN_CELLS, gain [...]"""
+    edges = torch.tensor(GAIN_CELLS, dtype=torch.float64)
+    f = torch.as_tensor(cdf, dtype=torch.float64).clamp(0, 1)
+    whole = torch.cat([torch.zeros_like(f[..., :1]), torch.cummax(f, -1).values, torch.ones_like(f[..., :1])], -1)
+    p = (1 - GAIN_FLOOR) * (whole[..., 1:] - whole[..., :-1]) + GAIN_FLOOR / (len(GAIN_CELLS) + 1)
+    at = torch.searchsorted(edges, torch.as_tensor(gain, dtype=torch.float64).contiguous(), right=False)
+    return -torch.log(p.gather(-1, at[..., None]))[..., 0]
+
+
+def normal_cells(mean, logvar):
+    """The same distribution function of a normal law [..., 19]"""
+    mean, logvar = (torch.as_tensor(v, dtype=torch.float64) for v in (mean, logvar))
+    return torch.special.ndtr((torch.tensor(GAIN_CELLS, dtype=torch.float64) - mean[..., None]) / torch.exp(logvar / 2)[..., None])

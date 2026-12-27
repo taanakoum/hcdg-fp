@@ -20,15 +20,21 @@ FLOOR = 1e-4  # smallest reference magnitude
 
 @dataclass
 class Target:
-    """One task over the queries of a batch, all [Q]. span: seconds until the next look, for onset."""
+    """One task over the queries of a batch, all [Q]. span: seconds until the next look, for onset. entry: seconds after the query until which the asset is known
+    to be free of the event because it would not be in the records otherwise (delayed entry); None or 0: no such condition."""
     code: torch.Tensor
     value: torch.Tensor
     lower: torch.Tensor
     upper: torch.Tensor
     span: torch.Tensor
+    entry: torch.Tensor | None = None
 
     def to(self, device):
-        return Target(*(getattr(self, f.name).to(device) for f in dataclasses.fields(self)))
+        return Target(*(None if getattr(self, f.name) is None else getattr(self, f.name).to(device) for f in dataclasses.fields(self)))
+
+    def at(self, rows):
+        """The targets of some queries"""
+        return Target(*(None if getattr(self, f.name) is None else getattr(self, f.name)[rows] for f in dataclasses.fields(self)))
 
     @property
     def known(self):
@@ -48,6 +54,7 @@ class TaskFit:
     horizon_reference: dict = dataclasses.field(default_factory=dict)  # horizon -> the same for the risk by that horizon
     queries: int = 0
     assets: int = 0
+    form: str = ""  # how the numbers of a wear law are read: "" Student laws, "flow" spline flows (set by the network that writes them)
 
 
 def rows_of(cohort, scope, task):
@@ -71,7 +78,7 @@ class Supervision:
     def __init__(self, scope, cohorts, wanted=None, fit_on=None):
         """fit_on: the assets behind the fitted statistics, default: all of the scope. The others only judge."""
         fit_on = set(scope.fit if fit_on is None else fit_on)
-        self.scope, self.rows, self.fits, self.spans, self.brackets = scope, {}, {}, {}, {}
+        self.scope, self.rows, self.fits, self.spans, self.brackets, self.entries = scope, {}, {}, {}, {}, {}  # entries {(task, query): seconds}: delayed entry
         for c in cohorts:
             for t in registry.tasks_of(c.dataset, wanted):
                 found = rows_of(c, scope, t)
@@ -105,7 +112,8 @@ class Supervision:
             r = [self.rows[t.name].get(q) for q in query_ids]
             col = lambda i, empty: torch.tensor([empty if v is None else v[i] for v in r], dtype=torch.float64)
             out[t.name] = Target(torch.tensor([NONE if v is None else v[1] for v in r]), col(2, math.nan), col(3, math.nan), col(4, math.nan),
-                                 torch.tensor([self.brackets.get((t.name, q), self.spans.get(q, math.nan)) for q in query_ids], dtype=torch.float64))
+                                 torch.tensor([self.brackets.get((t.name, q), self.spans.get(q, math.nan)) for q in query_ids], dtype=torch.float64),
+                                 torch.tensor([self.entries.get((t.name, q), 0.0) for q in query_ids], dtype=torch.float64) if any((t.name, q) in self.entries for q in query_ids) else None)
         return out
 
     def supported(self, query_id):
@@ -166,9 +174,10 @@ def reference_losses(task, fit_rows, rows, bins, horizons=()):
         p = _smooth([v[2] for v in fit_rows], max(len(task.classes), 2))
         return [-math.log(p[int(v[2])]) for v in rows], {}
     if task.head == "multilabel":
-        bits = lambda v: [(int(v[2]) >> j) & 1 for j in range(len(task.classes))]
-        p = (np.sum([bits(v) for v in fit_rows], 0) + 0.5) / (len(fit_rows) + 1)
-        return [float(np.mean([-math.log(q if b else 1 - q) for q, b in zip(p, bits(v))])) for v in rows], {}
+        n = len(task.classes)
+        bits, seen = (lambda v: np.array([(int(v[2]) >> j) & 1 for j in range(n)]) * seen(v)), (lambda v: 1 - np.array([(int(v[2]) >> (n + j)) & 1 for j in range(n)]))
+        p = (np.sum([bits(v) for v in fit_rows], 0) + 0.5) / (np.sum([seen(v) for v in fit_rows], 0) + 1)  # a finding that nobody judged is neither present nor absent
+        return [float(np.mean([-math.log(q if b else 1 - q) for q, b, s in zip(p, bits(v), seen(v)) if s])) for v in rows], {}
     if task.head == "onset":  # constant intensity
         events = sum(v[1] == INTERVAL for v in fit_rows) + 0.5
         rate = events / max(sum(v[3] if v[1] == CENSORED else (v[3] + v[4]) / 2 for v in fit_rows), 1.0)
@@ -190,7 +199,8 @@ def fit_task(task, rows):
     elif task.head in ("ordinal", "categorical", "status"):
         more |= dict(counts=tuple(int(n) for n in np.bincount([int(v[2]) for v in values], minlength=max(len(task.classes), 2))))
     elif task.head == "multilabel":
-        more |= dict(counts=tuple(int(sum((int(v[2]) >> j) & 1 for v in values)) for j in range(len(task.classes))))
+        n = len(task.classes)
+        more |= dict(counts=tuple(int(sum((int(v[2]) >> j) & 1 and not (int(v[2]) >> (n + j)) & 1 for v in values)) for j in range(n)))
     elif task.head == "survival":
         if task.verified_free and any(v[4] <= 0 for v in values):
             raise ValueError(f"{task.name}: a query at or after the event, although the endpoint promises none")

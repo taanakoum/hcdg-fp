@@ -49,6 +49,12 @@ def seal(*args, **more):
     return patient(_part("api").seal, *args, **more)
 
 
+def largest(values):
+    """The largest of some distances, and infinity if one of them is no number: `max(0.0, nan)` is 0.0, so a check that uses it can pass on broken values"""
+    values = [float(v) for v in values]
+    return float("inf") if any(v != v for v in values) else max(values, default=0.0)
+
+
 def __getattr__(name):
     """`common.contracts`, `common.replay`, ... and the six calls of the contract."""
     if name in PARTS:

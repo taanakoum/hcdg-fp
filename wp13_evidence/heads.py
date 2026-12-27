@@ -1,7 +1,8 @@
 """Output heads and their losses. One head per endpoint; a survival curve is one joint law from which every risk is read.
 
 Parameters of a task are one tensor [..., D], so that the forecasts of a teacher can be stored and scored without the network:
-status, onset: logit | student: location, raw scale, or 3 K numbers of a mixture (V5) | ordinal: score, raw cutpoints | categorical, multilabel: logits | survival: already crossed, tail, bins
+status, onset: logit | student: location, raw scale, or 3 K numbers of a mixture (V5), or 141 K of a mixture of flows (`fit.form`) | ordinal: score, raw cutpoints |
+categorical: logits | multilabel: logits, or K (1 + C) numbers of a mixture (V5) | survival: already crossed, tail, bins, or a whole number of parts per bin (V5)
 """
 
 import math
@@ -69,7 +70,10 @@ class Heads(nn.Module):
 
 def law(task, fit, p):
     """SurvivalLaw of parameters [..., K + 2]. The tail follows the last bin unless training events reached beyond the grid."""
-    return scores.SurvivalLaw(p[..., 2:], task.width, None if fit.landmarks_free else p[..., 0], p[..., 1] if fit.tail_events else None)
+    n, bins = p.shape[-1] - 2, fit.bins or p.shape[-1] - 2
+    if n % bins:
+        raise ValueError(f"{task.name}: {n} hazards do not divide {bins} bins")
+    return scores.SurvivalLaw(p[..., 2:], task.width / (n // bins), None if fit.landmarks_free else p[..., 0], p[..., 1] if fit.tail_events else None, n // bins)
 
 
 def losses(task, fit, p, target, horizon=None):
@@ -87,7 +91,7 @@ def losses(task, fit, p, target, horizon=None):
             l = law(task, fit, p[i])
             lower, upper = target.lower[i][:, None].expand(-1, p.shape[1]), target.upper[i][:, None].expand(-1, p.shape[1])
             if horizon is None:
-                y = l.nll(status, lower, upper)
+                y = l.nll(status, lower, upper, None if target.entry is None else target.entry[i][:, None].expand(-1, p.shape[1]))
             else:
                 s = l.log_survival(float(horizon))[..., 0]
                 happened, not_yet = upper <= horizon, lower >= horizon
@@ -113,15 +117,33 @@ def losses(task, fit, p, target, horizon=None):
         v = scores.binary_nll(q[..., 0], y)
     elif task.head == "student":
         z = (y - fit.mean) / fit.sd
-        v = scores.student_nll(q[..., 0], scores.student_scale(q[..., 1]), z, fit.sd) if q.shape[-1] == 2 else scores.student_mixture_nll(q, z, fit.sd)
+        v = wear_law(fit).nll(q, z, fit.sd) if q.shape[-1] != 2 else scores.student_nll(q[..., 0], scores.student_scale(q[..., 1]), z, fit.sd)
     elif task.head == "ordinal":
         v = -_ordinal(q).gather(-1, y.long()[..., None])[..., 0]
     elif task.head == "categorical":
         v = scores.categorical_nll(q, y.long())
     else:
-        bits = torch.stack([(y.long() >> j) & 1 for j in range(q.shape[-1])], -1)
-        v = scores.multilabel_nll(q, bits, torch.ones_like(bits))
+        bits, annotated = scores.findings(y, len(task.classes))
+        v = scores.multilabel_joint_nll(q, bits, annotated)
     return out.index_copy(0, i, v)
+
+
+class wear_law:
+    """The four things that a scorer asks of a mixture of wear laws: Student laws, or the spline flows of the arm `v5-wear-flow`"""
+
+    def __init__(self, fit):
+        if fit.form == "flow":
+            from .v5 import flows
+            self.nll, self.cdf, self.quantiles, self.kl, self.mean = flows.mixture_nll, flows.mixture_cdf, flows.mixture_quantiles, flows.mixture_kl, flows.mixture_mean
+        else:
+            self.nll, self.cdf, self.quantiles, self.kl = scores.student_mixture_nll, scores.student_mixture_cdf, scores.student_mixture_quantiles, scores.student_mixture_kl
+            self.mean = lambda p: (torch.exp(scores.student_parts(p)[0]) * scores.student_parts(p)[1]).sum(-1)
+
+
+    def between(self, p, pairs):
+        """KL of pairs of the laws of every row [Q, E]; p [Q, V, D]"""
+        low, high = self.quantiles(p, 0.01).amin(-1), self.quantiles(p, 0.99).amax(-1)
+        return scores.grid_kl(self.nll, p, pairs, low, high)
 
 
 def _ordinal(q):
@@ -141,7 +163,7 @@ def divergence(task, fit, plus, minus, horizon=None, span=None):
             return scores.discrete_kl(two(s(a)), two(s(b)))
         return scores.discrete_kl(a.log_masses(), b.log_masses())
     if task.head == "student" and plus.shape[-1] != 2:
-        return scores.student_mixture_kl(plus, minus)
+        return wear_law(fit).kl(plus, minus)
     if task.head == "student":
         return scores.student_kl(plus[..., 0], scores.student_scale(plus[..., 1]), minus[..., 0], scores.student_scale(minus[..., 1]))
     if task.head == "ordinal":
@@ -152,4 +174,6 @@ def divergence(task, fit, plus, minus, horizon=None, span=None):
         s = lambda z: -torch.nn.functional.softplus(z[..., 0].double()) * span / 60
         two = lambda v: torch.stack([v, torch.log(-torch.expm1(v))], -1)
         return scores.discrete_kl(two(s(plus)), two(s(minus)))
+    if task.head == "multilabel" and plus.shape[-1] != len(task.classes):
+        return scores.multilabel_kl(plus, minus, len(task.classes))
     return scores.binary_kl(plus, minus).mean(-1)

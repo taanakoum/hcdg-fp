@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from . import registry, scores
-from .heads import _ordinal, law, losses
+from .heads import _ordinal, law, losses, wear_law
 from .targets import INTERVAL, NONE, OBSERVED
 from .views import MASKS
 
@@ -26,11 +26,16 @@ def _inverse_softplus(x):
     return x + torch.log(-torch.expm1(-x))
 
 
-def apply(task, p, c):
-    """Corrected parameters. c: numbers of the task, all zero for no change"""
+def apply(task, p, c, fit=None):
+    """Corrected parameters. c: numbers of the task, all zero for no change. fit: needed where the form of the law is not that of a plain head"""
     if not len(c):
         return p
     p, c = p.double(), torch.as_tensor(c, dtype=torch.float64)
+    if task.head == "student" and fit is not None and fit.form == "flow":  # stretched around the location of every flow
+        from .v5 import flows
+        q = p.unflatten(-1, (-1, flows.NUMBERS))
+        s = (F.softplus(q[..., 2]) + flows.LEAST) * torch.exp(c[0])
+        return torch.cat([q[..., :2], _inverse_softplus((s - flows.LEAST).clamp(min=1e-6))[..., None], q[..., 3:]], -1).flatten(-2)
     if task.head == "student" and p.shape[-1] != 2:  # one factor for the scales of all parts
         w, m, s = p.unflatten(-1, (-1, 3)).unbind(-1)
         s = scores.student_scale(s) * torch.exp(c[0])
@@ -39,7 +44,12 @@ def apply(task, p, c):
         s = scores.student_scale(p[..., 1]) * torch.exp(c[0])
         return torch.stack([p[..., 0], _inverse_softplus((s - scores.MIN_SCALE).clamp(min=1e-6))], -1)
     if task.head == "survival":  # already crossed, then level and spread of the hazards
-        return torch.cat([p[..., :1] + c[2], c[0] + torch.exp(c[1]) * p[..., 1:]], -1)
+        # the numbers were fitted on hazards of whole bins; a law on n parts per bin has hazards about n times smaller, that is logits lower by log n
+        n = 1 if fit is None or not fit.bins else (p.shape[-1] - 2) // fit.bins
+        return torch.cat([p[..., :1] + c[2], c[0] + torch.exp(c[1]) * p[..., 1:2], c[0] + torch.exp(c[1]) * (p[..., 2:] + math.log(n)) - math.log(n)], -1)
+    if task.head == "multilabel" and p.shape[-1] != len(task.classes):  # weights of the parts stay, their margins are tempered
+        q = p.unflatten(-1, (-1, 1 + len(task.classes)))
+        return torch.cat([q[..., :1], q[..., 1:] * torch.exp(-c[0])], -1).flatten(-2)
     return p + c[0] if task.head == "onset" else p * torch.exp(-c[0])
 
 
@@ -59,7 +69,7 @@ def cross_fitted(shards, supervision, task, replay=0):
             y, view = supervision.batch(row["query"], [task])[task.name], whole_view(row["mask_valid"])
             keep = np.flatnonzero((y.code.numpy() != NONE) & (view >= 0))
             if len(keep):
-                y = type(y)(*(getattr(y, f)[keep] for f in ("code", "value", "lower", "upper", "span")))
+                y = y.at(keep)
                 out.append(("/".join(row["query"][0].split("/")[:2]), s["fits"][task.name], torch.from_numpy(row[name][keep, view[keep]]), y))
     return out
 
@@ -77,7 +87,7 @@ def fit(shards, supervision, tasks=None):
         def loss(c):
             by = defaultdict(list)
             for a, f, p, y in data:
-                l = losses(t, f, apply(t, p, c)[:, None], y)[:, 0]
+                l = losses(t, f, apply(t, p, c, f)[:, None], y)[:, 0]
                 if bool(torch.isfinite(l).any()):
                     by[a].append(l[torch.isfinite(l)].mean())
             return torch.stack([torch.stack(v).mean() for v in by.values()]).mean() / scale
@@ -110,7 +120,7 @@ def accept(model, study, numbers, device="cpu"):
         for name, y in study.supervision.batch(batch.query_ids, [t for t in study.supervision.tasks if t.name in params and numbers.get(t.name)]).items():
             t, p = registry.task(name), params[name].double().cpu()
             for c in SHARES:
-                l = losses(t, model.fits[name], apply(t, p, [c * v for v in numbers[name]]), y)[:, 0]
+                l = losses(t, model.fits[name], apply(t, p, [c * v for v in numbers[name]], model.fits[name]), y)[:, 0]
                 if bool(torch.isfinite(l).any()):
                     by[name][c].append(float(l[torch.isfinite(l)].mean()))
     out, log = {}, {}
@@ -138,7 +148,7 @@ def log_law(task, f, p):
         y = torch.linspace(-12, 12, 513, dtype=torch.float64)
         mid = (y[1:] + y[:-1]) / 2
         if p.shape[-1] != 2:
-            return torch.log_softmax(-scores.student_mixture_nll(p[..., None, :], mid.expand(*p.shape[:-1], -1)), -1)
+            return torch.log_softmax(-wear_law(f).nll(p[..., None, :], mid.expand(*p.shape[:-1], -1)), -1)
         return torch.log_softmax(-scores.student_nll(p[..., :1], scores.student_scale(p[..., 1:2]), mid), -1)
     raise ValueError(f"no single law for {task.head}")
 
@@ -184,7 +194,7 @@ def fit_alpha(shards, supervision, task, source):
             y, view = supervision.batch(row["query"], [task])[task.name], whole_view(row["mask_valid"])
             keep = np.flatnonzero((y.code.numpy() != NONE) & (view >= 0) & (view >> source & 1 == 1))
             if len(keep):
-                y = type(y)(*(getattr(y, k)[keep] for k in ("code", "value", "lower", "upper", "span")))
+                y = y.at(keep)
                 p = torch.from_numpy(row[name][keep])
                 n = torch.arange(len(keep))
                 l = tempered(task, s["fits"][task.name], p[n, torch.from_numpy(view[keep] & ~(1 << source))], p[n, torch.from_numpy(view[keep])], y)

@@ -6,7 +6,7 @@ Every random choice is keyed by (seed, stage, epoch, step), so a resumed job rep
 import json
 import math
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import torch
@@ -18,6 +18,16 @@ BETAS, EPS, DECAY, CLIP = (0.9, 0.999), 1e-8, 0.01, 1.0
 RATES = dict(new=3e-4, adapter=3e-5, native=1e-5)
 WARMUP, LAST = 0.05, 0.01
 SEEDS = (17, 43, 101)
+
+
+class Pace:
+    """How a machine wants the loop to run. Nothing here changes a number.
+
+    leave: asked after every epoch; True ends the call with a saved state, from which the next one goes on (a time limit, a signal).
+    every: seconds between saved states; 0 saves after every epoch. A state is always saved before leaving.
+    """
+    leave = None
+    every = 0.0
 
 
 @dataclass(frozen=True)
@@ -69,6 +79,11 @@ class Result:
     ran: int
     history: list
     seconds: float
+    timing: dict = field(default_factory=dict)  # for the estimate of a campaign: updates, their seconds, validations, their seconds, updates of a whole pass
+
+
+def _broken(net):
+    return [n for n, p in net.named_parameters() if p.grad is not None and not bool(torch.isfinite(p.grad).all())]
 
 
 def _atomic(state, path):
@@ -101,9 +116,11 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
     trained: modules whose training mode is switched; everything else stays in evaluation mode. stop_after: leave after that many epochs of this
     call, to be resumed.
     """
+    timing = dict(updates=0, training=0.0, validations=0, judging=0.0, whole=steps)
     steps = schedule.steps or steps
     epochs = schedule.fixed or schedule.epochs
-    opt, total = torch.optim.AdamW(parameter_groups, betas=BETAS, eps=EPS, foreach=False), epochs * steps
+    kind = dict(fused=True) if parameter_groups[0]["params"][0].is_cuda else dict(foreach=False)
+    opt, total = torch.optim.AdamW(parameter_groups, betas=BETAS, eps=EPS, **kind), epochs * steps
     params = [p for g in opt.param_groups for p in g["params"]]
     first, best, history, wait, clock = 0, (math.inf, 0, None), [], 0, time.time()
     identity = dict(seed=seed, stage=stage, steps=steps, schedule=json.loads(json.dumps(asdict(schedule))), about=about or {})
@@ -116,14 +133,15 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
         net.load_state_dict(state["net"])
         opt.load_state_dict(state["optimizer"])
         first, best, history, wait, used = state["epoch"], state["best"], state["history"], state["wait"], state["seconds"]
-    device = params[0].device
+        timing = state.get("timing", timing)
+    device, saved = params[0].device, time.time()
     for epoch in range(first, epochs):
         if history and wait >= schedule.patience and not schedule.fixed:
             break
         net.eval()
         for m in trained or [net]:
             m.train()
-        sums, norms, skipped = 0.0, 0.0, 0
+        sums, norms, skipped, began = 0.0, 0.0, 0, time.time()
         for i in range(steps):
             at = epoch * steps + i
             for g in opt.param_groups:
@@ -141,17 +159,20 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
             if not any_:  # an update without any supported term is never made
                 skipped += 1
                 continue
-            bad = [n for n, p in net.named_parameters() if p.grad is not None and not bool(torch.isfinite(p.grad).all())]
-            if bad:
-                raise FloatingPointError(f"{stage}: gradient of {len(bad)} parameters is not finite in epoch {epoch + 1}, step {i + 1}, first {bad[0]}")
-            norm = nn.utils.clip_grad_norm_(params, schedule.clip)
+            before = [] if opt.param_groups[0]["params"][0].is_cuda else _broken(net)
+            norm = 0.0 if before else float(nn.utils.clip_grad_norm_(params, schedule.clip))  # on a GPU one number is read per update, not one per tensor
+            if before or not math.isfinite(norm):
+                bad = before or _broken(net)
+                raise FloatingPointError(f"{stage}: gradient of {len(bad)} parameters is not finite in epoch {epoch + 1}, step {i + 1}, first {bad[0] if bad else 'the norm itself'}")
             opt.step()
             if after is not None:
                 after()
-            sums, norms = sums + value, norms + float(norm)
+            sums, norms = sums + value, norms + norm
         net.eval()
+        between = time.time()
         with torch.no_grad():
             score = None if validate is None else validate(epoch)
+        timing |= dict(updates=timing["updates"] + steps - skipped, training=timing["training"] + between - began, validations=timing["validations"] + 1, judging=timing["judging"] + time.time() - between)
         done = max(steps - skipped, 1)
         history.append(dict(epoch=epoch + 1, train=sums / done, gradient=norms / done, skipped=skipped, validation=score, rate=opt.param_groups[0]["lr"]))
         compare = -float(epoch) if score is None else score  # without validation the last epoch counts
@@ -161,15 +182,17 @@ def loop(net, parameter_groups, step, validate, schedule, steps, seed, stage, fo
             best, wait = (compare, epoch + 1, {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}), 0
         else:
             wait += 1
-        if last is not None:
+        leaving = stop_after is not None and epoch + 1 - first >= stop_after or Pace.leave is not None and bool(Pace.leave())
+        if last is not None and (leaving or time.time() - saved >= Pace.every):
+            saved = time.time()
             last.parent.mkdir(parents=True, exist_ok=True)
-            _atomic(dict(identity=identity, net=net.state_dict(), optimizer=opt.state_dict(), epoch=epoch + 1, best=best, history=history, wait=wait,
+            _atomic(dict(identity=identity, net=net.state_dict(), optimizer=opt.state_dict(), epoch=epoch + 1, best=best, history=history, wait=wait, timing=timing,
                          seconds=used + time.time() - clock), last)
-        if stop_after is not None and epoch + 1 - first >= stop_after:
-            return None
+        if leaving and (last is not None or stop_after is not None and epoch + 1 - first >= stop_after):
+            return None  # without a folder nothing could go on from here, so only an explicit wish ends such a fit
     net.load_state_dict({k: v.to(device) for k, v in best[2].items()})
     net.eval()
-    result = Result(best[0] if history and history[best[1] - 1]["validation"] is not None else None, best[1], len(history), history, used + time.time() - clock)
+    result = Result(best[0] if history and history[best[1] - 1]["validation"] is not None else None, best[1], len(history), history, used + time.time() - clock, timing)
     if last is not None:
         last.unlink(missing_ok=True)  # the stage writes its own final checkpoint; what is left here is only for going on
     return result

@@ -42,7 +42,7 @@ def test_looks_inside_a_bracket_are_no_monitoring_times():
     """The training loss of the looks of an episode is its likelihood, also when the onset is only known to lie between looks that are not neighbours"""
     s, a = object.__new__(Supervision), common.contracts.Asset("synthetic", "synthetic/W1")
     ids, ends = [f"q{i}" for i in range(5)], [100.0, 200.0, 300.0, 420.0, 500.0]
-    s.rows, s.brackets = {ONSET.name: {"q0": (a, INTERVAL, math.nan, 100.0, 320.0), "q1": (a, INTERVAL, math.nan, 0.0, 220.0)}}, {}
+    s.rows, s.brackets, s.entries = {ONSET.name: {"q0": (a, INTERVAL, math.nan, 100.0, 320.0), "q1": (a, INTERVAL, math.nan, 0.0, 220.0)}}, {}, {}
     s.spans = dict(zip(ids, np.diff(ends)))
     s._widen("synthetic", ids, ends, None)
     assert s.brackets == {(ONSET.name, "q1"): 220.0}

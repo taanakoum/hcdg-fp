@@ -76,6 +76,7 @@ class Cohort:
     load: object  # (kind, definition) -> Outcomes; reached only through LabelRegistry or OutcomeStore
     context: dict  # asset -> {registry.CONTEXT field: number}
     device: dict = field(default_factory=dict)  # asset -> camera, machine or rig, for held-device splits; never an input
+    replay_seed: int | None = None  # seed of the numbered replays where several fits have to see the same ones (teachers shared by all students); None: that of the fit
 
     @cached_property
     def by_asset(self):

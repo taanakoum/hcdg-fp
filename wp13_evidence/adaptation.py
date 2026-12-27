@@ -60,7 +60,8 @@ def add_lora(module, rank, wanted=lambda name: True):
 
 def attention_only(name):
     """The maps of attention, in our blocks and in the pretrained encoders"""
-    return name.split(".")[-1] in ("q", "kv", "out", "query", "key", "value", "to_qkv", "qkv", "dense") and "mlp" not in name
+    last = name.replace("to_out.0", "to_out").split(".")[-1]  # Mantis keeps its output map in a list
+    return last in ("q", "kv", "out", "query", "key", "value", "to_qkv", "to_out", "qkv", "dense", "q_proj", "k_proj", "v_proj", "o_proj") and "mlp" not in name
 
 
 def final_blocks(module, blocks, n=1):
