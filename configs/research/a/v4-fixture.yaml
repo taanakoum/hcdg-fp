@@ -1,0 +1,15 @@
+# SYNTHETIC tools: the V3.1 stages under the small fits of V4 (wp12_research/v4/config.py, `fixture`). Shows that the stages work, nothing about a tool.
+schema: p14-a/1
+name: v4-fixture
+dataset: synthetic-positive
+splits: fixture
+seeds: [17]
+scenarios: [natural, anchored]
+control: level_only
+draws: 128
+settings:
+  reader: {kind: ridge, device: cpu, groups: 1}     # a round without one of five tools has four; the ridge reader needs three to choose its penalty
+  process: {kind: ou, steps: 0, profile: []}
+  law: {steps: 20, paths: 8, window: 8, device: cpu}
+  forecast: {steps: 2, paths: 16, particles: 16, nodes: 5}
+  filter: {particles: 64, nodes: 9}

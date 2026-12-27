@@ -189,66 +189,43 @@ class SupportAdapter(nn.Module):
         return 1 + torch.tanh(a), b
 
 
-@dataclass(frozen=True)
-class Strata:
-    """Equal wear for every arm (V4, II.2): bins of [0, upper] and one overflow bin, with common probabilities."""
-    edges: np.ndarray  # um, the last one is infinite
-    p: np.ndarray
+def strata(upper, step=0.5):
+    """Edges in um of the wear strata: [0, upper] in steps and one overflow stratum (V4, II.2). upper: largest wear that the training tools support."""
+    return np.append(np.arange(0, upper + step / 2, step), np.inf)
 
-    @staticmethod
-    def build(W, w, upper, step=0.5):
-        """From the weighted wear draws of the baseline arm after the shared anchor."""
-        edges = np.append(np.arange(0, upper + step / 2, step), np.inf)
-        p = np.histogram(np.clip(W, 0, None), edges, weights=w)[0]
-        return Strata(edges, p / p.sum())
+
+def place(x, edges):
+    """Number of the stratum of every value; the last one has no upper end."""
+    return np.clip(np.searchsorted(edges, np.clip(x, 0, None), side="right") - 1, 0, len(edges) - 2)
 
 
 @dataclass(frozen=True)
 class Matched:
-    index: np.ndarray  # chosen particles
+    index: np.ndarray  # chosen particle for every draw, or -1
     stratum: np.ndarray
-    empty: np.ndarray  # strata with probability but without a particle of this arm
-    lost: float  # probability of those strata; it is reported and never spread over the others
+    empty: np.ndarray  # strata that hold draws and no particle of this arm
+    lost: float  # share of those draws; it is reported and never spread over the others
     least: float  # smallest number of effective particles in a stratum that is used
+    thin: float  # share of the draws in strata with fewer than eight effective particles, empty ones included
 
 
-def matched(W, w, strata, draws, uniform, rate=None, rates=None):
-    """Particles of one arm whose wear follows the common strata. W, w [P]; uniform [draws, 2] shared by all arms.
+def conditioned(W, w, wear, edges, uniform, rate=None, rates=None, rate_edges=None):
+    """For every wear draw `wear` [M], which all arms share, a particle of this arm that has the same wear up to the stratum (V4, II.2). The caller then
+    gives the particle exactly the drawn wear; everything else is a draw from this arm's own law given the wear, by its normalised weights within
+    the stratum. W, w [P]: the particles; uniform [M]: shared by all arms.
 
-    Inside a stratum the arm keeps its own conditional law of everything else, through its own weights. rate, rates: the present rate of the
-    particles and a second set of strata, for the stricter control that also matches the rate; the pair is then the stratum.
-    """
-    a = np.clip(np.searchsorted(strata.edges, np.clip(W, 0, None), side="right") - 1, 0, len(strata.p) - 1)
-    p = strata.p
-    if rates is not None:
-        b = np.clip(np.searchsorted(rates.edges, rate, side="right") - 1, 0, len(rates.p) - 1)
-        a, p = a * len(rates.p) + b, rates.joint.ravel()
-    want = np.minimum(np.searchsorted(np.cumsum(p), uniform[:, 0] * p.sum(), side="right"), len(p) - 1)
-    has = np.bincount(a, weights=w, minlength=len(p)) > 0
-    empty = np.flatnonzero((p > 0) & ~has)
-    index, least = np.full(len(want), -1), math.inf
+    rate [P], rates [M], rate_edges: present rates, for the stricter control in which wear and rate stratum have to agree."""
+    a, want, K = place(W, edges), place(wear, edges), len(edges) - 1
+    if rate_edges is not None:
+        R = len(rate_edges) - 1
+        a, want, K = a * R + place(rate, rate_edges), want * R + place(rates, rate_edges), K * R
+    index, size = np.full(len(want), -1), np.zeros(len(want))
+    has = np.bincount(a, weights=w, minlength=K) > 0
     for g in np.unique(want):
         if not has[g]:
             continue
-        i = np.flatnonzero(a == g)
+        i, rows = np.flatnonzero(a == g), np.flatnonzero(want == g)
         q = w[i] / w[i].sum()
-        least = min(least, 1 / (q ** 2).sum())
-        rows = np.flatnonzero(want == g)
-        index[rows] = i[np.minimum(np.searchsorted(np.cumsum(q), uniform[rows, 1], side="right"), len(i) - 1)]
-    return Matched(index, want, empty, float(p[empty].sum()), float(least))
-
-
-@dataclass(frozen=True)
-class RateStrata:
-    """Bins of the present rate crossed with the wear strata, from the baseline arm."""
-    edges: np.ndarray
-    p: np.ndarray
-    joint: np.ndarray = field(repr=False, default=None)  # [wear stratum, rate bin]
-
-    @staticmethod
-    def build(W, rate, w, strata, bins=8):
-        order = np.argsort(rate)
-        inner = np.interp(np.arange(1, bins) / bins, np.cumsum(w[order]) / w.sum(), rate[order])
-        edges = np.concatenate([[0.0], np.maximum.accumulate(inner) + 1e-9 * np.arange(bins - 1), [np.inf]])
-        joint = np.histogram2d(np.clip(W, 0, None), rate, [np.append(strata.edges[:-1], 1e12), np.append(edges[:-1], 1e12)], weights=w)[0]
-        return RateStrata(edges, joint.sum(0) / joint.sum(), joint / joint.sum())
+        size[rows] = 1 / (q ** 2).sum()
+        index[rows] = i[np.minimum(np.searchsorted(np.cumsum(q), uniform[rows], side="right"), len(i) - 1)]
+    return Matched(index, want, np.unique(want[index < 0]), float((index < 0).mean()), float(size[index >= 0].min(initial=math.inf)), float((size < 8).mean()))

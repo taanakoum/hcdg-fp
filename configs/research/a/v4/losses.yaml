@@ -21,10 +21,20 @@ landmarks: 4                # per tool and update
 anchored: 0.5               # share of the landmarks at which the wear is measured
 paths: 64                   # simulated futures per landmark
 event_paths: 64
+event_target: readings      # where the limit was passed: from the wear readings alone, or `imputed` by the process of V3.1 (arm imputed_event)
 event_step: 0.1             # ks, on the way to the limit; A4.2 keeps its mesh
 gen_paths: 16               # of the variational bound
 reference_particles: 256    # of the posterior that teaches the proposal
 temperature: {first: 2.0, last: 0.25, epochs: 20}   # um
 particles: {first: 32, last: 128}
 robust: 0.5                 # share of the tools of an update whose record loses readings
+adapters: {rank: 8, live: 16, groups: 2}    # end_to_end: low-rank maps in the last two blocks of the encoders, readings per source and update that carry a gradient, cross-fitting
+rival:                      # II.7: made-up paths first, then imputed ones, then the readings through generated samples
+  epochs: {synthetic: 40, imputed: 40, tuned: 20, survival: 60}
+  updates: 50               # per epoch
+  batch: 256                # paths of one update
+  lr: 1.0e-4
+  each: 8                   # paths per landmark
+  tuned: {landmarks: 8, paths: 32, updates: 10}
+  reverse: {train: 25, forecast: 100}   # reverse steps of the diffusion; forecasts with 25 are scored beside them
 transfer: {every: 4, support: 2, steps: 2, lr: 0.05, particles: 32}    # cross-tool episodes: one data set gives no second domain

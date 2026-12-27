@@ -88,14 +88,15 @@ class Emission(nn.Module):
         load = torch.zeros(self.families, EACH, LASTING)
         load[:, 0, 0], load[:, 1:, 1] = 0.4, 0.3
         self.load = p(load)
+        self.load.requires_grad_(lasting)
         if kind == "student":
-            self.down, self.up = p(torch.randn(HISTORY, rank) / math.sqrt(HISTORY)), p(torch.zeros(rank, D))
+            self.down, self.up = p(torch.randn(HISTORY, rank) / math.sqrt(HISTORY)), p(0.01 * torch.randn(rank, D))  # small, not zero: a zero would hide the history from the gradient
             self.raw, self.factor = p(torch.full((D,), math.log(math.expm1(0.4)))), p(0.05 * torch.randn(D, 2))
         elif kind == "mixture":
             self.net = mlp(B + HISTORY, 128, 128, components * (1 + 4 * D))
             with torch.no_grad():  # the components start apart, or they would stay the same one
                 bias = self.net[-1].bias.view(components, 1 + 4 * D)
-                bias[:, 1:1 + D] = 0.3 * torch.linspace(-1, 1, components)[:, None]
+                bias[:, 1:1 + D] = 0.3 * torch.linspace(-1, 1, components)[:, None] if components > 1 else 0.0
                 bias[:, 1 + D:1 + 2 * D] = math.log(math.expm1(0.4))
                 bias[:, 1 + 2 * D:] = 0.05 * torch.randn(components, 2 * D)
         else:

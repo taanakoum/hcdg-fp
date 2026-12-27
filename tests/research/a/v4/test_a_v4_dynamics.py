@@ -202,27 +202,36 @@ def test_the_start_has_the_fitted_wear_and_the_right_density():
     assert state.Prior(state.Scales()).size == 81 and state.Prior(state.Scales(), individual=False).size == 65
 
 
-def test_equal_strata_give_every_arm_the_same_wear_and_report_what_is_lost():
+def test_every_arm_gets_the_same_wear_keeps_its_own_law_given_it_and_says_what_is_lost():
     rng = np.random.default_rng(1)
-    base, w = rng.normal(60, 8, 4000), np.ones(4000) / 4000
-    st = state.Strata.build(base, w, 110.0)
-    assert np.isclose(np.diff(st.edges[:-1]), 0.5).all() and st.edges[-1] == np.inf and np.isclose(st.p.sum(), 1)
-    u = rng.random((20_000, 2))
-    other = rng.normal(70, 12, 6000)
-    ow = np.exp(-((other - 66) / 9) ** 2)
-    a, b = state.matched(base, w, st, 0, u), state.matched(other, ow / ow.sum(), st, 0, u)
-    ok = (a.index >= 0) & (b.index >= 0)
-    assert np.abs(base[a.index[ok]] - other[b.index[ok]]).max() <= 0.5  # the same stratum draw by draw
-    assert a.lost == 0 and b.lost < 0.01
-    gone = state.matched(other[other > 60], np.ones((other > 60).sum()) / (other > 60).sum(), st, 0, u)
-    assert abs(gone.lost - st.p[:120].sum()) < 0.01 and (gone.index[gone.stratum < 119] == -1).all()  # half the support is missing, and that is said
-    fine = state.Strata.build(base, w, 110.0, 0.25)
-    assert len(fine.p) == 2 * (len(st.p) - 1) + 1
-    rate = base * 0 + rng.gamma(9, 8, 4000)
-    rs = state.RateStrata.build(base, rate, w, st)
-    m = state.matched(base, w, st, 0, u, rate, rs)
-    assert m.lost == 0 and np.isclose(rs.joint.sum(), 1)
-    assert abs(np.average(rate[m.index]) - rate.mean()) < 1.5
+    edges = state.strata(110.0)
+    assert np.isclose(np.diff(edges[:-1]), 0.5).all() and edges[-1] == np.inf and len(state.strata(110.0, 0.25)) == 2 * (len(edges) - 2) + 2
+    wear, u = rng.normal(60, 8, 20_000), rng.random(20_000)
+    W, rate = rng.normal(70, 12, 60_000), rng.gamma(9, 8, 60_000)
+    speed = rate + 2 * (W - 60)  # in this arm the rate follows the wear
+    w = np.exp(-((W - 66) / 9) ** 2)
+    m = state.conditioned(W, w / w.sum(), wear, edges, u)
+    ok = m.index >= 0
+    assert np.abs(W[m.index[ok]] - wear[ok]).max() <= 0.5 and m.lost < 0.01 and m.thin < 0.02 and m.least >= 1
+    slope, middle = np.polyfit(wear[ok] - 60, speed[m.index[ok]], 1)
+    assert abs(slope - 2) < 0.1 and abs(middle - 72) < 1.5  # E(rate | wear) is that of the arm, though its wear has another distribution
+    w2 = w * np.where(rate > 72, 3.0, 1.0)  # weights inside a stratum decide
+    assert speed[state.conditioned(W, w2 / w2.sum(), wear, edges, u).index[ok]].mean() > speed[m.index[ok]].mean() + 5
+
+
+def test_strata_without_a_particle_are_counted_and_never_given_to_others():
+    rng = np.random.default_rng(2)
+    edges, wear, u = state.strata(110.0), rng.normal(60, 8, 5000), rng.random(5000)
+    W = rng.normal(70, 12, 20_000)
+    W = W[W >= 60]
+    m = state.conditioned(W, np.ones(len(W)) / len(W), wear, edges, u)
+    assert m.lost == np.mean(wear < 60) and m.thin >= m.lost and ((m.index < 0) == (wear < 60)).all() and len(m.empty) == len(np.unique(m.stratum[wear < 60]))
+    speed = rng.gamma(9, 8, len(W))
+    rates = rng.gamma(9, 8, 5000)
+    r = np.concatenate([[0.0], np.quantile(rates, np.arange(1, 8) / 8), [np.inf]])
+    k = state.conditioned(W, np.ones(len(W)) / len(W), wear, edges, u, speed, rates, r)
+    ok = k.index >= 0
+    assert (state.place(speed[k.index[ok]], r) == state.place(rates[ok], r)).all() and np.abs(W[k.index[ok]] - wear[ok]).max() <= 0.5 and k.lost >= m.lost
 
 
 # the bridge and the path of the history

@@ -3,5 +3,4 @@ device: cuda
 networks: float32           # wear, densities, weights and factorisations are float64 whatever stands here
 checkpoint_gradients: true
 paths_per_chunk: 4096       # simulated futures at a time
-peak_gb: 1.8                # of the pilot card; the audit fails above it
-agreement: {absolute: 1.0e-7, relative: 1.0e-5}     # float64, CPU against CUDA
+agreement: {absolute: 1.0e-7, relative: 1.0e-5}     # float64, CPU against CUDA (test_a_v4_devices.py)

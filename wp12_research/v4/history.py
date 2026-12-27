@@ -22,6 +22,7 @@ from .state import HISTORY
 
 ENCODERS = ("graph", "graph_shuffled", "transformer", "late_fusion")  # the transformer sees the same readings without relations, places or overlaps
 GUIDES = ("graph", "cde", "gru_d")
+WIDTH = 28  # numbers per reading beside its description: four proxies, their presence and spread, sixteen of metadata
 
 
 @dataclass(frozen=True)
@@ -139,13 +140,17 @@ class Inputs:
 
 class Branches(nn.Module):
     """What the history is asked for beside the forecast, each part by its own loss: 32 numbers of damage, 32 of progression given damage and
-    exposure, and a guess of the next release group from the context before it. They train the graph; no forecast reads them."""
+    exposure, and three pretexts: the features of a hidden reading (fill), which readings of two sources belong together (match), and the next
+    release group from the context before it (guess). They train the graph; no forecast reads them."""
 
-    def __init__(self, size):
+    def __init__(self, size, features=4, families=4):
+        """size: numbers of a release group. features: of the description of one reading, its four numbers included."""
         super().__init__()
         self.damage = nn.Linear(HISTORY, 32)
         self.progression, self.change = mlp(HISTORY + 2, 64, 32, last=1.0), nn.Linear(32, 6)
         self.guess = mlp(HISTORY, 128, size, last=0.1)
+        self.fill = mlp(HISTORY, 128, features, last=1.0)
+        self.match = nn.ModuleList(nn.Linear(HISTORY, 64) for _ in range(families))
         with torch.no_grad():
             self.change.weight.mul_(0.1)
             self.change.bias.zero_()

@@ -213,6 +213,18 @@ def next_group(guess, goal, there, tool):
     return equal_tools((e.sum(-1) / ok.sum(-1).clamp_min(1))[some], tool[some]) if bool(some.any()) else guess.sum() * 0
 
 
+def filled(guess, goal, tool):
+    """Mean 1 - cosine between the guess and the standardised features of hidden readings, which a frozen teacher gives (V3.1, 1.3). [R, D]"""
+    return equal_tools(1 - F.cosine_similarity(guess.double(), goal.double(), dim=-1), tool)
+
+
+def retrieved(a, b, tool, heat=0.1):
+    """Symmetric cross-entropy over aligned pairs: which reading of the other source was made at the same pass? a, b [R, 64], pair by pair."""
+    s = F.normalize(a.double(), dim=-1) @ F.normalize(b.double(), dim=-1).T / heat
+    own = torch.arange(len(a), device=a.device)
+    return equal_tools((F.cross_entropy(s, own, reduction="none") + F.cross_entropy(s.T, own, reduction="none")) / 2, tool)
+
+
 # one long step against many short ones
 
 def energy_distance(x, y):
@@ -232,11 +244,11 @@ class LongStep(nn.Module):
         self.net = mlp(B + 1 + 16, hidden, hidden, 2 + 2 * (Z + M))
 
     def forward(self, dyn, x, ctx, d, noise):
-        """(W', z', m') [N, P, ...] after d [N, 1] ks."""
+        """(W', z', m') [N, P, ...] after d [N, 1] ks. No time, no change: every part is a multiple of d or of its root."""
         h = dyn.heads(x, ctx)
         w, (N, P) = dyn.dtype, x.shape
         n = noise.normal((N, P, 16)).to(w)
-        out = self.net(torch.cat([h.b, torch.log(d).to(w)[:, None].expand(N, P, 1), n], -1))
+        out = self.net(torch.cat([h.b, torch.log(d.clamp_min(1e-4)).to(w)[:, None].expand(N, P, 1), n], -1))
         a, s, dz = out[..., 0].double(), out[..., 1].double(), out[..., 2:]
         mean = dyn.speed(h) * d
         g = noise.normal((N, P))

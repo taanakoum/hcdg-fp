@@ -21,7 +21,7 @@ from . import VERSION
 from .dynamics import Design, Dynamics
 from .emissions import SCALE, Emission
 from .filter import Filter, Settings
-from .history import Branches, History
+from .history import WIDTH, Branches, History
 from .objectives import Baseline, LongStep
 from .posterior import How, Proposal
 from .state import Scales
@@ -63,9 +63,9 @@ class Model(nn.Module):
         self.history = History(fit.dataset, fit.width, fit.contexts, h["encoder"], h["guide"], h["window"], h["dropout"])
         self.dynamics = Dynamics(Design(contexts=fit.contexts, **settings["model"]), fit.scales, fit.w0)
         self.emission = Emission(e["kind"], len(s.names), s.families, fit.baseline, e["components"], e["rank"], e["nu"], e["floor"], e["lasting"], e["rate_evidence"], e["calibration"])
-        self.branches = Branches(self.emission.size)
+        self.branches = Branches(self.emission.size, fit.width - WIDTH + 4, self.emission.families)
         self.proposal = Proposal(self.dynamics, settings["posterior"]["tilt"]) if settings["posterior"]["kind"] == "learned" else None
-        self.critic = Baseline()
+        self.critic = Baseline() if settings["estimator"] == "variational" else None
         self.long_step = LongStep() if settings["losses"]["weights"]["resolution"] else None
 
     def filter(self, settings=Settings()):

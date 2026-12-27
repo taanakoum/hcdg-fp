@@ -104,9 +104,9 @@ class Dynamics(nn.Module):
         self.adapter = SupportAdapter() if design.support else None
         if design.law == "gamma":
             self.kappa = mlp(B, 128, 1, bias=UNIT)
-        else:  # the spline of A4.2 also reads log d and the rate head; the one of the jump sizes reads b alone
+        elif design.law == "flow" or design.jumps:  # the spline of A4.2 also reads log d and the rate head; the one of the jump sizes reads b alone
             self.increment = mlp(B + (2 if design.law == "flow" else 0), 128, 128, NUMBERS)
-        if design.law == "jumps":
+        if design.law == "jumps" and design.jumps:
             self.intensity = mlp(B, 128, 1, bias=math.log(math.expm1(0.2)))  # one small jump in five ks before any fit
         self.film = None  # (scale, shift) of the present support set
 
@@ -146,7 +146,7 @@ class Dynamics(nn.Module):
         if self.design.law == "gamma":
             out.kappa = self.scales.kappa * (F.softplus(self.kappa(b)[..., 0].double()) + 1e-6)
         elif self.design.law == "jumps":
-            out.raw = self.increment(b)
+            out.raw = self.increment(b) if self.design.jumps else None
             out.intensity = F.softplus(self.intensity(b)[..., 0].double()) if self.design.jumps else torch.zeros_like(out.rate)
         else:
             out.raw = self.cell_numbers(b, out.rate, self.design.mesh if d is None else d)

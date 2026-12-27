@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
+from scipy import stats
 
 from .. import progression_targets as pt
 
@@ -22,9 +23,10 @@ class Tools:
     proxies: list
     wear: list  # um at every pass, as graded
     targets: list  # progression_targets.Targets
-    passage: np.ndarray  # [T, 3]: (earliest, latest) ks at which the wear reached the limit, and 1; or (last ks below it, same, 0)
+    passage: np.ndarray  # [T, 3]: (earliest, latest) ks at which the wear can have reached the limit, and 1; or (last ks clearly below it, same, 0)
     imagined: bool = False
     paths: list = None  # imagined tools only: true wear at every position
+    states: list = None  # imagined tools only: the state of the physical process at every position, one row per tool
 
     def grades(self, t):
         return {int(g): float(v) for g, v in zip(self.events[t].passes, self.wear[t]) if np.isfinite(v)}
@@ -40,6 +42,11 @@ def select(e, p, i):
     i = i[np.lexsort((e.src[i], e.release[i], e.at[i]))]
     cut = {k: tuple(getattr(e, k)[j] for j in i) for k in ("ids", "digests")}
     return replace(e, **cut, **{k: getattr(e, k)[i] for k in ("src", "begin", "at", "release", "place", "wall", "meta")}), p.take(i), i
+
+
+def waiting(e, g):
+    """Whether a reading made before position g has not arrived when the forecast of g is made."""
+    return bool(((e.at < g) & (e.release > e.end_release[g])).any())
 
 
 def disturbed(e, p, rng, share):
@@ -63,9 +70,25 @@ def disturbed(e, p, rng, share):
     return e, replace(p, z=z), every
 
 
+def brackets(events, wear, limit, sigma, nu=5.0, sure=0.9):
+    """[T, 3]: where the readings themselves put the first passage. Wear never falls, so a reading clearly below the limit says that the passage came
+    later, one clearly above it that it came before. Clearly: by more than the `sure` quantile of the reading error. No model of the wear takes
+    part. A tool without a reading clearly above is censored at its last one clearly below; what the readings leave open stays open."""
+    q, out = stats.t.ppf(sure, nu) * sigma, np.zeros((len(events), 3))
+    for t, (e, w) in enumerate(zip(events, wear)):
+        s, w = e.s[e.passes], np.asarray(w, float)
+        with np.errstate(invalid="ignore"):
+            below, above = np.flatnonzero(w <= limit - q), np.flatnonzero(w >= limit + q)
+        above = above[above > below[-1]] if len(below) else above  # a reading above with one below behind it was an error of the reading
+        low = s[below[-1]] if len(below) else e.s[0]
+        out[t] = (low, max(s[above[0]], low + 0.01), 1) if len(above) else (low, low, 0)
+    return out
+
+
 def passages(events, W, limit):
-    """[T, 3] from reference trajectories W[t] [M, position]: the middle 80 % of the first passage of the wear itself. The registered smoothed
-    endpoint is another quantity and takes no part (V4, II.6)."""
+    """[T, 3] from reference trajectories W[t] [M, position]: the middle 80 % of the first passage under the process of V3.1. IMPUTED by a model, never
+    observed: the arm `imputed_event` learns from it to show what the choice of the target does. The registered smoothed endpoint is another
+    quantity and takes no part (V4, II.6)."""
     out = np.zeros((len(events), 3))
     for t, e in enumerate(events):
         w = np.asarray(W[t])[:, :len(e.s)]
@@ -80,14 +103,20 @@ def passages(events, W, limit):
     return out
 
 
-def real(data, process, seed):
-    """Tools of a TrainingData whose reader is fitted. process: the physical process of V3.1, fitted on the raw readings of the same tools."""
+def real(data, process, seed, target="readings"):
+    """Tools of a TrainingData whose reader is fitted. target: `readings` takes the interval of the passage from the wear readings, `imputed` from the
+    physical process of V3.1."""
     from ..observations import Proxies
     from ..train import reference_paths
     rd = data.fitted_reader
     prox = [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in data.events]
-    W, *_ = reference_paths(data, process, data.sigma, seed, 256)
-    return Tools([a.key for a in data.assets], list(data.events), prox, [np.asarray(w, float) for w in data.wear], list(data.targets), passages(data.events, [w.numpy() for w in W], data.limit))
+    if target == "readings":
+        passage = brackets(data.events, data.wear, data.limit, data.sigma)
+    elif target == "imputed":
+        passage = passages(data.events, [w.numpy() for w in reference_paths(data, process, data.sigma, seed, 256)[0]], data.limit)
+    else:
+        raise ValueError(f"unknown target of the event term: {target!r}")
+    return Tools([a.key for a in data.assets], list(data.events), prox, [np.asarray(w, float) for w in data.wear], list(data.targets), passage)
 
 
 def residuals(tools, t, baseline):
@@ -106,15 +135,16 @@ class Errors:
     left: list  # per tool [E, 4]
 
     @staticmethod
-    def of(tools, baseline):
-        truth = []
+    def of(tools, baseline, fit_on=None):
+        """fit_on: numbers of the tools that the lines may be fitted on; the others keep their distance from these lines."""
+        truth, use = [], range(len(tools.events)) if fit_on is None else fit_on
         for t, e in enumerate(tools.events):
             r = residuals(tools, t, baseline) / (tools.targets[t].gap[np.searchsorted(e.passes, e.at)] / 1000 / HORIZONS)
             truth.append(np.concatenate([tools.wear[t][np.searchsorted(e.passes, e.at)][:, None], r], 1))
         line, left = {}, [np.full_like(p.z, np.nan) for p in tools.proxies]
         for k in np.unique(np.concatenate([e.src for e in tools.events])):
             for j in range(4):
-                x, z = (np.concatenate([a[t][e.src == k, j] for t, e in enumerate(tools.events)]) for a in (truth, [p.z for p in tools.proxies]))
+                x, z = (np.concatenate([a[t][tools.events[t].src == k, j] for t in use]) for a in (truth, [p.z for p in tools.proxies]))
                 ok = np.isfinite(x) & np.isfinite(z)
                 b, a = np.polyfit(x[ok], z[ok], 1) if ok.sum() > 10 and np.ptp(x[ok]) > 0 else (0.0, float(np.nanmean(z)) if np.isfinite(z).any() else 0.0)
                 line[int(k), j] = float(a), float(b)
@@ -133,7 +163,7 @@ def imagined(tools, errors, process, baseline, sigma, limit, noise, longest=0.05
     T, G = len(tools.events), max(len(e.s) for e in tools.events)
     s = torch.as_tensor(np.stack([np.concatenate([e.s, np.full(G - len(e.s), e.s[-1])]) for e in tools.events]))
     x = process.initial(noise.at(what="w0").uniform((T, 1)), process.sigma_u * noise.at(what="u").normal((T, 1)))
-    W, R = [x.W[:, 0]], [process.rate(x.u, x.drive)[:, 0]]
+    W, R, states = [x.W[:, 0]], [process.rate(x.u, x.drive)[:, 0]], [x]
     for g in range(1, G):
         d = (s[:, g] - s[:, g - 1])[:, None]
         n = max(1, int(np.ceil(float(d.max()) / longest - 1e-9)))
@@ -141,10 +171,11 @@ def imagined(tools, errors, process, baseline, sigma, limit, noise, longest=0.05
             x = process.step(x, s[:, g - 1:g] + j * d / n, d / n, noise.at(position=g, step=j))
         W.append(x.W[:, 0])
         R.append(process.rate(x.u, x.drive)[:, 0])
+        states.append(x)
     W, R = torch.stack(W, 1).numpy(), torch.stack(R, 1).numpy()
     grade = noise.at(what="grade")
     e5 = (grade.normal((T, G)) / torch.sqrt(grade.gamma(torch.full((T, G), 2.5, dtype=torch.float64)) / 2.5)).numpy()
-    out = Tools([f"imagined/{t}" for t in range(T)], tools.events, [], [], [], np.zeros((T, 3)), True, [W[t, :len(e.s)] for t, e in enumerate(tools.events)])
+    out = Tools([f"imagined/{t}" for t in range(T)], tools.events, [], [], [], np.zeros((T, 3)), True, [W[t, :len(e.s)] for t, e in enumerate(tools.events)], states)
     for t, e in enumerate(tools.events):
         w = W[t, :len(e.s)]
         truth = np.concatenate([w[e.at][:, None], R[t, e.at][:, None] * HORIZONS - baseline(w[e.at], e.s[e.at])], 1)

@@ -19,6 +19,9 @@ SCHEMA = ROOT / "configs/research/a/v4/schema.json"
 KINDS = dict(object=dict, array=list, string=str, boolean=bool, null=type(None))
 
 
+BRANCHES = tuple(("losses", "weights", n) for n in ("resid", "rank", "align"))
+
+
 @lru_cache(maxsize=1)
 def schema():
     return json.loads(SCHEMA.read_text(encoding="utf-8"))
@@ -100,6 +103,21 @@ class Config:
         return digest([self.arm(name), self.hardware["networks"], upstream(self)])
 
 
+SHORT = dict(synthetic=1, observation=1, proposal=1, joint=1, final=1)
+
+
+def fixture(config):
+    """The same arms on made-up tools with next to no training: every stage runs in minutes on a processor. Its results say nothing about a tool. The
+    digests of its rows differ from those of the real settings, so the two can never be mixed up."""
+    out = copy.deepcopy(config)
+    out.full.update(dataset="synthetic-positive", upstream="../v4-fixture.yaml", seeds=[17], draws=64, filter=dict(particles=48, threshold=0.5))
+    out.folds.update(monitor=1)
+    out.losses.update(updates=2, paths=12, event_paths=6, gen_paths=3, reference_particles=24, tools=2, landmarks=2, particles=dict(first=12, last=12), stages={k: dict(v, epochs=SHORT[k]) for k, v in out.losses["stages"].items()})
+    out.losses["rival"].update(epochs=dict(synthetic=1, imputed=1, tuned=1, survival=2), updates=2, batch=8, each=2, tuned=dict(landmarks=2, paths=4, updates=1), reverse=dict(train=2, forecast=2))
+    out.hardware.update(device="cpu", checkpoint_gradients=False)
+    return out
+
+
 def upstream(config):
     """The V3.1 configuration behind the readers."""
     return yaml.safe_load((config.path.parent / config.full["upstream"]).read_text(encoding="utf-8"))
@@ -126,7 +144,8 @@ def read(path):
         if a["version"] == "4":
             out.arm(n)
             base = arms[a["against"]]["change"] if a["against"] and arms[a["against"]]["version"] == "4" else {}
-            new = set(leaves(a["change"])) - set(leaves(base))
+            part = lambda k: ("losses", "weights", "branches") if k in BRANCHES else k  # the three terms of the history branches are one part of the model
+            new = {part(k) for k in set(leaves(a["change"])) - set(leaves(base))}
             if n != out.main and len(new - {("model", "max_step")}) != 1:
                 raise ContractError(f"arm {n} changes {sorted(new)}; a comparison changes one thing")
     return out
