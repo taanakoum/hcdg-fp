@@ -9,7 +9,7 @@ repository: results go to the folder `P14_STATE`.
 |---|---|---|
 | Python | `$py = 'D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe'` | `py=$PROJECT14_PYTHON` |
 | Results | `$env:P14_STATE = 'D:\Project14\p14-parallel\state-a'` | `export P14_STATE=$WORKDIR/p14-a/state` |
-| Raw data | `D:\Project14\data` is the default | `export P14_DATA=$WORKDIR/p14_data` |
+| Raw data | `D:\Project14\data` is the default | `export HCDG_RAW=$WORKDIR/p14_data/raw/nonastreda` |
 | Extracted MATWI and NASA | `D:/Project14/data/extracted` is the default | `export P14_EXTRACTED=$P14_DATA/extracted` |
 | Weights, offline | `$env:HF_HUB_OFFLINE = 1` | `export HF_HUB_OFFLINE=1` |
 
@@ -75,4 +75,5 @@ The laptop's GPU has 2 GB: run one GPU job at a time.
 
 ## Ruche
 
-[jobs/research/a](../../../jobs/research/a/README.md). The scripts wait for the owner's review; nothing has been submitted.
+[v4/RUCHE_RUNBOOK.md](v4/RUCHE_RUNBOOK.md) covers the complete way for V4 and for V3.1 as its control. The scripts wait for the owner's review; nothing has been
+submitted. [jobs/research/a](../../../jobs/research/a/README.md) has the older scripts for single V3.1 rows.

@@ -27,3 +27,19 @@ To append after entry 41, under a heading "## Learned state models (track A, ste
 51. **A mixture never found its second part** (step 18: the spread had been measured with the foreign readings in it, so none of them looked
     foreign, and gradient steps did not lead out of that). Rule: start a mixture by a few rounds of closed-form estimates, and test that a known share is found
     and that a share of zero stays near zero.
+
+Found while building V4 (step 20):
+
+52. **Tools that chose the length of the training were still inside the readers before it** (step 20: left out of the last stage only). Rule: a tool that decides something is
+    left out of every stage before that decision, back to the first scale that is fitted. Test: change the wear of that tool and compare the digests of everything
+    that was made without it.
+53. **Checkpoints were found again after the code had changed** (step 20: their names held the settings and not the source). Rule: the digest of the source files that made a result is
+    part of its name.
+54. **Two arms were called equal in wear because their ranks had been exchanged** (step 20). Rule: arms that must agree in a quantity get the same draws of it; what cannot be matched is
+    counted, never replaced.
+55. **The older model wrote the training target of the newer one** (step 20: the time of the limit came from the fit of V3.1). Rule: targets come from measurements; anything a
+    model has filled in is an arm of its own.
+56. **A default hid a missing setting until the first real job** (step 20: the variable with the raw data was set on the laptop and nowhere in the job files). Rule: before a submission,
+    run a check that opens every input under the environment of the job, not of the laptop.
+57. **Work done twice was counted twice** (step 20: two workers reported the same row). Rule: a queue is tested with at least two workers, and the sum of what they report is compared
+    with the list.

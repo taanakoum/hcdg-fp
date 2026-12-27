@@ -1,31 +1,28 @@
 # Track A: where the work stands
 
-Short, and rewritten at every stop. History is in [RESULTS.md](RESULTS.md) and `git log`; the rules are in [PROTOCOL.md](PROTOCOL.md).
+Short, and rewritten at every stop. History is in [RESULTS.md](RESULTS.md) and `git log`; the rules are in [PROTOCOL.md](PROTOCOL.md) and [v4/PROTOCOL.md](v4/PROTOCOL.md).
 
-**Date:** 26 December 2026. **Branch:** `step-18-a-progression`, from the frozen foundation `def7d33`. **Nothing is pushed.**
+**Date:** 27 December 2026. **Branch:** `step-20-a-neural-generative`, from `step-18-a-progression`. **Nothing is pushed. Nothing has been submitted to Ruche.**
 
 | Part | State |
 |---|---|
-| Code of milestones A1 to A3, the missing items A5, the degradation memory A6 and the corrections of the second audit A7 | written; fixtures pass, see [requirements.csv](requirements.csv) for each item |
-| Readers of the 60 primary rows (GPU) | to be fitted again after the corrections of the second audit (PROTOCOL 27); the old ones stay stored under their own keys |
-| Forecasts of the primary rows | none with the corrected code; one earlier pilot row (T4, seed 17) was fitted and sealed, **not scored**, and is discarded |
-| Scores of the new model on real tools | **none** |
-| Side studies with real data | R1 cutting conditions, R2 filter; E8 transfer between data sets ([transfer.md](results/transfer.md)), to be computed again with a profiled relaxation and three assumed spreads |
-| Ruche | job files written, never submitted, waiting for the owner's review |
+| V3.1, its memory extension, controls and studies | written; fixtures pass; see [requirements.csv](requirements.csv) |
+| V4: 40 arms, audit, studies, scores | written; fixtures pass; see [v4/requirements.csv](v4/requirements.csv) and [v4/ARMS.csv](v4/ARMS.csv) |
+| Ruche: jobs, environment, runbook, packing of results | written and checked without a cluster: [v4/RUCHE_RUNBOOK.md](v4/RUCHE_RUNBOOK.md) |
+| Scores of the new models on real tools | **none** |
+| Side studies with real data | R1 cutting conditions, R2 filter, E8 transfer between data sets |
+
+No model of a real tool is fitted on the laptop.
 
 ## Next, in this order
 
-1. Freeze the committed code and write job lists: `RUN --stage prepare --out <lists>`.
-2. `--stage simulate`: the memory must find a past where made-up tools have one, and none where they have none, **before** any memory score is read.
-3. The 60 primary rows, then `--stage score` in a process of its own, then `--stage report`.
-4. Extension rows (memory), secondary rows, interventions, tuning rows, long-lived tools.
-5. Studies on fitted rows: `filter`, `explain`, `conditioning`, `resolution`, `uncertainty`, `probes`.
-6. GPU evidence with `gpu_pilot.py` (F2), then the hand-over.
-
-`RUN` is explained in [RUNBOOK.md](RUNBOOK.md).
+1. The owner reviews `jobs/research/a/v4` and allows the first submission.
+2. `submit.sh setup`: check, cache, lists, pilot. Then `run` and `more`.
+3. Made-up tools with a known truth are read **before** any score of a real tool.
+4. Scores and audits, then the report and the hand-over.
 
 ## Waiting for the owner
 
-- Review of the job files in [jobs/research/a](../../../jobs/research/a/README.md). 966 rows beyond the primary ones are not practical on the laptop.
+- Review of the job files, and which cards may be used.
 - Permission to download two data sets nobody here has seen (Mendeley zpxs87bjt8, figshare 28589216).
-- E10 needs new tools with their own wear measurements.
+- Confirmation needs new tools with their own wear measurements.

@@ -1,0 +1,60 @@
+# V4 decisions
+
+Where the specification leaves a choice, contradicts itself or cannot be met as written. Fixed before any V4 forecast of a real tool was scored. Section numbers are those of
+`Project14_A_V4_Neural_Generative_Degradation_Dynamics.md`.
+
+## Model
+
+| | Choice | Reason |
+|---|---|---|
+| D1 (II.1) | Readings that are released together form one group with one likelihood factor. A group belongs to its position in the order of the releases | content that arrives together must not be counted as independent |
+| D2 (II.5) | Errors that stay with a tool and a view for its whole life are integrated out with a Kalman step per particle; arm `no_lasting_error` without them | errors of consecutive readings of a tool correlate by 0.3 to 0.9 ([V3.1 protocol](../PROTOCOL.md), the lasting error wanders); counted as new every time they would make the filter too sure |
+| D3 (II.5) | The proposal of the start looks at the first released reading only through what is visible at the cutoff; without one it is the prior | "Do not use the first unreleased reading for initialization" |
+| D4 (II.5) | 90% learned proposal and 10% prior share one flag per particle and interval; the ratio uses the density of the joint mixture | the specification forbids to multiply marginal mixtures |
+| D5 (II.3) | Left-point scheme, at most 0.05 ks per step, split at every reading and physical change | II.3 |
+| D6 (II.4) | A4.2 lives on a declared mesh of 0.05 ks and is interpolated inside a cell. Its rate is a 32-node quadrature placed between the knots of the spline | plain Gaussian nodes step over the kinks of the spline; both are checked against 64 nodes |
+| D7 (II.2) | V3.2 is V3.1 with `memory_kind: bridge` | one change against V3.1, in the code of V3.1 |
+| D8 (II.4) | Jumps are part of the main arm on real tools, but their number and size there are a sensitivity analysis. Recovery of jumps is claimed only on made-up tools | "Estimate real jump parameters only where the measurement design supports that claim" |
+
+## Training
+
+| | Choice | Reason |
+|---|---|---|
+| D9 (II.6) | An epoch is 8 updates, each with 4 tools and 4 landmarks per tool | the specification gives epochs but not their size; a stage then meets every landmark of eight tools several times |
+| D10 (II.6) | The few numbers with a unit (start wear, slopes, widths of the readings) learn at 3e-3, networks at 1e-4 | Adam moves a number by about its learning rate per update; at 1e-4 a start wear in µm would hardly leave its first value in all updates together |
+| D11 (II.6) | Every loss term is divided by the size it has at the start of its stage | the coefficients of II.6 then mean what they say |
+| D12 (II.6) | Two training tools choose the number of epochs in a round of its own, where they are left out of physical process, reader, scales and training. Then the arm is fitted on all eight for that number. No epoch at all is an allowed answer | found by an external audit: before, the two tools were still inside the readers |
+| D13 (II.6) | The passage of the limit is bracketed by the wear readings alone: below while a reading is clearly below, above from the first one that stays clearly above (90% quantile of the reading error). Open brackets count as censored. V3.1's imputed passage is the arm `imputed_event` | a target made by the older model would teach V4 to agree with it |
+| D14 (II.6) | Self-supervision has three parts, masked reading 1.0, retrieval 0.5, next event 0.5, as in V3.1 | II.6 "inherited masked, retrieval and next-event objectives" |
+| D15 (II.6) | One data set gives no second domain, so the cross-domain loss is reported as not supported. A cross-tool episode takes its place in every fourth update, with first-order gradients, under its own name | II.6, `L_transfer` |
+| D16 (II.6) | Main estimator: variational. Particle training is the arm `particle_training`, and `baseline_posterior` is compared with that one, because only the proposal may differ | one change at a time |
+| D17 (II.6) | Parts that no loss reaches in an arm are left out of its training and named in the audit | a dormant part must not look trained |
+| D18 (II.6) | The fine-to-coarse operator is trained apart, after the process is final, against the same process with fine steps. The arm `long_step` has the term in joint training | II.6 asks for both |
+
+## Comparison
+
+| | Choice | Reason |
+|---|---|---|
+| D19 (II.2) | Matched wear: the same draws for every arm, from `no_rate_evidence`, in strata of 0.5 µm and again of 0.25 µm. Empty strata: 2, 4, 8 times the particles, then the flag `no_overlap` | II.2; lost probability is never spread over the rest in silence |
+| D20 (II.7) | Trajectory rivals are trained on made-up paths, then on paths imputed by the main arm on training tools, then through generated samples on the readings. Imputed by A4.1 and not at all are arms of their own | dependence on the imputer has to be visible |
+| D21 (II.7) | Rivals answer up to 1.6 ks. They are compared on the path and on the event within 300, 600 and 1,200 s, never on the life | the specification restricts them to supported horizons |
+| D22 (II.6) | 2,048 futures per forecast; the score of every second one is stored beside it. The life uses twice as many paths | II.6 asks for 1,024 and 2,048 |
+| D23 (III.1) | The audit runs on the fitted arm of every split and seed, with the losses one by one, a removed part retrained, and a new process that reloads the model | III.1 |
+
+## Work on the cluster
+
+| | Choice | Reason |
+|---|---|---|
+| D24 (III.2) | One row per stage instead of one per arm; arms that agree up to a stage share it | less work, and a lost job costs one stage |
+| D25 (III.2) | Several rows on one card. Their number is measured: the smallest within 5% of the best throughput that leaves a tenth of the memory free | the kernels are small |
+| D26 (III.2) | All rows of one comparison run on one kind of card | rounding differs between cards |
+| D27 (III.2) | Two tiers: everything with seed 17 and the main arms with all seeds, then the rest | if time ends early, every question has an answer and the report names the seeds |
+| D28 (I.1) | A stage is stored under the digest of its settings, its inputs and the source files that made it | found by an external audit: old checkpoints were used after the code had changed |
+
+## Not met
+
+| | What | Consequence |
+|---|---|---|
+| N1 (III.2) | device shift is simulated (`shift-10`); there is no second device | no claim about real devices |
+| N2 (II.6) | cross-domain transfer | see D15 |
+| N3 (II.4) | cutting speed, feed and depth of the ten tools are not published. One spindle speed is confirmed; estimated values are not used | no claim about other cutting conditions |
