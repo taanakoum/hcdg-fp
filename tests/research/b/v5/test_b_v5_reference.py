@@ -1,11 +1,12 @@
 """Part IV of the V5 document: its reference checks, copied, and the same conventions asked of the code."""
 
-from math import comb, erfc, exp, isclose, log, sqrt
+from math import comb, cos, erfc, exp, isclose, log, sin, sqrt
 
 import pytest
 import torch
 
-from wp13_evidence.v5 import evidence_graph, experts, lifetime, utility
+from wp13_evidence.backbone import clock_features
+from wp13_evidence.v5 import backbone, evidence_graph, experts, lifetime, utility
 
 D = torch.float64
 
@@ -60,3 +61,20 @@ def test_the_code_has_these_conventions():
     for d in (384, 512):
         assert utility.Utility(d).width == 3 * d + 120 and experts.Router(d, 4).width == 2 * d + 289
         assert evidence_graph.Effects(d).net[0].normalized_shape == (195 + 2 * d,)
+
+
+def test_a_clock_is_ten_numbers_and_an_unknown_one_only_its_bit():
+    """II.2: log1p(s), a missing bit, sine and cosine of s/a for a = 1, 10, 100, 1000; four clocks through 40 -> 128 -> d; a bias per head through 20 -> 64 -> 8"""
+    s = 734.5
+    x = clock_features(torch.tensor([s, 1e9]), torch.tensor([True, False])).double()
+    want = [log(1 + s), 0.0, *(sin(s / a) for a in (1, 10, 100, 1000)), *(cos(s / a) for a in (1, 10, 100, 1000))]
+    assert torch.allclose(x[0], torch.tensor(want, dtype=D), atol=1e-6) and x[1].tolist() == [0.0, 1.0] + [0.0] * 8
+    layers = lambda net: [tuple(m.weight.shape)[::-1] for m in net if hasattr(m, "weight")]
+    for d in (384, 512):
+        code, bias = backbone.TimeCode(d), backbone.GapBias(8)
+        assert layers(code.net) == [(40, 128), (128, d)] and layers(bias.net) == [(20, 64), (64, 8)]
+    a, b, sure = torch.tensor([[5.0, 100.0]]), torch.tensor([[2.0, 160.0], [9.0, 0.0]]), torch.tensor([[True, True]])
+    g = backbone.gaps(a, sure, b, torch.tensor([[True, True], [True, False]])).double()  # one query against two keys, exposure and release
+    assert g.shape == (1, 2, 20) and torch.allclose(g[0, :, 0].expm1(), torch.tensor([3.0, 4.0], dtype=D), atol=1e-5) and float(g[0, 0, 10].expm1()) == pytest.approx(60, abs=1e-3)
+    assert g[0, 1, 10:].tolist() == [0.0, 1.0] + [0.0] * 8  # one of the two release times is unknown, so the gap is
+    assert torch.equal(bias(g.to(bias.net[0].weight.dtype)), torch.zeros(8, 1, 2))  # a new history starts without an opinion about time
