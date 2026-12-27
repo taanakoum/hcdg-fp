@@ -1,0 +1,13 @@
+# A100 of Ruche (partition gpua100: 40 GB, 24 h, at most four per user, eight cores per GPU). Nothing here changes which fits a list holds, except `amp`.
+# workers and reserve_gb are first guesses. The stage profile measures them; put its numbers here before the campaign.
+amp: bf16
+partition: gpua100
+gpus: 4
+cpus: 8
+hours: 24
+workers: 6
+memory_gb: 38
+reserve_gb: {small: 3.0, base: 6.0, large: 12.0}
+save_every: 300                      # seconds between two savings of a running fit
+checkpointing: false
+cpu_partition: cpu_med

@@ -1,0 +1,9 @@
+# Folds hold out a data set. The triples of teachers need folds by asset, so every fold has teachers of its own: the training assets in four parts, and a
+# population for every pair of parts that is left out. Six populations, and every training asset has the teachers of three of them.
+role: development
+by: dataset
+folds: null
+validation: 1
+strict: true
+domains: dataset
+teachers: {design: nested, groups: 4, held: 2, seeds: [17], concat: 1, replays: [0, 1, 2, -1], domains: false}

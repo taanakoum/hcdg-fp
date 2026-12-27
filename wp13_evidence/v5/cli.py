@@ -1,0 +1,380 @@
+"""Command line of B V5. `wp13_evidence.run` comes here when the configuration says `version: v5`; the commands of V3 stay as they were.
+
+    python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage preflight --out <state>/v5
+    python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage fixture   --out <state>/v5
+    python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage manifest  --out <state>/v5
+    python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage train --manifest <state>/v5/jobs.jsonl --row 0 --device cuda --require-cuda
+    python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage audit --manifest <state>/v5/jobs.jsonl --row 0
+
+prepare     data sets in the form of this package                    cache     native tokens of the pretrained encoders
+preflight   what is here and what is missing                         fixture   a tiny synthetic campaign from the first fit to the report
+manifest    the list of all fits                                     status    where a campaign stands
+train       one fit of the list                                      farm      as many fits as this GPU can hold, until nothing is left
+labels, predict, seal, score, between   one row of that kind; without --row all that are ready                  audit     gradients and use of every part of a finished fit
+profile     seconds and memory per kind of fit, how many fit at once cost      GPU hours of a list from such a profile
+report      tables from the stored scores
+
+The results lie beside the list. An option that a stage does not read is an error, and so is a list that belongs to other code or settings.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import time
+from collections import Counter
+from pathlib import Path
+
+from .. import common, optim
+from . import farm
+
+FITS = farm.RESUMED
+OPTIONS = {
+    "prepare": (), "cache": ("device", "require_cuda", "threads"), "preflight": ("out", "device", "require_cuda", "threads"), "fixture": ("out", "device", "require_cuda", "threads", "arms", "workers"),
+    "manifest": ("out",), "train": ("manifest", "row", "device", "require_cuda", "threads", "stop_after"), "labels": ("manifest", "row", "threads"),
+    "predict": ("manifest", "row", "device", "require_cuda", "threads"), "audit": ("manifest", "row", "device", "require_cuda", "threads"), "seal": ("manifest", "row"), "score": ("manifest", "row", "threads", "workers"), "between": ("manifest", "row", "threads"),
+    "farm": ("manifest", "device", "require_cuda", "threads", "workers", "hours", "wave", "tier", "profile", "retry"), "status": ("manifest", "retry"), "cost": ("manifest", "profile", "wave", "tier"),
+    "profile": ("out", "device", "require_cuda", "threads", "hours"), "report": ("manifest",),
+}
+NEEDED = {"train": ("manifest", "row"), "labels": ("manifest", "row"), "predict": ("manifest", "row"), "audit": ("manifest", "row"), "seal": ("manifest",), "score": ("manifest",), "between": ("manifest",), "farm": ("manifest",),
+          "status": ("manifest",), "cost": ("manifest", "profile"), "report": ("manifest",)}
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="python -m wp13_evidence.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", required=True, help="main file of the campaign; it names the other four")
+    p.add_argument("--stage", required=True, choices=OPTIONS)
+    p.add_argument("--out", help="folder of the campaign, instead of `output` in the configuration")
+    p.add_argument("--manifest", help="list written by the stage manifest; results lie beside it")
+    p.add_argument("--row", help="line of the list, counted from 0, or a run ID")
+    p.add_argument("--device", help="cpu, cuda or cuda:0")
+    p.add_argument("--require-cuda", action="store_true", default=None, help="stop unless the work is done on a GPU")
+    p.add_argument("--threads", type=int, help="CPU threads of a process")
+    p.add_argument("--stop-after", type=int, help="leave a fit after this many epochs; the same command goes on from there")
+    p.add_argument("--workers", type=int, help="fits at a time")
+    p.add_argument("--hours", type=float, help="time that is left for this command, if SLURM does not say it")
+    p.add_argument("--wave", type=int, help="only fits up to this wave")
+    p.add_argument("--tier", type=int, help="only fits up to this tier")
+    p.add_argument("--profile", help="file written by the stage profile")
+    p.add_argument("--retry", action="store_true", default=None, help="forget earlier failures: their reason was removed")
+    p.add_argument("--arms", help="fixture: names separated by commas, instead of the first tier")
+    return p
+
+
+def checked(argv):
+    """The options, each of which is read by its stage"""
+    p = parser()
+    a = p.parse_args(argv)
+    given = {k for k, v in vars(a).items() if v is not None and k not in ("config", "stage")}
+    idle = sorted(given - set(OPTIONS[a.stage]))
+    if idle:
+        p.error(f"--stage {a.stage} does not read {', '.join('--' + k.replace('_', '-') for k in idle)}")
+    lost = sorted(set(NEEDED.get(a.stage, ())) - given - ({"row"} if a.stage in farm.APART else set()))
+    if lost:
+        p.error(f"--stage {a.stage} needs {', '.join('--' + k for k in lost)}")
+    return a
+
+
+def main(argv=None):
+    a = checked(argv)
+    import torch
+    from . import config as settings
+    torch.set_num_threads(a.threads or 2)
+    config = settings.load(a.config)
+    if a.stage not in ("farm", "profile"):  # these start other processes, which ask for the GPU themselves
+        optim.device_of(a.device or "cpu", bool(a.require_cuda))
+    return dict(prepare=prepare, cache=cache, preflight=preflight, manifest=manifest, fixture=fixture, farm=work, status=status, cost=cost, profile=profile, report=report).get(a.stage, one)(config, a)
+
+
+# before a campaign
+
+def prepare(config, a):
+    from .. import run
+    return run.prepare(config)
+
+
+def cache(config, a):
+    from .. import run
+    return run.cache(config, a.device or "cpu")
+
+
+def out_of(config, a):
+    config.values["output"] = str(Path(a.out).resolve() if a.out else config.output)
+    return Path(config.output)
+
+
+def preflight(config, a):
+    """Everything that would stop a campaign, asked before it begins. Nothing that is missing is replaced."""
+    import torch
+
+    from .. import encoders, registry
+    from ..run import ROOT, code_digest
+    from . import jobs
+    out, problems = out_of(config, a), []
+    found = dict(schema=common.contracts.SCHEMA_VERSION, versions=common.manifests.versions(), device=a.device or "cpu", cuda=torch.cuda.is_available(), code=code_digest(), config=config.digest)
+    if found["cuda"]:
+        found |= dict(gpu=torch.cuda.get_device_name(), cuda_version=torch.version.cuda, bf16=torch.cuda.is_bf16_supported())
+        if config.hardware["amp"] == "bf16" and not found["bf16"]:
+            problems.append("this GPU has no bf16")
+    specs = registry.encoder_registry(ROOT / config.encoders["registry"])
+    for kind in ("signal", "image", "text"):
+        s = specs[config.encoders[kind]]
+        if s.kind != kind:
+            problems.append(f"{s.name} reads {s.kind}, not {kind}")
+        if s.files:
+            try:
+                encoders._verified(s)
+            except encoders.EncoderUnavailable as e:
+                problems.append(str(e))
+    problems += [f"{d} is not prepared (--stage prepare)" for d in config.data["datasets"] if d != "synthetic" and not (Path(config.data["root"]) / d / "items.json").exists()]
+    if not problems:
+        world = jobs.world_of(config)
+        found["assets"] = {d: len(c.assets) for d, c in world.cohorts.items()}
+        problems += tokens_missing(config, world)
+        if not problems:
+            rows = jobs.plan(config, world, found["code"]).rows
+            found["fits"] = {s: sum(r.stage == s for r in rows) for s in dict.fromkeys(r.stage for r in rows)}
+    found["problems"] = problems
+    common.write(out / config.name / "preflight.json", json.dumps(found, indent=1) + "\n")
+    print(json.dumps(found, indent=1))
+    if problems:
+        raise SystemExit("blocked:\n  " + "\n  ".join(problems))
+    return found
+
+
+def tokens_missing(config, world):
+    """A recording whose native tokens are not in the cache would run a pretrained encoder inside every fit"""
+    folder, out = config.encoders["cache"], []
+    from .. import registry
+    for kind, reader in world.readers.items():
+        if reader.raw or reader.spec.name in ("patches", "words"):
+            continue
+        for d, c in world.cohorts.items():
+            n = sum(registry.KIND.get("text" if r.acquisition.view == "clause" else r.acquisition.modality) == kind and r.acquisition.view != "clock" and r.event_id in c.payloads for r in c.records)
+            for v in config.variants(kind) if n else ():
+                if folder is None or not list(Path(folder).glob(f"{reader.spec.name}-{d}-*-{v}.json")):
+                    out.append(f"no tokens of {reader.spec.name} for {d}, version {v} (--stage cache)")
+    return out
+
+
+def manifest(config, a, quiet=False):
+    """Writes the list. A list is never changed: other settings or other code give another file, and `jobs.jsonl` is a copy of the newest one."""
+    from ..run import code_digest
+    from . import jobs
+    out, code = out_of(config, a), code_digest()
+    world = jobs.world_of(config)
+    plan = jobs.plan(config, world, code)
+    listed = common.contracts.digest([r.run_id for r in plan.rows])
+    name = f"jobs-{config.name}-{config.digest[:8]}-{code[5:13]}-{listed[:8]}"
+    path = plan.write(out, name)
+    for end in (".jsonl", ".book.json"):  # the newest list under a short name; the lists themselves keep theirs
+        part = out / f"jobs{end}.part"
+        shutil.copyfile(out / f"{name}{end}", part)
+        common.patient(part.replace, out / f"jobs{end}")
+    folds = [r for r in plan.rows if r.stage == "predict" and r.candidate == "constant"] or [r for r in plan.rows if r.stage == "predict"][:1]
+    scopes = {r.scope["fold"]: jobs.old.to_scope(r.scope) for r in folds}
+    records = [r for c in world.cohorts.values() for r in c.records]
+    common.write(out / config.name / f"splits-{config.digest[:8]}.json", json.dumps(common.splits.split_manifest(list(scopes.values()), records, [common.contracts.plain(l) for c in world.cohorts.values() for l in c.links])) + "\n")
+    count = {s: sum(r.stage == s for r in plan.rows) for s in dict.fromkeys(r.stage for r in plan.rows)}
+    if not quiet:
+        print(json.dumps(dict(manifest=str(path), rows=len(plan.rows), by_stage=count, code=code, config=config.digest), indent=1))
+    return path
+
+
+# a list
+
+class List:
+    def __init__(self, config, path, check=True):
+        from ..run import code_digest
+        from .jobs import read
+        path = Path(path)
+        self.rows, self.root = read(path), path.resolve().parent
+        self.book = json.loads(path.with_suffix(".book.json").read_text(encoding="utf-8"))
+        config.values["output"] = str(self.root)
+        if self.book["digest"] != config.digest or any(r.config_digest != config.digest for r in self.rows):
+            raise SystemExit("this list belongs to another configuration")
+        if self.book["name"] != config.name:
+            raise SystemExit(f"this list belongs to the campaign {self.book['name']}")
+        if check and self.book["code"] != code_digest():
+            raise SystemExit(f"this list was made with {self.book['code']}; the code is now {code_digest()}. Write a new list with --stage manifest")
+        self.about, self.folder = self.book["about"], self.root / config.name
+        self.config = config
+
+    def pick(self, row, stages):
+        """Row by number or run ID"""
+        i = int(row) if row.isdigit() and len(row) < 9 else next((i for i, r in enumerate(self.rows) if r.run_id == row), None)
+        if i is None or i >= len(self.rows):
+            raise SystemExit(f"the list has no row {row}")
+        if self.rows[i].stage not in stages:
+            raise SystemExit(f"row {row} is a {self.rows[i].stage} job")
+        return i
+
+    def some(self, wave=None, tier=None):
+        """Rows up to a wave and a tier, with everything that they need"""
+        want = {r.run_id for r in self.rows if (wave is None or self.about[r.run_id]["wave"] <= wave) and (tier is None or self.about[r.run_id]["tier"] <= tier)}
+        for r in reversed(self.rows):
+            if r.run_id in want:
+                want.update(r.depends_on)
+        return [r for r in self.rows if r.run_id in want]
+
+
+def runner(config, rows, world, device, threads=1, require=False):
+    """run(index, leave, gigabytes) -> status, for a process of its own"""
+    def run(index, leave=None, gigabytes=None):
+        import torch
+
+        from . import jobs
+        torch.set_num_threads(threads)
+        optim.device_of(device, require)
+        if device.startswith("cuda") and gigabytes:  # a fit that wants more than it was promised fails alone, not its neighbours; half a GB is the driver's
+            torch.cuda.set_per_process_memory_fraction(min(1.0, max(gigabytes - 0.5, 0.5) * 2 ** 30 / torch.cuda.get_device_properties(0).total_memory))
+        optim.Pace.leave, optim.Pace.every = leave, float(config.hardware["save_every"])
+        s = jobs.Job(config, rows, rows[index], world, device).run()
+        print(json.dumps(dict(row=index, stage=rows[index].stage, arm=rows[index].candidate, run_id=rows[index].run_id, status=s["status"], result=s.get("result"))), flush=True)
+        if s["status"] == "BLOCKED":
+            raise common.contracts.Unsupported(s["reason"])
+        return s["status"]
+    return run
+
+
+def one(config, a):
+    """One row in this process"""
+    from . import jobs
+    stages = dict(train=FITS, labels=("labels",), predict=("predict",), seal=("seal",), score=("score",), between=("between",), audit=("audit", "ssl", *jobs.STEPS))[a.stage]
+    l = List(config, a.manifest)
+    world = jobs.world_of(config)
+    if a.row is None:  # all lists of forecasts, or all scores
+        wanted = [i for i, r in enumerate(l.rows) if r.stage == a.stage]
+    else:
+        wanted = [l.pick(a.row, stages)]
+    device = getattr(a, "device", None) or "cpu"
+    state = farm.states(l.rows, farm.Board(l.folder / "farm", "one"), l.root) if a.row is None else {}
+    for i in wanted:
+        r, more = l.rows[i], {}
+        job = jobs.Job(config, l.rows, r, world, device, a.stop_after)
+        job.workers = a.workers or 1
+        if a.stage == "audit" and r.stage != "audit":
+            more = job.audit_step()
+            status = "SUCCEEDED"
+        else:
+            fine = ("done", "failed", "blocked", "unsupported") if r.stage == "seal" else ("done",)  # a forecast that will never come is named in the seal and stops nobody
+            open_ = [d for d in r.depends_on if state.get(d, "done") not in fine and common.manifests.get_status(job.root / job.rows[d].output)["status"] != "SUCCEEDED"]
+            if open_:
+                print(json.dumps(dict(row=i, stage=r.stage, status="WAITING", reason=f"{len(open_)} of {len(r.depends_on)} jobs that it needs are not finished")))
+                continue
+            s = job.run()
+            status, more = s["status"], s.get("result")
+        print(json.dumps(dict(row=i, stage=r.stage, arm=r.candidate, run_id=r.run_id, status=status, result=more)), flush=True)
+    return None
+
+
+def deadline(hours):
+    """Time at which this job ends: from SLURM, or as said"""
+    end = os.environ.get("SLURM_JOB_END_TIME")
+    return float(end) if end else time.time() + hours * 3600
+
+
+def supervise(config, l, rows, world, a, workers, seconds=None, memory=None, idle=900.0, about=None, name=None):
+    h, device = config.hardware, a.device or "cpu"
+    board = farm.Board(l.folder / "farm", name)
+    n = board.reconcile(l.rows, l.root)
+    print(f"{n} of {len(l.rows)} fits are finished; {workers} at a time on {device}", flush=True)
+    # what every process shares is read before the first of them starts; the GPU is not touched here, because its state cannot be shared
+    world.cohorts, world.readers
+    run = runner(config, l.rows, world, device, a.threads or 1, bool(a.require_cuda))
+    if hasattr(os, "fork") and (device.startswith("cuda") or workers > 1):
+        import gc
+        gc.collect(), gc.freeze()
+        start = farm.starter(run, l.rows, board)
+    else:
+        at = {r.run_id: i for i, r in enumerate(l.rows)}
+
+        def start(row, gigabytes):
+            return farm.Inline(run, at[row.run_id]), lambda: None
+    s = farm.Supervisor(rows, about or l.about, board, start, workers, memory or float(h["memory_gb"]), h["reserve_gb"], seconds, deadline(a.hours if getattr(a, "hours", None) else float(h["hours"])), idle=idle,
+                        usage=farm.usage(board, os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",")[0] or "0") if device.startswith("cuda") else None, poll=2.0 if device.startswith("cuda") else 0.05)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, s.leave)
+    result = s.run()
+    print(json.dumps(dict(farm=board.name, **result)), flush=True)
+    return s, result
+
+
+def work(config, a):
+    """Fits until nothing is left to do or the job ends. Start it on as many GPUs as there are; they share the list."""
+    from . import cost as costs
+    from . import jobs
+    l = List(config, a.manifest)
+    if a.retry:
+        print(f"{farm.Board(l.folder / 'farm').forgive()} failures forgotten")
+    os.environ.setdefault("PYTORCH_NVML_BASED_CUDA_CHECK", "1")
+    seconds = costs.Model(json.loads(Path(a.profile).read_text(encoding="utf-8")), config).expected if a.profile else None
+    s, result = supervise(config, l, l.some(a.wave, a.tier), jobs.world_of(config), a, a.workers or int(config.hardware["workers"]), seconds)
+    if any(result.get(k) for k in ("code", "oom", "device", "killed")):
+        print("some fits failed: --stage status says which and why", flush=True)
+    return result
+
+
+def status(config, a):
+    l = List(config, a.manifest, check=False)
+    if a.retry:  # files only, so it may be done on a login node
+        print(f"{farm.Board(l.folder / 'farm', 'status').forgive()} failures forgotten")
+    table, reasons, no_answer = farm.status(l.rows, l.about, farm.Board(l.folder / "farm", "status"), l.root)
+    states = ("done", "running", "ready", "waiting", "later", "failed", "blocked", "unsupported")
+    print(f"{'wave':>4} {'stage':<9}" + "".join(f"{s:>12}" for s in states))
+    for (wave, stage), n in table.items():
+        print(f"{wave:>4} {stage:<9}" + "".join(f"{n[s] or '.':>12}" for s in states))
+    for why, n in Counter(no_answer.values()).items():
+        print(f"no answer in the data, {n} fits: {why[:200]}")
+    for i, why in reasons.items():
+        print(f"failed {i}: {why[:200]}")
+    total = {s: sum(n[s] for n in table.values()) for s in states}
+    print(json.dumps(total))
+    return total
+
+
+def cost(config, a):
+    from . import cost as costs
+    l = List(config, a.manifest)
+    out = costs.estimate(costs.Model(json.loads(Path(a.profile).read_text(encoding="utf-8")), config), l.some(a.wave, a.tier), l.about, config, l.root)
+    print(costs.words(out))
+    return out
+
+
+def profile(config, a):
+    from . import cost as costs
+    out_of(config, a)
+    path = manifest(config, argparse.Namespace(out=a.out), quiet=True)
+    return costs.profile(config, List(config, path), a, supervise)
+
+
+def report(config, a):
+    from . import report as tables
+    l = List(config, a.manifest, check=False)
+    out = tables.write(config, l)
+    print(out)
+    return out
+
+
+def fixture(config, a):
+    """The same campaign with tiny synthetic assets, tiny networks and single updates, from the first fit to the report. Its numbers mean nothing."""
+    from . import jobs
+    small = config.fixture(a.arms.split(",") if a.arms else None)
+    out_of(small, a)
+    l = List(small, manifest(small, argparse.Namespace(out=a.out)))
+    world = jobs.world_of(small)
+    options = argparse.Namespace(device=a.device, threads=a.threads, require_cuda=a.require_cuda, hours=24.0)
+    s, result = supervise(small, l, l.rows, world, options, a.workers or 1)
+    table, reasons, _ = farm.status(l.rows, l.about, s.board, l.root)
+    if reasons:
+        raise SystemExit(f"the fixture failed: {json.dumps(reasons, indent=1)}")
+    for stage in farm.APART:
+        for r in l.rows:
+            if r.stage == stage:
+                jobs.Job(small, l.rows, r, world, "cpu").run()
+    from . import report as tables
+    print(tables.write(small, l))
+    return result
+
+

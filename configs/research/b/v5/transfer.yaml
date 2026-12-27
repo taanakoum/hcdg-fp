@@ -1,0 +1,12 @@
+# A whole data set is the target: the network has never seen it, and gets 0, 1, 2, 4 or 8 of its assets with labels. Five folds, one per data set.
+# Which ways are compared, and what each of them may change: wp13_evidence/v5/transfer.py. Runbook: docs/research/b/v5/RUNBOOK-RUCHE.md, section 9.
+version: v5
+name: b-v5-transfer
+include: {arms: transfer/arms.yaml, folds: transfer/folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+encoders: {signal: mantis, image: dinov2, text: qwen3}
+model: {dropout: 0.1, slots: 4, inputs: full}
+batch: {assets: 4, queries: 8}
+scenarios: [natural]
+robustness: []
+primary: [life.nonastreda, wear.nonastreda, wear.matwi, damage.matwi, fault.bearing]

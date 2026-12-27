@@ -4,6 +4,8 @@
     python -m wp13_evidence.run --config configs/research/b/fixture.yaml --stage train --manifest <jobs.jsonl> --row 1
     python -m wp13_evidence.run --config configs/research/b/fixture.yaml --stage resume --manifest <jobs.jsonl>
 
+A configuration with `version: v5` has the commands of `wp13_evidence.v5.cli`.
+
 `preflight` checks the machine and writes the list of jobs. A row of the list is never changed: other code or settings give another list.
 """
 
@@ -34,9 +36,9 @@ def parser():
 
 
 def code_digest():
-    """Identity of the code behind a number: this package and the foundation. Documents and tests do not enter."""
+    """Identity of the code behind a number: this package with its subpackages (V5 is one) and the foundation. Documents and tests do not enter."""
     from . import common
-    files = sorted(p for d in ("wp13_evidence", "p14_common") for p in (ROOT / d).glob("*.py"))
+    files = sorted(p for d in ("wp13_evidence", "p14_common") for p in (ROOT / d).rglob("*.py"))
     return "code:" + common.contracts.digest({p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8").replace("\r\n", "\n") for p in files})[:20]
 
 
@@ -142,6 +144,15 @@ def one(config, rows, i, args, world):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    which = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    which.add_argument("--config")
+    path = which.parse_known_args(argv)[0].config
+    if path and Path(path).exists():
+        from .v5 import config as fifth
+        if fifth.version(path) == "v5":  # another set of stages; files without a version keep the commands of V3
+            from .v5 import cli
+            return cli.main(argv)
     args = parser().parse_args(argv)
     import torch
     torch.set_num_threads(args.threads)

@@ -1,0 +1,14 @@
+# V100 of Ruche (partition gpu: 32 GB, 24 h, at most eight per user, ten cores per GPU). Only if the A100 are not to be had: a V100 has no bf16, so every fit is done
+# in single precision, takes longer and more memory, and belongs to another campaign (`amp` is part of the digest). Never compare arms across the two.
+# Name it in the main file (include: hardware: hardware-v100.yaml), give the campaign another name, and profile again: these are first guesses.
+amp: "off"
+partition: gpu
+gpus: 8
+cpus: 10
+hours: 24
+workers: 4
+memory_gb: 30
+reserve_gb: {small: 4.0, base: 8.0, large: 16.0}
+save_every: 300
+checkpointing: false
+cpu_partition: cpu_med

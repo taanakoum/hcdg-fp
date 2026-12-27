@@ -1,0 +1,15 @@
+# Only the arm that is transferred. Every budget and way inside a draw forecasts the same assets of the target; their labels are opened after sealing.
+run: [v5]
+waves:
+  - {seeds: [17], tiers: [1]}
+  - {seeds: [43, 101], tiers: [1]}
+controls: [constant, elapsed]
+audit: false
+transfer:
+  arms: [v5]
+  # nothing borrowed: local, twin. Frozen history: shared, code, adapter. History changes: maps of rank 8, 16 and of the size of `adapter`, last block, all of it.
+  ways: [zero, shared, code, adapter, lora8, lora16, lora, final, full, local, twin, embed]
+  budgets: [0, 1, 2, 4, 8]
+  draws: 10                          # ten seeded draws, as registered; a draw that the pool cannot give is left out
+  epochs: 30                         # at most; found inside the support by cross-fitting its halves
+  steps: 10

@@ -1,0 +1,12 @@
+# Held-out device: every camera position is left out once, where a data set has several. Only MATWI has several with labels; 4 folds, two of them with one or two assets: describe them, do not test them.
+# The heads of the target exist, so no labelled target asset is needed: ordinary forecasts, scored like the main campaign. Runbook: section 9.
+version: v5
+name: b-v5-device
+include: {arms: shift/arms.yaml, folds: shift/device.yaml, losses: losses.yaml, hardware: hardware.yaml}
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+encoders: {signal: mantis, image: dinov2, text: qwen3}
+model: {dropout: 0.1, slots: 4, inputs: full}
+batch: {assets: 4, queries: 8}
+scenarios: [natural]
+robustness: []
+primary: [life.nonastreda, wear.nonastreda, wear.matwi, damage.matwi, fault.bearing]

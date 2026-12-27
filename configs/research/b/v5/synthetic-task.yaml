@@ -1,0 +1,15 @@
+# SYNTHETIC recovery study: does the registered recipe find the value of evidence where it is known? Nothing here says anything about a machine.
+# World `task`: force shows how fast an asset wears, the photo how worn it is, vibration what is wrong. The other worlds differ in name and world only.
+# Predeclared (as for V3): (1) photo helps wear, vibration helps damage, each more than the other source does; (2) `redundant`: the second of force and photo adds
+# less than the first; (3) `xor`: vibration and photo help damage only together, and v5 finds it while v5-noeffects does not; (4) `null`: no arm finds a gain, and
+# the router gives nothing away. The table recovery.csv of the report has true, realized and predicted gains side by side.
+version: v5
+name: b-v5-synthetic-task
+include: {arms: synthetic/arms.yaml, folds: synthetic/folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
+data: {datasets: [synthetic], world: task, assets: 60, passes: 10}
+encoders: {signal: multiscale, image: patches, text: words, cache: null}
+model: {dropout: 0.1, slots: 4, inputs: full}
+batch: {assets: 4, queries: 8}
+scenarios: [natural]
+robustness: []
+primary: [life.synthetic, wear.synthetic, damage.synthetic]

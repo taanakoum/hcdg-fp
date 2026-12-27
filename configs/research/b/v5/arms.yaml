@@ -1,0 +1,81 @@
+# What is compared. The networks behind the names are in wp13_evidence/v5/design.py; docs/research/b/v5/PLAN.md registers the hypotheses.
+# Arms share every step that is the same for them, so a longer list costs only the steps that are new.
+run:
+  # first tier: the registered comparison. v5 comes first, so row 0 of a list is its pretraining
+  - v5
+  - v5-free
+  - v5-plain
+  - v5-dense
+  - v5-large
+  - v4
+  - plain
+  - v3
+  - field
+  # second tier: what the specification asks for
+  - v5-shuffled
+  - v5-one-teacher
+  - v5-one-family
+  - v5-shapley
+  - v5-quality
+  - v5-reliability
+  - v5-silent
+  - v5-gaussian
+  - v5-mse
+  - v5-flow
+  - v5-hurdle
+  - v5-nograph
+  - v5-noeffects
+  - v5-rank16
+  - v5-frozen
+  - v5-open
+  - v5-history-frozen
+  - v5-history-final
+  - v5-history-lora8
+  - v5-history-lora16
+  - v5-native-final
+  - v5-native-lora8
+  - v5-native-lora16
+  - v5-equal
+  - v5-top2
+  - v5-top2-hard
+  - v5-one-expert
+  - v5-nodomain
+  - v5-release
+  - v5-latent
+  - v5-life-grid
+  - v5-life-flow
+  - subset-loss
+  - impute-diffusion
+  - impute-matching
+  - life-matching
+  - single-life-nonastreda
+  - single-wear-nonastreda
+  - single-wear-matwi
+  - single-damage-matwi
+  - single-fault-bearing
+  # third tier
+  - v5-pairs
+  - v5-exact-graph
+  - v5-unkeyed
+  - v5-nobalance
+  - v5-nodiversity
+  - v5-nopenalty
+  - v4-inform
+  - v5-nolocal
+  - v5-cde
+  - v5-literal-clock
+  - v5-wear-flow
+# Every wave is sealed and scored as a whole. The registered comparison is the first one: no arm and no setting may change after its outcomes were opened.
+waves:
+  - {seeds: [17, 43, 101], tiers: [1]}
+  - {seeds: [17], tiers: [2]}
+  - {seeds: [43, 101], tiers: [2]}
+  - {seeds: [17, 43, 101], tiers: [3]}
+controls: [constant, elapsed]
+audit: true                          # gradients and use of every part of each arm, on the first fold and seed
+explain:                             # what the forecasts stood on, by deletion; every seed, because two seeds should name the same regions
+  arms: [v5, v5-free, v5-plain]
+  queries: 4                         # of each held-out asset, spread over its history
+  older: 2                           # single older recordings taken away per query
+  regions: 1                         # queries whose fresh recordings are searched region by region
+  random: 32                         # deletions of equal size at random places, for comparison

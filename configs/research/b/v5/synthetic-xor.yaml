@@ -1,0 +1,11 @@
+# SYNTHETIC recovery study, world `xor`. Purpose and predictions: synthetic-task.yaml
+version: v5
+name: b-v5-synthetic-xor
+include: {arms: synthetic/arms.yaml, folds: synthetic/folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
+data: {datasets: [synthetic], world: xor, assets: 60, passes: 10}
+encoders: {signal: multiscale, image: patches, text: words, cache: null}
+model: {dropout: 0.1, slots: 4, inputs: full}
+batch: {assets: 4, queries: 8}
+scenarios: [natural]
+robustness: []
+primary: [life.synthetic, wear.synthetic, damage.synthetic]

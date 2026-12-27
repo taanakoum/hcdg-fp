@@ -1,0 +1,7 @@
+role: development
+by: setting
+folds: null
+validation: 1
+strict: true
+domains: setting                       # an episode of training holds out the same kind of group as the test
+teachers: {design: nested, groups: 4, held: 2, seeds: [17], concat: 1, replays: [0, 1, 2, -1], domains: false}

@@ -1,0 +1,22 @@
+# The registered V5 campaign: all data sets, ten folds that hold out one part of every data set, three seeds. For Ruche; the owner starts it.
+# Runbook: docs/research/b/v5/RUNBOOK-RUCHE.md. The other sections are in the four files named below.
+version: v5
+name: b-v5
+include: {arms: arms.yaml, folds: folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+encoders: {signal: mantis, image: dinov2, text: qwen3}
+model: {dropout: 0.1, slots: 4, inputs: full}
+batch: {assets: 4, queries: 8}
+scenarios: [natural]                 # every arm
+robustness:                          # the arms of the first tier only: a scenario costs as much as the natural forecast
+  - history_without_0
+  - history_without_1
+  - history_without_2
+  - feed_without_0
+  - feed_without_1
+  - feed_without_2
+  - delay_2_1
+  - corrupt_0_noise10
+  - corrupt_2_blur3
+  - silent_3
+primary: [life.nonastreda, wear.nonastreda, wear.matwi, damage.matwi, fault.bearing]

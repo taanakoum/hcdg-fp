@@ -1,0 +1,7 @@
+# The arms of the main hypothesis, and the one without a domain code. The variant v5-code (code of the training assets of the same data set) comes with v5.
+run: [v5, v5-free, v5-plain, v5-nodomain]
+waves:
+  - {seeds: [17], tiers: [1, 2]}
+  - {seeds: [43, 101], tiers: [1, 2]}
+controls: [constant, elapsed]
+audit: false

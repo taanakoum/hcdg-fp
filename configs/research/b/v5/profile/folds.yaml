@@ -1,0 +1,7 @@
+role: development
+by: asset
+folds: 10
+only: [0]
+validation: 1
+domains: dataset
+teachers: {design: nested, groups: 2, held: 1, seeds: [17], concat: 1, replays: [0, 1, 2, -1], domains: false}   # two populations are enough to measure a teacher

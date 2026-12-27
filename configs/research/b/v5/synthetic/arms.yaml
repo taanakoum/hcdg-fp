@@ -1,0 +1,7 @@
+# Learned from gains, from outcomes alone, from shuffled gains, without interactions, and the control V3
+run: [v5, v5-free, v5-plain, v5-shuffled, v5-noeffects, v5-gaussian, v3]
+waves:
+  - {seeds: [17], tiers: [1, 2]}
+controls: [constant, elapsed]
+audit: false
+explain: {arms: [v5, v5-plain], queries: 4, older: 2, regions: 1, random: 32}
