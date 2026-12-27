@@ -84,7 +84,7 @@ def utility_losses(model, output, batch, table, replay, weights, tally=None, squ
     # every teacher is one observation of a query, with the same weight; the draws of the latent variables form one mixture
     scores = []
     for d in output.draws:
-        law = _at(d.law, at)
+        law = utility.some(d.law, at)
         scores.append(utility.nll(law, kind, gain, tie if kind == "hurdle" else None))  # [J, Q, G, 12]
     s = scores[0] if len(scores) == 1 or kind == "mse" else -(torch.logsumexp(-torch.stack(scores), 0) - math.log(len(scores)))
     if kind == "mse" and len(scores) > 1:
@@ -121,14 +121,6 @@ def utility_losses(model, output, batch, table, replay, weights, tally=None, squ
 
 
 _FACES = [((1 << m | 1 << n), s) for m, n, s, *_ in graphs.FACES]
-
-
-def _at(law, at):
-    """The law of some asks"""
-    if isinstance(law, utility.FlowLaw):
-        f = law.flow
-        return utility.FlowLaw(type(f).of([r[:, at] for r in f.raws], f.loc[:, at], f.scale[:, at]))
-    return utility.Law(law.log_weight[:, at], law.mu[:, at], law.sd[:, at], None if law.zero is None else law.zero[:, at])
 
 
 # regularization

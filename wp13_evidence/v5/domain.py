@@ -34,6 +34,7 @@ class Domain(nn.Module):
         nn.init.zeros_(self.hyper[-1].weight)
         nn.init.zeros_(self.hyper[-1].bias)
         self.register_buffer("origin", torch.zeros(SIZE))
+        self.enter = nn.Parameter(torch.zeros(SIZE))  # how much of the code the router reads: nothing at the start, so that a code changes no forecast before it has learned to
 
     def prior(self):
         return Code(self.origin, torch.zeros_like(self.origin), 0)

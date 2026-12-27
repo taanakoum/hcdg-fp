@@ -111,6 +111,60 @@ class FlowLaw:
         return self.flow.forward(z.expand(self.flow.loc.shape))[0]
 
 
+class Several:
+    """The average of several flow laws. Quantiles are those of the average, by bisection, and never averages of quantiles."""
+
+    def __init__(self, laws):
+        self.laws = laws
+
+    def log_prob(self, g, tie=None):
+        return torch.logsumexp(torch.stack([l.log_prob(g) for l in self.laws]), 0) - math.log(len(self.laws))
+
+    def mean(self):
+        return torch.stack([l.mean() for l in self.laws]).mean(0)
+
+    def variance(self):
+        return (torch.stack([l.variance() + l.mean() ** 2 for l in self.laws]).mean(0) - self.mean() ** 2).clamp(min=1e-12)
+
+    def below(self, x):
+        return torch.stack([l.below(x) for l in self.laws]).mean(0)
+
+    def above(self, x):
+        return torch.stack([l.above(x) for l in self.laws]).mean(0)
+
+    def quantile(self, level, steps=50):
+        q = torch.stack([l.quantile(level) for l in self.laws])
+        lo, hi = q.min(0).values, q.max(0).values
+        for _ in range(steps):
+            mid = (lo + hi) / 2
+            low = self.below(mid) < level
+            lo, hi = torch.where(low, mid, lo), torch.where(low, hi, mid)
+        return (lo + hi) / 2
+
+
+def join(laws):
+    """One law of the gain from those of several draws of the domain code or of the stochastic evidence: their average"""
+    if len(laws) == 1:
+        return laws[0]
+    if isinstance(laws[0], FlowLaw):
+        return Several(laws)
+    n, weight = math.log(len(laws)), torch.cat([l.log_weight for l in laws], -1) - math.log(len(laws))
+    zero = None
+    if laws[0].zero is not None:  # chance of an exact zero, and the parts by the chance of not being zero
+        yes, no = (torch.logsumexp(torch.stack([F.logsigmoid(s * l.zero) for l in laws]), 0) - n for s in (1, -1))
+        weight = torch.cat([l.log_weight + F.logsigmoid(-l.zero)[..., None] for l in laws], -1) - n - no[..., None]
+        zero = yes - no
+    return Law(weight, torch.cat([l.mu for l in laws], -1), torch.cat([l.sd for l in laws], -1), zero)
+
+
+def some(law, at):
+    """The law of some asks: at indexes the second axis"""
+    if isinstance(law, FlowLaw):
+        f = law.flow
+        return FlowLaw(flows.Flow.of([r[:, at] for r in f.raws], f.loc[:, at], f.scale[:, at]))
+    return Law(law.log_weight[:, at], law.mu[:, at], law.sd[:, at], None if law.zero is None else law.zero[:, at])
+
+
 def describe(law, eps=EPS):
     """[..., 7]: mean, SD, P(g > 0), P(g < -eps), quantiles at 0.1, 0.5 and 0.9"""
     return torch.stack([law.mean(), law.variance().sqrt(), law.above(0.0), law.below(-eps), *(law.quantile(q) for q in LEVELS)], -1)

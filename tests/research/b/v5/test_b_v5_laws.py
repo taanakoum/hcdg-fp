@@ -187,9 +187,60 @@ def test_the_export_is_exact_at_the_edges_of_the_bins(name):
     fit = targets.TaskFit(bins=20, landmarks_free=False, tail_events=1)
     m = lifetime.Mixture(LAWS[name](), torch.log_softmax(torch.randn(2, 3, dtype=D), -1))
     law = heads.law(task, fit, m.params(20, 60.0))
-    want = torch.stack([m.log_survival(60.0 * j) for j in range(22)], -1)
-    assert torch.allclose(law.log_edges(), want[:, :21], atol=1e-7) and torch.allclose(law.log_survival(torch.tensor([1260.0])), want[:, 21:], atol=1e-7)
+    want = torch.stack([m.log_survival(60.0 * j) for j in range(21)], -1)
+    assert law.parts == m.law.fine and torch.allclose(law.log_edges()[:, ::law.parts], want, atol=1e-7)
+    assert torch.allclose(law.log_survival(torch.tensor([1205.0])), m.log_survival(1205.0)[:, None], atol=1e-7)  # one part into the tail
+    masses = torch.cat([torch.exp(m.log_zero())[:, None], -torch.exp(want).diff(dim=-1), torch.exp(want[:, -1:])], -1)
+    assert torch.allclose(torch.exp(law.log_masses()), masses, atol=1e-7)  # on the common bins, whatever the resolution of the law
+    for t in (1.0, 60.0, 61.0, 610.0):  # an event is judged on its bin of 60 s, as every other decoder is
+        assert torch.allclose(law.nll("observed", torch.tensor([t, t])), m.nll("observed", t, cell=60.0), atol=1e-7)
     assert torch.allclose(law.nll("interval", torch.tensor([300.0, 300.0]), torch.tensor([600.0, 600.0])), m.nll("interval", 300.0, 600.0), atol=1e-7)
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_a_sealed_lifetime_keeps_its_score_between_the_edges(name):
+    """Readings of Nonastreda end intervals at any second. On bins of 60 s the sealed law was up to several hundredths of a nat away from the law itself. The
+    error is of first order: half the width of a part, half the error. The spline of this test is bent far more than one that starts near the identity."""
+    task, fit = registry.task("life.synthetic"), targets.TaskFit(bins=40, landmarks_free=False, tail_events=1)
+    m = lifetime.Mixture(LAWS[name](), torch.log_softmax(torch.randn(2, 3, dtype=D), -1))
+    two, worst = lambda v: torch.full((2,), float(v), dtype=D), {}
+    for fine in (1, m.law.fine // 2, m.law.fine):
+        law, e = heads.law(task, fit, m.params(40, 60.0, fine)), []
+        for a, b in ((97.3, 131.8), (413.7, 702.1), (1511.1, 1602.9)):
+            e += [law.nll("interval", two(a), two(b)) - m.nll("interval", a, b), law.nll("right_censored", two(a)) - m.nll("right_censored", a)]
+        worst[fine] = float(torch.stack(e).abs().max())
+    assert worst[m.law.fine] < (5e-3 if name == "flow" else 2e-3) and worst[m.law.fine] < worst[1] / 5 and worst[m.law.fine] < 0.7 * worst[m.law.fine // 2]
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_a_late_entry_conditions_the_law_in_training_and_in_scoring(name):
+    """`entry` in a target: the asset would not be in the records without having survived until then. 0 is no condition, not survival of the first moment."""
+    task, fit = registry.task("life.synthetic"), targets.TaskFit(bins=40, landmarks_free=False, tail_events=1)
+    m = lifetime.Mixture(LAWS[name](shape=(2, 1)) if name == "hazard" else LAWS[name](), torch.log_softmax(torch.randn(2, 3, dtype=D), -1)[:, None] if name == "hazard" else torch.log_softmax(torch.randn(2, 3, dtype=D), -1))
+    if name != "hazard":
+        m = lifetime.Mixture(axis(m.law), m.log_weight[:, None])
+    v = lambda *x: torch.tensor(x, dtype=D)
+    S = lambda t: torch.exp(m.log_survival(t))[:, 0]
+    for code, lower, upper, by_hand in ((targets.CENSORED, 900.0, math.inf, lambda: S(900.0)), (targets.INTERVAL, 600.0, 900.0, lambda: S(600.0) - S(900.0)), (targets.OBSERVED, 610.0, 610.0, lambda: S(600.0) - S(660.0))):
+        y = targets.Target(torch.full((2,), code), v(lower, lower), v(lower, lower), v(upper, upper), v(60.0, 60.0), v(300.0, 0.0))
+        want = -torch.log(by_hand() / torch.stack([S(300.0)[0], torch.ones((), dtype=D)]))
+        assert torch.allclose(lifetime.losses(m, y, 60.0)[:, 0], want, atol=1e-9)
+        assert torch.allclose(heads.losses(task, fit, m.params(40, 60.0), y)[:, 0], want, atol=1e-7)
+    y = targets.Target(torch.full((2,), targets.OBSERVED), v(610.0, 610.0), v(610.0, 610.0), v(610.0, 610.0), v(60.0, 60.0), v(605.0, 605.0))  # entry inside the bin of the event
+    want = -torch.log((S(605.0) - S(660.0)) / S(605.0))
+    assert torch.allclose(lifetime.losses(m, y, 60.0)[:, 0], want, atol=1e-9) and torch.allclose(heads.losses(task, fit, m.params(40, 60.0), y)[:, 0], want, atol=1e-7)
+    late = targets.Target(torch.full((2,), targets.CENSORED), v(200.0, 200.0), v(200.0, 200.0), v(math.inf, math.inf), v(60.0, 60.0), v(300.0, 300.0))
+    for score in (lambda: lifetime.losses(m, late), lambda: heads.losses(task, fit, m.params(40, 60.0), late)):
+        with pytest.raises(ValueError):
+            score()
+
+
+def axis(law):
+    """The same law with an axis for the views"""
+    if isinstance(law, lifetime.Grid):
+        return lifetime.Grid(law.law.logits[:, None], 60.0, law.crossed[:, None])
+    f = law.flow
+    return lifetime.LifeFlow(flows.Flow.of([r[:, None] for r in f.raws], f.loc[:, None], f.scale[:, None]), law.crossed[:, None])
 
 
 # mixtures of whole laws
@@ -207,24 +258,92 @@ def label(values):
     return targets.Target(torch.full((len(v),), targets.OBSERVED), v, v, v, torch.full((len(v),), math.nan, dtype=D))
 
 
-@pytest.mark.parametrize("name, values", [("status.synthetic", [0, 1, 1, 0]), ("wear.synthetic", [60.0, 90.0, 140.0, 20.0]), ("grade.synthetic", [0, 1, 2, 1]), ("damage.synthetic", [2, 0, 1, 1])])
+@pytest.mark.parametrize("name, values", [("status.synthetic", [0, 1, 1, 0]), ("wear.synthetic", [60.0, 90.0, 140.0, 20.0]), ("grade.synthetic", [0, 1, 2, 1]), ("damage.synthetic", [2, 0, 1, 1]), ("fault.synthetic", [3, 0, 1, 2])])
 def test_the_common_scorer_gives_a_mixture_the_score_that_trained_it(name, values):
     t, fit, f = forecast(name)
     assert torch.allclose(heads.losses(t, fit, f.params(), label(values)), f.loss(label(values)), atol=1e-7)
     y = values[0] if t.head != "student" else (values[0] - fit.mean) / fit.sd
     one = tasks.Forecast(t, fit, torch.zeros(4, 1, 1, dtype=D), f.raw[:, :, :1])
-    by_hand = sum(math.exp(float(f.log_weight[0, 0, k])) * math.exp(-float(tasks.Forecast(t, fit, torch.zeros(4, 1, 1, dtype=D), f.raw[:, :, k:k + 1]).loss(label(values))[0, 0])) for k in range(3))
-    assert float(f.loss(label(values))[0, 0]) == pytest.approx(-math.log(by_hand)) and math.isfinite(y) and one is not None
+    n = len(t.classes) if t.head == "multilabel" else 1  # findings count as one joint outcome, whose score is divided by their number
+    by_hand = sum(math.exp(float(f.log_weight[0, 0, k])) * math.exp(-n * float(tasks.Forecast(t, fit, torch.zeros(4, 1, 1, dtype=D), f.raw[:, :, k:k + 1]).loss(label(values))[0, 0])) for k in range(3))
+    assert float(f.loss(label(values))[0, 0]) == pytest.approx(-math.log(by_hand) / n) and math.isfinite(y) and one is not None
 
 
 def test_a_mixture_lets_two_faults_depend_on_each_other():
-    """Two experts that each see independent faults, one both and one none: their mixture knows that the faults come together, the product of its margins does not"""
-    t = registry.task("fault.synthetic")
+    """Two experts that each see independent faults, one both and one none: their mixture knows that the faults come together, and the sealed forecast has to
+    keep that knowledge. It once held the margins alone and was scored log 2 instead of half of it."""
+    from wp13_evidence import calibration, evaluate
+    t, fit = registry.task("fault.synthetic"), targets.TaskFit()
     raw = torch.tensor([[[[8.0, 8.0], [-8.0, -8.0]]]], dtype=D)
-    f = tasks.Forecast(t, targets.TaskFit(), torch.full((1, 1, 2), math.log(0.5), dtype=D), raw)
-    joint = float(f.loss(label([3]))[0, 0])
-    margins = float(heads.losses(t, targets.TaskFit(), f.params(), label([3]))[0, 0])
-    assert joint == pytest.approx(math.log(2) / 2, abs=1e-3) and margins == pytest.approx(math.log(2), abs=1e-3)
+    f = tasks.Forecast(t, fit, torch.full((1, 1, 2), math.log(0.5), dtype=D), raw)
+    p = f.params()
+    assert float(f.loss(label([3]))[0, 0]) == pytest.approx(math.log(2) / 2, abs=1e-3)
+    for y in range(4):
+        assert float(heads.losses(t, fit, p, label([y]))[0, 0]) == pytest.approx(float(f.loss(label([y]))[0, 0]), abs=1e-12)
+    said = evaluate.summary(t, fit, p[0])
+    assert said["p_a"] == pytest.approx(0.5) and said["p_b"] == pytest.approx(0.5)
+    # divergence of the joint laws against the sum over the four outcomes
+    q = tasks.Forecast(t, fit, torch.log_softmax(torch.randn(1, 1, 2, dtype=D), -1), torch.randn(1, 1, 2, 2, dtype=D)).params()
+    chance = lambda v: torch.stack([torch.exp(-2 * heads.losses(t, fit, v, label([y]))[0, 0]) for y in range(4)])
+    a, b = chance(q), chance(p)
+    assert float(a.sum()) == pytest.approx(1) and float(heads.divergence(t, fit, q, p)[0, 0]) == pytest.approx(float((a * torch.log(a / b)).sum()) / 2, rel=1e-9)
+    cooler = calibration.apply(t, q, [0.5])
+    assert torch.allclose(scores.multilabel_parts(cooler, 2)[0], scores.multilabel_parts(q, 2)[0]) and torch.allclose(scores.multilabel_parts(cooler, 2)[1], scores.multilabel_parts(q, 2)[1] * math.exp(-0.5))
+
+
+def test_a_finding_that_nobody_judged_is_neither_present_nor_absent():
+    """Bits 2 and 3 of a label with two findings say which of them were not looked at"""
+    t, fit, f = forecast("fault.synthetic", q=3)
+    y = label([1.0, 1.0 + 8.0, 3.0 + 4.0])  # a seen and b not there; a seen, b not judged; b seen, a not judged
+    found, said = heads.losses(t, fit, f.params(), y), f.loss(y)
+    assert torch.allclose(found, said, atol=1e-12)
+    yes, _ = scores.multilabel_margins(f.params(), 2)
+    assert float(found[1, 0]) == pytest.approx(-float(yes[1, 0, 0])) and float(found[2, 0]) == pytest.approx(-float(yes[2, 0, 1]))
+    single = torch.randn(3, 1, 2, dtype=D)  # one law: the same rule, and with every finding judged the mean binary score of V3
+    assert float(heads.losses(t, fit, single, y)[1, 0]) == pytest.approx(-float(torch.nn.functional.logsigmoid(single[1, 0, 0])))
+    assert torch.allclose(heads.losses(t, fit, single, label([1.0, 2.0, 3.0]))[:, 0], scores.multilabel_nll(single[:, 0], torch.tensor([[1, 0], [0, 1], [1, 1]]), torch.ones(3, 2)))
+    with pytest.raises(ValueError):
+        f.loss(label([12.0, 1.0, 1.0]))
+    row = lambda asset, v: (asset, targets.OBSERVED, float(v), float(v), float(v))
+    rows = [row("a", 1), row("a", 1 + 8), row("b", 2), row("b", 3 + 8)]
+    l, _ = targets.reference_losses(t, rows, rows, 0)
+    p = [(3 + 0.5) / 5, (1 + 0.5) / 3]  # the first finding was judged four times, the second twice
+    assert l[1] == pytest.approx(-math.log(p[0])) and l[0] == pytest.approx(-(math.log(p[0]) + math.log(1 - p[1])) / 2)
+
+
+def test_a_wear_law_of_flows_is_sealed_and_scored_as_it_was_trained():
+    from wp13_evidence import calibration, evaluate
+    t, fit = registry.task("wear.synthetic"), targets.TaskFit(mean=80.0, sd=20.0, form="flow")
+    head = tasks.Head(t, fit, 8, 0.0, wear="flow").double()
+    with torch.no_grad():
+        for n in head.net[-1].nets:
+            n[-1].weight += 0.3 * torch.randn_like(n[-1].weight)
+    f = tasks.Forecast(t, fit, torch.log_softmax(torch.randn(4, 1, 3, dtype=D), -1), head(torch.randn(4, 1, 3, 8, dtype=D)).detach())
+    y, p = label([60.0, 90.0, 140.0, 20.0]), f.params()
+    assert p.shape[-1] == 3 * flows.NUMBERS and torch.allclose(heads.losses(t, fit, p, y), f.loss(y), atol=1e-9)
+    x = torch.linspace(-60, 60, 120001, dtype=D)
+    density = torch.exp(-flows.mixture_nll(p[:1, 0].expand(len(x), -1), x))
+    assert float(torch.trapezoid(density, x)) == pytest.approx(1, abs=1e-5) and float(flows.mixture_mean(p[0, 0])) == pytest.approx(float(torch.trapezoid(density * x, x)), abs=1e-3)
+    said = evaluate.summary(t, fit, p[:1, 0])
+    level = (said["q95"] - 80) / 20
+    assert flows.mixture_cdf(p[0, 0], level)[0] == pytest.approx(0.95, abs=1e-8) and float(torch.trapezoid(density * (x <= level), x)) == pytest.approx(0.95, abs=1e-3)
+    other = torch.exp(-flows.mixture_nll(p[1:2, 0].expand(len(x), -1), x))
+    exact = float(torch.trapezoid(density * torch.log(density.clamp(min=1e-300) / other.clamp(min=1e-300)), x))
+    assert float(heads.divergence(t, fit, p[0, 0], p[1, 0])) == pytest.approx(exact, rel=0.05, abs=0.01)
+    wider = calibration.apply(t, p, [math.log(2.0)], fit)
+    a, b = flows.parts(p)[1], flows.parts(wider)[1]
+    assert torch.allclose(b.scale, 2 * a.scale, rtol=1e-6) and torch.equal(b.loc, a.loc)
+
+
+def test_the_correction_of_a_lifetime_does_not_depend_on_its_resolution():
+    """Numbers fitted on bins of 60 s, applied to a law on parts of 5 s: about the same law comes out"""
+    from wp13_evidence import calibration
+    task, fit = registry.task("life.synthetic"), targets.TaskFit(bins=20, landmarks_free=False, tail_events=1)
+    m = lifetime.Mixture(hazard(), torch.log_softmax(torch.randn(2, 3, dtype=D), -1))
+    coarse, fine = (heads.law(task, fit, calibration.apply(task, m.params(20, 60.0, n), [0.4, 0.1, 0.2], fit)) for n in (1, 12))
+    before = heads.law(task, fit, m.params(20, 60.0))
+    t = torch.tensor([600.0, 1200.0])
+    assert torch.allclose(coarse.log_survival(t), fine.log_survival(t), rtol=0.01) and bool((coarse.log_survival(t) / before.log_survival(t) > 1.05).all())
 
 
 def test_averaging_draws_averages_their_laws():
@@ -233,6 +352,28 @@ def test_averaging_draws_averages_their_laws():
     y = label([60.0, 90.0, 140.0, 20.0])
     both = tasks.join([a, b]).loss(y)
     assert torch.allclose(both, -torch.logsumexp(torch.stack([-a.loss(y), -b.loss(y)]) - math.log(2), 0))
+
+
+@pytest.mark.parametrize("kind", ["mixture", "gaussian", "hurdle", "flow"])
+def test_quantiles_over_several_draws_are_those_of_the_average_law(kind):
+    """Two draws that lie apart: the 0.1 quantile of their average is near the lower one, the average of the two 0.1 quantiles is somewhere in the middle"""
+    net = utility.Utility(8, kind).double()
+    laws = [net.law(torch.randn(3, 128, dtype=D)), net.law(torch.randn(3, 128, dtype=D))]
+    if kind == "flow":
+        laws[0].flow.loc, laws[1].flow.loc = laws[0].flow.loc - 3, laws[1].flow.loc + 3
+    else:
+        laws[0].mu, laws[1].mu = laws[0].mu - 3, laws[1].mu + 3
+    one, x = utility.join(laws), torch.tensor([-3.2, 0.1, 2.9], dtype=D)
+    assert torch.allclose(one.below(x), (laws[0].below(x) + laws[1].below(x)) / 2, atol=1e-12) and torch.allclose(one.mean(), (laws[0].mean() + laws[1].mean()) / 2, atol=1e-12)
+    assert torch.allclose(torch.exp(one.log_prob(x)), (torch.exp(laws[0].log_prob(x)) + torch.exp(laws[1].log_prob(x))) / 2, atol=1e-12)
+    with torch.no_grad():
+        for level in utility.LEVELS:
+            q = one.quantile(level)
+            assert bool((one.below(q - 1e-6) <= level + 1e-6).all()) and bool((one.below(q + 1e-6) >= level - 1e-6).all())
+        wrong = (laws[0].quantile(0.1) + laws[1].quantile(0.1)) / 2
+        assert bool((one.quantile(0.1) < wrong - 1).all())
+        s = utility.describe(one)
+        assert torch.allclose(s[:, 1] ** 2, one.variance()) and float(s[:, 1].min()) > 2.5
 
 
 def test_the_divergence_of_two_wear_mixtures():

@@ -21,13 +21,15 @@ from ..packing import FitTransform
 from ..study import Sampler, Tally, ledger, microbatches, replay_of
 from ..targets import TaskFit
 from ..train import _plain, dump, undump
-from . import experts, model as models, objectives, teachers
+from . import experts, model as models, native, objectives, teachers, tuning
 from .backbone import History
 
 EPOCHS = dict(ssl=100, task=40, utility=30, route=20, joint=30, domain=20)
 SIZES = (0, 1, 2, 4, 8)  # support assets of an episode
 GRID = dict(beta=(0.0, 0.5, 1.0, 2.0), lam=(0.0, 0.25, 1.0), tau=(0.25, 1.0, 2.0))
 NEW = ("queries", "graph", "utility", "effects", "domain", "latent", "memory", "experts", "router", "heads")
+LEARNS = dict(task=("queries", "memory", "experts", "heads", "graph", "router"), utility=("graph", "utility", "effects", "latent"), warm=("graph", "utility", "effects", "latent"),
+              route=("memory", "experts", "router", "heads"), domain=("domain",), joint=("backbone", *NEW))  # parts that a step may leave changed; the next one has to take them over
 
 
 def facts_of(study, readers):
@@ -41,23 +43,21 @@ def new_history(config, seed):
     """An untrained history encoder of an arm. The seed does not depend on the arm, so arms of one size start alike"""
     torch.manual_seed(common.manifests.stream_seed(seed, stage="v5 ssl", what="initial weights"))
     c = config
-    native = {"signal": models.MultiScale(c.dims["signal"])} if c.native_signal == "multiscale" else {}
-    return History(c.dims, c.dim, c.heads, c.layers, c.expansion, c.slots, c.dropout, native, c.checkpointing, c.inputs, c.history)
+    own = {"signal": models.MultiScale(c.dims["signal"])} if c.native_signal == "multiscale" else {}
+    return History(c.dims, c.dim, c.heads, c.layers, c.expansion, c.slots, c.dropout, own, c.checkpointing, c.inputs, c.history)
 
 
-def freeze(model, names):
-    """Only the named parts learn. Returns [(module, name of the rate)]"""
+def freeze(model, names, tune="full", rate="adapter"):
+    """Only the named parts learn. Returns [(module, name of the rate)]. tune, rate: how much of the history does, if it is named, and how fast"""
     model.requires_grad_(False)
     parts, out = model.groups(), []
     for n in names:
+        if n == "backbone":
+            out += tuning.parts(model, tune, rate)
+            continue
         for m in parts.get(n, []):
             m.requires_grad_(True)
-            if n != "backbone":
-                out.append((m, "new"))
-                continue
-            for kind, piece in (("native", m.local.native), ("adapter", m)):  # a tensor enters once: the native blocks at their own rate first
-                if any(True for _ in piece.parameters()):
-                    out.append((piece, kind))
+            out.append((m, "new"))
     if not out:
         raise ValueError(f"none of {names} exists in the arm {model.config.arm}")
     return out
@@ -108,9 +108,10 @@ def validation(model, study, device, code=None, beta=None, assets=None):
     return value
 
 
-def run(model, study, schedule, seed, stage, names, step, judge, steps, folder=None, stop_after=None, about=None, after=None, extra=()):
-    trained = freeze(model, names) + list(extra)
-    return optim.loop(model if not extra else torch.nn.ModuleList([model, *[m for m, _ in extra]]), optim.groups(trained, dict(schedule.rates)), step, judge, schedule, steps, seed, stage, folder,
+def run(model, study, schedule, seed, stage, names, step, judge, steps, folder=None, stop_after=None, about=None, after=None, extra=(), tune="full", rate="adapter", kept=()):
+    """extra: modules outside the network that learn with it. kept: modules that only follow, but belong to what a stopped fit leaves behind."""
+    trained = freeze(model, names, tune, rate) + list(extra)
+    return optim.loop(model if not extra else torch.nn.ModuleList([model, *[m for m, _ in extra], *kept]), optim.groups(trained, dict(schedule.rates)), step, judge, schedule, steps, seed, stage, folder,
                       trained=[m for m, _ in trained], stop_after=stop_after, after=after, about=dict(scope=study.train_scope.digest, arm=model.config.arm, **(about or {})))
 
 
@@ -225,16 +226,19 @@ def residual(model, study, table, seed, replays, device):
 
 # stage: domain
 
+def support_row(model, study, asset, device="cpu", limit=8, replay=None):
+    """(mean state [d], mean settings) of one support asset, from a few looks spread over what is known of it. No label is read."""
+    n = len(study.timeline(asset).queries)
+    b = study.pack(study.reveals(asset, sorted({int(i) for i in torch.linspace(0, n - 1, min(limit, n)).round()}), replay)).to(device)
+    state = model.represent(model.encode(b)).mean(0)
+    return state, b.q_context.to(state.dtype).mean(0)
+
+
 def support_code(model, study, assets, device="cpu", limit=8, replay=None):
     """Code of a set of support assets from their visible histories and settings. No label is read; an empty set is the prior."""
     if model.domain is None:
         return None
-    rows, settings = [], []
-    for a in assets:
-        n = len(study.timeline(a).queries)
-        numbers = sorted({int(i) for i in torch.linspace(0, n - 1, min(limit, n)).round()})
-        b = study.pack(study.reveals(a, numbers, replay)).to(device)
-        rows.append(model.represent(model.encode(b)).mean(0)), settings.append(b.q_context.to(rows[-1].dtype).mean(0))
+    rows, settings = zip(*(support_row(model, study, a, device, limit, replay) for a in assets)) if len(assets) else ((), ())
     d = model.config.dim
     return model.domain.infer(torch.stack(rows) if rows else torch.zeros(0, d, device=device), torch.stack(settings) if settings else torch.zeros(0, 2 * len(registry.CONTEXT), device=device))
 
@@ -333,14 +337,17 @@ def composite(model, study, draws, table, replays, seed, rng, epoch, device="cpu
         yield "ssl", dict(ssl=pretrain.pretext_loss(pretext, study, draws, rng, tally or Tally(), device))
 
 
-def joint(model, study, table, schedule, seed, replays=(0,), folder=None, device="cpu", assets=4, queries=8, groups=None, pretext=None, weights=None, stop_after=None):
-    """End to end, the encoder at its smaller rates. Domains rotate: the assets of the domain of an episode do not enter the shared part of that update."""
+def joint(model, study, table, schedule, seed, replays=(0,), folder=None, device="cpu", assets=4, queries=8, groups=None, pretext=None, weights=None, stop_after=None, tune="full"):
+    """End to end, the encoder at its smaller rates. Domains rotate: the assets of the domain of an episode do not enter the shared part of that update.
+    tune: how much of the history may still change (`tuning.HOW`)."""
+    tuning.prepare(model, tune, seed=common.manifests.stream_seed(seed, stage="v5 joint", what="maps of low rank"))
     model.config = dataclasses.replace(model.config, inputs_grad=True)
     domains, note = domains_of(study, groups) if model.domain is not None else (None, dict(kind="none"))
     tally, weights, eligible = Tally(), weights or objectives.WEIGHTS, study.eligible(study.training)
     sampler = Sampler(eligible, assets, queries)
     if pretext is not None:
         pretext.backbone = model.backbone  # the same tensors, so the pretext losses reach the encoder of the student
+        native.follow(pretext.teacher, model)
 
     def step(epoch, i, rng):
         shown, out_ = domains, None
@@ -352,13 +359,15 @@ def joint(model, study, table, schedule, seed, replays=(0,), folder=None, device
         draws = Sampler(rest or eligible, assets, queries).draw(rng)
         for _, parts in composite(model, study, draws, table, replays, seed, rng, epoch, device, tally, shown, pretext, weights):
             yield objectives.total(parts, weights, epoch)
-    names = ("backbone", *NEW)
+    names = NEW if tune == "frozen" else ("backbone", *NEW)
     # the hands of the pretext heads: they learn with the encoder and are thrown away
     extra = [] if pretext is None else [(m, "new") for m in (pretext.decode, pretext.out, pretext.next, pretext.which, pretext.project)]
     judge = (lambda epoch: validation(model, study, device)) if study.validation else None
     result = run(model, study, schedule, seed, "joint", names, step, judge, sampler.steps, folder, stop_after, dict(episodes=note["kind"], ssl=pretext is not None),
-                 None if pretext is None else pretext.average, extra)
-    return result, dict(tally.record(), note=note)
+                 None if pretext is None else pretext.average, extra, tune, kept=() if pretext is None else (pretext.teacher,))
+    if result is not None:
+        tuning.merge(model)
+    return result, dict(tally.record(), note=note, tune=tune)
 
 
 # checkpoints
@@ -370,7 +379,7 @@ def save_model(path, model, study, about):
     return common.checkpoint(path, {"weights.pt": dump({k: v.cpu() for k, v in model.state_dict().items()})}, about)
 
 
-def load_model(path, expect=None, device="cpu", encoders=None):
+def load_model(path, expect=None, device="cpu", encoders=None, arms=None):
     """(model, FitTransform, about, digest). Strict: a resume or a forecast needs every tensor; a transfer goes through `model.start_from`."""
     blobs, about, digest = common.artifacts.load_checkpoint(path, expect)
     if about.get("version") != "b-v5/1":
@@ -378,7 +387,7 @@ def load_model(path, expect=None, device="cpu", encoders=None):
     fits = {k: TaskFit(**dict(v, counts=tuple(v["counts"]), horizon_reference={float(h): x for h, x in v["horizon_reference"].items()})) for k, v in about["fits"].items()}
     f = about["facts"]
     facts = models.Registry(fits, f["scope"], tuple(f["units"]), f["features"], {k: tuple(v) for k, v in f["ranges"].items()}, f["references"])
-    net = models.build_model(about["model"], facts, encoders=encoders)
+    net = models.build_model(about["model"], facts, arms, encoders)
     state = undump(blobs["weights.pt"])
     if set(state) != set(net.state_dict()):
         raise models.Refused(f"a partial checkpoint: {sorted(set(net.state_dict()) ^ set(state))[:3]}")

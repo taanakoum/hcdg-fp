@@ -6,43 +6,18 @@ import math
 import numpy as np
 import pytest
 import torch
-from b_small import DIMS, SIZE
+from b_small import DIMS
 
-from wp13_evidence import common, heads, optim, registry, teacher, views
-from wp13_evidence import study as studies
-from wp13_evidence import train as v3
+from wp13_evidence import common, heads, optim, registry, views
 from wp13_evidence.v5 import evidence_graph, model, objectives, teachers, train
 
+TEST = ("test",)
 ONE = lambda epochs=1, steps=1: optim.Schedule(epochs=epochs, steps=steps)
-
-
-@pytest.fixture(scope="module")
-def shards(small, tmp_path_factory):
-    """Two families, two populations: every training asset has two teachers that never saw it"""
-    folder, out, w = tmp_path_factory.mktemp("v5 shards"), [], small.world
-    for family in teachers.FAMILIES:
-        for k, scope in enumerate(teacher.folds(w.scope, 1, 2)):
-            s = studies.Study({"synthetic": w.cohort}, scope, w.readers)
-            net = v3.plain(s, DIMS, ONE(), 17, size=dict(SIZE, fusion=family))[0]
-            found = [f for a in scope.predict for f in teacher.forecast(net, s, a, 17, (0, 1))]
-            about = dict(parent=w.scope.digest, fit=[a.key for a in scope.fit], excluded=[a.key for a in scope.predict], checkpoint=f"{family}{k}", seed=17, family=family, code="x", config="y")
-            out.append(teacher.read_shard(teacher.write_shard(folder / f"{family}{k}", found, about, net.fits)))
-    return out
-
-
-@pytest.fixture(scope="module")
-def facts(small):
-    return train.facts_of(small.study, small.world.readers)
-
-
-@pytest.fixture(scope="module")
-def table(small, shards, facts):
-    return teachers.join(shards, small.study.supervision, {"synthetic": small.net().plan("synthetic").asks}, facts, 17, small.world.scope.digest, drawn=3)
 
 
 def built(small, facts, seed=17, **more):
     size = dict(arm="test", dims=DIMS, dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale", dropout=0.0, draws=(1, 1), experts=2, graph=1)
-    return model.build_model(dict(size, **more), facts, seed=seed)
+    return model.build_model(dict(size, **more), facts, TEST, facts.features, seed)
 
 
 # labels
@@ -63,6 +38,39 @@ def test_labels_are_the_loss_differences_of_every_single_teacher(small, shards, 
     ok = np.isfinite(r.effect[j, g])
     assert ok.any() and np.allclose(r.effect[j, g][ok], c.numpy()[ok])
     assert table.log["teachers"] == 2 and table.log["families"] == sorted(teachers.FAMILIES) and (r.inform[np.isfinite(r.inform)] >= -1e-9).all()
+
+
+def test_informativeness_is_a_divergence_in_nats_and_a_tie_is_the_same_forecast(small, shards, facts, table):
+    """KL(p with m || p without m) and nothing else: divided by the reference loss it would no longer be the expected gain in nats. A forecast that moves in the
+    ninth digit is no tie: only identical numbers are."""
+    s, task = shards[0], registry.task("wear.synthetic")
+    row, g = s["rows"][0], [a.task for a in table.reported["synthetic"]].index("wear.synthetic")
+    ids, p = row["query"], torch.from_numpy(row["params/wear.synthetic"])
+    who = (s["about"]["family"], 17, ",".join(sorted(s["about"]["excluded"])))
+    n = next(i for i, q in enumerate(ids) if (q, row["replay"]) in table.rows and np.isfinite(table.rows[q, row["replay"]].inform[:, g]).any())
+    r = table.rows[ids[n], row["replay"]]
+    j, found = r.teachers.index(who), 0
+    for e, (_, before, after) in enumerate(views.EDGES):
+        if np.isfinite(r.inform[j, g, e]):
+            want = float(heads.divergence(task, s["fits"][task.name], p[n, after], p[n, before]))
+            assert r.inform[j, g, e] == pytest.approx(want, abs=1e-12)
+            found += 1
+    assert found and facts.fits[task.name].reference != 1
+
+    def changed(amount):
+        rows = []
+        for v in s["rows"]:
+            x = v["params/wear.synthetic"].copy()
+            x[:, 1:] = x[:, :1]
+            x[:, 7, 0] += amount
+            rows.append(dict(v, **{"params/wear.synthetic": x}))
+        t = teachers.join([dict(s, rows=rows)], small.study.supervision, table.reported, facts, 17, small.world.scope.digest, drawn=3)
+        ok = [(v.tie[:, g], np.isfinite(v.gain[:, g])) for v in t.rows.values()]
+        into_seven = [e for e, (_, _, after) in enumerate(views.EDGES) if after == 7]
+        return sum(int(t[:, into_seven].sum()) for t, _ in ok), sum(int(o[:, into_seven].sum()) for _, o in ok)
+    ties, edges = changed(0.0)
+    assert ties == edges > 0
+    assert changed(1e-9)[0] == 0
 
 
 def test_a_drawn_horizon_is_scored_only_where_its_answer_is_known(small, table, facts):
@@ -180,6 +188,28 @@ def test_the_joint_stage_moves_everything_and_keeps_its_labels(small, facts, tab
     assert any(not torch.equal(v, hands[k]) for k, v in pre.decode.state_dict().items()) and pre.backbone is net.backbone
 
 
+def test_a_joint_fit_that_was_interrupted_ends_like_one_that_was_not(small, facts, table, tmp_path):
+    """Regression: the averaged teacher of the pretext losses moves with every update, but a stopped fit did not leave it behind. Sums in several threads are not
+    the same to the last digit, so the difference is compared with the distance that the weights have moved."""
+    from wp13_evidence import pretrain
+    fast = tuple(dict(new=1e-2, adapter=1e-2, native=1e-2).items())
+    flat = lambda m: torch.cat([p.detach().double().flatten() for p in m.parameters()])
+
+    def fit(folder, stops):
+        for stop in stops:
+            net = built(small, facts)  # a new process starts from the step before
+            torch.manual_seed(3)
+            pre = pretrain.Pretext(net.backbone)
+            start = flat(net), flat(pre.teacher)
+            r, _ = train.joint(net, small.study, table, optim.Schedule(epochs=2, steps=1, fixed=2, rates=fast), 17, (0, 1), folder=folder, assets=2, queries=4, pretext=pre, stop_after=stop)
+            assert (r is None) == (stop is not None)
+        return start, (flat(net), flat(pre.teacher))
+    start, whole = fit(tmp_path / "whole", [None])
+    _, parts = fit(tmp_path / "parts", [1, None])
+    for a, b, c in zip(start, whole, parts):
+        assert float((b - a).norm()) > 0 and float((c - b).norm()) < 0.05 * float((b - a).norm())
+
+
 def test_support_and_query_of_an_episode_are_different_assets(small, facts, monkeypatch):
     net, seen = built(small, facts), []
     real = train.support_code
@@ -214,20 +244,20 @@ def test_a_saved_model_forecasts_the_same_and_a_partial_one_is_refused(small, fa
     net = built(small, facts).eval()
     about = dict(track="b", stage="fixture", run_id="r", config_digest="c", code="x", seed=17)
     train.save_model(tmp_path / "m", net, small.study, about)
-    again, scales, told, _ = train.load_model(tmp_path / "m", encoders=facts.features)
+    again, scales, told, _ = train.load_model(tmp_path / "m", encoders=facts.features, arms=TEST)
     batch = small.pack([2, 5])
     with torch.no_grad():
         x, y = net(batch), again(batch)
     assert all(torch.equal(x.params[k], y.params[k]) for k in x.params) and scales.digest == small.study.fitted.digest and told["parameters"] == model.count(net)
     with pytest.raises(model.Refused):
-        train.load_model(tmp_path / "m", encoders=dict(facts.features, image="another"))
+        train.load_model(tmp_path / "m", encoders=dict(facts.features, image="another"), arms=TEST)
     blob = {k: v for k, v in net.state_dict().items() if not k.startswith("router")}
     fits = train._plain({k: dataclasses.asdict(v) for k, v in net.fits.items()})
     more = dict(about, version="b-v5/1", scope=small.study.scope.digest, schema=common.contracts.SCHEMA_VERSION, model=train._plain(net.config.record()), fits=fits, facts=train._plain(facts.record()),
                 scales=train._plain(small.study.fitted.record()))
     common.checkpoint(tmp_path / "part", {"weights.pt": train.dump(blob)}, more)
     with pytest.raises(model.Refused):
-        train.load_model(tmp_path / "part")
+        train.load_model(tmp_path / "part", encoders=facts.features, arms=TEST)
 
 
 def test_the_objective_has_the_registered_weights():

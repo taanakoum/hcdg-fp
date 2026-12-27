@@ -19,6 +19,10 @@ from . import flows
 
 KS = 1000.0
 CELL, NODES, FLOOR = 0.06, 16, 1e-6  # ks, points per cell, least hazard per ks
+# hazards per common bin in a sealed forecast: 5 s for bins of 60 s. Exact at these times, constant rate in between. A spline can bend more sharply than a
+# hazard and gets parts of 1 s (`fine` of the laws below)
+FINE = 12
+CHUNK = 2 ** 22  # numbers per call of a hazard net or a spline when nothing has to be remembered for a gradient
 # B5-003: 16 points per 60 s cannot integrate a network that sees sin(s / 1 s): up to 1.7 % error in a cell. The hazard reads the same ten numbers at
 # scales ten times longer; the literal scales are an arm with eight parts per cell.
 SCALES, LITERAL = (10.0, 100.0, 1000.0, 10000.0), (1.0, 10.0, 100.0, 1000.0)
@@ -56,6 +60,7 @@ class HazardNet(nn.Module):
 
 class Hazard:
     """crossed [..., K]: logit of the mass at zero, or None where the endpoint promises that every query lies before the event."""
+    fine = FINE
 
     def __init__(self, net, h, crossed=None, parts=1, points=NODES):
         self.net, self.h, self.crossed, self.parts, self.points = net, h, None if crossed is None else crossed.double(), parts, points
@@ -71,9 +76,9 @@ class Hazard:
         if self.edges is None or self.edges.shape[-1] <= n:
             x, w = nodes(self.points)
             x, w = x.to(self.h.device), w.to(self.h.device)
-            s = (torch.arange(n, dtype=torch.float64, device=self.h.device)[:, None] + x).flatten() * cell * KS
-            rate = self.net(self.h, s).unflatten(-1, (n, -1))
-            step = (rate * w).sum(-1) * cell
+            s = (torch.arange(n, dtype=torch.float64, device=self.h.device)[:, None] + x) * cell * KS
+            some = n if torch.is_grad_enabled() else max(1, CHUNK // max(self.h[..., 0].numel() * self.points, 1))
+            step = torch.cat([(self.net(self.h, v.flatten()).unflatten(-1, (len(v), -1)) * w).sum(-1) * cell for v in s.split(some)], -1)
             self.edges = torch.cat([torch.zeros_like(step[..., :1]), torch.cumsum(step, -1)], -1)
         return self.edges, cell * KS
 
@@ -93,12 +98,14 @@ class Hazard:
         return self._zero(a) - a
 
     def at_edges(self, n, width):
-        """log S at 0, width, ..., n width [..., K, n + 1] from the common boundaries"""
-        k = width / (CELL * KS) * self.parts
-        if abs(k - round(k)) > 1e-9:
-            return stacked(self, n, width)
-        a = self._grid(n * width)[0][..., :: round(k)][..., : n + 1]
-        return self._zero(a[..., 0])[..., None] - a
+        """log S at 0, width, ..., n width [..., K, n + 1] from the common boundaries, or from finer ones on which these times lie"""
+        for p in range(self.parts, 121):
+            k = width / (CELL * KS) * p
+            if k > 0.5 and abs(k - round(k)) < 1e-9:
+                law = self if p == self.parts else Hazard(self.net, self.h, self.crossed, p, max(4, math.ceil(self.parts * self.points / p)))
+                a = law._grid(n * width)[0][..., :: round(k)][..., : n + 1]
+                return self._zero(a[..., 0])[..., None] - a
+        return torch.stack([self.log_survival(j * width) for j in range(n + 1)], -1)
 
     def log_density(self, t):
         """per second, for t > 0"""
@@ -111,6 +118,7 @@ class Hazard:
 
 class LifeFlow:
     """t = 1000 exp(T(z)), z standard normal, with the same mass at zero"""
+    fine = 60
 
     def __init__(self, flow, crossed=None):
         self.flow, self.crossed = flow, None if crossed is None else crossed.double()
@@ -126,6 +134,16 @@ class LifeFlow:
         t, z, _ = self._at(t)
         return self._zero(z) + torch.where(t > 0, torch.special.log_ndtr(-z), torch.zeros_like(z))
 
+    def at_edges(self, n, width):
+        """log S at 0, width, ..., n width [..., K, n + 1], many times at once"""
+        shape, out = self.flow.loc.shape, []
+        some = n + 1 if torch.is_grad_enabled() else max(1, CHUNK // max(self.flow.loc.numel() * flows.LAYERS * flows.BINS, 1))
+        for t in (torch.arange(n + 1, dtype=torch.float64, device=self.flow.loc.device) * width).split(some):
+            t = t.reshape(-1, *[1] * len(shape)).expand(-1, *shape)
+            z = self.flow.inverse(torch.log(t.clamp(min=1e-9) / KS))[0]
+            out.append(self._zero(z) + torch.where(t > 0, torch.special.log_ndtr(-z), torch.zeros_like(z)))
+        return torch.cat(out).movedim(0, -1)
+
     def log_density(self, t):
         t, z, slope = self._at(t)
         return self._zero(z) - 0.5 * z * z - 0.5 * math.log(2 * math.pi) - slope - torch.log(t)
@@ -135,10 +153,11 @@ class LifeFlow:
 
 
 class Grid:
-    """Inherited hazards on bins of `width` seconds: logits [..., K, B]"""
+    """Inherited hazards on bins of `width` seconds: logits [..., K, B]. One law has a constant rate inside a bin, an average of several has not."""
+    fine = FINE
 
     def __init__(self, logits, width, crossed=None, tail=None):
-        self.law, self.width = scores.SurvivalLaw(logits, width, crossed, tail), width
+        self.law, self.width, self.crossed = scores.SurvivalLaw(logits, width, crossed, tail), width, crossed
 
     def log_survival(self, t):
         z = self.law.logits
@@ -150,13 +169,12 @@ class Grid:
         j = torch.clamp(torch.ceil(t / self.width).long() - 1, 0, self.law.bins)
         return self.log_survival(t) + torch.log(self.law.rates().gather(-1, j[..., None])[..., 0])
 
+    def at_edges(self, n, width):
+        return self.law.log_survival(torch.arange(n + 1, dtype=torch.float64, device=self.law.logits.device) * width)
+
     def log_zero(self):
         z = self.law.logits[..., 0].double()
         return torch.full_like(z, -math.inf) if self.law.crossed is None else F.logsigmoid(self.law.crossed.double())
-
-
-def stacked(law, n, width):
-    return torch.stack([law.log_survival(j * width) for j in range(n + 1)], -1)
 
 
 def cell_seconds():
@@ -186,9 +204,14 @@ class Mixture:
 
     def nll(self, status, lower, upper=None, entry=None, cell=None):
         """[...]. observed at `lower`: density per second, or with `cell` the chance of the cell ((j-1) cell, j cell] around it, which all decoders share;
-        interval (lower, upper]; right_censored at `lower`. entry: seconds until which the asset is known to be free of the event."""
-        base = 0.0 if entry is None else self.log_survival(entry)
+        interval (lower, upper]; right_censored at `lower`. entry: seconds until which the asset is known to be free of the event, 0 for no such condition."""
         lower = torch.as_tensor(lower, dtype=torch.float64, device=self.log_weight.device).expand(self.log_weight.shape[:-1])
+        base, on = 0.0, torch.zeros_like(lower)
+        if entry is not None:
+            on = torch.as_tensor(entry, dtype=torch.float64, device=lower.device).expand(lower.shape)
+            if bool(((lower < on) & (on > 0)).any()):
+                raise ValueError("an event or the end of the observation before the entry")
+            base = torch.where(on > 0, self.log_survival(on), 0.0)
         if status == "right_censored":
             return base - self.log_survival(lower)
         if status == "interval":
@@ -201,10 +224,10 @@ class Mixture:
             body = self.log_density(t)
         else:
             j = torch.ceil(t / cell - 1e-12).clamp(min=1)
-            body = scores.logdiffexp(self.log_survival((j - 1) * cell), self.log_survival(j * cell))
+            body = scores.logdiffexp(self.log_survival(torch.maximum((j - 1) * cell, on)), self.log_survival(j * cell))
         if bool(zero.any()):
-            if entry is not None or not bool(torch.isfinite(self.log_zero()[zero]).all()):
-                raise ValueError("an event at time zero needs a mass at zero and no earlier entry")
+            if not bool(torch.isfinite(self.log_zero()[zero]).all()):
+                raise ValueError("an event at time zero needs a mass at zero")
             return base - torch.where(zero, self.log_zero(), body)
         return base - body
 
@@ -231,9 +254,12 @@ class Mixture:
         s = torch.stack([torch.exp(self.log_survival(v)) for v in t], -1).unflatten(-1, (n, -1))
         return (s * w.to(s.device)).sum((-1, -2)) * width
 
-    def params(self, bins, width):
-        """The same law in the form that every scorer of this track reads: already crossed, tail, hazard logits of the bins [..., K + 2]. Exact at the edges."""
-        s = self.law.at_edges(bins + 1, width) if hasattr(self.law, "at_edges") else stacked(self.law, bins + 1, width)
+    def params(self, bins, width, fine=None):
+        """The same law in the form that every scorer of this track reads: already crossed, tail, hazard logits of `fine` parts per bin [..., K fine + 2]. Exact at
+        the edges of all parts."""
+        fine = fine or getattr(self.law, "fine", FINE)
+        bins, width = bins * fine, width / fine
+        s = self.law.at_edges(bins + 1, width)
         s = torch.logsumexp(self.log_weight[..., None] + s, -2)
         step = (s[..., :-1] - s[..., 1:]).clamp(min=1e-12)
         logit = lambda a: a + torch.log(-torch.expm1(-a))  # of 1 - exp(-a)
@@ -250,7 +276,8 @@ def losses(mixture, target, cell=None):
         if len(i):
             m = Mixture(pick(mixture.law, i), mixture.log_weight[i])
             t = lambda v: v[i][:, None].expand(-1, out.shape[1])
-            out = out.index_copy(0, i, m.nll(status, t(target.lower), None if status != "interval" else t(target.upper), cell=cell))
+            late = target.entry is not None and bool((target.entry[i] > 0).any())
+            out = out.index_copy(0, i, m.nll(status, t(target.lower), None if status != "interval" else t(target.upper), t(target.entry) if late else None, cell))
     return out
 
 

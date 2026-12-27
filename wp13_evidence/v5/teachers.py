@@ -3,7 +3,7 @@
 Teachers are the plain models of V3 (three seeds) and a second family that joins the sources without attention. Each is fitted without the assets it labels, all
 the way down to its pretraining, and its forecasts were sealed before anybody read a label (`wp13_evidence.teacher`). Only `join` brings the two together.
 
-    g_jm(S) = [l_j(S) - l_j(S + m)] / R,   U = mean over j,   V = sample variance over j (two teachers or more),   I_j = KL(p_j with m || p_j without m) / R
+    g_jm(S) = [l_j(S) - l_j(S + m)] / R,   U = mean over j,   V = sample variance over j (two teachers or more),   I_j = KL(p_j with m || p_j without m) in nats
 """
 
 from collections import defaultdict
@@ -168,6 +168,34 @@ class Table:
                 rows[k] = Labels(r.gain[at], r.effect[at], r.inform[at], r.tie[at], r.seconds, r.weight, tuple(r.teachers[i] for i in at))
         return Table(self.reported, self.drawn, rows, dict(self.log, selected=len(rows)))
 
+    def means(self):
+        """{data set: [G, 12]} mean gain of what really happened over the reported asks, assets and teachers with the same weight: what somebody would guess who sees no recording"""
+        by = defaultdict(lambda: defaultdict(list))
+        for (q, replay), r in self.rows.items():
+            if replay == 0:
+                by[q.split("/")[0]]["/".join(q.split("/")[:2])].append(_mean(r.gain[:, :len(self.reported[q.split("/")[0]])]))
+        return {d: _mean(np.stack([_mean(np.stack(v)) for v in own.values()])) if (own := by.get(d)) else np.full((len(a), 12), np.nan) for d, a in self.reported.items()}
+
+    def shapley(self):
+        """Control: a source is worth the same whatever else is there, its Shapley share of the benefit of everything that arrived. The label of every edge of a
+        source is this share; terms of pairs are not defined for it. A query whose whole reveal cannot be taken apart has none."""
+        rows = {}
+        sources = np.array([e[0] for e in EDGES])
+        for k, r in self.rows.items():
+            whole = np.isfinite(r.gain)
+            gain = np.full_like(r.gain, np.nan)
+            for m in range(3):
+                here = whole & (sources == m)
+                at = [e for e, (n, _, _) in enumerate(EDGES) if n == m]
+                g, size = r.gain[..., at], np.array([bin(EDGES[e][1]).count("1") for e in at])
+                other = np.stack([whole[..., [e for e, (n, _, _) in enumerate(EDGES) if n == o]].any(-1) for o in range(3) if o != m], -1).sum(-1)  # how many others arrived
+                weight = np.array([[1.0, 0, 0], [0.5, 0.5, 0], [1 / 3, 1 / 6, 1 / 3]])[other][..., size]  # chance of a set of this size to stand before m
+                share = np.where(np.isfinite(g), g * weight, 0.0).sum(-1)
+                complete = np.where(np.isfinite(g), weight, 0.0).sum(-1) > 1 - 1e-9
+                gain = np.where(here & complete[..., None], share[..., None], gain)
+            rows[k] = Labels(gain, np.full_like(r.effect, np.nan), r.inform, np.zeros_like(r.tie), r.seconds, r.weight, r.teachers)
+        return Table(self.reported, self.drawn, rows, dict(self.log, shapley=True))
+
     def shuffled(self, seed):
         """Control: every ask of a data set gets the labels of another query. What a query looks like then says nothing about its gains."""
         out = {k: Labels(r.gain.copy(), r.effect.copy(), r.inform.copy(), r.tie.copy(), r.seconds, r.weight.copy(), r.teachers) for k, r in self.rows.items()}
@@ -207,6 +235,52 @@ class Table:
         return out
 
 
+def legal(shards, scope):
+    """What a set of teachers may tell a student of `scope`. The teachers are shared by all folds: one that knew an asset outside the training population of this
+    fold has no say here, and what it said about the held-out assets is left out. Returns shards of this scope, for `join` of V3 and of V5."""
+    fit, out = {a.key for a in scope.fit}, []
+    for s in shards:
+        about = s["about"]
+        known, held = set(about["fit"]), set(about["excluded"])
+        if known & held:
+            raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
+        if known - fit:
+            raise common.contracts.ContractError([f"teacher {about['checkpoint'][:12]} has seen {sorted(known - fit)[0]}, which this fold holds out"])
+        rows = [r for r in s["rows"] if "/".join(r["query"][0].split("/")[:2]) in fit]
+        if rows:
+            out.append(dict(s, rows=rows, about=dict(about, parent=scope.digest, excluded=sorted(held & fit), population=",".join(sorted(held)))))
+    return out
+
+
+def _mean(x):
+    """Over the first axis, without the missing"""
+    ok = np.isfinite(x)
+    return np.where(ok.any(0), np.where(ok, x, 0.0).sum(0) / np.maximum(ok.sum(0), 1), np.nan)
+
+
+def between_domains(full, without):
+    """How far a gain depends on the other data sets that a teacher has learned from, apart from the noise of another start.
+
+    full: table of the ordinary teachers, without: of teachers that miss one data set, on the same populations. Half the mean squared difference is the
+    variance that such a change causes; between two seeds of one population it is the noise that any new fit causes. {data set: {domain, seed, excess, pairs}}
+    """
+    out = defaultdict(lambda: dict(domain=[], seed=[]))
+    for k, r in without.rows.items():
+        base, d = full.rows.get(k), k[0].split("/")[0]
+        if base is None:
+            continue
+        n = len(full.reported[d])
+        for i, (family, seed, part) in enumerate(r.teachers):
+            peers = {s: j for j, (f, s, p) in enumerate(base.teachers) if f == family and p == part}  # another family is another change
+            if seed not in peers:
+                continue
+            x = base.gain[peers[seed], :n]
+            out[d]["domain"].append(np.nanmean((r.gain[i, :n] - x) ** 2) / 2 if np.isfinite(x).any() else np.nan)
+            out[d]["seed"] += [np.nanmean((base.gain[j, :n] - x) ** 2) / 2 for s, j in peers.items() if s != seed and np.isfinite(x).any()]
+    m = lambda v: float(np.nanmean(v)) if len(v) and np.isfinite(v).any() else None
+    return {d: dict(domain=m(v["domain"]), seed=m(v["seed"]), excess=None if m(v["domain"]) is None or m(v["seed"]) is None else m(v["domain"]) - m(v["seed"]), pairs=len(v["domain"])) for d, v in out.items()}
+
+
 def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, censoring=False):
     """Sealed forecasts + labels of the parent scope -> Table. A teacher that knew the asset, a shard of another scope and a second copy are refused, and so is a
     query that some teachers of its asset forecast and others do not."""
@@ -219,7 +293,7 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
             raise common.contracts.ContractError([f"a shard of parent {about['parent'][:12]} cannot supervise {parent[:12]}"])
         if set(about["excluded"]) & set(about["fit"]):
             raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
-        who = (about.get("family", FAMILIES[0]), about["seed"], ",".join(sorted(about["excluded"])))
+        who = (about.get("family", FAMILIES[0]), about["seed"], about.get("population") or ",".join(sorted(about["excluded"])))
         for row in s["rows"]:
             asset, ids = "/".join(row["query"][0].split("/")[:2]), row["query"]
             if any(len(v) != len(ids) for k, v in row.items() if k.startswith("params/") or k in ("edge_valid", "mask_valid")):
@@ -276,8 +350,8 @@ def _label(row, ids, fits, supervision, reported, survival, facts, seed, drawn, 
         f = graphs.benefit(l, scale[:, None])
         g = torch.where(edges, graphs.edges(f), torch.full((n, 12), torch.nan, dtype=torch.float64))
         c = _effects(f, valid, edges)
-        same = (plus - minus).abs().amax(-1) < 1e-12
-        out.append((g, c, torch.where(torch.isfinite(g), kl / scale[:, None], torch.nan), same & torch.isfinite(g), weight))
+        same = (plus == minus).all(-1)  # the same forecast to the last bit: the source changed nothing that this teacher reads. A small gain is no tie
+        out.append((g, c, torch.where(torch.isfinite(g), kl, torch.nan), same & torch.isfinite(g), weight))
     g, c, i, tie, w = (torch.stack([v[k] for v in out], 1).numpy() for k in range(5))
     f = torch.cat(seconds, 1).numpy() if seconds else np.zeros((n, 0))
     return [(g[k], c[k], i[k], tie[k], f[k], w[k]) if np.isfinite(g[k]).any() else None for k in range(n)]

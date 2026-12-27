@@ -84,6 +84,8 @@ class History(Backbone):
             self.blocks = nn.ModuleList(TimeBlock(dim, heads, expansion, dropout) for _ in range(layers))
         elif history == "cde":
             self.cde = CDE(dim)
+            del self.start  # the state of the equation has a start of its own; the token would never be read
+            self.register_buffer("start", torch.zeros(dim))
 
     # tokens of one event
 

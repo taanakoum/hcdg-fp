@@ -224,14 +224,16 @@ def test_the_factory_refuses_what_it_cannot_vouch_for(small):
     base = dict(arm="v5", dims=dict(signal=32, image=588, text=64), dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale")
     build = lambda c=None, f=None, **k: model.build_model(dict(base, **(c or {})), f or small.registry, **k)
     change = lambda **k: dataclasses.replace(small.registry, **k)
+    native = change(features=dict(signal="abc", image="def"))
     bad = {n: dataclasses.replace(f, bins=0) if n == "life.synthetic" else f for n, f in small.registry.fits.items()}
     for call in (lambda: build(dict(arm="")), lambda: build(arms=("v4",)), lambda: build(dict(depth=3)), lambda: build(f=change(fits={})), lambda: build(f=change(fits=bad)),
-                 lambda: build(f=change(units=("furlongs",))), lambda: build(encoders=dict(signal="abc")), lambda: build(dict(dims=dict(signal=32)))):
+                 lambda: build(f=change(units=("furlongs",))), lambda: build(encoders=dict(signal="abc")), lambda: build(dict(arm="test")), lambda: build(dict(arm="v6")),
+                 lambda: build(f=native), lambda: build(f=native, encoders=dict(signal="abc")), lambda: build(f=native, encoders=dict(signal="abc", image="xyz")), lambda: build(dict(dims=dict(signal=32)))):
         with pytest.raises(model.Refused):
             call()
     with pytest.raises(ValueError):
         build(dict(experts=4, routing="attention"))
-    assert build(arms=("v5",)).config.arm == "v5"
+    assert build(arms=("v5",)).config.arm == "v5" and build().config.arm == "v5" and build(f=native, encoders=dict(image="def", signal="abc")).config.arm == "v5"
 
 
 def test_an_older_checkpoint_starts_only_what_is_listed(small):
@@ -257,3 +259,43 @@ def test_shapley_shares_add_up_to_the_whole_benefit():
 
 
 assert registry.TASKS
+
+
+@pytest.mark.parametrize("life", ["hazard", "flow", "grid"])
+def test_a_forecast_over_several_draws_is_the_mean_of_their_laws(small, life):
+    """Every decoder has to be joined over the draws of the domain code. The grid once lost its mass at zero here and stopped the training."""
+    net = small.net(stir=0.1, decoder_life=life, draws=(3, 3)).eval()
+    batch = small.pack([4])
+    noise = net.innovations(3, batch, torch.Generator().manual_seed(1))
+    with torch.no_grad():
+        whole = net(batch, noise=noise)
+        parts = [net(batch, noise=(noise[0][i:i + 1], None), draws=1) for i in range(3)]
+        f, g = whole.forecasts["life.synthetic"], [p.forecasts["life.synthetic"] for p in parts]
+        y = small.study.supervision.batch(batch.query_ids)["life.synthetic"]
+        assert torch.allclose(torch.exp(-f.loss(y)), torch.stack([torch.exp(-v.loss(y)) for v in g]).mean(0), rtol=1e-9)
+        assert torch.isfinite(whole.params["life.synthetic"]).all()
+
+
+def test_equal_views_are_computed_once_and_say_the_same(small):
+    """What a seal holds does not depend on how it was computed. A view with a source that never arrived has no members of its own; it is answered by the view without that source."""
+    net = small.net(stir=0.05, experts=2, draws=(1, 3)).eval()
+    masks = torch.tensor([model.FULL, *range(8)])
+    seen = []
+    forward = net.draw
+
+    def counted(state, p, q, asked, code, count, noise, masks, *a, **k):
+        seen.append(masks.shape[1])
+        return forward(state, p, q, asked, code, count, noise, masks, *a, **k)
+    net.draw = counted
+    for numbers in ([0], [2, 5], None):
+        b = small.pack(numbers)
+        with torch.no_grad():
+            y, z = net(b, masks.expand(len(b), -1)), model.sparing(net, b, masks.expand(len(b), -1))
+        assert set(y.params) == set(z.params) and seen[0] == 9 and seen[-1] <= 8
+        ok = studies.view_valid(b, masks.expand(len(b), -1))
+        less = 1 + (masks[1:] & net.present(b)[:, None])  # the column of the view that is left without the absent sources
+        assert ok[:, 0].all() and (~ok).any() == bool((less != 1 + masks[1:]).any())
+        for k in y.params:
+            assert torch.allclose(y.params[k][ok], z.params[k][ok], atol=1e-5), k
+            assert torch.equal(z.params[k][:, 1:], z.params[k].gather(1, less[..., None].expand(-1, -1, z.params[k].shape[-1]))), k
+        assert torch.allclose(y.mass[ok], z.mass[ok], atol=1e-5) and all(torch.allclose(y.extra[k], z.extra[k], atol=1e-5) for k in y.extra) and y.extra

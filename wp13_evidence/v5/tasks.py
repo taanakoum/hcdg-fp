@@ -29,7 +29,7 @@ def key(task):
 class Head(nn.Module):
     """One endpoint of one expert"""
 
-    def __init__(self, task, fit, dim, dropout=0.1, decoder="hazard", scales=lifetime.SCALES, parts=1):
+    def __init__(self, task, fit, dim, dropout=0.1, decoder="hazard", scales=lifetime.SCALES, parts=1, wear="student"):
         super().__init__()
         self.task, self.fit, self.decoder, self.parts = task, fit, decoder, parts
         if task.head == "survival":
@@ -46,6 +46,8 @@ class Head(nn.Module):
                 nn.init.constant_(self.crossed.bias, -3.0)
         elif task.head == "onset":
             self.body, self.hazard = nn.LayerNorm(dim), lifetime.HazardNet(dim, 1800.0, scales)
+        elif task.head == "student" and wear == "flow":  # the competitor of the Student mixture: same first layers, a spline flow per expert
+            self.net = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, 128), nn.GELU(), nn.Dropout(dropout), flows.Conditioner(128))
         else:
             self.net = mlp(dim, 1 if task.head == "ordinal" else width(task, fit), dropout)
             if task.head == "ordinal":
@@ -57,6 +59,8 @@ class Head(nn.Module):
             h = self.body(x)
             return h, None if self.task.head == "onset" or self.crossed is None else self.crossed(h)[..., 0]
         y = self.net(x)
+        if isinstance(y, flows.Flow):
+            return torch.cat([y.loc[..., None], torch.log(torch.expm1(y.scale - flows.LEAST))[..., None], *y.raws], -1)
         return y if self.task.head != "ordinal" else torch.cat([y, self.cut.expand(*y.shape[:-1], -1)], -1)
 
 
@@ -86,14 +90,18 @@ class Forecast:
         if t.head == "status":
             l = -scores.binary_nll(raw[..., 0], y)
         elif t.head == "student":
-            l = -scores.student_nll(raw[..., 0], scores.student_scale(raw[..., 1]), (y - self.fit.mean) / self.fit.sd, self.fit.sd)
+            z = (y - self.fit.mean) / self.fit.sd
+            if self.fit.form == "flow":
+                l = flows.Flow(list(raw[..., 2:].split(flows.RAW, -1)), raw[..., 0], raw[..., 1]).log_prob(z) - math.log(self.fit.sd)
+            else:
+                l = -scores.student_nll(raw[..., 0], scores.student_scale(raw[..., 1]), z, self.fit.sd)
         elif t.head == "ordinal":
             l = _ordinal(raw).gather(-1, y.long()[..., None])[..., 0]
         elif t.head == "categorical":
             l = torch.log_softmax(raw, -1).gather(-1, y.long()[..., None])[..., 0]
         else:  # conditionally independent findings inside an expert; the mixture lets them depend on each other
-            bits = torch.stack([(y.long() >> j) & 1 for j in range(raw.shape[-1])], -1)
-            l = -scores.binary_nll(raw, bits).sum(-1)
+            bits, annotated = scores.findings(y, raw.shape[-1])
+            l = -(scores.binary_nll(raw, bits * annotated) * annotated).sum(-1)
         return torch.logsumexp(self.log_weight + l, -1)
 
     def interval_hazard(self, span):
@@ -118,7 +126,12 @@ class Forecast:
         if not len(i):
             return out
         l = -Forecast(self.task, self.fit, self.log_weight[i], self.raw[i]).log_prob(target.value[i])
-        return out.index_copy(0, i, l / (self.raw.shape[-1] if self.task.head == "multilabel" else 1))
+        if self.task.head == "multilabel":
+            n = scores.findings(target.value[i], self.raw.shape[-1])[1].sum(-1)
+            if bool((n == 0).any()):
+                raise ValueError("a query without any annotated finding has no score")
+            l = l / n[:, None]
+        return out.index_copy(0, i, l)
 
     def params(self):
         """[Q, S, D] in the form of `wp13_evidence.heads`"""
@@ -129,8 +142,10 @@ class Forecast:
         if t.head == "onset":  # rate per minute over the first minute: what a forecast can say before the length of the next interval is known
             a = self.interval_hazard(torch.full((len(self.log_weight),), 60.0)).clamp(min=1e-12)
             return (a + torch.log(-torch.expm1(-a)))[..., None]
-        if t.head in ("status", "multilabel"):
+        if t.head == "status":
             return logit(F.logsigmoid(self.raw), F.logsigmoid(-self.raw))
+        if t.head == "multilabel":  # the joint law: the margins alone would forget which findings come together
+            return self.raw[..., 0, :] if self.raw.shape[-2] == 1 else torch.cat([w, self.raw], -1).flatten(-2)
         if t.head == "categorical":
             return torch.logsumexp(w + torch.log_softmax(self.raw, -1), -2)
         if t.head == "ordinal":
@@ -139,6 +154,8 @@ class Forecast:
             b = -at_least
             step = (b[..., 1:] - b[..., :-1] - 1e-3).clamp(min=1e-9)
             return torch.cat([torch.zeros_like(b[..., :1]), b[..., :1], step + torch.log(-torch.expm1(-step))], -1)
+        if self.fit.form == "flow":
+            return flows.pack(self.log_weight, self.raw[..., 0], self.raw[..., 1], self.raw[..., 2:])
         return torch.stack([self.log_weight, self.raw[..., 0], self.raw[..., 1]], -1).flatten(-2)
 
 

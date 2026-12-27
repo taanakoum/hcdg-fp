@@ -12,7 +12,7 @@ from ..views import SOURCES
 
 FEATURES = 14  # mean, SD, P(> 0), P(< -eps), three quantiles, log(1 + I), log(1 + V), pair effects, triple effect, support; two bits for supported interactions
 OTHER = SOURCES
-ROUTING = ("learned", "equal", "top2")
+ROUTING = ("learned", "equal", "top2", "top2-hard")  # top2: the two best forward, all of them backward; top2-hard: the two best both ways
 
 
 class Expert(nn.Module):
@@ -86,10 +86,12 @@ class Router(nn.Module):
             logits = self.net(x) / self.temperature
         logits = logits.double() if drop is None else logits.double().masked_fill(drop, float("-inf"))
         dense = torch.log_softmax(logits, -1)
-        if self.mode != "top2" or self.experts <= 2:
+        if not self.mode.startswith("top2") or self.experts <= 2:
             return dense
         best = logits.topk(2, -1).indices
         sparse = torch.log_softmax(torch.full_like(logits, -torch.inf).scatter(-1, best, logits.gather(-1, best)), -1)
+        if self.mode == "top2-hard":
+            return torch.log(torch.exp(sparse) + 1e-300)
         # forward: the two best; backward: as if all experts had been mixed. exp keeps the zeros of the sparse weights finite
         p = torch.exp(sparse).detach() + torch.exp(dense) - torch.exp(dense).detach()
         return torch.log(p + 1e-300)  # added, not clamped: a clamp would cut the straight-through gradient of the experts that were left out

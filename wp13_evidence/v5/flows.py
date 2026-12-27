@@ -11,6 +11,7 @@ from torch import nn
 
 BINS, BOUND, LEAST, LAYERS = 8, 5.0, 1e-3, 6
 RAW = 3 * BINS - 1  # widths, heights, interior slopes
+NUMBERS = 3 + LAYERS * RAW  # of one flow in a sealed mixture: log weight, location, raw scale, six transforms
 
 
 def knots(raw):
@@ -122,3 +123,73 @@ class Conditioner(nn.Module):
         """shift [..., 2]: what a local adaptation adds to location and raw scale"""
         last = self.last(x) if shift is None else self.last(x) + shift
         return Flow([n(x) for n in self.nets], last[..., 0], last[..., 1])
+
+
+# a mixture of K flows as 141 K numbers. The scorers read it like a mixture of Student laws
+
+def pack(log_weight, loc, raw_scale, raws):
+    """[..., 141 K] from weights, locations, raw scales [..., K] and raws [..., K, 138]"""
+    return torch.cat([torch.stack([log_weight.double(), loc.double(), raw_scale.double()], -1), raws.double()], -1).flatten(-2)
+
+
+def parts(p):
+    """(log weights [..., K], Flow over [..., K])"""
+    q = p.double().unflatten(-1, (-1, NUMBERS))
+    return torch.log_softmax(q[..., 0], -1), Flow(list(q[..., 3:].split(RAW, -1)), q[..., 1], q[..., 2])
+
+
+def mixture_nll(p, y, sd=1.0):
+    """y [...] in units of the standardization; log(sd) restores the physical density"""
+    w, f = parts(p)
+    return -torch.logsumexp(w + f.log_prob(y.double()[..., None].expand(torch.broadcast_shapes(y[..., None].shape, w.shape))), -1) + math.log(sd)
+
+
+def _tails(w, f, x):
+    """(P(y <= x), P(y > x)) of laws [..., K] at [...], each from its own tail"""
+    z = f.inverse(x[..., None].expand(w.shape))[0]
+    return ((torch.exp(w) * 0.5 * torch.erfc(s * z / math.sqrt(2))).sum(-1) for s in (-1, 1))
+
+
+def mixture_cdf(p, x):
+    """The two tails of one law [141 K] at a number"""
+    if math.isinf(x):
+        return (0.0, 1.0) if x < 0 else (1.0, 0.0)
+    w, f = parts(p)
+    return tuple(float(v) for v in _tails(w, f, torch.tensor(float(x), dtype=torch.float64)))
+
+
+def mixture_quantiles(p, level):
+    """[...]: quantiles of the mixtures by bisection between the quantiles of their parts"""
+    w, f = parts(p)
+    z = torch.special.ndtri(torch.tensor(level, dtype=torch.float64))
+    q = f.forward(z.expand(w.shape))[0]
+    lo, hi = q.min(-1).values, q.max(-1).values
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        low = next(iter(_tails(w, f, mid))) < level
+        lo, hi = torch.where(low, mid, lo), torch.where(low, hi, mid)
+    return (lo + hi) / 2
+
+
+def mixture_quantile(p, level):
+    """The same for one law [141 K]"""
+    return float(mixture_quantiles(p, level))
+
+
+def mixture_mean(p, n=241):
+    """[...]. Trapezoid rule over the base of every part"""
+    w, f = parts(p)
+    z = torch.linspace(-8, 8, n, dtype=torch.float64, device=w.device)
+    v = torch.softmax(-0.5 * z * z, 0).reshape(-1, *[1] * w.dim())
+    return (torch.exp(w) * (f.forward(z.reshape(v.shape).expand(n, *w.shape))[0] * v).sum(0)).sum(-1)
+
+
+def mixture_kl(plus, minus, n=256):
+    """KL(plus || minus) by n midpoints in probability of every part of `plus`: the same points for both laws"""
+    (w, f), (v, g) = parts(plus), parts(minus)
+    z = torch.special.ndtri((torch.arange(n, dtype=torch.float64, device=w.device) + 0.5) / n).reshape(-1, *[1] * w.dim())
+    y = f.forward(z.expand(n, *w.shape))[0].detach()  # [n, ..., K]
+    ratio = 0.0
+    for sign, (a, b) in ((1, (w, f)), (-1, (v, g))):
+        ratio = ratio + sign * torch.logsumexp(a + b.log_prob(y[..., None].expand(*y.shape, a.shape[-1])), -1)
+    return (torch.exp(w) * ratio.mean(0)).sum(-1)

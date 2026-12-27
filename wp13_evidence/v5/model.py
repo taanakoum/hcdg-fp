@@ -18,10 +18,11 @@ from ..gains import EDGE_OF, QualityGate, gather
 from ..model import FULL
 from ..queries import Ask, Plan
 from ..router import Router as Attention
+from ..scores import GAIN_CELLS
 from ..views import EDGES, MASKS, SOURCES
 from . import domain as domains
 from . import evidence_graph as graphs
-from . import experts, latent, lifetime, tasks, utility
+from . import experts, latent, lifetime, native, tasks, utility
 from .backbone import HISTORIES, Ask as Asker
 from .backbone import History
 from .views import LATEST, see
@@ -70,14 +71,16 @@ class Config:
     evidence: bool = False  # stochastic evidence
     draws: tuple = (4, 32)  # training, evaluation; of the domain code and of the stochastic evidence together
     decoder_life: str = "hazard"
+    wear: str = "student"  # flow: a spline flow per expert
     literal_clock: bool = False  # hazard features at 1 to 1000 s with eight parts per cell
     faithful: bool = True  # the task loss does not reach the utility networks
     inputs_grad: bool = False  # utility losses reach the features (joint stage)
+    native: str = "frozen"  # how much of the pretrained signal and image encoders learns in the joint stage: `native.HOW`
 
     def __post_init__(self):
         rules = [(self.history in HISTORIES, "history"), (self.routing in ROUTES, "routing"), (self.signal in SIGNALS, "signal"), (self.law in utility.KINDS, "law"),
-                 (self.effects in ("readout", "rank16", "none"), "effects"), (self.weights in experts.ROUTING, "weights"), (self.decoder_life in tasks.DECODERS, "decoder_life"),
-                 (self.decoder >= 2, "decoder"), (self.highest in (1, 2, 3), "highest"), (self.experts >= 1, "experts"), (not self.dim % self.heads, "dim"),
+                 (self.effects in ("readout", "rank16", "none"), "effects"), (self.weights in experts.ROUTING, "weights"), (self.decoder_life in tasks.DECODERS, "decoder_life"), (self.wear in ("student", "flow"), "wear"),
+                 (self.decoder >= 2, "decoder"), (self.highest in (1, 2, 3), "highest"), (self.experts >= 1, "experts"), (self.native in native.HOW, "native"), (not self.dim % self.heads, "dim"),
                  (self.routing == "experts" or self.experts == 1, "one attention has one law: experts"), (self.signal == "gain" or not self.local, "a local correction needs a law of the gain: local")]
         wrong = [name for ok, name in rules if not ok]
         if wrong:
@@ -128,6 +131,7 @@ class Draw:
     evidence_kl: torch.Tensor | None = None  # [Q, G, 12]
     strengths: torch.Tensor | None = None
     latent: dict | None = None
+    vectors: torch.Tensor | None = None  # [Q, S, T, d], what the experts made of a query together
 
 
 @dataclass
@@ -143,6 +147,9 @@ class Predicted:
     q10: torch.Tensor | None = None
     q50: torch.Tensor | None = None
     q90: torch.Tensor | None = None
+    beyond10: torch.Tensor | None = None  # chance of a gain above 0.1 and 0.25 of the reference loss
+    beyond25: torch.Tensor | None = None
+    cdf: torch.Tensor | None = None  # [Q, G, 12, 19] at the common edges, for one score of all kinds of laws
 
 
 @dataclass
@@ -156,6 +163,16 @@ class Output:
     predicted: Predicted | None
     code: object = None
     asks: tuple = ()
+    vectors: dict | None = None  # task -> [Q, S, d], if somebody asked for them
+    extra: dict = field(default_factory=dict)  # name -> [Q, ...], stored beside the forecasts
+
+
+def asked(fits, dataset):
+    """What every query of a data set is asked: one ask per task, then the reported risks. Labels of gains are made for the same list without a network."""
+    own = [t for t in registry.TASKS if t.name in fits and t.covers(dataset)]
+    if not own:
+        raise ValueError(f"no supported task on {dataset}")
+    return (*(Ask(t.type, t.name) for t in own), *(Ask("risk", t.name, float(h)) for t in own if t.head == "survival" for h in t.horizons if h < fits[t.name].bins * t.width))
 
 
 def horizons_of(task, fit):
@@ -168,10 +185,11 @@ class Model(nn.Module):
     def __init__(self, config, facts):
         super().__init__()
         c = self.config = config
-        self.facts, self.fits = facts, dict(facts.fits)
+        self.facts = facts
+        self.fits = {k: dataclasses.replace(f, form="flow" if c.wear == "flow" and registry.task(k).head == "student" else "") for k, f in facts.fits.items()}
         d = c.dim
-        native = {"signal": MultiScale(c.dims["signal"])} if c.native_signal == "multiscale" else {}
-        self.backbone = History(c.dims, d, c.heads, c.layers, c.expansion, c.slots, c.dropout, native, c.checkpointing, c.inputs, c.history)
+        own = {"signal": MultiScale(c.dims["signal"])} if c.native_signal == "multiscale" else {}
+        self.backbone = History(c.dims, d, c.heads, c.layers, c.expansion, c.slots, c.dropout, own, c.checkpointing, c.inputs, c.history)
         self.ask = Asker(d, c.heads, c.expansion, c.dropout, c.inputs)
         self.graph = graphs.Graph(d, c.graph, c.heads, c.dropout) if c.graph else None
         self.lift = nn.Linear(d, d, bias=False) if c.graph and c.signal == "gain" else None
@@ -189,7 +207,7 @@ class Model(nn.Module):
             self.attention = Attention(d, c.heads, c.expansion, c.dropout)
         scales, parts = (lifetime.LITERAL, 8) if c.literal_clock else (lifetime.SCALES, 1)
         self.names = tuple(t.name for t in registry.TASKS if t.name in self.fits)
-        self.heads = nn.ModuleList(nn.ModuleDict({tasks.key(registry.task(n)): tasks.Head(registry.task(n), self.fits[n], d, c.dropout, c.decoder_life, scales, parts) for n in self.names})
+        self.heads = nn.ModuleList(nn.ModuleDict({tasks.key(registry.task(n)): tasks.Head(registry.task(n), self.fits[n], d, c.dropout, c.decoder_life, scales, parts, c.wear) for n in self.names})
                                    for _ in range(c.experts))
         self._plans = {}
 
@@ -199,11 +217,7 @@ class Model(nn.Module):
         """asks: one per task, then the reported risks, then the horizons that only the routing of a lifetime reads. `gain`: the first two groups."""
         if dataset not in self._plans:
             own = [registry.task(n) for n in self.names if registry.task(n).covers(dataset)]
-            if not own:
-                raise ValueError(f"no supported task on {dataset}")
-            asks = [Ask(t.type, t.name) for t in own]
-            asks += [Ask("risk", t.name, float(h)) for t in own if t.head == "survival" for h in t.horizons if h < self.fits[t.name].bins * t.width]
-            self._plans[dataset] = Asked(dataset, tuple(asks), {t.name: self.fits[t.name].bins for t in own if t.head == "survival"}, len(own))
+            self._plans[dataset] = Asked(dataset, asked(self.fits, dataset), {t.name: self.fits[t.name].bins for t in own if t.head == "survival"}, len(own))
         return self._plans[dataset]
 
     def _asks(self, batch, p, floating=None, surface=True):
@@ -232,6 +246,7 @@ class Model(nn.Module):
 
     def encode(self, batch, context=None, local=None):
         c = self.config
+        native.check(self, batch)
         context = self.backbone(batch, local) if context is None else context
         h0 = self.backbone.summary(context, batch.q_row, batch.q_group)
         out = h0.new_zeros(len(batch), MASKS, h0.shape[-1])
@@ -280,8 +295,9 @@ class Model(nn.Module):
         on = torch.stack([there[:, None].expand(-1, g, -1), there[:, None].expand(-1, g, -1), known[:, None, None].expand(-1, g, 3), torch.isfinite(seconds)[..., None].expand(-1, -1, 3)], -1)
         return clock_features(value, on).flatten(-2)
 
-    def draw(self, state, p, q, asked, code, count, noise, masks, decode=True, beta=None, generator=None):
-        """Everything after the queries, for one domain code [32] (or None) and one draw of the evidence"""
+    def draw(self, state, p, q, asked, code, count, noise, masks, decode=True, beta=None, generator=None, fill=None):
+        """Everything after the queries, for one domain code [32] (or None) and one draw of the evidence. fill(state, view) -> (tokens [Q, S, 3, d], which of them
+        [Q, S, 3]): one draw of what a missing source might have said. Only the experts read it; for the utility, the graph and the router the source is missing."""
         c, batch, x = self.config, state.batch, state.evidence
         asks, seconds, of, use = asked
         out, n, g = Draw(), len(batch), q.shape[1]
@@ -347,6 +363,13 @@ class Model(nn.Module):
         seen = (member[..., None] & ok[:, None]).flatten(-2)
         group = torch.where(batch.f_source < 0, SOURCES, batch.f_source)[..., None].expand(-1, -1, tokens.shape[-2]).flatten(1)
         mixed = None if features is None else torch.einsum("tg,qsgmf->qstmf", use.to(features.dtype), features).to(q.dtype)
+        nothing = ~seen.any(-1)
+        if fill is not None:
+            drawn, which = fill(state, view)
+            flat = torch.cat([flat, drawn.flatten(1, 2).to(flat.dtype)], 1)  # one place per view and source, open to its own view only
+            own = torch.eye(s, dtype=torch.bool, device=q.device)[None, :, :, None] & which[:, None]
+            seen = torch.cat([seen, own.flatten(2)], -1)
+            group = torch.cat([group, torch.arange(SOURCES, device=q.device).repeat(s).expand(n, -1)], 1)
         got = [e(dq, flat, seen, group, mixed, summary) for e in self.experts]
         drop = experts.dropped((n, s, p.count, c.experts), c.expert_dropout, generator, q.device) if self.training and c.expert_dropout and c.experts > 1 else None
         if self.router.mode == "equal" or beta == 0:
@@ -356,9 +379,10 @@ class Model(nn.Module):
             zero = q.new_zeros(n, s, g, SOURCES, experts.FEATURES) if features is None else features.to(q.dtype)
             pooled = self.router.inputs(x.e, zero, visible, clock_features(torch.nan_to_num(seconds), torch.isfinite(seconds)).to(q.dtype) * torch.isfinite(seconds)[..., None])
             pooled = torch.einsum("tg,qsgf->qstf", use.to(q.dtype), pooled)
-            code_ = q.new_zeros(domains.SIZE) if code is None else code
-            out.log_weight = self.router(pooled, dq, torch.zeros_like(dq) if summary is None else summary, code_, ~seen.any(-1), drop)
+            code_ = q.new_zeros(domains.SIZE) if code is None else code * self.domain.enter
+            out.log_weight = self.router(pooled, dq, torch.zeros_like(dq) if summary is None else summary, code_, nothing, drop)
         out.residuals = torch.stack([y - dq for y, _ in got], 3)
+        out.vectors = torch.einsum("qstk,qstkd->qstd", torch.exp(out.log_weight).to(q.dtype), out.residuals) + dq
         mass = torch.einsum("qstk,kqstm->qstm", torch.exp(out.log_weight.detach()).to(q.dtype), torch.stack([m for _, m in got]))
         return out, [y for y, _ in got], mass, view
 
@@ -406,8 +430,9 @@ class Model(nn.Module):
         e = torch.randn(n, domains.SIZE, generator=generator) if self.domain is not None and code else None
         return e, None if self.evidence is None else torch.randn(n, q, 1, 12, latent.SIZE, generator=generator)
 
-    def forward(self, batch, masks=None, context=None, override=None, beta=None, local=None, code=None, draws=None, noise=None, floating=None, decode=True, generator=None, state=None):
+    def forward(self, batch, masks=None, context=None, override=None, beta=None, local=None, code=None, draws=None, noise=None, floating=None, decode=True, generator=None, state=None, fill=None, vectors=False, shown=None):
         """masks [Q, S] of views, default everything that arrived. code: domains.Code from the support assets, None: the prior. noise: `innovations` to replay.
+        shown [Q]: column of the view whose expert weights are reported, default the first.
         beta 0 takes the utility out: equal weights and plain attention. override is not supported here: a V5 utility is a law, not a table."""
         if override is not None:
             raise ValueError("a V5 network is steered through its code, not through a table of gains")
@@ -418,18 +443,21 @@ class Model(nn.Module):
         names = [t.name for t in registry.TASKS]
         q = self.ask(batch, state.context, kinds, torch.tensor([names.index(a.task) for a in asked[0]], device=batch.device), asked[1])
         masks = torch.full((len(batch), 1), FULL, device=batch.device) if masks is None else masks.to(batch.device)
-        random = self.domain is not None or self.evidence is not None
+        if (fill is not None or vectors) and c.routing != "experts":
+            raise ValueError("draws of a missing source and vectors of the experts need experts")
+        random = self.domain is not None or self.evidence is not None or fill is not None
         n = (c.draws[0] if self.training else c.draws[1]) if draws is None else draws
         n = n if random else 1
+        latent_ = self.domain is not None or self.evidence is not None
         prior = None if self.domain is None else self.domain.prior() if code is None else code
-        if random and noise is None:
+        if latent_ and noise is None:
             generator = generator or (None if self.training else torch.Generator().manual_seed(common.manifests.stream_seed(0, what="draws of a forecast")))
             noise = self.innovations(n, batch, generator)
         codes = None if prior is None else prior.draws(n, noise=noise[0])
         found, laws, masses = [], {t: [] for t in (a.task for a in p.asks[:p.count])}, []
         for i in range(n):
             e = None if self.evidence is None else noise[1][i].to(q)
-            d, xs, mass, view = self.draw(state, p, q, asked, None if codes is None else codes[i], 0 if prior is None else prior.count, e, masks, decode, beta, generator if self.training else None)
+            d, xs, mass, view = self.draw(state, p, q, asked, None if codes is None else codes[i], 0 if prior is None else prior.count, e, masks, decode, beta, generator if self.training else None, fill)
             found.append(d)
             if decode:
                 masses.append(mass)
@@ -441,20 +469,28 @@ class Model(nn.Module):
         forecasts = {k: tasks.join(v) for k, v in laws.items()} if decode else {}
         params = Lazy(forecasts)
         mass = torch.stack(masses).mean(0) if masses else None
-        return Output(forecasts, params, masks, mass, state.context, found, self.predicted(found, p), prior, tuple(asked[0]))
+        extra = {}
+        if decode and not self.training and c.experts > 1:
+            row, column = torch.arange(len(batch), device=q.device), torch.zeros(len(batch), dtype=torch.long, device=q.device) if shown is None else shown
+            extra = {f"experts/{t}": torch.stack([torch.exp(d.log_weight[row, column, i]) for d in found]).mean(0).float() for i, t in enumerate(laws)}
+        return Output(forecasts, params, masks, mass, state.context, found, None if self.training else self.predicted(found, p), prior, tuple(asked[0]),
+                      {a.task: torch.stack([d.vectors[:, :, t] for d in found]).mean(0) for t, a in enumerate(p.asks[:p.count])} if vectors else None, extra)
 
     @staticmethod
     def predicted(found, p):
-        """The law of the gain over all draws, read at the reported asks"""
+        """The law of the gain over all draws, read at the reported asks. The draws form one law; its quantiles are not averages of quantiles."""
         if found[0].law is None:
             return None
         g = len(p.asks)
-        stats = torch.stack([d.stats[:, :g] for d in found]).mean(0)  # chances and means average exactly; quantiles only over identical draws, see report
-        mean = stats[..., 0]
-        var = (torch.stack([d.stats[:, :g, :, 1] ** 2 + d.stats[:, :g, :, 0] ** 2 for d in found]).mean(0) - mean ** 2).clamp(min=1e-12)
+        with torch.no_grad():
+            law = utility.join([utility.some(d.law, slice(0, g)) for d in found])
+            stats = utility.describe(law)
+            above = torch.stack([law.above(c) for c in GAIN_CELLS], -1)
+        mean, var = stats[..., 0], (stats[..., 1] ** 2).clamp(min=1e-12)
         moments = torch.expm1(torch.stack([d.moments[:, :g] for d in found]).mean(0))
         pair = None if found[0].effects is None else graphs.faces_of(torch.stack([d.effects[:, :g] for d in found]).mean(0))
-        return Predicted(mean, torch.log(var), pair, moments[..., 1], torch.log(moments[..., 0].clamp(min=1e-12)), stats[..., 2], stats[..., 3], *(stats[..., i] for i in (4, 5, 6)))
+        return Predicted(mean, torch.log(var), pair, moments[..., 1], torch.log(moments[..., 0].clamp(min=1e-12)), stats[..., 2], stats[..., 3], *(stats[..., i] for i in (4, 5, 6)),
+                         above[..., GAIN_CELLS.index(0.1)], above[..., GAIN_CELLS.index(0.25)], (1 - above).float())
 
     # parts that are trained in different stages
 
@@ -468,17 +504,32 @@ class Model(nn.Module):
         return {k: v for k, v in out.items() if v}
 
 
+def sparing(net, batch, masks, **more):
+    """The forecasts of many views, each different view computed once. A view that contains a source which never arrived is the view without it, and the view of
+    everything is one of the others, so a data set with one source has two views and not nine."""
+    present = net.present(batch)[:, None]
+    view = torch.where(masks.to(present.device) == FULL, present, masks.to(present.device)) & present  # [Q, S]
+    used, at = torch.unique(view, return_inverse=True)
+    y = net(batch, used.expand(len(batch), -1), shown=at[:, 0], **more)
+    pick = lambda v: v.gather(1, at.reshape(*at.shape, *[1] * (v.dim() - 2)).expand(-1, -1, *v.shape[2:]))
+    y.params = {k: pick(v) for k, v in y.params.items()}
+    y.vectors = None if y.vectors is None else {k: pick(v) for k, v in y.vectors.items()}
+    y.mass, y.masks, y.forecasts = pick(y.mass), masks, {}
+    return y
+
+
 class Lazy(dict):
     """{task: parameters for the common scorers}, computed when somebody asks: training never does"""
 
     def __init__(self, forecasts):
         super().__init__({k: None for k in forecasts})
-        self._of = forecasts
+        self._of, self._grad = forecasts, torch.is_grad_enabled()  # later is not another mode: a forecast without gradients stays one
 
     def __getitem__(self, k):
         v = super().__getitem__(k)
         if v is None:
-            v = self._of[k].params()
+            with torch.set_grad_enabled(self._grad):
+                v = self._of[k].params()
             super().__setitem__(k, v)
         return v
 
@@ -506,12 +557,15 @@ def count(model):
 
 
 def build_model(config, facts, arms=None, encoders=None, seed=None):
-    """config: Config or a dict of its fields. arms: names of the registered arms. encoders {kind: digest} of the readers that will feed the network."""
+    """config: Config or a dict of its fields. arms: names that may be built, by default the registered ones (`wp13_evidence.v5.design`).
+    encoders {kind: digest} of the readers that will feed the network; they must be named whenever the scope was fitted with native features."""
+    if arms is None:
+        from .design import NAMES as arms
     raw = config.record() if isinstance(config, Config) else dict(config)
     unknown = sorted(set(raw) - {f.name for f in dataclasses.fields(Config)})
     if unknown:
         raise Refused(f"unknown settings {unknown}")
-    if not raw.get("arm") or arms is not None and raw["arm"] not in arms:
+    if not raw.get("arm") or raw["arm"] not in arms:
         raise Refused(f"the arm {raw.get('arm')!r} is not registered")
     if not facts.fits:
         raise Refused("no task was fitted on this scope")
@@ -521,13 +575,16 @@ def build_model(config, facts, arms=None, encoders=None, seed=None):
     strange = [u for u in facts.units if u not in registry.UNITS]
     if strange:
         raise Refused(f"unknown clocks {strange}")
-    if encoders is not None and dict(encoders) != dict(facts.features):
+    if encoders is None and facts.features:
+        raise Refused("nobody said which encoders made the native features")
+    if dict(encoders or {}) != dict(facts.features):
         raise Refused(f"the native features come from other encoders: {dict(encoders)} instead of {dict(facts.features)}")
     if set(raw["dims"]) != set(registry.KINDS):
         raise Refused("the widths of the native tokens are missing")
     if seed is not None:
         torch.manual_seed(common.manifests.stream_seed(seed, stage="v5", what="initial weights", arm=raw["arm"]))
-    return Model(Config(**dict(raw, draws=tuple(raw["draws"])) if "draws" in raw else raw), facts)
+    net = Model(Config(**dict(raw, draws=tuple(raw["draws"])) if "draws" in raw else raw), facts)
+    return net if net.config.native == "frozen" else native.attach(net, net.config.native)
 
 
 def start_from(model, state, allowed, scope, expected_scope):
