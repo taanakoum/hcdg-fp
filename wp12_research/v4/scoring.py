@@ -1,0 +1,587 @@
+"""Scores and tables of V4 (V4, II.2, II.6, II.7 and III.2). Reads sealed forecasts, outcomes and the reports of finished rows; never a model.
+
+Three rules hold for every comparison:
+
+    the same questions     two arms are compared on the queries that both have answered; what one of them could not answer is counted, never dropped
+                           in silence
+    tools count equally    queries are averaged within a tool, then seeds, then tools; intervals resample tools, and every table shows the tools
+    nothing is hidden      failed rows, lost overlap, missing seeds and arms without a result stand in the tables as such
+
+The families below were declared before any score of V4 was seen. Ten tools that have been used many times cannot confirm anything: the p-values
+describe, and Holm's correction keeps the many comparisons of one family honest among themselves.
+"""
+
+import csv
+import dataclasses
+import io
+import json
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from p14_common import artifacts, manifests, metrics
+from p14_common.contracts import ContractError, plain
+
+from .. import progression_targets as pt
+from .. import run
+
+WITHIN = (300.0, 600.0, 1200.0)  # s; every arm, the trajectory rivals too, has an answer up to there
+OLD = dict(full="v31", memory_bridge="v32")  # candidates of the V3.1 lists that are arms of V4
+FEEDS = dict(force="signal", tool_photo="photo of the tool", chip_photo="photo of the chip", work_photo="photo of the workpiece")
+
+# (family, circumstances, protocol, score): what is compared in each. The first line is the main question of its family.
+QUESTIONS = dict(
+    main=(("anchored", "path", "energy"), ("natural", "path", "energy"), ("natural", "registered", "log_score"), ("natural", "registered", "absolute_error"), ("natural", "window", "brier")),
+    matched=(("matched", "path", "energy"), ("matched-fine", "path", "energy"), ("matched-rate", "path", "energy"), ("matched", "registered", "log_score")),
+    arms=(("anchored", "path", "energy"), ("natural", "path", "energy"), ("natural", "registered", "log_score"), ("natural", "window", "brier"), ("matched", "path", "energy")))
+CHANGES = tuple(f"{what}_{h}" for h in pt.NAMES for what in ("crps", "covered", "width"))
+TABLE = dict(path=("energy", "variogram", *CHANGES), registered=("log_score", "absolute_error", "signed_error", "interval_score", "covered", "width", "brier_300", "brier_600"), window=("brier", "brier_300", "brier_600", "brier_1200"),
+             path1024=("energy",), progress=("log_density", "crps_every_gap"))
+
+
+# scores of one row
+
+def window(p, arrays, outcome, protocol):
+    """Brier scores of the event at the declared horizons, on the curve of the registered endpoint where an arm has one."""
+    s = arrays.get("survival_registered", arrays["survival"])
+    known = outcome.status == "observed"
+    v = {f"brier_{h:g}": metrics.brier(s, arrays["survival_edges"], h, outcome.status, outcome.value if known else outcome.lower, outcome.upper) for h in protocol.horizons}
+    given = [x for x in v.values() if x is not None]
+    return dict(v, brier=float(np.mean(given)) if len(given) == len(v) else None)
+
+
+def half(seal, store, scale):
+    """The energy score of every second future: are 2,048 of them enough (II.6)?"""
+    names, full = pt.NAMES, run.protocols(dict(path_scale=scale))["path"]
+    later = {}
+    for n in names:
+        for q, o in store.open(seal, "wear_change", n).items():
+            later.setdefault(q, {})[n] = o
+
+    def metric(p, arrays, outcome, protocol):
+        mine = later.get(p["query_id"])
+        return dict(energy=artifacts.path_metric(p, dict(arrays, change=arrays["change"][::2], noise=arrays["noise"][::2]), mine, full)["energy"] if mine else None)
+    return artifacts.Protocol("future wear from every second draw", "wear_change", ("1 passes",), metric)
+
+
+def protocols(fit, seal, store, blocks):
+    """{name: Protocol} that this arm can be asked. A trajectory rival has no answer behind 1.6 ks, a direct model of the event no path."""
+    out = run.protocols(fit, blocks) | dict(window=dataclasses.replace(run.protocols(fit)["event"], name="event within 300, 600 and 1200 s", metric=window, horizons=WITHIN))
+    if "bridge" not in fit:
+        out.pop("registered")
+    asked = fit.get("protocols")
+    if asked and "path" not in asked:
+        return {k: out[k] for k in ("event", "registered", "decisions", "window") if k in out}
+    if asked:
+        out = {k: v for k, v in out.items() if k in ("path", "same", "window")}
+    from .. import predictive
+    s = artifacts.open_seal(seal)
+    return out | dict(progress=predictive.protocol(seal, store), path1024=half(s, store, fit["path_scale"]))
+
+
+def noted(seal, kinds):
+    """Per query what the forecast itself says: supported tasks, evidence after all closure, overlap, clock. kinds: {event ID: modality}."""
+    out = {}
+    for p in artifacts.open_seal(seal).predictions:
+        used = Counter(kinds.get(u[0], "other") for u in (p["lineage"] or {}).get("used", ()))
+        notes = p.get("numerics") or {}
+        out[p["query_id"]] = dict(failed=p["failed"], tasks={s["task"]: s["supported"] for s in p["support"]}, used=dict(used), roots=sorted({kinds[r] for u in p["lineage"]["used"] for r in u[1] if kinds.get(r) in FEEDS}),
+                                  exposure=p["exposure"], clock=p["clock_quality"], overlap=notes.get("overlap"), wear=p["point"].get("wear") if p["point"] else None)
+    return out
+
+
+def score_row(row, dataset="nonastreda"):
+    """Scores of every seal of a finished forecast row, one file per protocol, and one with what the forecasts say about themselves."""
+    where, scope = run.folder(row), run.scope_of(row.scope)
+    if scope.role == "outer":
+        raise ContractError("outer splits are not scored by the research extension")
+    if row.stage != "forecast":
+        return {}
+    w = run.world(dataset)
+    store, blocks = w.outcomes(scope.predict), run.blocks_of(w.records, scope.predict[0])
+    store._load = pt.loader(store._load, blocks)
+    fit, out = json.loads((where / "fit.json").read_text(encoding="utf-8")), {}
+    kinds = {r.event_id: r.acquisition.modality for r in w.records if r.acquisition.asset == scope.predict[0]}
+    for seal in sorted((where / "sealed").iterdir()):
+        goal = where / "scores" / f"{seal.name}-support.json"
+        if goal.exists():
+            continue  # written last: everything else is there
+        for name, p in protocols(fit, seal, store, bool(blocks)).items():
+            out[seal.name, name] = where / "scores" / f"{seal.name}-{name}.json"
+            manifests.write_atomic(out[seal.name, name], json.dumps(plain(artifacts.score(seal, store, p)), default=float) + "\n")
+        manifests.write_atomic(goal, json.dumps(plain(noted(seal, kinds)), default=float) + "\n")
+    return out
+
+
+# all scores of some lists
+
+class Book:
+    """Where the scores of an arm are. Lists of V3.1 may stand among those of V4; their candidates `full` and `memory_bridge` are its arms v31, v32."""
+
+    def __init__(self, paths):
+        self.rows, self.of, self.lists = [], {}, [str(p) for p in paths]
+        for path in paths:
+            for r in manifests.read_rows(path):
+                v4 = "upstream" in r.inputs
+                if not v4 and (r.stage != "forecast" or r.candidate not in OLD):
+                    continue
+                arm = r.candidate if v4 else OLD[r.candidate]
+                self.rows.append((arm, r))
+                if r.stage == "forecast":
+                    for s in r.scenario.split("+"):
+                        self.of[arm, s, r.seed, tool_of(r)] = run.folder(r)
+        self.seen = {k: v for k, v in self.of.items() if (v / "scores" / f"{k[1]}-support.json").exists() or k[0] in OLD.values() and list((v / "scores").glob(f"{k[1]}-*.json"))}
+
+    def arms(self):
+        return list(dict.fromkeys(a for a, _ in self.rows))
+
+    def tools(self, arm, scenario, seed):
+        return {t for a, s, k, t in self.seen if (a, s, k) == (arm, scenario, seed)}
+
+    def seeds(self, arm, scenario):
+        """Seeds with every tool that any seed has."""
+        by = {}
+        for a, s, k, t in self.seen:
+            if (a, s) == (arm, scenario):
+                by.setdefault(k, set()).add(t)
+        most = max(map(len, by.values()), default=0)
+        return sorted(k for k, v in by.items() if len(v) == most)
+
+    def scores(self, arm, scenario, protocol, seed, tool):
+        """{query: {score: value} or None for a failed forecast}, or None where nothing is scored."""
+        at = self.seen.get((arm, scenario, seed, tool))
+        return None if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))
+
+    def notes(self, arm, scenario, seed, tool):
+        at = self.seen.get((arm, scenario, seed, tool))
+        f = None if at is None else at / "scores" / f"{scenario}-support.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f is not None and f.exists() else {}
+
+
+@lru_cache(maxsize=20000)
+def rows_at(path):
+    p = Path(path)
+    return {r["query_id"]: r["scores"] for r in json.loads(p.read_text(encoding="utf-8"))["rows"]} if p.exists() else None
+
+
+def tool_of(row):
+    return row.scope["predict"][0][1].split("/")[-1]
+
+
+def order(tool):
+    return int("".join(c for c in tool if c.isdigit()) or 0)
+
+
+def means(book, arm, scenario, protocol, name, seeds):
+    """{tool: score averaged over its queries, then over the seeds}, failed queries left out, and how many failed."""
+    out, failed = {}, 0
+    for t in set.intersection(*(book.tools(arm, scenario, s) for s in seeds)) if seeds else ():
+        per = []
+        for s in seeds:
+            got = book.scores(arm, scenario, protocol, s, t)
+            if not got:
+                break
+            failed += sum(v is None for v in got.values())
+            x = [v[name] for v in got.values() if v is not None and v.get(name) is not None]
+            if not x:
+                break
+            per.append(float(np.mean(x)))
+        if len(per) == len(seeds):
+            out[t] = float(np.mean(per))
+    return dict(sorted(out.items(), key=lambda v: order(v[0]))), failed
+
+
+def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=None, only=None):
+    """Improvement of `candidate` over `control` on the questions that both have answered, control minus candidate: positive is better, for every score
+    that is better when lower. keep: (query, scores of the control) -> bool. only: tools. Returns None with fewer than three common tools."""
+    a, b, asked, lost = {}, {}, 0, dict(control=0, candidate=0, overlap=0)
+    common = set.intersection(*(book.tools(n, scenario, s) for n in (control, candidate) for s in seeds)) if seeds else set()
+    for t in sorted(common if only is None else common & set(only), key=order):
+        x, y = [], []
+        for s in seeds:
+            u, v = book.scores(control, scenario, protocol, s, t), book.scores(candidate, scenario, protocol, s, t)
+            if u is None or v is None:
+                break
+            away = {q for n in (control, candidate) for q, m in book.notes(n, scenario, s, t).items() if not m["tasks"].get("matched", True)} if scenario.startswith("matched") else set()
+            p, q = [], []
+            for k in sorted(set(u) | set(v)):
+                known = (u.get(k) or v.get(k) or {}).get(name) is not None
+                if u.get(k) is None or v.get(k) is None:
+                    lost["control"] += u.get(k) is None
+                    lost["candidate"] += v.get(k) is None
+                elif k in away:
+                    lost["overlap"] += known
+                elif known and u[k].get(name) is not None and v[k].get(name) is not None and (keep is None or keep(k, u[k])):
+                    p.append(u[k][name])
+                    q.append(v[k][name])
+            asked += len(p)
+            if p:
+                x.append(float(np.mean(p)))
+                y.append(float(np.mean(q)))
+        if len(x) == len(seeds):
+            a[t], b[t] = float(np.mean(x)), float(np.mean(y))
+    if len(a) < 3:
+        return None
+    p = metrics.paired(a, b)
+    lone = {t: float(np.mean([v for k, v in p.per_asset.items() if k != t])) for t in a}
+    ends = sorted(lone, key=lone.get)
+    return dict(control=control, candidate=candidate, scenario=scenario, protocol=protocol, score=name, seeds=list(seeds), tools=len(a), queries=asked, lost=lost, control_mean=float(np.mean(list(a.values()))), candidate_mean=float(np.mean(list(b.values()))),
+                improvement=p.improvement, interval=list(p.interval), improved=p.improved, sign_flip_p=p.sign_flip_p, without_one_tool=[lone[ends[0]], lone[ends[-1]]], tool_that_matters=ends[0] if p.improvement > 0 else ends[-1],
+                without_T10=lone.get("T10"), worst_tool=dict(control=max(a, key=a.get), candidate=max(b, key=b.get), control_score=max(a.values()), candidate_score=max(b.values())), per_tool=p.per_asset)
+
+
+def shared_seeds(book, names, scenario):
+    s = [set(book.seeds(n, scenario)) for n in names]
+    return tuple(sorted(set.intersection(*s))) if s else ()
+
+
+def family(book, pairs, questions):
+    """All comparisons of one family. Holm's correction runs over the pairs, separately for each question."""
+    out = []
+    for scenario, protocol, name in questions:
+        got = [c for a, b in pairs for c in [contrast(book, a, b, scenario, protocol, name, shared_seeds(book, (a, b), scenario))] if c]
+        for i, p in metrics.holm({i: c["sign_flip_p"] for i, c in enumerate(got)}).items():
+            got[i]["holm_p"] = float(p)
+        out += got
+    return out
+
+
+# what the tables are made of
+
+def supports(book, dataset="nonastreda"):
+    """Counts of the supported future wear changes, computed again from the times of the readings (II.7): per horizon, per tool, whether losing one goes
+    with the wear, and how many queries have all three."""
+    from p14_common.replay import queries
+
+    from ..scenarios import measured
+    w, tables = run.world(dataset), {}
+    for arm, r in book.rows:
+        if r.stage == "forecast" and tool_of(r) not in tables:
+            scope = run.scope_of(r.scope)
+            asked = queries([v for v in w.records if v.acquisition.asset == scope.predict[0]], scope.predict[0])
+            wear = measured(scope, w.labels(), asked)
+            asked = [q for q in asked if q.query_id in wear]
+            tables[tool_of(r)] = pt.make([q.exposure for q in asked], [wear[q.query_id] for q in asked])
+    full = {t: int((v.index >= 0).all(1).sum()) for t, v in tables.items()}
+    return dict(readings=int(sum(len(v.s) for v in tables.values())), tools=len(tables), horizons=pt.support(tables), complete=sum(full.values()),
+                per_tool={t: dict(readings=len(tables[t].s), **{n: int((tables[t].index[:, j] >= 0).sum()) for j, n in enumerate(pt.NAMES)}, complete=full[t]) for t in sorted(tables, key=order)})
+
+
+def circumstances_of(book, main, names, seed):
+    """The main arm under every declared circumstance against the usual one, on the same queries: what is lost, and what it still had to go on."""
+    out = []
+    for group, n in names:
+        tools = sorted(book.tools(main, n, seed) & book.tools(main, "natural", seed), key=order)
+        line = dict(group=group, name=n, tools=len(tools))
+        for protocol, score in (("path", "energy"), ("registered", "log_score"), ("registered", "absolute_error"), ("window", "brier")):
+            c = compare_circumstances(book, main, "natural", n, protocol, score, seed, tools)
+            if c:
+                line[f"{protocol} {score}"] = c
+        line["covered"] = means(book, main, n, "registered", "covered", (seed,))[0]
+        notes = [v for t in tools for v in book.notes(main, n, seed, t).values()]
+        usual = [v for t in tools for v in book.notes(main, "natural", seed, t).values()]
+        count = lambda rows, k: sum(k in v["roots"] for v in rows)
+        line |= dict(forecasts=len(notes), failed=sum(bool(v["failed"]) for v in notes), without_evidence=sum(not v["tasks"].get("evidence", True) for v in notes),
+                     roots_left={FEEDS[k]: round(count(notes, k) / max(count(usual, k), 1), 3) for k in FEEDS}, feeds=[FEEDS[k] for k in FEEDS if count(notes, k)])
+        out.append(line)
+    return out
+
+
+def compare_circumstances(book, arm, usual, other, protocol, name, seed, tools):
+    a, b = {}, {}
+    for t in tools:
+        u, v = book.scores(arm, usual, protocol, seed, t), book.scores(arm, other, protocol, seed, t)
+        both = [k for k in u or {} if u[k] and (v or {}).get(k) and u[k].get(name) is not None and v[k].get(name) is not None]
+        if both:
+            a[t], b[t] = float(np.mean([u[k][name] for k in both])), float(np.mean([v[k][name] for k in both]))
+    if len(a) < 3:
+        return None
+    p = metrics.paired(a, b)
+    return dict(usual=float(np.mean(list(a.values()))), changed=float(np.mean(list(b.values()))), loss=-p.improvement, interval=[-p.interval[1], -p.interval[0]], worse=len(a) - p.improved, tools=len(a))
+
+
+def overlap(book, seed):
+    """Per arm and kind of matching: queries, those with empty strata, mean probability without a particle, particles needed."""
+    out = []
+    for arm in book.arms():
+        for n in ("matched", "matched-fine", "matched-rate"):
+            v = [x for t in book.tools(arm, n, seed) for x in book.notes(arm, n, seed, t).values() if x["overlap"]]
+            if v:
+                o = [x["overlap"] for x in v]
+                out.append(dict(arm=arm, name=n, queries=len(v), with_empty_strata=sum(x["empty"] > 0 for x in o), probability_lost=float(np.mean([x["lost"] for x in o])), most_lost=max(x["lost"] for x in o),
+                                particles={str(k): c for k, c in sorted(Counter(x["particles"] for x in o).items())}))
+    return out
+
+
+def reports(book, stage):
+    """[(arm, row, content of fit.json)] of the finished rows of a stage."""
+    out = []
+    for arm, r in book.rows:
+        if r.stage == stage and manifests.get_status(run.folder(r))["status"] == "SUCCEEDED":
+            out.append((arm, r, json.loads((run.folder(r) / "fit.json").read_text(encoding="utf-8"))))
+    return out
+
+
+def recovered(book):
+    """Known truth (II.7): the score of the main arm on recordings that show the past of a tool against the same tools, paths and readings with recordings that do
+    not. In the null world the past has no effect, so nothing may be gained there. Finding the hidden numbers is a question of its own."""
+    by, latent = {}, {}
+    for _, _, v in reports(book, "recovery"):
+        by.setdefault(v["world"], {}).setdefault(v["cohort"], {})[v["history"]] = v
+        latent.setdefault((v["world"], v["history"]), []).append(v["latent"])
+    out = dict(synthetic=True, worlds={}, latent={f"{w}, {h} the past": {k: [x[k] for x in v] for k in v[0]} for (w, h), v in latent.items()})
+    for w, cohorts in by.items():
+        gains = {}
+        for k, v in cohorts.items():
+            if {"with", "without"} <= set(v):
+                common = sorted(set(v["with"]["scores"]) & set(v["without"]["scores"]))
+                gains[f"cohort {k}"] = (float(np.mean([v["without"]["scores"][t] for t in common])), float(np.mean([v["with"]["scores"][t] for t in common])))
+        if len(gains) >= 3:
+            p = metrics.paired({k: a for k, (a, _) in gains.items()}, {k: b for k, (_, b) in gains.items()})
+            out["worlds"][w] = dict(cohorts=len(gains), without=float(np.mean([a for a, _ in gains.values()])), with_past=float(np.mean([b for _, b in gains.values()])), gain=p.improvement, interval=list(p.interval), better=p.improved,
+                                    each=p.per_asset, covered={k: float(np.mean([v["with"]["dynamic"][k] for v in cohorts.values() if v.get("with") and v["with"]["dynamic"][k] is not None])) for k in ("covered_200", "covered_400", "covered_800")
+                                                               if any(v.get("with") and v["with"]["dynamic"].get(k) is not None for v in cohorts.values())})
+    return out
+
+
+def audited(book):
+    """One line per arm: passed audits, what failed, and the weakest answers of the instrumentation (III.1)."""
+    out = {}
+    for arm, r, v in reports(book, "audit"):
+        a = v["audit"]
+        x = out.setdefault(arm, dict(audits=0, passed=0, problems=Counter(), largest_reload_difference=0.0, proposal=[]))
+        x["audits"] += 1
+        x["passed"] += bool(a["passed"])
+        x["problems"].update(a["problems"])
+        d = (a.get("new_process") or {}).get("largest_difference")
+        if isinstance(d, dict):
+            x["largest_reload_difference"] = max(x["largest_reload_difference"], *(float(n) for n in d.values() if isinstance(n, (int, float))), 0.0)
+        elif isinstance(d, (int, float)):
+            x["largest_reload_difference"] = max(x["largest_reload_difference"], float(d))
+        if a.get("proposal"):
+            x["proposal"].append(a["proposal"])
+        x["removed_in"] = a.get("removed_in", {})
+    return {k: dict(v, problems=dict(v["problems"])) for k, v in out.items()}
+
+
+def cost(book):
+    """Finished rows, hours and memory per stage, and seconds per forecast per arm; rows that failed, with the reason."""
+    stages, arms, failed = {}, {}, []
+    for arm, r in book.rows:
+        s = manifests.get_status(run.folder(r))
+        x = stages.setdefault(r.stage, dict(rows=0, succeeded=0, failed=0, hours=0.0, peak_mb=0.0))
+        x["rows"] += 1
+        x["succeeded"] += s["status"] == "SUCCEEDED"
+        x["failed"] += s["status"] == "FAILED"
+        x["hours"] += (s.get("seconds") or 0.0) / 3600
+        x["peak_mb"] = max(x["peak_mb"], s.get("peak_mb") or 0.0)
+        if s["status"] == "FAILED":
+            failed.append(dict(row=r.run_id, stage=r.stage, arm=arm, tool=tool_of(r), seed=r.seed, reason=s.get("reason")))
+    for arm, r, v in reports(book, "forecast"):
+        for n, c in (v.get("scenarios") or {}).items():
+            if n == "natural" and c.get("queries") and "seconds" in c:
+                arms.setdefault(arm, []).append(c["seconds"] / c["queries"])
+    return dict(stages=stages, seconds_per_forecast={k: float(np.mean(v)) for k, v in arms.items()}, failed=failed)
+
+
+def matrix(book, config, audits):
+    """Arm by requirement: how far every arm has come. The words are those of the state protocol; GPU_CHECKED needs a row that ran on one."""
+    out = []
+    for n, a in config.arms["arms"].items():
+        mine = [(r, manifests.get_status(run.folder(r))["status"]) for arm, r in book.rows if arm == n]
+        ends = [s for r, s in mine if r.stage in ("joint", "rival")]
+        cards = {(json.loads((run.folder(r) / "fit.json").read_text(encoding="utf-8")).get("hardware") or {}).get("gpu") for r, s in mine if s == "SUCCEEDED" and r.stage in ("joint", "rival", "forecast")}
+        scored = {(s, k) for x, s, k, t in book.seen if x == n}
+        forecast = [s for r, s in mine if r.stage == "forecast"]
+        state = "PLANNED" if not mine else "FAILED" if any(s == "FAILED" for _, s in mine) else ("EMPIRICALLY_EVALUATED" if config.full["dataset"] == "nonastreda" else "FIXTURE_PASSED") if forecast and all(s == "SUCCEEDED" for s in forecast) and scored else "GPU_CHECKED" if any(cards - {None}) else "IMPLEMENTED"
+        out.append(dict(arm=n, version=a["version"], group=a["group"], against=a["against"], change=json.dumps(a["change"], sort_keys=True), says=a["says"], state=state, fitted=f"{ends.count('SUCCEEDED')}/{len(ends)}", forecast=f"{forecast.count('SUCCEEDED')}/{len(forecast)}",
+                        seeds=",".join(map(str, book.seeds(n, "natural"))), matched=",".join(map(str, book.seeds(n, "matched"))), audits=f"{audits[n]['passed']}/{audits[n]['audits']}" if n in audits else "-", gpus=", ".join(sorted(c for c in cards if c))))
+    return out
+
+
+def solver(book):
+    """Worst figures over the tools of the studies of filter, draws, step and long step."""
+    top = lambda rows, key, fields: [dict({key: k}, **{f: max(r[f] for r in rows if r[key] == k and r[f] is not None) for f in fields if any(r[key] == k and r.get(f) is not None for r in rows)}, tools=sum(r[key] == k for r in rows))
+                                     for k in sorted({r[key] for r in rows})]
+    out = {}
+    for arm in book.arms():
+        c = [v for a, _, v in reports(book, "converge") if a == arm]
+        if c:
+            out.setdefault(arm, {})["particles"] = top([r for v in c for r in v["particles"]], "particles", ("risk_p95", "median_p95_s", "wear_p95_um", "bias_of_risk", "spread_of_it", "seconds"))
+            for p in out[arm]["particles"]:
+                p["least_effective_share"] = min(r["least_effective_share"] for v in c for r in v["particles"] if r["particles"] == p["particles"])
+            out[arm]["draws"] = top([r for v in c for r in v["draws"]], "draws", ("risk_p95", "median_p95_s"))
+            out[arm]["surrogate"] = {k: max(v["surrogate"][k] for v in c) for k in c[0]["surrogate"]}
+        r = [v["worst"] for a, _, v in reports(book, "refine") if a == arm and v.get("worst")]
+        if r:
+            out.setdefault(arm, {})["steps"] = {k: {n: max(v[k][n] for v in r if k in v) for n in r[0][k]} for k in r[0]}
+        q = [v for a, _, v in reports(book, "coarse") if a == arm]
+        if q:
+            out.setdefault(arm, {})["long_step"] = {kind: {k: f"{sum(v[kind]['accepted'][k] for v in q if kind in v)}/{sum(kind in v for v in q)}" for k in q[0]["own"]["accepted"]} for kind in ("own", "joint") if any(kind in v for v in q)}
+    return out
+
+
+def draws_enough(book, seeds):
+    """Difference between the path score of 2,048 and of 1,024 futures, per arm: mean over tools and the largest of one tool."""
+    out = {}
+    for arm in book.arms():
+        s = [k for k in seeds if k in book.seeds(arm, "anchored")]
+        a, b = (means(book, arm, "anchored", p, "energy", s)[0] for p in ("path", "path1024"))
+        d = [b[t] - a[t] for t in a if t in b]
+        if d:
+            out[arm] = dict(mean=float(np.mean(d)), largest=float(np.max(np.abs(d))))
+    return out
+
+
+def report(paths, config, where, old=None):
+    """Everything above as one JSON file, a readable page and CSV tables. paths: job lists, of V3.1 too. old: scores of the earlier models."""
+    from ..studies import decision_tables
+    book, where = Book(paths), Path(where)
+    arms, main, first = config.arms["arms"], config.main, config.full["seeds"][0]
+    group = lambda *names: [(a["against"], n) for n, a in arms.items() if a["group"] in names and a["against"] and n != main]
+    laws = [(n, main) for n in ("a41", "a42", "a43_continuous", "v31", "v32")]
+    body = dict(lists=[Path(p).name for p in book.lists], job_code=sorted({r.code for _, r in book.rows}), code=manifests.code_state(run.ROOT), main=main, dataset=config.full["dataset"], support=supports(book, config.full["dataset"]), main_family=family(book, laws, QUESTIONS["main"]),
+                matched_family=family(book, [("no_rate_evidence", main)] + laws[:3], QUESTIONS["matched"]))
+    body["one_change"] = {g: family(book, group(g), QUESTIONS["arms"]) for g in ("ablation", "inference", "observation", "target", "solver", "route", "calibration", "rival")}
+    body["laws"] = family(book, group("primary"), QUESTIONS["arms"])
+    body["complete_cases"] = [c for a, b in laws for c in [contrast(book, a, b, "anchored", "path", "energy", shared_seeds(book, (a, b), "anchored"), keep=lambda q, s: s["coordinates"] == 3)] if c]
+    body["circumstances"] = circumstances_of(book, main, [(g, n) for g, v in config.arms["interventions"].items() for n in v], first)
+    body["overlap"], body["recovery"], body["audits"] = overlap(book, first), recovered(book), audited(book)
+    body["solver"], body["draws"], body["cost"] = solver(book), draws_enough(book, config.full["seeds"]), cost(book)
+    body["matrix"] = matrix(book, config, body["audits"])
+    body["earlier"] = earlier(book, old, main) if old and Path(old).exists() else []
+    body["table"] = table(book)
+    choices = decision_tables([p for p in paths if any("upstream" in r.inputs for r in manifests.read_rows(p)[:1])], [main, "a41", "a42", "a43_continuous"])
+    write(where, body, choices)
+    return where / "v4.md"
+
+
+def table(book):
+    out = []
+    for arm in book.arms():
+        for scenario in sorted({s for a, s, _, _ in book.seen if a == arm}, key=lambda s: (s not in ("natural", "anchored"), s)):
+            seeds = book.seeds(arm, scenario)
+            for protocol, names in TABLE.items():
+                line = dict(arm=arm, circumstances=scenario, protocol=protocol, seeds=" ".join(map(str, seeds)))
+                for n in names:
+                    v, failed = means(book, arm, scenario, protocol, n, seeds)
+                    if v:
+                        line |= {n: float(np.mean(list(v.values()))), "tools": len(v), "failed": failed}
+                if "tools" in line:
+                    out.append(line)
+    return out
+
+
+def earlier(book, path, main):
+    """The main arm and V3.1 against the models of the earlier steps on the same pairs of split and tool, for the life alone: they forecast no path."""
+    old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
+    for n, tools in old["per_tool"].items():
+        for arm in ("v31", main):
+            seeds = book.seeds(arm, "natural")
+            for score in ("absolute_error", "log_score", "interval_score"):
+                b, a = means(book, arm, "natural", "registered", score, seeds)[0], {t: v[score] for t, v in tools.items() if v.get(score) is not None}
+                both = sorted(set(a) & set(b), key=order)
+                if len(both) >= 3 and not (n == "elapsed life" and score == "interval_score"):
+                    p = metrics.paired({t: a[t] for t in both}, {t: b[t] for t in both})
+                    out.append(dict(control=n, candidate=arm, scenario="natural", protocol="registered", score=score, seeds=seeds, tools=len(both), control_mean=float(np.mean([a[t] for t in both])), candidate_mean=float(np.mean([b[t] for t in both])),
+                                    improvement=p.improvement, interval=list(p.interval), improved=p.improved, sign_flip_p=p.sign_flip_p, per_tool=p.per_asset))
+    return out
+
+
+# pages
+
+def number(v, digits=3):
+    return "-" if v is None else v if isinstance(v, str) else f"{v:.{digits}f}"
+
+
+def digits(score):
+    return 0 if score in ("absolute_error", "signed_error", "interval_score", "width") else 3
+
+
+COMPARED = ("| Control | Candidate | Circumstances | Score | Seeds | Control | Candidate | Improvement | 95% interval | Tools better | Without one tool | Without T10 | Sign-flip p | Holm p | Questions | Lost |",
+            "|---|---|---|---|---|---:|---:|---:|---|---:|---|---:|---:|---:|---:|---:|")
+
+
+def compared(c):
+    d = digits(c["score"])
+    f = lambda v, more=1: number(v, d + more)
+    one = c.get("without_one_tool")
+    return (f"| {c['control']} | {c['candidate']} | {c['scenario']} | {'' if c['protocol'] == 'path' else c['protocol'] + ' '}{c['score']} | {' '.join(map(str, c['seeds']))} | {f(c['control_mean'], 0)} | {f(c['candidate_mean'], 0)} | {f(c['improvement'])} | "
+            f"{f(c['interval'][0])} to {f(c['interval'][1])} | {c['improved']}/{c['tools']} | {f(one[0]) + ' to ' + f(one[1]) if one else '-'} | {f(c.get('without_T10'))} | {number(c['sign_flip_p'])} | {number(c.get('holm_p'))} | {c.get('queries', '-')} | {sum(c['lost'].values()) if 'lost' in c else '-'} |")
+
+
+def page(b):
+    out = ["# A V4 on the development splits", "", "Written by `python -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report`. Exploratory: these ten tools have been scored many times. Only new tools can confirm anything.", "",
+           "Improvement is control minus candidate, so positive means that the candidate is better. Queries are averaged within a tool, then seeds, then tools. Two arms are compared on the questions that both have answered; `Lost` counts the others.", ""]
+    if b["dataset"] != "nonastreda":
+        out += [f"**SYNTHETIC ({b['dataset']}): a test of the machine. No number below says anything about a tool.**", ""]
+    n = Counter(m["state"] for m in b["matrix"])
+    out += [f"Main arm: `{b['main']}`, registered before any score. Arms by state: {', '.join(f'{v} {k}' for k, v in n.items())}. Code of the jobs: {', '.join(c[:8] for c in b['job_code'])}.", ""]
+    s = b["support"]
+    out += ["## What can be asked", "", f"{s['readings']} readings on {s['tools']} tools; {s['complete']} of them have a later reading near all three horizons.", "", "| Horizon | Supported | Tools | Lost, record ends | Lost, no reading in the window | Mean wear where supported (um) | Mean wear where lost (um) |", "|---|---:|---:|---:|---:|---:|---:|",
+            *(f"| {k} | {v['pairs']} | {v['tools']} | {v['record_ends']} | {v['no_reading_in_window']} | {number(v['wear_supported'], 1)} | {number(v['wear_lost'], 1)} |" for k, v in s["horizons"].items()), "",
+            "| Tool | Readings | 200 s | 400 s | 800 s | All three |", "|---|---:|---:|---:|---:|---:|", *(f"| {t} | {v['readings']} | {v['200s']} | {v['400s']} | {v['800s']} | {v['complete']} |" for t, v in s["per_tool"].items()), ""]
+    for title, rows, note in (("The main arm against its laws and its predecessors", b["main_family"], "Holm's correction runs over the five controls of one question."),
+                              ("From the same present wear", b["matched_family"], "All arms start from the same draws of the present wear, taken from `no_rate_evidence`. A gain that disappears here was a better estimate of the present, not of the progression. `matched-rate` matches the estimated present rate as well."),
+                              ("Queries with all three horizons only", b["complete_cases"], ""), ("Against the models of the earlier steps", b["earlier"], "Life only: these models forecast no path."), ("Laws and versions, one change at a time", b["laws"], "")):
+        out += [f"## {title}", ""] + ([note, ""] if note else []) + ([*COMPARED, *map(compared, rows)] if rows else ["Nothing has been scored yet."]) + [""]
+    out += ["## One change at a time", "", "Negative: the change made the model worse, so the part that was changed earns its place.", ""]
+    for g, rows in b["one_change"].items():
+        out += [f"### {g}", ""] + ([*COMPARED, *map(compared, rows)] if rows else ["Nothing has been scored yet."]) + [""]
+    lines = []
+    for c in b["circumstances"]:
+        v = lambda k, d: f"{number(c[k]['changed'], d)} ({number(c[k]['loss'], d + 1)}; {number(c[k]['interval'][0], d + 1)} to {number(c[k]['interval'][1], d + 1)})" if k in c else "-"
+        lines.append(f"| {c['group']} | {c['name']} | {', '.join(c['feeds']) or ('clock only' if c['forecasts'] else '-')} | {v('path energy', 3)} | {v('registered log_score', 3)} | {v('registered absolute_error', 0)} | {v('window brier', 3)} | {c['without_evidence']}/{c['forecasts']} | {c['failed']} |")
+    out += ["## The main arm under other circumstances", "", "Score, and in brackets the loss against the usual circumstances with its interval over tools. `What was left` names the recordings that still reached the model after everything derived from a lost one was removed. Forecasts without any evidence are those of the prior and the clock.", "",
+            "| Group | Circumstance | What was left | Path energy | Life, log score | Life, absolute error (s) | Event within 1200 s, Brier | No evidence | Failed |", "|---|---|---|---|---|---|---|---:|---:|", *lines, ""]
+    out += ["## Overlap of the matched comparison", "", "| Arm | Kind | Queries | With empty strata | Mean probability lost | Largest | Particles needed |", "|---|---|---:|---:|---:|---:|---|",
+            *(f"| {o['arm']} | {o['name']} | {o['queries']} | {o['with_empty_strata']} | {number(o['probability_lost'], 4)} | {number(o['most_lost'], 3)} | {', '.join(f'{k}: {v}' for k, v in o['particles'].items())} |" for o in b["overlap"]), ""]
+    r = b["recovery"]
+    out += ["## Known truth (synthetic)", "", "The same tools with recordings that show their past and with recordings that do not. In the null world the past has no effect.", "", "| World | Cohorts | Without | With | Gain | 95% interval | Better |", "|---|---:|---:|---:|---:|---|---:|",
+            *(f"| {k} | {v['cohorts']} | {number(v['without'])} | {number(v['with_past'])} | {number(v['gain'], 4)} | {number(v['interval'][0], 4)} to {number(v['interval'][1], 4)} | {v['better']}/{v['cohorts']} |" for k, v in r["worlds"].items()), "",
+            "Whether the hidden numbers themselves are found is another question:", "", "| World | " + " | ".join(next(iter(r["latent"].values()), {})) + " |" if r["latent"] else "No cohort is finished.", *(["|---|" + "---|" * len(next(iter(r["latent"].values())))] if r["latent"] else []),
+            *(f"| {k} | " + " | ".join(", ".join(number(x, 2) for x in w) for w in v.values()) + " |" for k, v in r["latent"].items()), ""]
+    out += ["## Numerics", ""]
+    for arm, v in b["solver"].items():
+        out += [f"### {arm}", "", "Worst tool. Targets: risk within 0.01 and median life within 5 s when the effort doubles.", ""]
+        if "particles" in v:
+            out += ["| Particles | Risk, 95% of states | Median life (s) | Present wear (um) | Log normaliser, spread | Smallest effective share | Seconds |", "|---:|---:|---:|---:|---:|---:|---:|", *(f"| {p['particles']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} | {number(p.get('wear_p95_um'), 2)} | {number(p.get('spread_of_it'), 2)} | {number(p.get('least_effective_share'), 3)} | {number(p.get('seconds'), 1)} |" for p in v["particles"]), "",
+                    "| Futures | Risk, 95% of states | Median life (s) |", "|---:|---:|---:|", *(f"| {p['draws']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} |" for p in v["draws"]), ""]
+        if "steps" in v:
+            out += ["| Step (ks) | Wear, rms (um) | Crossing | Chance (um) |", "|---|---:|---:|---:|", *(f"| {k} | {number(p['wear_rms_um'], 3)} | {number(p['crossing_error'], 4)} | {number(p['monte_carlo_um'], 3)} |" for k, p in v["steps"].items()), ""]
+        if "long_step" in v:
+            out += [f"Long step accepted on (tools): {'; '.join(kind + ' ' + ', '.join(f'{k} {n}' for k, n in x.items()) for kind, x in v['long_step'].items())}.", ""]
+    out += ["Energy score of 1,024 instead of 2,048 futures, difference:", "", "| Arm | Mean | Largest of one tool |", "|---|---:|---:|", *(f"| {k} | {number(v['mean'], 4)} | {number(v['largest'], 4)} |" for k, v in b["draws"].items()), ""]
+    out += ["## Gradient audits", "", "| Arm | Passed | Reload difference | Problems |", "|---|---:|---:|---|", *(f"| {k} | {v['passed']}/{v['audits']} | {v['largest_reload_difference']:.1e} | {'; '.join(f'{p} ({c})' for p, c in v['problems'].items())[:300] or 'none'} |" for k, v in b["audits"].items()), ""]
+    out += ["## Arms", "", "| Arm | Version | Against | State | Fitted | Forecast | Seeds | Matched seeds | Audits |", "|---|---|---|---|---:|---:|---|---|---:|", *(f"| `{m['arm']}` {m['says']} | {m['version']} | {m['against'] or '-'} | {m['state']} | {m['fitted']} | {m['forecast']} | {m['seeds']} | {m['matched']} | {m['audits']} |" for m in b["matrix"]), ""]
+    c = b["cost"]
+    out += ["## Cost and failures", "", "| Stage | Finished | Failed | Hours of all rows | Peak memory (MB) |", "|---|---:|---:|---:|---:|", *(f"| {k} | {v['succeeded']}/{v['rows']} | {v['failed']} | {number(v['hours'], 1)} | {number(v['peak_mb'], 0)} |" for k, v in c["stages"].items()), "",
+            *([f"{len(c['failed'])} rows failed:", "", "| Row | Stage | Arm | Tool | Seed | Reason |", "|---|---|---|---|---:|---|", *(f"| {r['row']} | {r['stage']} | {r['arm']} | {r['tool']} | {r['seed']} | {str(r['reason'])[:160]} |" for r in c["failed"])] if c["failed"] else ["No row failed."])]
+    return "\n".join(out) + "\n"
+
+
+def sheet(rows):
+    """CSV of flat rows; nested values are left out, they stand in the JSON file."""
+    keys = list(dict.fromkeys(k for r in rows for k, v in r.items() if not isinstance(v, (dict, list, tuple))))
+    f = io.StringIO()
+    w = csv.DictWriter(f, keys, extrasaction="ignore", lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return f.getvalue()
+
+
+def write(where, body, choices):
+    from ..studies import decision_text
+    flat = [dict(c, low=c["interval"][0], high=c["interval"][1], seeds=" ".join(map(str, c["seeds"])), family=f) for f, rows in (("main", body["main_family"]), ("matched", body["matched_family"]), ("laws", body["laws"]), ("complete", body["complete_cases"]), ("earlier", body["earlier"]),
+                                                                                                                                 *body["one_change"].items()) for c in rows]
+    tools = [dict(family=c["family"], control=c["control"], candidate=c["candidate"], circumstances=c["scenario"], protocol=c["protocol"], score=c["score"], tool=t, improvement=v) for c in flat for t, v in c["per_tool"].items()]
+    manifests.write_atomic(where / "v4.json", json.dumps(plain(body), indent=1, default=float) + "\n")
+    manifests.write_atomic(where / "v4.md", page(body))
+    for name, rows in dict(arms=body["matrix"], scores=body["table"], comparisons=flat, per_tool=tools, overlap=body["overlap"]).items():
+        manifests.write_atomic(where / "tables" / f"{name}.csv", sheet(rows))
+    if choices:
+        manifests.write_atomic(where / "v4-decisions.json", json.dumps(plain(choices), indent=1, default=float) + "\n")
+        manifests.write_atomic(where / "v4-decisions.md", decision_text(dict(tables=choices, cohort=None)))
+
