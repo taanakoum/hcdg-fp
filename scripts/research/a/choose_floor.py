@@ -1,6 +1,6 @@
 """How small may the passing error of a sensor reading be? Decided on the training tools of one development split.
 
-    python -B scripts/research/a/choose_floor.py --manifest <job list> --row 4 [--device cuda]
+    python -B -m scripts.research.a.choose_floor --manifest <job list> --row 4 [--device cuda]
 
 The eight training tools are left out of the law two at a time (their readings already come from readers that have not seen them). For every
 floor the filter reads the sensors of the tools left out, without any measured wear, and is scored by the log density of the measured wear at
@@ -21,15 +21,14 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from p14_common import manifests  # noqa: E402
-from wp12_research import run, studies  # noqa: E402
-from wp12_research import train as tr  # noqa: E402
-from wp12_research.evaluate import contexts  # noqa: E402
-from wp12_research.observations import Proxies, build_timeline  # noqa: E402
-from wp12_research.process import Noise  # noqa: E402
-from wp12_research.smc import Filter, Settings, joined, log_grade  # noqa: E402
+from p14_common import manifests
+from wp12_research import run, studies
+from wp12_research import train as tr
+from wp12_research.evaluate import contexts
+from wp12_research.observations import Proxies, build_timeline
+from wp12_research.process import Noise
+from wp12_research.smc import Filter, Settings, joined, log_grade
 
 FLOORS, STEPS, RUNS = (0.05, 0.1, 0.2, 0.3, 0.4), 50, 3
 

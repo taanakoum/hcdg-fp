@@ -1,6 +1,6 @@
 """Evidence that the model really runs on the GPU (V3.1, F2). Works on real recordings of the training tools of one split; scores nothing.
 
-    python -B scripts/research/a/gpu_pilot.py --part encoders|precision|filter|joint|latency --manifest <job list> --row 4
+    python -B -m scripts.research.a.gpu_pilot --part encoders|precision|filter|joint|latency --manifest <job list> --row 4
 
 encoders    one real forward and backward pass and an optimiser step per encoder and tuning mode: devices, gradients, moved and frozen weights,
             memory, speed
@@ -26,17 +26,16 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from p14_common import adapters  # noqa: E402
-from wp12_research import encoders as en  # noqa: E402
-from wp12_research import joint, readers, run, studies  # noqa: E402
-from wp12_research import train as tr  # noqa: E402
-from wp12_research.evaluate import contexts  # noqa: E402
-from wp12_research.observations import Proxies, build_timeline  # noqa: E402
-from wp12_research.process import HostNoise, Noise  # noqa: E402
-from wp12_research.smc import Filter, diagnostics, joined  # noqa: E402
-from wp12_research.survival import crossings, survival_from_hits  # noqa: E402
+from p14_common import adapters
+from wp12_research import encoders as en
+from wp12_research import joint, readers, run, studies
+from wp12_research import train as tr
+from wp12_research.evaluate import contexts
+from wp12_research.observations import Proxies, build_timeline
+from wp12_research.process import HostNoise, Noise
+from wp12_research.smc import Filter, diagnostics, joined
+from wp12_research.survival import crossings, survival_from_hits
 
 GPU = "cuda"
 

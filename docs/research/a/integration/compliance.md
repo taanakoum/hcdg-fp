@@ -1,7 +1,7 @@
 # Rows for `docs/hcdg/COMPLIANCE.md`
 
 Append as a section "Research extension A". One line per group; the full matrix with files, tests and evidence per item is
-[requirements.csv](../requirements.csv) (checked by `python -B scripts/research/a/status.py --check`).
+[requirements.csv](../requirements.csv) (checked by `python -B -m scripts.research.a.status --check`).
 
 | Requirement | Source | Status on 26 December 2026 | Evidence |
 |---|---|---|---|

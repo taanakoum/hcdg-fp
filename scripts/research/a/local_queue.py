@@ -1,6 +1,6 @@
 """Work through job lists on one computer: the readers one after another on the GPU, everything after them in several processes on the CPU.
 
-    python -B scripts/research/a/local_queue.py --manifests primary.jsonl,secondary.jsonl [--workers 3] [--threads 2] [--cpu-only]
+    python -B -m scripts.research.a.local_queue --manifests primary.jsonl,secondary.jsonl [--workers 3] [--threads 2] [--cpu-only]
 
 Start it from a clean copy of the commit that wrote the lists. A row starts on the CPU when its reader is there. Finished rows are skipped, so the
 same command goes on after an interruption. A file `stop` in the log folder ends it after the running rows. Logs: $P14_STATE/logs/queue/<list>-<row>-<part>.txt.
@@ -15,10 +15,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from p14_common import manifests  # noqa: E402
-from wp12_research import run  # noqa: E402
+from p14_common import manifests
+from wp12_research import run
 
 
 class Part:

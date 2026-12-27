@@ -1,6 +1,6 @@
 """Signed error of the forecast life against exposure, one panel per tool (V3.1, E3). Reads the scored tables only; no model and no outcome store.
 
-    python -B scripts/research/a/figures.py [--decisions docs/research/a/results/nonastreda-decisions.json] [--out docs/research/a/results]
+    python -B -m scripts.research.a.figures [--decisions docs/research/a/results/nonastreda-decisions.json] [--out docs/research/a/results]
 """
 
 import argparse

@@ -1,6 +1,6 @@
 """Table of the transfer study (E8) from its stored cohorts.
 
-    python -B scripts/research/a/transfer_table.py      reads $P14_STATE/studies/transfer-*.json, writes docs/research/a/results/transfer.{json,md}
+    python -B -m scripts.research.a.transfer_table      reads $P14_STATE/studies/transfer-*.json, writes docs/research/a/results/transfer.{json,md}
 """
 
 import hashlib
@@ -9,10 +9,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from p14_common import manifests  # noqa: E402
-from wp12_research import run  # noqa: E402
+from p14_common import manifests
+from wp12_research import run
 
 MEANING = dict(local="reference tools only", pooled="reference tools and the other cohorts in one fit", source="other cohorts only", partial="other cohorts, population moved towards the reference tools",
                aligned="other cohorts, population moved onto the reference tools")

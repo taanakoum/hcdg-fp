@@ -4,7 +4,7 @@ One fitted row is forecast again with several random streams for every setting o
 of the tool to forecast and no outcome. It reports the spread between streams of the 300 and 600 s risks, of the median life and of the
 wear estimate at each query, and how far their mean is from the mean of the largest setting.
 
-    python -B scripts/research/a/filter_noise.py --manifest JOBS --row 4 [--threads 3]
+    python -B -m scripts.research.a.filter_noise --manifest JOBS --row 4 [--threads 3]
 """
 
 import argparse
@@ -13,12 +13,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from wp12_research import run, studies  # noqa: E402
+from wp12_research import run, studies
 
 SETTINGS = ((30, 256), (60, 128), (15, 512), (60, 256), (30, 512), (120, 128), (60, 512))  # the last one is the reference
 STREAMS = 4

@@ -1,6 +1,6 @@
 """Fit the wear process of every row of a job list on the processor, last row first, so that a GPU job that works from the front finds it done.
 
-    python -B scripts/research/a/ahead.py --manifest primary.jsonl [--threads 2]
+    python -B -m scripts.research.a.ahead --manifest primary.jsonl [--threads 2]
 
 The stages and their keys are those of the runner; a stage that exists is only loaded.
 """
@@ -10,13 +10,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-import torch  # noqa: E402
+import torch
 
-from p14_common import manifests  # noqa: E402
-from wp12_research import run  # noqa: E402
-from wp12_research import train as tr  # noqa: E402
+from p14_common import manifests
+from wp12_research import run
+from wp12_research import train as tr
 
 
 def main():

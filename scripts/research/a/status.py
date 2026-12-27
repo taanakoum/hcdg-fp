@@ -1,7 +1,7 @@
 """Machine-readable status of track A from docs/research/a/requirements.csv. Fails if a named file, test or candidate does not exist.
 
-    python -B scripts/research/a/status.py          checks and writes docs/research/a/status.json
-    python -B scripts/research/a/status.py --check  only checks
+    python -B -m scripts.research.a.status          checks and writes docs/research/a/status.json
+    python -B -m scripts.research.a.status --check  only checks
 """
 
 import csv
@@ -12,7 +12,6 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 STATUSES = ("PLANNED", "IMPLEMENTED", "FIXTURE_PASSED", "CPU_CHECKED", "GPU_CHECKED", "EMPIRICALLY_EVALUATED", "BLOCKED", "FAILED")
 
 

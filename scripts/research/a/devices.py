@@ -8,7 +8,7 @@ Devices: the three mountings of the MATWI camera (set 1; sets 2 to 13; sets 14 t
 
 What the source devices teach is learned without the tool that is read, also inside the source devices (three folds).
 
-    python -B scripts/research/a/devices.py [--common FOLDER] [--features-only]        writes docs/research/a/results/devices.json
+    python -B -m scripts.research.a.devices [--common FOLDER] [--features-only]        writes docs/research/a/results/devices.json
 """
 
 import argparse
@@ -20,9 +20,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from wp12_research import devices as dv  # noqa: E402
+from wp12_research import devices as dv
 
 GROUPS = {"MATWI, mounting 1": ["set1"], "MATWI, mounting 2": [f"set{k}" for k in range(2, 14)], "MATWI, mounting 3": ["set14", "set15", "set16"], "Nonastreda": [f"T{k}" for k in range(1, 11)]}
 STEEL = [f"set{k}" for k in range(2, 12)]  # C45 on the second mounting

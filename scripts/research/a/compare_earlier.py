@@ -1,6 +1,6 @@
 """E0: the forecasts of steps 6 and 9 on the ten development pairs of track A (split of fold f, test tool of fold f + 1).
 
-    python -B scripts/research/a/compare_earlier.py --cache <folder with the caches `final` and `diagnosis` of step 9>
+    python -B -m scripts.research.a.compare_earlier --cache <folder with the caches `final` and `diagnosis` of step 9>
 
 The models are those of the frozen code, fitted on the same eight tools; nothing is refitted here with other settings. First the published
 averages over all 90 inner splits are rebuilt; a difference stops the script. A pair and a query are the same as in the tables of track A,
@@ -15,13 +15,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
-from p14_common import manifests  # noqa: E402
-from scripts import diagnose_gate, run_final  # noqa: E402
-from wp10_hcdg import eval as ev  # noqa: E402
-from wp10_hcdg import train  # noqa: E402
-from wp10_hcdg.adapters import baselines  # noqa: E402
+from p14_common import manifests
+from scripts import diagnose_gate, run_final
+from wp10_hcdg import eval as ev
+from wp10_hcdg import train
+from wp10_hcdg.adapters import baselines
 
 NAMES = dict(mae="absolute_error", log_score="log_score", coverage90="coverage", width="width", interval_score="interval_score", bias="bias")
 CONTENT = {"elapsed life": "mean life of the training tools minus the time cut", "exposure-only": "wear process without any reading (step 6)",

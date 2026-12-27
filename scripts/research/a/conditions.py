@@ -7,18 +7,16 @@ B. Can a hidden setting be read off the signal? In NASA and MATWI, where it is k
 C. Does it cost anything not to know it? The log wear rate of a tool left out is predicted with its setting known, estimated by B with its
    error carried along, and hidden, in which case the spread between tools has to cover it.
 
-    python -B scripts/research/a/conditions.py [--part A|BC]        writes docs/research/a/results/conditions-*.json
+    python -B -m scripts.research.a.conditions [--part A|BC]        writes docs/research/a/results/conditions-*.json
 """
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 FRESH = 3  # passes
 PHASES = 12  # of a turn. One turn is very nearly 15 samples long, so that finer phases would stay empty
 FEATURES = (0, 2, 3, 5)  # of wp11_fleet.signals: size, two bands and peakedness of the load

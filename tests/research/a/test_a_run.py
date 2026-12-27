@@ -170,7 +170,7 @@ def test_the_local_queue_finishes_a_list_reports_failures_and_goes_on_where_it_s
 
     def queue():
         env = dict(os.environ, P14_STATE=str(tmp_path), CUDA_VISIBLE_DEVICES="")
-        return subprocess.run([sys.executable, "-B", "scripts/research/a/local_queue.py", "--manifests", str(jobs), "--config", str(CONFIG), "--workers", "2", "--cpu-only"],
+        return subprocess.run([sys.executable, "-B", "-m", "scripts.research.a.local_queue", "--manifests", str(jobs), "--config", str(CONFIG), "--workers", "2", "--cpu-only"],
                               cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
     first = queue()
     assert first.returncode == 1 and "2 rows to do" in first.stdout and "1 failed: ['primary[1]']" in first.stdout, first.stdout + first.stderr
