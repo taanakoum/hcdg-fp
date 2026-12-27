@@ -1,0 +1,130 @@
+"""Everything about the V4 job files and job lists that can be checked before anything is submitted (V4, III.2). Submits nothing.
+
+    python -B -m scripts.research.a.check_jobs [--lists $P14_STATE/v4/now]
+
+Job files: bash reads them, no Windows line ends, a header within the limits of its partition, a clean environment, no login shell setup, no installation, no
+download. With --lists: every row is known once, belongs to this commit, waits only for rows that exist, and the first tier stands alone. Where Slurm is
+installed, `sbatch --test-only` is asked as well; it validates a header and queues nothing.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+JOBS = ROOT / "jobs/research/a/v4"
+# hours, processors per GPU or per node; from the documentation of the cluster as docs/research/a/v4/RUCHE_RUNBOOK.md cites it
+LIMITS = dict(gpu_test=(1, 10), gpu=(24, 10), gpua100=(24, 8), cpu_short=(1, 40), cpu_med=(4, 40), cpu_prod=(6, 40), cpu_long=(168, 40))
+FORBIDDEN = {r"conda init": "changes the owner's shell", r"\b(pip|conda|mamba)\s+(install|create)": "installs inside a job", r"\b(wget|curl)\b": "compute nodes have no internet", r"envs/p14/": "the environment of WP09",
+             r"git (push|reset|clean|checkout|stash)": "changes the checkout", r"\brm -r": "deletes a folder"}
+
+
+def header(text):
+    out = {}
+    for m in re.finditer(r"^#SBATCH\s+--([a-z-]+)(?:=(\S+))?", text, re.M):
+        out[m[1]] = m[2] or ""
+    return out
+
+
+def hours(t):
+    days, _, clock = t.rpartition("-")
+    h, m, s = map(int, clock.split(":"))
+    return 24 * int(days or 0) + h + m / 60 + s / 3600
+
+
+def file_problems(path):
+    raw = path.read_bytes()
+    text, out = raw.decode("utf-8"), []
+    say = lambda m: out.append(f"{path.name}: {m}")
+    if b"\r" in raw:
+        say("Windows line ends")
+    code = "\n".join(re.sub(r"(^|\s)#(?!SBATCH).*", "", line) for line in text.splitlines())
+    for pattern, why in FORBIDDEN.items():
+        if re.search(pattern, code):
+            say(f"`{re.search(pattern, code)[0]}` {why}")
+    bash = shutil.which("bash")
+    if bash and "System32" not in bash and "WindowsApps" not in bash:  # those two start another system
+        got = subprocess.run([bash, "-n", path.name], cwd=path.parent, capture_output=True, text=True)
+        if got.returncode:
+            say(got.stderr.strip())
+    if path.suffix != ".sbatch":
+        return out
+    h = header(text)
+    missing = [k for k in ("job-name", "partition", "time", "nodes", "ntasks", "cpus-per-task", "mem-per-cpu", "export", "propagate") if k not in h]
+    if missing:
+        return out + [f"{path.name}: header without {', '.join(missing)}"]
+    if h["export"] != "NONE" or h["propagate"] != "NONE":
+        say("the shell of the submitter must not reach the job")
+    if not h["job-name"].startswith("p14-a-"):
+        say("the name must start with p14-a-")
+    if h["partition"] not in LIMITS:
+        return out + [f"{path.name}: unknown partition {h['partition']}"]
+    longest, most = LIMITS[h["partition"]]
+    if hours(h["time"]) > longest:
+        say(f"{h['time']} is more than the {longest} h of {h['partition']}")
+    if int(h["cpus-per-task"]) > most:
+        say(f"{h['cpus-per-task']} processors; {h['partition']} gives {most}")
+    if h["partition"].startswith("gpu") != ("gres" in h):
+        say("GPU partition and --gres do not agree")
+    if h["partition"].startswith("gpu") and "need_gpu" not in text:
+        say("does not check its GPU")
+    if "source jobs/research/a/v4/env.sh" not in text:
+        say("does not read env.sh")
+    return out
+
+
+def ask_slurm(path):
+    if not shutil.which("sbatch"):
+        return []
+    got = subprocess.run(["sbatch", "--test-only", str(path)], cwd=ROOT, capture_output=True, text=True)
+    return [f"{path.name}: {got.stderr.strip()}"] if got.returncode else []
+
+
+def list_problems(where):
+    sys.path.insert(0, str(ROOT)) if str(ROOT) not in sys.path else None
+    from p14_common import manifests
+    out, where, code = [], Path(where), manifests.code_state(ROOT)
+    parts = {n: manifests.read_rows(where / f"{n}.jsonl") for n in ("upstream", "tier1", "tier2")}
+    old = {p.stem: manifests.read_rows(p) for p in sorted((where / "v31").glob("*.jsonl"))}
+    rows = [r for v in parts.values() for r in v]
+    ids = [r.run_id for r in rows]
+    if len(ids) != len(set(ids)):
+        out.append("a V4 row is listed twice")
+    known, first = set(ids), {r.run_id for n in ("upstream", "tier1") for r in parts[n]}
+    lost = [r.run_id for r in rows if set(r.depends_on) - known]
+    if lost:
+        out.append(f"{len(lost)} V4 rows wait for rows that no list holds, the first is {lost[0]}")
+    if any(set(r.depends_on) - first for n in ("upstream", "tier1") for r in parts[n]):
+        out.append("the first tier waits for the second")
+    v31 = {r.run_id for v in old.values() for r in v}
+    lost = [r.run_id for v in old.values() for r in v if set(r.depends_on) - v31]
+    if lost:
+        out.append(f"{len(lost)} V3.1 rows wait for rows that no list holds")
+    commits = {r.code if isinstance(r.code, str) else r.code.get("commit") for r in rows} | {r.code if isinstance(r.code, str) else r.code.get("commit") for v in old.values() for r in v}
+    if commits - {code["commit"]}:
+        out.append(f"rows of another commit {sorted(c[:8] for c in commits - {code['commit']})}, the checkout is at {code['commit'][:8]}")
+    if not code["clean"]:
+        out.append("the checkout has uncommitted changes")
+    return out, {**{n: len(v) for n, v in parts.items()}, **{f"v31/{n}": len(v) for n, v in old.items()}}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--lists")
+    a = p.parse_args(argv)
+    files = sorted(JOBS.glob("*.s*"))
+    problems = [m for f in files for m in file_problems(f)] + [m for f in files if f.suffix == ".sbatch" for m in ask_slurm(f)]
+    about = dict(files=len(files))
+    if a.lists:
+        more, about["rows"] = list_problems(a.lists)
+        problems += more
+    print(json.dumps(dict(about, problems=problems), indent=1))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

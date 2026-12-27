@@ -1,0 +1,38 @@
+# Environment of the V4 jobs. Sourced from the root of the repository by every script of this folder, never executed on its own.
+set +u; [ -f /etc/profile ] && source /etc/profile; set -u    # jobs with --export=NONE start without it
+site="${P14_SITE:-$HOME/p14-a-site.sh}"
+[ -f "$site" ] || { echo "$site is missing: copy jobs/research/a/v4/site.example.sh there and set your paths" >&2; exit 2; }
+source "$site"
+node_tmp="${TMPDIR:-/tmp}"      # local disk of the node, emptied by Slurm when the job ends
+source jobs/research/a/env.sh   # checks the paths; caches of tools go to $P14_STATE
+export TMPDIR="$node_tmp" PYTHONPATH="$PWD" PYTHONNOUSERSITE=1
+export CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1    # many processes per card, one thread each
+V31=configs/research/a/full.yaml V4=configs/research/a/v4/full.yaml LISTS="$P14_STATE/v4/now"    # now: link to the lists of the present commit
+py() { "$PROJECT14_PYTHON" -B "$@"; }
+
+begin() {
+    echo "job ${SLURM_ARRAY_JOB_ID:-${SLURM_JOB_ID:-none}}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID} on $(hostname), partition ${SLURM_JOB_PARTITION:-none}, commit $(git rev-parse HEAD), $(date)"
+    [ -z "$(git status --porcelain)" ] || { echo "the checkout has uncommitted changes" >&2; exit 2; }
+}
+
+stage_in() {  # features on the local disk of the node: many small reads of many processes never reach the shared file system
+    local size free
+    local part parts=(features trunk extras)
+    size=0; for part in "${parts[@]}"; do [ ! -d "$P14_STATE/cache/$part" ] || size=$((size + $(du -skL "$P14_STATE/cache/$part" | cut -f1))); done
+    free=$(df -Pk "$TMPDIR" | awk 'NR == 2 {print $4}')
+    if [ "$size" -gt 0 ] && [ "$free" -gt $((size * 5 / 4)) ]; then
+        mkdir -p "$TMPDIR/p14-cache"
+        for part in "${parts[@]}"; do [ ! -d "$P14_STATE/cache/$part" ] || cp -rL "$P14_STATE/cache/$part" "$TMPDIR/p14-cache/"; done
+        export P14_CACHE="$TMPDIR/p14-cache"
+        echo "$((size / 1024)) MB of features on the local disk after ${SECONDS} s"
+    else
+        echo "features are read from the shared file system: $((size / 1024)) MB needed, $((free / 1024)) MB free on $TMPDIR"
+    fi
+}
+
+start_mps() {  # lets the processes of this job run their kernels at the same time; belongs to this job alone
+    export CUDA_MPS_PIPE_DIRECTORY="$TMPDIR/p14-mps" CUDA_MPS_LOG_DIRECTORY="$TMPDIR/p14-mps-log"
+    mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
+    nvidia-cuda-mps-control -d || { unset CUDA_MPS_PIPE_DIRECTORY CUDA_MPS_LOG_DIRECTORY; echo "MPS does not start here; going on without it" >&2; return 1; }
+    trap 'echo quit | nvidia-cuda-mps-control >/dev/null 2>&1 || true' EXIT
+}

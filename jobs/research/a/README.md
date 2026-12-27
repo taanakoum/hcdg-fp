@@ -2,6 +2,9 @@
 
 **Status: prepared for review. Nothing has been submitted.**
 
+For whole lists, of V3.1 too, use [v4](v4/README.md): it runs several rows side by side on one card. The scripts of this folder start one row per GPU and are
+kept for single rows and for the GPU evidence of V3.1.
+
 | File | What it does | Resources asked for |
 |---|---|---|
 | [env.sh](env.sh) | paths, caches and the GPU check; sourced by the others | none |
