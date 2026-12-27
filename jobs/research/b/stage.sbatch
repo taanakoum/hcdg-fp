@@ -20,8 +20,7 @@ export B_THREADS=2
 source jobs/research/b/env.sh || exit 2
 set -uo pipefail
 echo "job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID} on $(hostname), $(date), stage $STAGE, commit $(git rev-parse --short HEAD)"
-nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
-python -B -c "import torch; torch.zeros(1, device='cuda'); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))" || { echo "BAD GPU NODE: $(hostname)" >&2; exit 3; }
+gpu_or_stop
 pids=()
 for w in $(seq 0 $((WORKERS - 1))); do
     python -B -m wp13_evidence.run --config "$CONFIG" --stage "$STAGE" --manifest "$LIST" --row all --shard "$((SLURM_ARRAY_TASK_ID * WORKERS + w))/$((SIZE * WORKERS))" \

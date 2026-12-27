@@ -15,7 +15,7 @@ cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/b/env.sh || exit 2
 set -euo pipefail
 echo "job $SLURM_JOB_ID on $(hostname), $(date), commit $(git rev-parse --short HEAD)"
-nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+gpu_or_stop
 python -B -m scripts.research.b.gpu_check --out "$P14_STATE/reports/gpu-check-$SLURM_JOB_ID"
 python -B -m pytest -q --import-mode=importlib -p no:cacheprovider tests/research/b -k "scores or gains or double_precision"
 echo "finished $(date)"

@@ -34,7 +34,7 @@ def build(dim, layers):
 
 
 def largest(a, b):
-    return max(float((a[k].double().cpu() - b[k].double().cpu()).abs().max()) for k in a)
+    return common.largest((a[k].double().cpu() - b[k].double().cpu()).abs().max() for k in a)
 
 
 def double(model, batch, device):
@@ -102,7 +102,7 @@ def main():
         for mask in range(8):
             if r.valid(mask):
                 alone = m(s.pack([views.Reveal(views.exact(line, n, mask), mask, (None,) * 8, None, n)]).to(device)).params
-                worst = max(worst, max(float((alone[k][0, 0] - together[k][0, mask]).abs().max()) for k in alone))
+                worst = common.largest([worst, *((alone[k][0, 0] - together[k][0, mask]).abs().max() for k in alone)])
     out["checks"]["masked views equal separate passes"] = worst < 1e-3
     out |= dict(masked_views_difference=worst, seconds=time.time() - start, passed=all(out["checks"].values()))
     common.manifests.write_atomic(Path(a.out) / "check.json", json.dumps(out, indent=1) + "\n")

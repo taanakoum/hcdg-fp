@@ -2,6 +2,8 @@
 
 Nothing here has been submitted. The owner reviews the files first; `submit.sh` only prints its commands unless `--submit` is added.
 
+The jobs of the second generation (B V5) are in `v5/`, with a runbook of their own: `docs/research/b/v5/RUNBOOK-RUCHE.md`. They use `env.sh` and `tokens.sbatch` from here; the other files here belong to V3.
+
 **Change of scope.** The repository allowed Ruche for step 9 only. Track B needs it for the GPU check and for the registered campaigns. That needs the owner's approval, which is not given yet.
 
 | File | What it does | Asks for |

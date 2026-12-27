@@ -14,5 +14,7 @@
 cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/b/env.sh || exit 2
 set -euo pipefail
+echo "job $SLURM_JOB_ID on $(hostname), $(date), commit $(git rev-parse --short HEAD)"
+gpu_or_stop
 python -B -m wp13_evidence.run --config configs/research/b/tokens.yaml --stage cache --device cuda --require-cuda --threads 4
 echo "finished $(date)"

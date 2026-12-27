@@ -16,6 +16,7 @@ CONFIG=$1 LIST=$2
 cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/b/env.sh || exit 2
 set -euo pipefail
+gpu_or_stop
 call() { python -B -m wp13_evidence.run --config "$CONFIG" --manifest "$LIST" --device cuda --require-cuda --threads 4 "$@"; }
 call --stage seal --row all
 call --stage score --row all
