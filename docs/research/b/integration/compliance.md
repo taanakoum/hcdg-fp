@@ -9,5 +9,6 @@
 | clauses generated from a recording are no extra evidence | `test_b_views.py::test_a_lost_feed_leaves_the_clause_and_a_missing_recording_does_not`, `::test_removing_a_recording_removes_what_was_derived_from_it` |
 | import paths change in the adapter only | `tests/test_repository.py`, and `test_b_run.py::test_scripts_and_tests_of_this_track_change_no_import_path` |
 | protected files unchanged | 284 files, digest `1e21d59a...` before and after, in the branch and in the owner's checkout |
+| V5: the same rules for the larger network | `v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own`, `::test_the_future_cannot_change_an_earlier_forecast_and_no_label_is_read`; `v5/test_b_v5_campaign.py::test_no_teacher_knows_what_its_fold_holds_out`; `v5/test_b_v5_transfer.py` for labels of a new data set |
 
-The full list has 61 rows: `docs/research/b/requirements.csv`.
+The full list has 61 rows: `docs/research/b/requirements.csv`. V5 has its own: `docs/research/b/v5/requirements.csv`.

@@ -10,8 +10,8 @@ For whoever continues or merges this track. How to run things is in `RUNBOOK.md`
 | Base | `84d27d49522115567f1bcd8944e8901c12624db5` (main) |
 | Foundation | `def7d333f0213a8a073ee45fcebb5b33e7119052`, merged unchanged as `7f1c394` |
 | Common contract | `p14-common/1.0`; SHA-256 of `docs/research/common/CONTRACT.md`: `135fbcbfcaee0ad6a52f96a0c0a1c3064e5cd322fe4e96fbe8a3cc167020b524` |
-| Branch | `step-19-b-evidence`, local only, nothing pushed. The tip is the commit that contains this file |
-| Owned paths | `wp13_evidence/`, `configs/`, `tests/`, `scripts/`, `docs/`, `envs/`, `jobs/` each below `research/b`, and `docs/hcdg/progress/step-19.md` |
+| Branch | `step-19-b-evidence` at `2fcd4d5`, local only, nothing pushed. This file was completed on `step-21-b-v5`, which continues it |
+| Owned paths | `wp13_evidence/`, `configs/`, `tests/`, `scripts/`, `docs/`, `envs/`, `jobs/` each below `research/b`, and `docs/hcdg/progress/step-19.md` and `step-21.md` |
 | Submodule | `af87d7f4a4918c4976f34bdefe3d2b385c775f8f`, read only |
 | Protected files | 284, digest `1e21d59a...`, the same before and after |
 
@@ -24,15 +24,24 @@ git submodule update --init external/HMM-model
 export P14_STATE=D:/Project14/p14-parallel/state-b OMP_NUM_THREADS=2 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 CUDA_VISIBLE_DEVICES=-1
 ```
 
-RESULTS_TABLE
+The results of all suites stand in `docs/hcdg/progress/step-19.md` (V3) and `step-21.md` (V5).
 
 ## 3. State
 
-STATE
+The code of V3 and of the evidence field is complete up to the campaigns. No network of this track was trained to a result. `status.json` counts the requirements and the rows of every list from the files; 61 requirements of V3: 54 passed on fixtures,
+4 checked on the CPU, 1 implemented, 2 blocked (annotation, untouched cohort).
+
+The second generation, B V5, builds on this branch: `step-21-b-v5`, with its own [handoff](v5/HANDOFF.md) and [runbook for Ruche](v5/RUNBOOK-RUCHE.md). V3 is a control in its main campaign (`v3`, `field` and `plain` in wave 0), so the campaign of V3
+alone does not have to run first.
 
 ## 4. Failed runs, and what came of them
 
-FAILED
+| Run | What happened | What came of it |
+|---|---|---|
+| `b-synthetic-task`, code `8cb5feb1` | finished, but tested nothing: the plain network learned nothing from any source | the worlds were rebuilt with a stated truth (B-036, B-037); the new study has not run |
+| `b-pilot`, code `36be1fb7` | stopped in the first fit: an asset had lost its stored history | fixed, with a test (B-035) |
+| `b-pilot`, code `cc0da30a` | stopped in a teacher without a validation asset | fixed, with a test (B-035) |
+| `b-pilot`, code `d03be0fa` | stopped on purpose after two of 19 jobs | long fits belong to the cluster |
 
 ## 5. Missing
 
@@ -57,4 +66,6 @@ Nothing was submitted. `gpu_check.sbatch` comes first and alone. Then `tokens.ya
 
 ## 8. Go on
 
-NEXT
+1. Follow the [runbook](v5/RUNBOOK-RUCHE.md): set up, check, tokens, measure. Then the owner decides with the measured hours.
+2. Recovery in the synthetic worlds first. If a known value is not found there, the main campaign cannot be interpreted.
+3. Copy the entries of `integration/` into the central ledgers when the branch is merged.

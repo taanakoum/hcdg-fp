@@ -11,3 +11,11 @@
 7. **YAML reads `null` as nothing.** A world named `null` became the default world. Rule: quote names, and test that each configuration says what its file name says.
 8. **The old tests know the rules of the house.** Four new files edited Python's import path, which `tests/test_repository.py` forbids. The tests of the new track passed; only the complete historical suite showed it, near the end. Rule: run the
    historical suite with the first commit of new scripts or tests, not with the last.
+9. **What follows a network is part of its state.** An averaged teacher moved with every update but was not in the file that a stopped fit leaves behind. The fit went on without an error and ended somewhere else. Rule: test a resume by comparing with
+   an uninterrupted fit, for every loss that a stage can have, and compare everything that moved, not only the network.
+10. **A selection by name finds nothing without complaint.** Another version of a library calls the attention maps of DINOv2 `q_proj` and not `query`; maps of low rank would have been put into the other encoder only. Rule: count what a pattern
+    selects and compare it with the number that has to be there.
+11. **Equal does not mean equal bits.** Two equal fits on a CPU with two threads differ in the sixth digit. A test for exact equality failed for that reason and hid the real error behind it. Rule: compare a difference with the size of the effect.
+12. **An edit can remove a function that only a late stage calls.** No test of the edited file failed. Rule: one test that every name taken from another module exists.
+13. **`max` can hide a broken number.** `max(0.0, nan)` is 0.0. The GPU check and the audit compared the largest difference with a limit and would have passed on forecasts that were not finite. Rule: every check that takes a largest
+    difference uses `common.largest`, and has a test with a NaN in it.
