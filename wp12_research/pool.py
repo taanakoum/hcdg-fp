@@ -61,7 +61,8 @@ class Source:
 
 
 class Board:
-    """What is finished, what is ready. Finished rows are remembered, everything else is read again after half a minute."""
+    """What is finished, what is ready. Finished rows are remembered. Of the others only those are read, at most twice a minute, whose rows before are
+    all finished: with ten thousand rows and dozens of workers the shared file system would otherwise do little else."""
 
     def __init__(self, sources, kind, root):
         from .v4.jobs import heights
@@ -69,16 +70,28 @@ class Board:
         h = heights([r for _, r in every])
         for s, r in every:
             seen.setdefault(r.run_id, (s, r))
-        self.known = {r.run_id for _, r in every}
+        self.known, self.needs = {r.run_id for _, r in every}, {r.run_id: tuple(r.depends_on) for _, r in every}
         self.rows = sorted(((s, r) for s, r in seen.values() if kind == "any" or s.heavy(r) == (kind == "gpu")), key=lambda v: -h[v[1].run_id])  # stable: the order of the lists decides between equals
-        self.cache, self.avoid, self.given_up = {}, {}, set()
+        self.cache, self.avoid, self.given_up, self.now = {}, {}, set(), {}
 
     def status(self, k):
+        """The status of a row, or LOST if something it stands on, however far back, has failed."""
         at, v = self.cache.get(k, (0.0, None))
-        if v != "SUCCEEDED" and time.time() - at > FRESH:
-            v = manifests.get_status(self.root / k)["status"]
-            self.cache[k] = time.time(), v
-        return v
+        if v == "SUCCEEDED":
+            return v
+        if k not in self.now:
+            before = {self.status(d) for d in self.needs.get(k, ())}
+            if k in self.given_up:
+                v = "FAILED"
+            elif before & {"FAILED", "BLOCKED", "LOST"}:
+                v = "LOST"
+            elif before - {"SUCCEEDED"}:
+                v = "PLANNED"  # it cannot have begun
+            elif time.time() - at > FRESH:
+                v = manifests.get_status(self.root / k)["status"]
+                self.cache[k] = time.time(), v
+            self.now[k] = v
+        return self.now[k]
 
     def held(self, k):
         try:
@@ -88,16 +101,12 @@ class Board:
 
     def next(self):
         """(a ready row or None, how many rows may still become ready)."""
-        waiting = 0
+        waiting, self.now = 0, {}
         for s, r in self.rows:
             k = r.run_id
-            v = self.status(k)
-            if v in ("SUCCEEDED", "BLOCKED") or k in self.given_up or v == "FAILED":
-                continue
-            before = [self.status(d) for d in r.depends_on]
-            if "FAILED" in before or "BLOCKED" in before:
-                continue  # nothing comes of it until somebody has looked at the row before it
-            if any(b != "SUCCEEDED" for b in before) or self.avoid.get(k, 0) > time.time() or self.held(k):
+            if self.status(k) in ("SUCCEEDED", "BLOCKED", "FAILED", "LOST"):
+                continue  # nothing comes of a lost one until somebody has looked at the row that failed
+            if any(self.status(d) != "SUCCEEDED" for d in r.depends_on) or self.avoid.get(k, 0) > time.time() or self.held(k):
                 waiting += 1
                 continue
             return (s, r), waiting + 1
@@ -135,7 +144,8 @@ def worker(args):
             out = source.execute(row, device, lambda m: say(f"    {m}"))
             say(f"{k} {out} after {time.time() - t:.0f} s")
             board.cache[k] = time.time(), "SUCCEEDED"
-            done.append(dict(row=k, stage=row.stage, arm=row.candidate, seconds=round(time.time() - t, 1)))
+            if out != "finished before":  # by another worker, since this one last looked
+                done.append(dict(row=k, stage=row.stage, arm=row.candidate, seconds=round(time.time() - t, 1), ended=round(time.time(), 1)))
         except claims.Busy as e:
             board.avoid[k] = time.time() + 60
             say(f"{k} waits: {str(e)[:160]}")
@@ -148,7 +158,7 @@ def worker(args):
         except Exception as e:
             board.given_up.add(k)
             say(f"{k} FAILED {type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
-            done.append(dict(row=k, stage=row.stage, arm=row.candidate, seconds=round(time.time() - t, 1), failed=str(e)[:300]))
+            done.append(dict(row=k, stage=row.stage, arm=row.candidate, seconds=round(time.time() - t, 1), ended=round(time.time(), 1), failed=str(e)[:300]))
         finally:
             busy += time.time() - t
             manifests.write_atomic(Path(args.child), json.dumps(dict(done=done, busy_seconds=round(busy, 1))) + "\n")
@@ -215,7 +225,7 @@ def pool(args, argv):
                 print(f"worker {i} ended with code {code}; started again", flush=True)
                 begin(i)
     parts = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(where.glob("done-*.json"))]
-    done, hours = [d for p in parts for d in p["done"]], (time.time() - start) / 3600
+    done, hours = sorted((d for p in parts for d in p["done"]), key=lambda d: d["ended"]), (time.time() - start) / 3600
     mean = lambda j: round(sum(u[j] for u in use if u[j] is not None) / max(1, sum(u[j] is not None for u in use)), 1) if use else None
     body = dict(me, workers=args.workers, workers_at_end=args.workers - codes.count(MEMORY), kind=args.kind, hours=round(hours, 3), rows=len(done), failed=[d for d in done if "failed" in d],
                 filled=round(sum(p["busy_seconds"] for p in parts) / max(1.0, 3600 * hours * args.workers), 3), gpu_use=mean(1), gpu_memory_mb=mean(2), gpu_power_w=mean(3),

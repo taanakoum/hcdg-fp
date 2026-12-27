@@ -91,7 +91,7 @@ def build(dataset, names=None, device="cuda", batch=16):
     from p14_common import adapters
     records, _ = adapters.records_of(dataset)
     source, out = adapters.NonastredaPayloads(records), {}
-    where = prepare.folder(dataset).parent.parent / "trunk" / dataset
+    where = prepare.cache() / "trunk" / dataset
     where.mkdir(parents=True, exist_ok=True)
     for name in names or [n for n, r in prepare.ROUTES.items() if r in FIRST and (prepare.folder(dataset) / f"{n}.json").exists()]:
         route, index = prepare.ROUTES[name], where / f"{name}.json"
@@ -123,7 +123,7 @@ class TrunkStore:
 
     def __init__(self, store, dataset):
         self.store, self.arrays, self.row, self.keys = store, {}, {}, {}
-        where = prepare.folder(dataset).parent.parent / "trunk" / dataset
+        where = prepare.cache() / "trunk" / dataset
         for index in sorted(where.glob("*.json")):
             d = json.loads(index.read_text(encoding="utf-8"))
             self.arrays[d["name"]] = {f.removeprefix(d["name"] + "-").removesuffix(".npy"): np.load(where / f, mmap_mode="r") for f in d["files"]}

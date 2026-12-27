@@ -14,6 +14,8 @@
     resume     every row of a list that has not finished
     transfer, explain, conditioning, report, filter, rollout   see the runbook
 
+With configs/research/a/v4/full.yaml the command is that of V4: wp12_research/v4/cli.py.
+
 A row is one candidate, split, seed and set of circumstances. Its folder has the row, a status, the fit report and one seal per scenario.
 """
 
@@ -457,7 +459,20 @@ def run_rows(args, config, stage):
     return 1 if bad else 0
 
 
+def versioned(argv):
+    """The path of the configuration if it is one of V4. Its command line is its own (v4/cli.py); nothing of V3.1 changes for it."""
+    for a, b in zip(argv, [*argv[1:], ""]):
+        path = b if a == "--config" else a.partition("=")[2] if a.startswith("--config=") else None
+        if path and Path(path).is_file():
+            return str(yaml.safe_load(Path(path).read_text(encoding="utf-8")).get("schema", "")).startswith("p14-a/4")
+    return False
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if versioned(argv):
+        from .v4 import cli
+        return cli.main(argv)
     p = argparse.ArgumentParser(prog="wp12_research.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", required=True)
     p.add_argument("--stage", required=True, choices=STAGES)

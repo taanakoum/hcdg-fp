@@ -186,6 +186,7 @@ class Stages:
         """strict: a missing stage is an error instead of a reason to fit it. wait: a stage that another process is fitting is waited for;
         otherwise claims.Busy is raised, so that a worker can take another job."""
         self.root, self.code, self.strict, self.wait = Path(root), code, strict, wait
+        self.used = []  # (stage, digest) of everything that was handed out, for the report of what a result was made from
 
     def get(self, name, key, about, make):
         """(content, digest, seconds spent now). A finished stage is loaded, never rewritten, and only one that the present code made (sources.py).
@@ -210,6 +211,7 @@ class Stages:
         finally:
             claim.release()
         blobs, head, d = load_checkpoint(path, dict(key=key, sources=made_by))
+        self.used.append((name, d))
         return torch.load(io.BytesIO(blobs["content.pt"]), weights_only=False), d, head.get("seconds")
 
     def _make(self, path, name, key, about, make):

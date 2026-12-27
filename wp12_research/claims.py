@@ -145,7 +145,7 @@ class Part:
             return torch.load(self.path, map_location="cpu", weights_only=False)
         except FileNotFoundError:
             return None
-        except (EOFError, RuntimeError, OSError):  # a damaged file is worth nothing and costs only the time to compute it again
+        except Exception:  # a torn file fails in many ways. It is worth nothing and costs only the time to compute it again
             return None
 
     def keep(self, content):

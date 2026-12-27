@@ -32,8 +32,13 @@ def state():
     return Path(p)
 
 
+def cache():
+    """Where features, activations and recordings lie. A job copies them to the local disk of its node and says so in P14_CACHE."""
+    return Path(os.environ.get("P14_CACHE") or state() / "cache")
+
+
 def folder(dataset):
-    return state() / "cache/features" / dataset
+    return cache() / "features" / dataset
 
 
 def raw_windows(x):
@@ -232,7 +237,7 @@ def colours(x):
 def build_extras(dataset, device="cuda"):
     """Store the plain measurements and the recordings for the compact encoders. Returns {source: number of readings}."""
     records, _ = adapters.records_of(dataset)
-    source, where, out = adapters.NonastredaPayloads(records), folder(dataset).parent.parent / "extras" / dataset, {}
+    source, where, out = adapters.NonastredaPayloads(records), cache() / "extras" / dataset, {}
     kept, model = Store(dataset), None
     for name, arrays in kept.arrays.items():
         index = where / f"{name}.json"
@@ -272,7 +277,7 @@ class Extras:
 
     def __init__(self, store, dataset):
         self.store, self.arrays, self.row, self.keys = store, {}, {}, {}
-        for index in sorted((folder(dataset).parent.parent / "extras" / dataset).glob("*.json")):
+        for index in sorted((cache() / "extras" / dataset).glob("*.json")):
             d = json.loads(index.read_text(encoding="utf-8"))
             self.arrays[d["name"]] = {f.removeprefix(d["name"] + "-").removesuffix(".npy"): np.load(index.parent / f, mmap_mode="r") for f in d["files"]}
             self.keys[d["name"]] = d["key"]
