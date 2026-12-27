@@ -88,7 +88,10 @@ def list_problems(where):
     sys.path.insert(0, str(ROOT)) if str(ROOT) not in sys.path else None
     from p14_common import manifests
     out, where, code = [], Path(where), manifests.code_state(ROOT)
-    parts = {n: manifests.read_rows(where / f"{n}.jsonl") for n in ("upstream", "tier1", "tier2")}
+    names = ("upstream", "tier1", "tier2")
+    if missing := [n for n in names if not (where / f"{n}.jsonl").exists()]:
+        return [f"no job list {', '.join(missing)} in {where}; the phase `setup` writes them (lists.sbatch)"], {}
+    parts = {n: manifests.read_rows(where / f"{n}.jsonl") for n in names}
     old = {p.stem: manifests.read_rows(p) for p in sorted((where / "v31").glob("*.jsonl"))}
     rows = [r for v in parts.values() for r in v]
     ids = [r.run_id for r in rows]

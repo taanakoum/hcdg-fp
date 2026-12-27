@@ -51,6 +51,7 @@ def test_lists_of_another_commit_or_with_a_lost_dependency_are_named(tmp_path):
     assert set(check_jobs.list_problems(tmp_path / "good")[0]) <= usual
     assert any("another commit" in m for m in check_jobs.list_problems(tmp_path / "old")[0])
     assert any("no list holds" in m for m in check_jobs.list_problems(tmp_path / "broken")[0])
+    assert "the phase `setup` writes them" in check_jobs.list_problems(tmp_path / "nowhere")[0][0]
 
 
 def test_results_arrive_as_they_left_and_a_changed_archive_is_refused(tmp_path):
