@@ -138,11 +138,12 @@ class EvidenceGraph(nn.Module):
         same = self._kept is not None and len(self._kept[0]) == len(events) and self._kept[1]["src"].device == device and all(a is b for a, b in zip(self._kept[0], events))
         if not same:
             self._kept = (list(events), self.neighbours(events, device))
+        kept = {k: v.to(meta.dtype) if torch.is_tensor(v) and v.is_floating_point() else v for k, v in self._kept[1].items()}  # double networks see the same numbers
         trust = self.trust(meta)
         if hasattr(self, "agree"):
-            trust = trust + self.agree(self.agreement(features, self._kept[1]["peers"]))
-        return dict(self._kept[1], quality=F.logsigmoid(trust)[..., 0],
-                    context=self.context(torch.cat([context, torch.ones_like(context[:, :1])], dim=-1) if context.shape[-1] else torch.ones(len(events), 1, device=device)))
+            trust = trust + self.agree(self.agreement(features, kept["peers"]))
+        return dict(kept, quality=F.logsigmoid(trust)[..., 0],
+                    context=self.context(torch.cat([context, torch.ones_like(context[:, :1])], dim=-1) if context.shape[-1] else torch.ones(len(events), 1, dtype=meta.dtype, device=device)))
 
     def __getstate__(self):
         return dict(super().__getstate__() if hasattr(super(), "__getstate__") else self.__dict__, _kept=None)

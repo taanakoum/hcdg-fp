@@ -13,6 +13,7 @@ registry only; a held-out tool cannot be asked for.
 
 import copy
 import dataclasses
+import inspect
 import io
 import json
 import math
@@ -31,7 +32,7 @@ from p14_common.contracts import SCHEMA_VERSION, ContractError, digest
 from p14_common.labels import training_targets
 from p14_common.replay import Intervention, queries, visible_prefix
 
-from . import availability, histories, mechanisms, readers
+from . import availability, claims, histories, mechanisms, readers, sources
 from . import progression_targets as pt
 from .conditional_innovations import BIAS, ESCALATED, SIZE, ObservationModel, faded
 from .evaluate import Forecaster, Parts, contexts, model_digest, without_offsets
@@ -58,7 +59,7 @@ SCHEMA = dict(
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, relaxation=1, dynamics=3, memory=1, reader=3, law=7, forecast=3, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result
+VERSION = dict(static=1, relaxation=1, dynamics=3, memory=1, reader=3, law=7, forecast=3, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
@@ -181,28 +182,45 @@ class TrainingData:
 # stage store
 
 class Stages:
-    def __init__(self, root, code, strict=False):
-        """strict: a missing stage is an error instead of a reason to fit it."""
-        self.root, self.code, self.strict = Path(root), code, strict
+    def __init__(self, root, code, strict=False, wait=True):
+        """strict: a missing stage is an error instead of a reason to fit it. wait: a stage that another process is fitting is waited for;
+        otherwise claims.Busy is raised, so that a worker can take another job."""
+        self.root, self.code, self.strict, self.wait = Path(root), code, strict, wait
 
     def get(self, name, key, about, make):
-        """(content, digest, seconds spent now). A finished stage is loaded, never rewritten."""
+        """(content, digest, seconds spent now). A finished stage is loaded, never rewritten, and only one that the present code made (sources.py).
+        make: function without arguments, or with one: the claims.Part that keeps its unfinished state."""
+        made_by = sources.of_stage(name)
+        key = digest([key, made_by])
         path = self.root / name / key[:20]
-        if not (path / "CHECKPOINT.json").exists():
+        done, claim = path / "CHECKPOINT.json", claims.Claim(path.with_name(path.name + ".claim"))
+        while not done.exists():
             if self.strict:
                 raise FileNotFoundError(f"no checkpoint of stage {name} for these settings: {path}")
-            t = time.perf_counter()
-            content = make()
-            seconds = time.perf_counter() - t
-            blob = io.BytesIO()
-            torch.save(content, blob)
-            path.parent.mkdir(parents=True, exist_ok=True)
             try:
-                save_checkpoint(path, {"content.pt": blob.getvalue()}, dict(about, stage=name, key=key, schema=SCHEMA_VERSION, code=self.code, seconds=round(seconds, 1)))
-            except (PermissionError, FileExistsError):
-                pass  # a parallel job finished the same stage first; its result is used
-        blobs, head, d = load_checkpoint(path, dict(key=key))
+                claim.take()
+                break
+            except claims.Busy:
+                if not self.wait:
+                    raise
+                time.sleep(5)
+        try:
+            if not done.exists():
+                self._make(path, name, key, dict(about, sources=made_by), make)
+        finally:
+            claim.release()
+        blobs, head, d = load_checkpoint(path, dict(key=key, sources=made_by))
         return torch.load(io.BytesIO(blobs["content.pt"]), weights_only=False), d, head.get("seconds")
+
+    def _make(self, path, name, key, about, make):
+        part, t, blob = claims.Part(path.with_name(path.name + ".part")), time.perf_counter(), io.BytesIO()
+        torch.save(make(part) if "part" in inspect.signature(make).parameters else make(), blob)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            save_checkpoint(path, {"content.pt": blob.getvalue()}, dict(about, stage=name, key=key, schema=SCHEMA_VERSION, code=self.code, seconds=round(time.perf_counter() - t, 1)))
+        except (PermissionError, FileExistsError):
+            pass  # a job that was thought dead finished the same stage first; its result is used
+        part.drop()
 
 
 # dynamics
@@ -1023,7 +1041,7 @@ class Fitted:
 
 
 def fit(scope, config, seed, stages, dataset, store, labels, records=None, links=None, log=print, until=None):
-    """All stages for one split and seed. until='reader' stops after the reader. Returns Fitted."""
+    """All stages for one split and seed. until: "dynamics" stops after the physical process, "reader" after the reader. Returns Fitted."""
     if records is None:
         records, links = adapters.records_of(dataset)
     registry = adapters.REGISTRIES.get(dataset)
@@ -1044,6 +1062,8 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     if data.offsets is not None:
         report["offsets"] = dict(places=data.offsets.names, mean=data.offsets.mean.tolist(), between_tools=data.offsets.spread.tolist())
     report |= dict(sigma=data.sigma, kappa=dyn["spec"].kappa, clock=dyn["spec"].clock, dynamics_steps=dyn["steps"], path_scale=scale, lives=data.lives(), support=pt.support(dict(enumerate(data.targets))))
+    if until == "dynamics":
+        return Fitted(None, report, data)
     if kind == "clock_only":
         f = c["filter"]
         parts = Parts(scope, dataset, process_of(dyn).requires_grad_(False), None, NoReader(), ChangeBaseline(), Calibrator(), data.scaler, grade_sigma=data.sigma,

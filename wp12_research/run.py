@@ -35,6 +35,8 @@ from p14_common import adapters, artifacts, manifests
 from p14_common.contracts import Asset, ContractError, digest, plain
 from p14_common.splits import FitScope, split_manifest
 
+from . import claims
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "p14-a/1"
 FIELDS = {"schema", "name", "dataset", "splits", "seeds", "scenarios", "control", "draws", "settings"}
@@ -149,15 +151,52 @@ def scope_of(d):
     return FitScope(d["role"], of(d["fit"]), of(d["predict"]), of(d["sealed"]), d["fold"])
 
 
+BEFORE = ("physics", "reader")  # rows of these stages end with a checkpoint; the forecasts of others wait for them
+
+
+class Upstream:
+    """The rows that forecasts wait for, each once: the physical process of the raw readings (processor) and the neural reader (GPU)."""
+
+    def __init__(self, config, candidates, store_digest, code):
+        self.config, self.candidates, self.store, self.code, self.rows = config, candidates, store_digest, code, {}
+
+    def _row(self, stage, name, full, sections, scope, seed, needs):
+        key = digest([stage, {k: full.get(k) for k in sections}, scope.digest, seed])
+        return self.rows.setdefault(key, manifests.RunRow("a", stage, digest(full), plain_scope(scope), seed, "", name, {}, dict(features=self.store), needs, self.code))
+
+    def of(self, name, scope, seed):
+        """Run IDs that the forecasts of a candidate depend on."""
+        full, first = _identity(self.config, self.candidates[name]), self.config["seeds"][0]
+        sections = ("data", "process")
+        a = self._row("physics", name, full, sections, scope, first, ())  # what all seeds share is computed with the first one
+        if seed != first:
+            a = self._row("physics", name, full, sections, scope, seed, (a.run_id,))
+        if full["reader"]["kind"] != "neural" or full["mechanism"]["kind"] == "clock_only":
+            return (a.run_id,)
+        return (self._row("reader", name, full, (*sections, "reader"), scope, seed, (a.run_id,)).run_id,)
+
+    def lists(self):
+        return dict(physics=[r for r in self.rows.values() if r.stage == "physics"], readers=[r for r in self.rows.values() if r.stage == "reader"])
+
+
+def needs_gpu(row, config, candidates):
+    """Readers are neural networks on the GPU; the filters of V3.1 are fitted and run in double precision on the processor. A candidate that
+    tunes the encoders needs the GPU for all of it."""
+    return row.stage == "reader" or row.stage != "physics" and settings(config, candidates[row.candidate])["joint"]["mode"] != "off"
+
+
 def job_lists(config, candidates, extra, store_digest, code):
-    """{list name: rows}. The primary list and the extension have all seeds, the others the first one."""
+    """{list name: rows}. The primary list and the extension have all seeds, the others the first one. `physics` and `readers` come first."""
     from .train import identity
-    out, scopes = {g: [] for g in (*GROUPS, "interventions")}, splits(config)
+    out, scopes, before = {g: [] for g in (*GROUPS, "interventions")}, splits(config), Upstream(config, candidates, store_digest, code)
 
     def row(name, scope, seed, scenarios, group, stage="forecast"):
         c = candidates[name]
+        needs = before.of(name, scope, seed)
+        if "matched" in scenarios:
+            needs = tuple(dict.fromkeys((*needs, *before.of(config["control"], scope, seed))))
         return manifests.RunRow("a", stage, digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"]),
-                                dict(features=store_digest), (), code)
+                                dict(features=store_digest), needs, code)
     for seed in config["seeds"]:
         for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] in GROUPS[:2]]:
             for s in scopes:
@@ -171,7 +210,7 @@ def job_lists(config, candidates, extra, store_digest, code):
             out["interventions"].append(row("full", s, first, names, group))
     if config["dataset"] == "nonastreda":
         out["challenge"] = [row("full", s, first, ["natural", "anchored"], "challenge", arm) for arm, v in long_lived_splits(config).items() for s in v]
-    return out
+    return before.lists() | out
 
 
 # execution
@@ -197,7 +236,7 @@ def device_of(args, config):
     return device
 
 
-def fitted(row, config, candidates, device, strict=False, until=None, log=print):
+def fitted(row, config, candidates, device, strict=False, until=None, log=print, wait=True):
     from . import train
     w = world(config["dataset"])
     cfg = settings(config, candidates[row.candidate], device)
@@ -212,13 +251,13 @@ def fitted(row, config, candidates, device, strict=False, until=None, log=print)
     if (cfg["reader"]["encoder"], cfg["reader"]["features"]) != ("frozen", "tokens") and w.name == "nonastreda":
         from .prepare import Extras
         store = Extras(store, w.name)
-    stages = train.Stages(state() / "checkpoints", row.code, strict)
+    stages = train.Stages(state() / "checkpoints", row.code, strict, wait)
     labels = w.labels()
     return train.fit(scope_of(row.scope), cfg, row.seed, stages, w.name, store, labels, w.records, w.links, log=log, until=until), store, labels
 
 
-def execute(row, config, candidates, device, stage="ablate", log=print):
-    """One row: fit what is missing, forecast every scenario, seal. A finished row is left alone."""
+def execute(row, config, candidates, device, stage="ablate", log=print, wait=True):
+    """One row: fit what is missing, forecast every scenario, seal. A finished row is left alone. wait: see train.Stages."""
     import torch
 
     from p14_common import api
@@ -229,25 +268,25 @@ def execute(row, config, candidates, device, stage="ablate", log=print):
     where.mkdir(parents=True, exist_ok=True)
     if manifests.get_status(where)["status"] == "SUCCEEDED" and stage != "train":
         return "finished before"
-    lock = where / "lock"
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        raise ContractError(f"{where} is being written by another job; remove {lock} only if that job is gone") from None
+    lock = claims.Claim(where / "lock").take()
     t0 = time.perf_counter()
     try:
         manifests.write_atomic(where / "row.json", json.dumps(row.record(), indent=1) + "\n")
         manifests.set_status(where, "RUNNING", candidate=row.candidate, asset=row.scope["predict"][0][1], seed=row.seed)
-        model, store, labels = fitted(row, config, candidates, device, strict=stage == "predict", until="reader" if stage == "pretrain" else None, log=log)
+        until = dict(physics="dynamics", reader="reader").get(row.stage, "reader" if stage == "pretrain" else None)
+        model, store, labels = fitted(row, config, candidates, device, strict=stage == "predict", until=until, log=log, wait=wait)
         report = dict(model.report, hardware=hardware(device), fit_seconds=round(time.perf_counter() - t0, 1))
         manifests.write_atomic(where / "fit.json", json.dumps(plain(report), indent=1, default=float) + "\n")
+        if row.stage in BEFORE:
+            manifests.set_status(where, "SUCCEEDED", candidate=row.candidate, asset=row.scope["predict"][0][1], seed=row.seed, seconds=report["fit_seconds"])
+            return "SUCCEEDED"
         if stage in ("pretrain", "train", "calibrate"):
             manifests.set_status(where, "PLANNED", candidate=row.candidate, note=f"fitted up to {stage}; not forecast")
             return stage
         control = None
         if "matched" in row.scenario.split("+"):
             other = dataclasses.replace(row, candidate=config["control"], config_digest=digest(_identity(config, candidates[config["control"]])))
-            control = fitted(other, config, candidates, device, log=log)[0].parts
+            control = fitted(other, config, candidates, device, log=log, wait=wait)[0].parts
         w = world(config["dataset"])
         asset = scope_of(row.scope).predict[0]
         mine = [r for r in w.records if r.acquisition.asset == asset]
@@ -267,15 +306,20 @@ def execute(row, config, candidates, device, stage="ablate", log=print):
             api.seal(P, dataclasses.replace(row, scenario=name), goal)
             report.setdefault("scenarios", {})[name] = dict(seconds=round(time.perf_counter() - t, 1), queries=len(P), failed=sum(bool(p.failed) for p in P))
             log(f"{name}: {len(P)} forecasts in {time.perf_counter() - t:.0f} s")
+            if claims.deadline() and time.time() > claims.deadline() and len(sorted((where / "sealed").glob("*/SEAL.json"))) < len(row.scenario.split("+")):
+                raise claims.Later("the time of this job is up; the next one makes the forecasts that are left")
         report["seconds"] = round(time.perf_counter() - t0, 1)
         manifests.write_atomic(where / "fit.json", json.dumps(plain(report), indent=1, default=float) + "\n")
         manifests.set_status(where, "SUCCEEDED", candidate=row.candidate, asset=asset.name, seed=row.seed, seconds=report["seconds"])
         return "SUCCEEDED"
+    except (claims.Busy, claims.Later) as e:  # nothing is wrong; the row goes on later
+        manifests.set_status(where, "PLANNED", candidate=row.candidate, note=str(e))
+        raise
     except Exception as e:
         manifests.set_status(where, "FAILED", candidate=row.candidate, reason=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-3000:])
         raise
     finally:
-        lock.unlink(missing_ok=True)
+        lock.release()
 
 
 def _identity(config, candidate):

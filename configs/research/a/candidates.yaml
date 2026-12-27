@@ -10,6 +10,7 @@ extension:                 # a learned degradation memory on top of the primary 
   memory_8: {control: memory, settings: {process: {memory: 8}}, hypothesis: A-X1}
   memory_unread: {control: memory, settings: {process: {memory: 32}, law: {recall: false}}, hypothesis: A-X1}
   memory_cde: {control: memory, settings: {process: {memory: 32, memory_kind: cde}}, hypothesis: A-X1}
+  memory_bridge: {settings: {process: {memory: 32, memory_kind: bridge}}, hypothesis: A-X1}     # V3.2, the arm v32 of configs/research/a/v4/arms.yaml
 secondary:                 # seed 17
   # E1, E2: what the reader learns
   ridge: {settings: {reader: {kind: ridge}}, hypothesis: E1}
