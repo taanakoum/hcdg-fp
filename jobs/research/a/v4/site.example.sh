@@ -2,6 +2,6 @@
 export WORKDIR="${WORKDIR:-/workdir/$USER}"
 export PROJECT14_PYTHON="$WORKDIR/p14-a/env/bin/python"   # the environment of track A, never the cluster's p14
 export P14_STATE="$WORKDIR/p14-a/state"                   # everything that is written
-export P14_DATA="$WORKDIR/p14_data"                       # raw data
-export HF_HOME="$WORKDIR/hf_cache"                        # weights, fetched on the login node
+export P14_DATA="$WORKDIR/p14-a/data"                     # raw data of the package; $WORKDIR/p14_data holds those of WP09
+export HF_HOME="$WORKDIR/p14-a/weights"                   # weights of the package, compared with their digests when they are opened
 # export P14_ACCOUNT=...                                  # only if your project has to be named (sbatch --account)

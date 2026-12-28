@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from p14_common import manifests
-from scripts.research.a import check_jobs, pack_results
+from scripts.research.a import check_jobs, pack_results, package_ruche
 from wp12_research.v4 import pilot
 
 GOOD = (check_jobs.JOBS / "score.sbatch").read_text(encoding="utf-8")
@@ -96,3 +96,23 @@ def test_mps_has_to_be_five_percent_faster(tmp_path):
     assert pilot.choose(tmp_path) == "8 1 0"
     say("pilot-mps", 80, 10, False)
     assert pilot.choose(tmp_path) == "10 0 1"
+
+
+def test_the_installer_is_read_by_bash_and_never_touches_the_shell_or_wp09():
+    text = (check_jobs.ROOT / "scripts/research/a/ruche_install.sh").read_bytes()
+    assert b"\r" not in text and not [w for w in (b"conda init", b"conda activate", b"envs/p14", b"sbatch ", b"rm -r", b"git reset", b"git clean") if w in text]
+    assert not [m for m in check_jobs.file_problems(check_jobs.ROOT / "scripts/research/a/ruche_install.sh") if "installs" not in m]  # installing is its task, on the login node
+
+
+def test_a_package_has_the_same_bytes_for_the_same_files_and_is_made_again_when_one_changes(tmp_path):
+    (tmp_path / "a").write_text("one")
+    (tmp_path / "b").write_text("two")
+    files = {"x/a": tmp_path / "a", "x/b": tmp_path / "b"}
+    package_ruche.pack(tmp_path / "1.tar", files), package_ruche.pack(tmp_path / "2.tar", dict(reversed(files.items())))
+    first = package_ruche.digest(tmp_path / "1.tar")
+    assert first == package_ruche.digest(tmp_path / "2.tar")
+    with tarfile.open(tmp_path / "1.tar") as f:
+        assert f.getnames() == ["x/a", "x/b"] and f.extractfile("x/b").read() == b"two"
+    (tmp_path / "b").write_text("three")
+    package_ruche.pack(tmp_path / "1.tar", files)
+    assert package_ruche.digest(tmp_path / "1.tar") != first

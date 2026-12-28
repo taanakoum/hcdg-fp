@@ -51,6 +51,7 @@ The check of protected files names 12 files of the submodule: they have other li
 | Registered on Ruche | none; the scripts wait for the owner's approval |
 | Rows prepared | V4: 282 upstream, 3,680 first tier, 4,660 second tier. V3.1: 1,968 |
 | Failed or stopped | V3.1 pretraining on the laptop, stopped on purpose: fits run on Ruche only. Its lists are replaced |
+| Package for Ruche | `handoff-a/ruche`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit all` |
 | Go on after a stop | send `submit.sh more` again: finished rows are skipped, interrupted ones continue |
 
 ## What is missing

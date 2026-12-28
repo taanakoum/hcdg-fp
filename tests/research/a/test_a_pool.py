@@ -46,7 +46,7 @@ def test_an_unfinished_stage_is_kept_at_the_end_of_the_time_and_dropped_when_it_
 
 
 def rows(*edges):
-    return [SimpleNamespace(run_id=k, depends_on=tuple(d), stage="forecast") for k, d in edges]
+    return [SimpleNamespace(run_id=k, depends_on=tuple(d), stage="forecast", budget={}) for k, d in edges]
 
 
 def test_the_row_with_the_longest_way_behind_it_goes_first_and_failures_stop_only_what_needs_them(tmp_path):
@@ -70,6 +70,20 @@ def test_the_row_with_the_longest_way_behind_it_goes_first_and_failures_stop_onl
         done(k)
     assert b.next() == (None, 0)
     assert pool.Board([SimpleNamespace(rows=r, heavy=lambda v: False)], "gpu", tmp_path).rows == []
+
+
+def test_the_second_tier_starts_only_where_the_first_leaves_a_worker_idle(tmp_path):
+    late, end = rows(("a", ""), ("b", "a"), ("c", "b")), rows(("last forecast", ""), ("after it", "last forecast"))
+    late[1].depends_on, late[2].depends_on, end[1].depends_on = ("a",), ("b",), ("last forecast",)
+    for r in late:
+        r.budget = dict(tier=2)
+    for r in end:
+        r.budget = dict(tier=1)
+    b = pool.Board([SimpleNamespace(rows=late + end, heavy=lambda v: True)], "gpu", tmp_path)
+    assert b.next()[0][1].run_id == "last forecast"  # though `a` has the longer way behind it
+    (tmp_path / "last forecast").mkdir()
+    (tmp_path / "last forecast/lock").touch()
+    assert b.next()[0][1].run_id == "a"
 
 
 def test_only_rows_that_could_have_begun_are_read_from_the_disk(tmp_path, monkeypatch):

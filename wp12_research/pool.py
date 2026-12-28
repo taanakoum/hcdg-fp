@@ -71,7 +71,8 @@ class Board:
         for s, r in every:
             seen.setdefault(r.run_id, (s, r))
         self.known, self.needs = {r.run_id for _, r in every}, {r.run_id: tuple(r.depends_on) for _, r in every}
-        self.rows = sorted(((s, r) for s, r in seen.values() if kind == "any" or s.heavy(r) == (kind == "gpu")), key=lambda v: -h[v[1].run_id])  # stable: the order of the lists decides between equals
+        self.rows = sorted(((s, r) for s, r in seen.values() if kind == "any" or s.heavy(r) == (kind == "gpu")), key=lambda v: ((v[1].budget or {}).get("tier", 1), -h[v[1].run_id]))
+        # the first tier answers every question; the second only fills cards that it leaves idle. Stable: the order of the lists decides between equals
         self.cache, self.avoid, self.given_up, self.now = {}, {}, set(), {}
 
     def status(self, k):

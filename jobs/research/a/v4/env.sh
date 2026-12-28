@@ -12,7 +12,8 @@ py() { "$PROJECT14_PYTHON" -B "$@"; }
 
 begin() {
     echo "job ${SLURM_ARRAY_JOB_ID:-${SLURM_JOB_ID:-none}}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID} on $(hostname), partition ${SLURM_JOB_PARTITION:-none}, commit $(git rev-parse HEAD), $(date)"
-    [ -z "$(git status --porcelain)" ] || { echo "the checkout has uncommitted changes" >&2; exit 2; }
+    find . -maxdepth 1 -type f -empty -name 'tmp????????' -mmin +1 -delete    # empty leftovers of a killed Python; seen on the laptop, and they would stop the whole chain here
+    [ -z "$(git status --porcelain)" ] || { echo "the checkout has uncommitted changes:" >&2; git status --short >&2; exit 2; }
 }
 
 stage_in() {  # features on the local disk of the node: many small reads of many processes never reach the shared file system
