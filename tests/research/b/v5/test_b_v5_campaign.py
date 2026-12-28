@@ -2,9 +2,11 @@
 
 import dataclasses
 import json
+import time
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -433,3 +435,30 @@ def test_the_runbook_names_only_what_exists():
             assert option.replace("-", "_") in cli.OPTIONS[stage], (stage, option)
     for arm in set(re.findall(r"`((?:v5|v4|impute|single|subset|life)-[a-z0-9-]+)`", text)):
         assert arm in {*design.ARMS, *design.VARIANTS} or (ROOT / "configs/research/b/v5" / f"{arm}.yaml").exists() or arm == "v5-p14", arm
+
+
+def test_a_job_ends_when_the_cluster_says_so_and_not_before(monkeypatch):
+    """Regression: an end that lay in the past, as a wrong clock or a copied variable gives it, sent the farm home before its first fit"""
+    now = time.time()
+    monkeypatch.setenv("SLURM_JOB_END_TIME", str(int(now + 500)))
+    assert cli.deadline(24) == int(now + 500)
+    for said in ("0", "", str(int(now - 500))):
+        monkeypatch.setenv("SLURM_JOB_END_TIME", said)
+        assert now + 3600 <= cli.deadline(1) < now + 3700
+
+
+def test_the_fixture_on_a_card_has_the_precision_of_the_campaign(monkeypatch):
+    """Regression: it always ran in full precision, so the first job on Ruche would not have shown an operation that bf16 refuses"""
+    whole, seen = config.load(ROOT / "configs/research/b/v5/full.yaml"), []
+
+    class Stop(Exception):
+        pass
+
+    def out_of(small, a):
+        seen.append(small.hardware["amp"])
+        raise Stop
+    monkeypatch.setattr(cli, "out_of", out_of)
+    for device in ("cpu", "cuda", "cuda:0", None):
+        with pytest.raises(Stop):
+            cli.fixture(whole, SimpleNamespace(arms="v5", device=device))
+    assert seen == ["off", "bf16", "bf16", "off"] and whole.hardware["amp"] == "bf16"

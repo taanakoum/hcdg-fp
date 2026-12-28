@@ -173,7 +173,7 @@ class Config:
         out = dict(model, **{k: v for k, v in s.items() if k in model})
         return dict(out, draws=tuple(out["draws"])) if "draws" in out else out
 
-    def fixture(self, arms=None):
+    def fixture(self, arms=None, amp="off"):
         """The same campaign on tiny synthetic assets: four folds, one seed, one update per fit. It shows that every part runs, and nothing else."""
         r = copy.deepcopy(self.raw)
         names = arms or [n for n in r["arms"]["run"] if design.ARMS[n].tier == 1]
@@ -192,7 +192,7 @@ class Config:
         return Config(main, dict(arms=dict(r["arms"], run=names, waves=[dict(seeds=SEEDS[:1], tiers=[1, 2, 3])], transfer=transfer, explain=shown),
                                  folds=dict(r["folds"], role="development", only=[0], validation=1, domains="device", teachers=teachers, **folds),
                                  losses=dict(r["losses"], epochs=e, steps=1, fixed=None, drawn=2, grid=dict(beta=[0.0, 1.0], lam=[0.25], tau=[1.0])),
-                                 hardware=dict(r["hardware"], amp="off", workers=1)))
+                                 hardware=dict(r["hardware"], amp=amp, workers=1)))
 
     def legacy(self):
         """The same campaign in the form that V3 reads: its sizes, its stages, these data, folds and schedules"""

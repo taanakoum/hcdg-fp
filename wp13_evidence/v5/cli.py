@@ -271,8 +271,8 @@ def one(config, a):
 
 def deadline(hours):
     """Time at which this job ends: from SLURM, or as said"""
-    end = os.environ.get("SLURM_JOB_END_TIME")
-    return float(end) if end else time.time() + hours * 3600
+    end = float(os.environ.get("SLURM_JOB_END_TIME") or 0)
+    return end if end > time.time() else time.time() + hours * 3600  # an end that lies in the past was not found out, and must not send this job home
 
 
 def supervise(config, l, rows, world, a, workers, seconds=None, memory=None, idle=900.0, about=None, name=None):
@@ -358,9 +358,9 @@ def report(config, a):
 
 
 def fixture(config, a):
-    """The same campaign with tiny synthetic assets, tiny networks and single updates, from the first fit to the report. Its numbers mean nothing."""
+    """The same campaign with tiny synthetic assets, tiny networks and single updates, from the first fit to the report. Its numbers mean nothing. On a GPU it has the precision of the campaign."""
     from . import jobs
-    small = config.fixture(a.arms.split(",") if a.arms else None)
+    small = config.fixture(a.arms.split(",") if a.arms else None, config.hardware["amp"] if (a.device or "cpu").startswith("cuda") else "off")
     out_of(small, a)
     l = List(small, manifest(small, argparse.Namespace(out=a.out)))
     world = jobs.world_of(small)

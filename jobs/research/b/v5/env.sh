@@ -26,9 +26,17 @@ near() {
 # Several processes compute at once instead of taking turns. If the service does not start, they take turns.
 mps() {
     command -v nvidia-cuda-mps-control >/dev/null || { echo "no MPS on this node"; return 0; }
+    # The service numbers the GPUs of this job from 0 again. A process that still asks for number 2 of the node would find nothing, so the GPU is called by its UUID from here on.
+    local card try="import torch; x = torch.ones(2 ** 26, device='cuda'); assert x.min().item() == 1"
+    card=$(nvidia-smi --query-gpu=uuid --format=csv,noheader --id="${CUDA_VISIBLE_DEVICES:-0}" | head -n 1)
+    case "$card" in GPU-*) export CUDA_VISIBLE_DEVICES="$card" ;; esac
     export CUDA_MPS_PIPE_DIRECTORY="$NODE_DISK/mps-$SLURM_JOB_ID" CUDA_MPS_LOG_DIRECTORY="$NODE_DISK/mps-log-$SLURM_JOB_ID"
     mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
-    if nvidia-cuda-mps-control -d && python -B -c "import torch; torch.ones(8, device='cuda').sum().item()"; then echo "MPS is on"; else mps_off; echo "MPS did not start: processes take turns"; fi
+    if nvidia-cuda-mps-control -d; then
+        if python -B -c "$try"; then echo "MPS is on for $CUDA_VISIBLE_DEVICES"; return 0; fi
+        if PYTORCH_CUDA_ALLOC_CONF= python -B -c "$try"; then export PYTORCH_CUDA_ALLOC_CONF=; echo "MPS is on for $CUDA_VISIBLE_DEVICES, without growing memory segments"; return 0; fi
+    fi
+    mps_off; echo "MPS did not start: processes take turns"
 }
 mps_off() {
     [ -n "${CUDA_MPS_PIPE_DIRECTORY:-}" ] && echo quit | nvidia-cuda-mps-control >/dev/null 2>&1
