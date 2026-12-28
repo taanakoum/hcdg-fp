@@ -5,6 +5,7 @@
 #
 # Everything goes to $WORKDIR/p14-a: repo (code), env (Python), data, weights, state (results). Nothing of WP09 is read or changed.
 set -euo pipefail
+trap 'c=$?; [ $c = 0 ] || echo "STOPPED with code $c. Repair what is named above and start the installer again." >&2' EXIT
 [ -n "${WORKDIR:-}" ] || export WORKDIR="/workdir/$USER"
 package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=step-20-a-neural-generative
 site="${P14_SITE:-$HOME/p14-a-site.sh}"
@@ -65,10 +66,10 @@ else
     cp "$home/repo/jobs/research/a/v4/site.example.sh" "$site" && echo "written: $site"
 fi
 cd "$home/repo"
-( source jobs/research/a/v4/env.sh
+( set +e; source jobs/research/a/v4/env.sh; set -e    # the profile of the system may return an error that means nothing
   ls "$HCDG_RAW/forces_xyz_raw.mat" "$HCDG_RAW/tool" "$HCDG_RAW/chip" "$HCDG_RAW/work" > /dev/null && echo "raw data $HCDG_RAW"
   HF_HUB_OFFLINE=1 py -c 'from wp12_research import encoders; [print("weights", n, encoders.files(n)) for n in encoders.registry()]'
-  py -m scripts.research.a.check_jobs )
+  py -m scripts.research.a.check_jobs ) || { echo "NOT READY: the last check above failed" >&2; exit 1; }
 
 echo
 echo "INSTALLED. Now read what would be submitted, then submit it:"
