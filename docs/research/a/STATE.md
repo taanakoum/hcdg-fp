@@ -2,7 +2,7 @@
 
 Short, and rewritten at every stop. History is in [RESULTS.md](RESULTS.md) and `git log`; the rules are in [PROTOCOL.md](PROTOCOL.md) and [v4/PROTOCOL.md](v4/PROTOCOL.md).
 
-**Date:** 27 December 2026. **Branch:** `step-20-a-neural-generative`, from `step-18-a-progression`. **Nothing is pushed. Nothing has been submitted to Ruche.**
+**Date:** 28 December 2026. **Branch:** `step-20-a-neural-generative`, from `step-18-a-progression`. The three branches of track A are on GitHub, in the public repository `taanakoum/hcdg-fp` (public by the decision of the owner, 28 December 2026); `main` is unchanged. **Nothing has been submitted to Ruche.**
 
 | Part | State |
 |---|---|

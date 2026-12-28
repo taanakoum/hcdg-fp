@@ -9,7 +9,7 @@
 | Base | `84d27d49522115567f1bcd8944e8901c12624db5` |
 | Foundation, frozen | `def7d333f0213a8a073ee45fcebb5b33e7119052`, `step-17-foundation`, contract `p14-common/1.0`, bundle SHA-256 `0e412fb0...` in `handoff-a/foundation-ready` |
 | V3.1 (control) | `step-18-a-progression` at `1a66a5f5795c8f88e138d4d23b9977f4a18fc01a` |
-| V4 | `step-20-a-neural-generative`; `git log -1` names the tip. Nothing is pushed |
+| V4 | `step-20-a-neural-generative`; `git log -1` names the tip. On GitHub with the two branches above; not merged into `main` |
 | Paths of track A | `wp12_research/`, `configs/research/a/`, `tests/research/a/`, `scripts/research/a/`, `docs/research/a/`, `envs/research/a/`, `jobs/research/a/`, `docs/hcdg/progress/step-18.md`, `step-20.md` |
 | Status for programs | [status.json](status.json), [../status.json](../status.json), [ARMS.csv](ARMS.csv) |
 
