@@ -86,6 +86,11 @@ class Config:
         if wrong:
             raise ValueError(f"arm {self.arm!r}: impossible {', '.join(wrong)}")
 
+    @property
+    def chooses(self):
+        """Does a router learn the weights of several experts?"""
+        return self.routing == "experts" and self.experts > 1 and self.weights != "equal"
+
     def record(self):
         return dataclasses.asdict(self)
 
@@ -197,7 +202,7 @@ class Model(nn.Module):
         self.utility = utility.Utility(d, c.law, len(registry.CONTEXT) * 2) if c.signal == "gain" else None
         self.quality = {"quality": lambda: nn.Sequential(nn.LayerNorm(d + 18), nn.Linear(d + 18, 256), nn.GELU(), nn.Linear(256, 1)), "reliability": lambda: QualityGate(d)}.get(c.signal, lambda: None)()
         self.effects = None if c.signal != "gain" or c.effects == "none" else graphs.Effects(d, c.highest) if c.effects == "readout" else graphs.Rank16(d)
-        self.domain = domains.Domain(d, len(registry.CONTEXT) * 2) if c.domain else None
+        self.domain = domains.Domain(d, len(registry.CONTEXT) * 2, c.chooses, bool(c.graph)) if c.domain else None
         self.local = domains.Local(utility.WIDTH[c.law]) if c.domain and c.local else None
         self.evidence = latent.Evidence(d) if c.evidence else None
         if c.routing == "experts":
@@ -302,7 +307,7 @@ class Model(nn.Module):
         asks, seconds, of, use = asked
         out, n, g = Draw(), len(batch), q.shape[1]
         tq = q[:, :p.count]
-        film = None if code is None else [self.domain.film(code)] * c.graph
+        film = None if code is None or not c.graph else [self.domain.film(code)] * c.graph
         memory = None if self.graph is None else self.graph(state.seen, tq, batch.f_member, film)
         features = None
         if beta == 0 and decode:

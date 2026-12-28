@@ -25,16 +25,18 @@ class Code:
 
 
 class Domain(nn.Module):
-    def __init__(self, dim, context=24):
+    def __init__(self, dim, context=24, router=True, graph=True):
+        """router, graph: does the network have one that reads the code? What nobody reads is not built"""
         super().__init__()
         self.context = nn.Linear(context, 64)
         self.asset = nn.Sequential(nn.LayerNorm(dim + 64), nn.Linear(dim + 64, 256), nn.GELU(), nn.Linear(256, 128), nn.GELU())
         self.posterior = nn.Sequential(nn.Linear(128, 128), nn.GELU(), nn.Linear(128, 2 * SIZE))
-        self.hyper = nn.Sequential(nn.Linear(SIZE, 128), nn.GELU(), nn.Linear(128, 2 * dim))
-        nn.init.zeros_(self.hyper[-1].weight)
-        nn.init.zeros_(self.hyper[-1].bias)
+        self.hyper = nn.Sequential(nn.Linear(SIZE, 128), nn.GELU(), nn.Linear(128, 2 * dim)) if graph else None
+        if graph:
+            nn.init.zeros_(self.hyper[-1].weight)
+            nn.init.zeros_(self.hyper[-1].bias)
         self.register_buffer("origin", torch.zeros(SIZE))
-        self.enter = nn.Parameter(torch.zeros(SIZE))  # how much of the code the router reads: nothing at the start, so that a code changes no forecast before it has learned to
+        self.enter = nn.Parameter(torch.zeros(SIZE)) if router else None  # how much of the code the router reads: nothing at the start, so that a code changes no forecast before it has learned to
 
     def prior(self):
         return Code(self.origin, torch.zeros_like(self.origin), 0)

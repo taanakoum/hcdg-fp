@@ -35,7 +35,7 @@ LEARNS = dict(task=("queries", "memory", "experts", "heads", "graph", "router"),
 def facts_of(study, readers):
     """What a network of this scope may be built from, from the training assets only"""
     ranges, references = teachers.horizon_facts(study.supervision, study.training)
-    units = tuple(dict.fromkeys(q.unit for a in study.training for q in study.timeline(a).queries))
+    units = tuple(dict.fromkeys(history._exposure(q)[1] for a in study.training for q in study.timeline(a).queries))  # the clock that the network reads, not the one of the log
     return models.Registry(study.supervision.fits, study.scope.digest, units, {k: r.spec.digest for k, r in readers.items()}, ranges, references)
 
 
@@ -129,7 +129,7 @@ def supervised(model, study, schedule, seed, stage, names, folder=None, device="
             b = b.to(device)
             out = model(b, views, beta=0 if plain else None)
             parts = dict(tasks=objectives.task_loss(model, out, b, study.supervision, w, tally))
-            if parts["tasks"] is not None and not plain and model.config.experts > 1 and model.config.weights != "equal":
+            if parts["tasks"] is not None and not plain and model.config.chooses:
                 parts |= dict(balance=objectives.balance(out) / len(draws), diversity=objectives.diversity(out) / len(draws))
             yield objectives.total(parts, weights, epoch)
     judge = (lambda epoch: validation(model, study, device, beta=0 if plain else None)) if study.validation else None
@@ -324,7 +324,7 @@ def composite(model, study, draws, table, replays, seed, rng, epoch, device="cpu
         parts = dict(tasks=objectives.task_loss(model, out, b, s, w, tally)) if want("tasks") else {}
         if table is not None:
             parts |= {k: v for k, v in objectives.utility_losses(model, out, b, table, r, g, tally).items() if want(k)}
-        if model.config.experts > 1 and model.config.weights != "equal":
+        if model.config.chooses:
             parts |= {k: f(out) / n for k, f in (("balance", objectives.balance), ("diversity", objectives.diversity)) if want(k)}
         if want("latent") and model.evidence is not None:
             parts["latent"] = objectives.latent_loss(out) / n

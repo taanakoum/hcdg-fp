@@ -1,13 +1,14 @@
 """The gradient audit: every loss moves what it should and nothing else, and the audit itself notices a network that is broken on purpose."""
 
+import dataclasses
 import math
 
 import pytest
 import torch
 from b_small import DIMS
 
-from wp13_evidence import common, pretrain
-from wp13_evidence.v5 import audit, model, train
+from wp13_evidence import common, pretrain, study
+from wp13_evidence.v5 import audit, design, model, teachers, train
 
 
 def stirred(facts, **more):
@@ -112,3 +113,46 @@ def test_the_table_of_intentions_names_real_parts(facts):
         for loss, prefixes in audit.reach(net.config).items():
             assert all(any(audit._within(n, (p,)) for n in names) for p in prefixes), (more, loss, prefixes)
     assert train.NEW[-1] == "heads"
+
+
+def test_no_arm_holds_a_number_that_no_loss_can_move(facts):
+    """Regression: arms without a learned router (v4, v5-equal, v5-one-expert) held the scale of the code that only a router reads, and v5-nograph the modulation of a graph that it does not have"""
+    arms = [n for n, a in design.ARMS.items() if not a.legacy and not a.after]
+    base = dict(dims=DIMS, dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale", dropout=0.0)
+    for arm in arms:
+        net = model.build_model({**design.NEUTRAL, **base, **design.ARMS[arm].model, "arm": arm, "native": "frozen", "dim": 32, "heads": 4, "layers": 1, "expansion": 64}, facts, encoders=facts.features, seed=1)
+        aims = {p for prefixes in audit.reach(net.config).values() for p in prefixes}
+        assert [n for n, _ in net.named_parameters() if not audit._within(n, aims)] == [], arm
+        c = net.config
+        assert net.domain is None or (net.domain.enter is not None, net.domain.hyper is not None) == (c.chooses, bool(c.graph)), arm
+    assert len(arms) > 30
+
+
+@pytest.fixture(scope="module")
+def silent(small, shards):
+    """The same assets, but nobody wrote down the operating conditions, and no lifetime is forecast: what CWRU looks like. (facts, fixture)"""
+    w = small.world
+    s = study.Study({"synthetic": dataclasses.replace(w.cohort, context={})}, w.scope, w.readers, ("wear.synthetic",), validation=w.study.validation)
+    facts = train.facts_of(s, w.readers)
+    return facts, audit.Fixture.of(s, teachers.join(shards, s.supervision, {"synthetic": model.asked(facts.fits, "synthetic")}, facts, 17, w.scope.digest, drawn=3))
+
+
+def test_what_the_data_do_not_say_is_no_fault_of_the_network(small, facts, silent, fixture):
+    """Regression: on recordings without published settings the weight of the settings gets nothing, and without a lifetime the router reads no horizon. Both were reported as broken"""
+    some = ("backbone.settings.weight", "router.horizon", "router.net")
+    rows, note = audit.audit(stirred(silent[0]), silent[1], only=some)
+    assert note["problems"] == []
+    said = {r["module"]: r["reason"] for r in rows if r["verdict"] == "expected zero" and r["loss"] != "total"}
+    assert "no operating condition" in said["backbone.settings.weight"] and "no operating condition" in said["ask.settings.weight"] and "no lifetime" in said["router.horizon"]
+    # where settings and lifetimes exist nothing is excused
+    f = audit.seen_in([(fixture.batch, False)], stirred(facts), small.study.supervision)
+    assert f["recorded"] and f["queried"] and all(audit.unknown(n, f) is None for n in audit.SETTINGS)
+    assert all(audit._reads(stirred(facts), fixture.batch)(n) == "" for n in some)
+
+
+def test_only_the_reader_of_this_package_has_maps_to_look_for(small, facts, fixture):
+    """Regression: a pretrained reader cuts its windows into eight patches; asking it for the patches of the multiscale reader ended in an IndexError"""
+    net = stirred(facts)
+    assert audit.seen_in([(fixture.batch, False)], net, small.study.supervision)["maps"]
+    net.backbone.local.native["signal"] = torch.nn.Identity()
+    assert audit.seen_in([(fixture.batch, False)], net, small.study.supervision)["maps"] == set()

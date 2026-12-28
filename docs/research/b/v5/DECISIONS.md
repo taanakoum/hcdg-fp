@@ -75,3 +75,14 @@ Numbers B5-001... belong to this version. Decisions of V3 and the evidence field
 ## Names
 
 - **B5-034.** `PLAN.md` calls the control of V5-H5 `v5-singles`. The arm is `v5-noeffects`; nothing else about it differs.
+
+## After the first tiny campaigns on real recordings (28 December 2026)
+
+- **B5-038.** What no part of a network reads is not built. The scale through which the router reads the domain code (32 numbers) exists only where a router learns weights, and the modulation of the graph (103,296 numbers) only where there is a graph. Before,
+  `v4`, `v4-inform`, `v5-equal`, `v5-one-expert` and `v5-nograph` held numbers that no loss could move, and the gradient audit of `v4` stopped at them. These numbers were never read, so they changed no forecast. The start of `v5-nograph`
+  is drawn anew after the missing part; nothing had been trained with the old one.
+- **B5-039.** The clock of a data set enters a network as the history converts it: NASA counts minutes, the network reads seconds. Before, a network with NASA among its training assets was refused.
+- **B5-040.** A held-out data set that shares no task with the training assets gets no labels of gains. Its forecasts are `BLOCKED` with the reason; the other stages go on.
+- **B5-041.** The gradient audit excuses the weight of the operating conditions where no condition is known, and the horizon of the router where no lifetime is forecast. Both are checked against the batches that the loss really saw.
+  CWRU has neither.
+- **B5-042.** On a GPU the fixture runs in the precision of the campaign. A farm that shares a GPU names it by its UUID, because the sharing service numbers the GPUs of a job anew.

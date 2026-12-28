@@ -32,7 +32,7 @@ def reach(c):
     up = ("backbone", "ask") + graph + film  # what everything is read from
     one = c.signal == "gain"
     attention, single = c.routing != "experts", ("quality",) if c.signal in ("quality", "reliability") else ()
-    learned = c.routing == "experts" and c.experts > 1 and c.weights != "equal"
+    learned = c.chooses
     choice = (("router", "domain.enter") if c.domain else ("router",)) if learned else ()  # the code reaches the router through a scale of its own
     used = one and (c.routing == "attention" or learned or c.routing == "experts" and c.keyed)  # does a forecast read the utility?
     open_ = () if c.faithful or not used else (*UTILITY, "utility.head", "utility.second") + (("effects",) if c.effects != "none" and not attention else ())
@@ -91,7 +91,15 @@ def excuse(net, name, loss, facts):
         return f"no source has more than {c.latest} recordings, so none was pooled"
     if name.startswith("router.horizon") and not f["lifetimes"]:
         return "no lifetime in this update"
-    return None
+    return unknown(name, f)
+
+
+SETTINGS = {"backbone.settings.weight": "recorded", "ask.settings.weight": "queried", "utility.context.weight": "queried", "domain.context.weight": "queried"}
+
+
+def unknown(name, f):
+    """A setting that nobody knows enters as zeros: the constant learns, the weight cannot"""
+    return "no operating condition is known in these batches" if name in SETTINGS and not f[SETTINGS[name]] else None
 
 
 NOISE = 1e-4  # of a GPU, in the units of the parameters of a forecast
@@ -118,12 +126,12 @@ def seen_in(packs, net, supervision):
     copies = [b for b, changed in packs if changed]
     packs = copies or [b for b, _ in packs]
     tasks = {t for t, r in supervision.rows.items() if any(q in r for b in packs for q in b.query_ids)}
-    maps, hidden, numbers, unreadable, most = set(), False, False, False, 0
+    maps, hidden, numbers, unreadable, most, own = set(), False, False, False, 0, isinstance(net.backbone.local.native["signal"] if "signal" in net.backbone.local.native else None, MultiScale)
     for b in packs:
         for g in b.items:
             hidden |= bool((g.hidden & g.valid).any()) if g.kind == "signal" and g.raw else False
             numbers |= g.numbers_valid is not None and bool(g.numbers_valid.any())
-            if g.kind == "signal" and g.raw:
+            if g.kind == "signal" and g.raw and own:  # another reader cuts its windows in another way
                 i, w, c, n = g.values.shape
                 shown = (g.valid & ~g.hidden).reshape(i, w, c, -1).any(0).any(0)  # [C, P]
                 for j, (_, _, length) in enumerate(MultiScale.grid(g.rate, n)):
@@ -140,6 +148,7 @@ def seen_in(packs, net, supervision):
             most = max(most, int(torch.bincount(b.ev_source[b.ev_source >= 0]).max()))
     latest = net.config.latest
     return dict(tasks=tasks, maps=maps, hidden=hidden, numbers=numbers, unreadable=unreadable, kinds={k for b in packs for k, n in b.counts.items() if n}, pooled=latest is not None and most > latest,
+                recorded=any(bool(b.ev_context.any()) for b in packs), queried=any(bool(b.q_context.any()) for b in packs),
                 lifetimes=any(registry.task(t).head == "survival" for t in tasks))
 
 
@@ -433,7 +442,8 @@ class _NONE:
 
 def _reads(net, batch):
     """Why a piece cannot change the forecast of this batch, or an empty string"""
-    kinds = {k for k, n in batch.counts.items() if n}
+    kinds, f = {k for k, n in batch.counts.items() if n}, seen_in([(batch, False)], net, _NONE)
+    survives = any(registry.task(t).head == "survival" and registry.task(t).covers(batch.dataset) for t in net.names)
 
     def why(piece):
         if piece.startswith("heads."):
@@ -445,8 +455,10 @@ def _reads(net, batch):
         if piece == "backbone.local.native" and not kinds & set(net.backbone.local.native):
             return "nothing in this batch is read by an encoder that learns"
         if piece == "backbone.empty":
-            return "every recording of this batch has something to read" if not seen_in([(batch, False)], net, _NONE)["unreadable"] else ""
-        return ""
+            return "every recording of this batch has something to read" if not f["unreadable"] else ""
+        if piece.startswith("router.horizon") and not survives:
+            return "no lifetime is forecast on this data set"
+        return unknown(piece, f) or ""
     return why
 
 

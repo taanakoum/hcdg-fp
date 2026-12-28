@@ -340,11 +340,15 @@ class Job(old.Job):
         """What the teachers of this row said about the training assets of its scope, checked asset by asset"""
         return teachers.legal([teacher.read_shard(p / "shard") for p in self.needs("teacher")], self.scope)
 
+    def asks(self, facts):
+        """{data set: what its queries are asked}. A held-out data set may share no task with the training assets; no teacher says anything about it"""
+        return {d: models.asked(facts.fits, d) for d in self.world.cohorts if any(registry.task(t).covers(d) for t in facts.fits)}
+
     def run_labels(self):
         """Only here do the sealed forecasts of the teachers meet the outcomes of the training assets"""
         s = self.study()
         facts = train.facts_of(s, self.world.readers)
-        t = teachers.join(self.shards(), s.supervision, {d: models.asked(facts.fits, d) for d in self.world.cohorts}, facts, self.row.seed, self.scope.digest, self.config.losses["drawn"], self.config.losses["censoring"])
+        t = teachers.join(self.shards(), s.supervision, self.asks(facts), facts, self.row.seed, self.scope.digest, self.config.losses["drawn"], self.config.losses["censoring"])
         d = common.checkpoint(self.folder / "table", {"table.pkl": pickle.dumps(t, protocol=5)}, self.about(scope=self.scope.digest, log=plain._plain(t.log)))
         self.write("disagreement.json", t.spread())
         return dict(table=d, **{k: v for k, v in t.log.items() if isinstance(v, int)})
@@ -355,7 +359,7 @@ class Job(old.Job):
         self.needs("teacher")
         s = self.study(validation=())
         facts = train.facts_of(s, self.world.readers)
-        asks = {d: models.asked(facts.fits, d) for d in self.world.cohorts}
+        asks = self.asks(facts)
         say = lambda some: teachers.join(teachers.legal([teacher.read_shard(self.root / r.output / "shard") for r in some], self.scope), s.supervision, asks, facts, 0, self.scope.digest, self.config.losses["drawn"])
         found = teachers.between_domains(say([r for r in rows if not r.budget.get("without")]), say([r for r in rows if r.budget.get("without")]))
         self.write("between.json", found)

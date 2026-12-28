@@ -286,3 +286,29 @@ def test_a_forecast_without_an_output_is_no_forecast(planned):
     assert j.compatible(["wear.synthetic", "wear.matwi"]) == list(j.scope.predict)
     with pytest.raises(common.contracts.Unsupported, match="no_label_compatible_output"):
         j.compatible(["wear.matwi", "fault.bearing"])
+
+
+def test_every_clock_of_a_log_reaches_the_network(small, facts):
+    """Regression: NASA counts minutes. The history turns them into seconds, but the network was built for the clock of the log and refused it"""
+    class Minutes:
+        def __init__(self, unit, dataset):
+            self.unit, self.dataset = unit, dataset
+
+        def __getattr__(self, name):
+            return getattr(small.study, name)
+
+        def timeline(self, asset):
+            return SimpleNamespace(queries=[SimpleNamespace(unit=self.unit, exposure=2.0, asset=SimpleNamespace(dataset=self.dataset))])
+    said = {(u, d): train.facts_of(Minutes(u, d), small.world.readers).units for u, d in (("cutting_min", "nasa"), ("cutting_ks", "nonastreda"), ("cutting_s", "xjtu"), ("sensor_megasamples", "matwi"))}
+    assert list(said.values()) == [("cutting_s",), ("cutting_s",), ("operating_s",), ("sensor_megasamples",)]
+    for units in said.values():
+        model.build_model(dict(SIZE, arm="v5"), dataclasses.replace(facts, units=units), encoders=facts.features, seed=17)
+    with pytest.raises(model.Refused, match="unknown clocks"):
+        model.build_model(dict(SIZE, arm="v5"), dataclasses.replace(facts, units=("cutting_min",)), encoders=facts.features, seed=17)
+
+
+def test_a_target_without_a_shared_task_stops_no_label(facts):
+    """Regression: the gains of teachers on milling were to be labelled, and the bearings that were held out share no task with them: every later stage failed instead of saying so"""
+    job = SimpleNamespace(world=SimpleNamespace(cohorts={"cwru": None, "nasa": None}))
+    asks = jobs.Job.asks(job, SimpleNamespace(fits={"life.nasa": facts.fits["life.synthetic"]}))
+    assert set(asks) == {"nasa"} and {a.task for a in asks["nasa"]} == {"life.nasa"}
