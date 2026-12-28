@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from wp12_research import run
+from v4_kit import model, released
+from v4_kit import run as filtered
+from wp12_research import run, worlds
 from wp12_research.process import Noise
 from wp12_research.v4 import studies
 from wp12_research.v4.objectives import LongStep
@@ -58,6 +60,7 @@ def test_convergence_and_solver_studies_answer_every_question(small, asked, monk
     monkeypatch.setattr(studies, "draws", lambda x, lw, M, n, f=studies.draws: f(x, lw, min(M, 32), n))
     r = studies.refine(row, world, "cpu", lambda m: None, True, None, particles=32, duration=0.2)
     assert r["worst"] and all(v["wear_rms_um"] >= 0 for v in r["worst"].values())
+    assert r["same_law_as_the_forecasts"]["compared"] == sum(len(t["steps"]) for t in r["refined"]) > 0
 
 
 def test_paired_cohorts_differ_in_what_the_recordings_show_and_in_nothing_else():
@@ -74,3 +77,61 @@ def test_the_readout_of_the_state_explains_only_what_is_there():
     rng = np.random.default_rng(0)
     X, tool = rng.normal(size=(400, 12)), np.repeat(np.arange(8), 50)
     assert studies.probe(X, X @ rng.normal(size=12), tool) > 0.95 and studies.probe(X, rng.normal(size=400), tool) < 0.1 and studies.probe(X, np.zeros(400), tool) is None
+
+
+def test_sudden_wear_is_the_plain_course_with_the_declared_change():
+    """With the same name and seed the smooth part of the wear is the same to the last bit, so the difference is the jumps and nothing else."""
+    from dataclasses import replace
+    plain = worlds.World("same", speed=0.4)
+    a, b = worlds.build(plain, 7, 2, 2), worlds.build(replace(plain, jumps=1.5), 7, 2, 2)
+    assert sum(len(t["jumps"]) for t in b.truth.values()) > 4 and not any(t["jumps"] or t["spikes"] for t in a.truth.values())
+    for k, t in b.truth.items():
+        s, more = np.array(t["exposure"]), np.array(t["wear"]) - np.array(a.truth[k]["wear"])
+        want = np.array([sum(v for at, v in t["jumps"] if at <= e) for e in s])
+        far = np.array([min([abs(at - e) for at, _ in t["jumps"]], default=99.0) > 10 for e in s])  # wear is read from a grid of 5 s
+        assert np.allclose(more[far], want[far], atol=1e-6) and all(v >= 10 for _, v in t["jumps"])
+    c = worlds.build(replace(plain, spikes=0.2), 7, 2, 2)
+    off = np.concatenate([np.array([o.value for o in c.outcomes["raw_wear", ""]]) - np.array([o.value for o in a.outcomes["raw_wear", ""]])])
+    assert all(c.truth[k]["wear"] == a.truth[k]["wear"] for k in a.truth) and set(np.round(np.abs(off[off != 0]) / 25, 6) >= 0.8) == {True} and 0 < (off != 0).mean() < 0.45
+    d, e = (worlds.build(replace(plain, spells=((1, 0.4, f),)), 7, 2, 2) for f in (0.05, 3.0))
+    assert all(d.truth[k]["wear"][-1] < a.truth[k]["wear"][-1] < e.truth[k]["wear"][-1] for k in a.truth)
+
+
+def test_the_filter_says_how_much_of_the_wear_came_in_jumps_and_changes_nothing_else():
+    d, e, q = model("jumps")
+    with torch.no_grad():
+        d.intensity[-1].bias.fill_(3.0)  # about three jumps per ks
+    tl = released(N=1, G=6)
+    a, b = (filtered((d, e, q), tl, 64, keep="all", jumps=on) for on in (False, True))
+    assert torch.equal(a.last.logw, b.last.logw) and torch.equal(a.last.x.W, b.last.x.W) and a.last.jumped == ()
+    W, J = torch.stack(b.last.lineage, -1), torch.stack(b.last.jumped, -1)
+    smooth = W[..., 1:] - W[..., :-1] - J[..., 1:]
+    assert J.shape == W.shape and bool((J >= 0).all()) and bool((J[..., 1:] > 0).any()) and bool((smooth > 0).all())  # what is left is the integral of a positive rate
+
+
+def test_jumps_are_counted_against_the_truth():
+    row = lambda true, p, k: dict(from_s=100.0 * k, to_s=100.0 * (k + 1), true_um=true, covered=True, **{w: dict(probability=p, um=10 * p) for w in ("online", "later")})
+    rows = [row(0.0, 0.1, 0), row(0.0, 0.9, 1), row(20.0, 0.2, 2), row(0.0, 0.0, 3), row(15.0, 0.8, 4)]
+    futures = [dict(horizon=200.0, jump=True, covered=False, width=10.0), dict(horizon=200.0, jump=False, covered=True, width=6.0), dict(horizon=None, energy=0.3)]
+    t = studies.tally(rows, futures)
+    assert t["clean_intervals"] == 3 and t["clean_ks"] == pytest.approx(0.3) and t["jump_intervals"] == 2
+    assert t["online"]["false"] == 1 and t["online"]["found"] == 1 and t["online"]["found_nearby"] == 2 and t["online"]["true_um"] == 35.0
+    assert t["futures"] == {"200": dict(covered=1, asked=1, width=6.0), "200 with a jump": dict(covered=0, asked=1, width=10.0)} and t["energy"] == 0.3
+    v = torch.tensor([3.0, 1.0, 2.0, 10.0], dtype=torch.float64)
+    assert studies.quantiles(v, torch.tensor([0.1, 0.5, 0.35, 0.05], dtype=torch.float64), (0.05, 0.5, 0.95)).tolist() == [1.0, 1.0, 3.0]
+
+
+def test_the_study_of_sudden_wear_runs_and_reports_every_interval(small, tmp_path, monkeypatch):
+    from wp12_research.v4 import jobs, scoring
+    monkeypatch.setattr(studies, "TOOLS", 5), monkeypatch.setattr(studies, "ASKED", 2), monkeypatch.setattr(studies, "PATHS", 64), monkeypatch.setattr(studies, "EVERY", 9)
+    monkeypatch.setitem(studies.SUDDEN, "rare-jumps", worlds.World("rare-jumps", jumps=3.0, passes=14))
+    row = SimpleNamespace(scenario="rare-jumps-0", candidate="a43", seed=17, code="0" * 40)
+    r = studies.sudden(row, SimpleNamespace(config=small.config, settings=small.v31), "cpu", lambda m: None, True, tmp_path, epochs=dict(synthetic=1, observation=1, proposal=1, joint=1))
+    assert r["world"] == "rare-jumps" and r["cohort"] == 0 and len(r["tools"]) == 2 and not (tmp_path / "checkpoints").exists()
+    for t in r["tools"].values():
+        assert len(t["intervals"]) == 13 == t["present"] and t["clean_intervals"] + t["jump_intervals"] == 13 and t["futures"] and t["energy"] > 0
+        assert sum(v["true_um"] > 0 for v in t["intervals"]) == t["jump_intervals"] and all(0 <= v[w]["probability"] <= 1 for v in t["intervals"] for w in ("online", "later"))
+    monkeypatch.setattr(scoring, "reports", lambda book, stage: [(arm, None, r) for arm in ("a43", "a43_continuous")])
+    got = scoring.sudden(None)
+    assert {v["arm"] for v in got["lines"]} == {"a43", "a43_continuous"} and set(got["trusted"]) == {"few_false_jumps", "true_jumps_are_found", "intervals_hold_the_truth"}
+    assert jobs.SUDDEN["worlds"] == tuple(studies.SUDDEN) and [n for n, w in studies.SUDDEN.items() if w.jumps] == ["rare-jumps"]

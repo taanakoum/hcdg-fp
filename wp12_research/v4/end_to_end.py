@@ -9,11 +9,15 @@ Gradients. Future wear, event, residual, rank and alignment go through the relea
 not: an encoder could raise it by saying the same of everything. The target of the next release group is the reading before any tuning.
 
 Cross-fitting. Each part of the training tools is read by a copy that never saw it: its physical process, reader, scales and all of step 1 are
-fitted without the part (pipeline.nested), not only its tuning. Copies come in two kinds, and all but the last can be fitted side by side:
+fitted without the part (pipeline.nested), not only its tuning. Copies come in four kinds, and those of the first two can be fitted side by side:
 
-    watched-k   trained on the other tools and stopped by part k: finds numbers of epochs
-    applied-k   trained on the other tools for the median of what the watched copies of the OTHER parts found: reads part k
-    all         trained on all tools for the median of all: the reader of the tool to be forecast, and the numbers of epochs of step 3
+    watched-k   trained on the other tools and stopped by part k: finds numbers of epochs for `all`
+    inner-k     trained without part k and without the part behind it, which stops it: finds numbers of epochs for applied-k
+    applied-k   trained on the other tools for the numbers of inner-k: reads part k
+    all         trained on all tools for the median of the watched copies: the reader of the tool to be forecast, and the numbers of epochs of step 3
+
+The numbers of applied-k may not come from watched copies. Those that part k did not stop have trained on it, and through their stopping times its
+labels would have a say in its own readings.
 """
 
 import copy
@@ -31,7 +35,7 @@ from .. import joint, prepare, readers
 from ..train import exported, groups_of, prepared
 from . import pipeline, training
 
-FROZEN = ("guess", "next", "hidden")  # heads of the self-supervised stage
+FROZEN = ("guess", "next", "hidden", "nuisance", "block", "phase", "corrupt")  # heads of the earlier stages, which no loss of this one reaches
 
 
 class EndTrainer(training.Trainer):
@@ -72,11 +76,15 @@ class EndTrainer(training.Trainer):
         rows = [([p for p in self.encoder.parameters() if p.requires_grad] + maps, s["lr_adapter"]), (native if self.native else [], s["lr_native"])]
         return out + [dict(params=p, lr=v, top=v, weight_decay=s["weight_decay"]) for p, v in rows if p]
 
-    native = False
+    def packaged(self):
+        """The reader for new tools that this trainer holds."""
+        data, L, first = self.objective.data, self.objective.losses, self.objective.data.fitted_reader["reader"]
+        return joint.JointReader(self.encoder, first.describer, data.sources.names, None, L.center, L.spread, np.asarray(L.width), L.s.rate, first.shown, tails=dict(self.tails), grid=data.store.image_grid)
 
-    def run(self, stage, *args, **about):
-        self.native = stage == "final"
-        return super().run(stage, *args, **about)
+    @property
+    def native(self):
+        """Whether the pretrained blocks themselves learn: in the last stage only."""
+        return self.stage == "final"
 
 
 class Copies:
@@ -87,7 +95,7 @@ class Copies:
         self.log, self.s = log, settings["losses"]
         self.parts = groups_of(len(up.data.assets), self.s["adapters"]["groups"])
         if len(self.parts) < 3:
-            raise ContractError("the epochs of a copy come from the other copies; this needs at least three parts")
+            raise ContractError("the epochs of a copy are chosen without its part and one more; this needs at least three parts")
         if not isinstance(up.data.fitted_reader["reader"], readers.NeuralReader):
             raise ContractError("only a neural reader has encoders to tune")
         self.get = pipeline.getter(stages, dict(scope=scope.digest, config_digest=digest(settings), dataset=up.data.dataset, seed=seed), log, arm)
@@ -95,22 +103,33 @@ class Copies:
 
     @staticmethod
     def names(T, size):
+        """(copies that find numbers of epochs, copies that use them)."""
         n = range(len(groups_of(T, size)))
-        return [f"watched-{k}" for k in n], [f"applied-{k}" for k in n] + ["all"]
+        return [f"{kind}-{k}" for kind in ("watched", "inner") for k in n], [f"applied-{k}" for k in n] + ["all"]
 
-    def before(self, name):
-        """Copies whose numbers of epochs this one needs."""
+    @staticmethod
+    def needs(name, parts):
+        """Copies whose numbers of epochs this one needs. parts: how many parts there are."""
         kind, _, k = name.partition("-")
-        return [] if kind == "watched" else [f"watched-{j}" for j in range(len(self.parts)) if str(j) != k]
+        return [f"inner-{k}"] if kind == "applied" else [f"watched-{j}" for j in range(parts)] if kind == "all" else []
+
+    @staticmethod
+    def without(name, parts):
+        """(tools that the copy never sees while its weights are fitted, those of them that stop it). parts: lists of tools."""
+        kind, _, k = name.partition("-")
+        if kind == "all":
+            return [], []
+        own = [int(v) for v in parts[int(k)]]
+        stop = [int(v) for v in parts[(int(k) + 1) % len(parts)]] if kind == "inner" else own if kind == "watched" else []
+        return sorted({*own, *stop}), stop
 
     def one(self, name):
         """dict(epochs, state, last, basis, make) of one copy after its last stage; fits what is not stored."""
         if name in self.done:
             return self.done[name]
-        kind, _, k = name.partition("-")
-        k = int(k) if k else len(self.parts)
-        held, watch = [int(v) for v in self.parts[k]] if kind != "all" else [], kind == "watched"
-        epochs = None if watch else median([self.one(n)["epochs"] for n in self.before(name)])
+        k = int(name.partition("-")[2] or len(self.parts))
+        held, watch = self.without(name, self.parts)
+        epochs = None if watch else median([self.one(n)["epochs"] for n in self.needs(name, len(self.parts))])
         b = pipeline.basis(name, self.settings, self.up, self.seed, self.store, self.hardware, held, watch)
         report = pipeline.staged(self.arm, self.settings, [b], self.up, self.scope, self.seed, self.stages, self.device, self.log, self.hardware, training.STAGES[:3], epochs)
         found, state, trainer = dict(report["epochs"]) if watch else dict(epochs), None, None
@@ -173,13 +192,12 @@ class Copies:
             if list(t.objective.rows.ids) != list(rows.ids):
                 raise ContractError("the copies count the readings in another order")
             raw[held] = readers.predict(t.encoder, t.objective.batches, t.objective.losses, held)[0]
-            report.append(dict(held=[int(v) for v in g], watched=self.one(f"watched-{k}")["epochs"], used=self.one(f"applied-{k}")["epochs"]))
+            report.append(dict(held=[int(v) for v in g], watched=self.one(f"watched-{k}")["epochs"], stopped_by=self.without(f"inner-{k}", self.parts)[1], used=self.one(f"applied-{k}")["epochs"]))
         t = self.ready("all")
         trained = sum(p.numel() for v in t.tails.values() for p in v.parameters())
         for m in (t.encoder, *t.tails.values()):
             m.to("cpu")
-        L, first = t.objective.losses, rd["reader"]
-        reader = joint.JointReader(t.encoder, first.describer, data.sources.names, None, L.center, L.spread, np.asarray(L.width), L.s.rate, first.shown, tails=t.tails, grid=data.store.image_grid)
+        reader = t.packaged()
         vec, place = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32), {e: i for i, e in enumerate(rows.ids)}
         for e in data.events:
             for i, n in enumerate(e.ids):
@@ -194,12 +212,14 @@ def median(found):
 
 
 def fit_end_to_end(config, arm, settings, up, scope, seed, stages, store, device, log, until=None):
-    """until="copy:<name>": one copy; "encoders": all of step 2; a stage of training.STAGES: stop after it in step 3."""
+    """until="copy:<name>": one copy; "copies": all of them, for the audit; "encoders": all of step 2; a stage of training.STAGES: stop after it in step 3."""
     if not any("trunk" in store[i] for i in up.data.events[0].ids if i in store):  # a plain feature store has none
         raise ContractError("the activations in front of the last blocks are not stored; run the cache stage and open the store with joint.TrunkStore")
     c = Copies(config, arm, settings, up, scope, seed, stages, store, device, log)
     data = copy.copy(up.data)  # the other arms keep the reader that they had
     up = replace(up, data=data)
+    if until == "copies":
+        return dict(copies=c)
     if until and until.startswith("copy:"):
         got = c.one(until.removeprefix("copy:"))
         return dict(epochs=got["epochs"], digest=got["last"])

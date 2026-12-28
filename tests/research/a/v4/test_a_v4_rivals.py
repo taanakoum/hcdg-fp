@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 import torch
 from p14_common import api
+from wp12_research import claims
+from wp12_research.process import NumericsError
 from wp12_research.v4 import rivals
 from wp12_research.v4.alternatives import LENGTH, STEPS
 
@@ -57,3 +59,47 @@ def test_imputed_paths_run_through_the_readings_and_never_fall(small, fitted):
     line = np.concatenate([[0.0], np.cumsum(first.mean(0).cpu().numpy()) * LENGTH])  # mean path
     gain = float(np.interp(e.s[e.passes[k]] - e.s[e.passes[0]], np.arange(STEPS + 1) * LENGTH, line))  # at the last reading in the window; behind it the imputer goes on alone
     assert abs(gain - (T.wear[0][k] - T.wear[0][0])) < 12.0  # um: the readings err by about 3 um each
+
+
+@pytest.mark.parametrize("round_", ["watched", "final"])
+def test_a_rival_stage_goes_on_where_it_was_stopped(small, fitted, tmp_path, monkeypatch, round_):
+    """Stopped in either round and taken up again by a new process, it gives the networks of an uninterrupted run to the last bit."""
+    main = fitted("a43").fitted
+    monkeypatch.setitem(small.config.losses["rival"]["epochs"], "tuned", 3)
+    new = lambda: rivals.Fit(main, "flow_matching", small.config.arm("flow_matching"), 17, "cpu", lambda m: None)
+
+    class Stop(claims.Part):
+        """Ends the job at the second epoch of the round; until then nothing is on the disk but what every epoch leaves."""
+        def keep(self, content):
+            state = content()
+            torch.save(state, self.path)
+            if state["round"] == round_ and state["epoch"] == 2:
+                raise claims.Later("time is up")
+    f = new()
+    start, stage = f.start(), f.stages()[-1]
+    monkeypatch.setattr(f, "loop", lambda stage, net, L, chosen=None, *a: type(f).loop(f, stage, net, L, None if chosen is None else 3, *a))  # the last round is long enough to be stopped
+    whole, a = f.twice(stage, start)
+    f = new()
+    monkeypatch.setattr(f, "loop", lambda stage, net, L, chosen=None, *a: type(f).loop(f, stage, net, L, None if chosen is None else 3, *a))
+    with pytest.raises(claims.Later):
+        f.twice(f.stages()[-1], f.start(), Stop(tmp_path / "part"))
+    f = new()
+    monkeypatch.setattr(f, "loop", lambda stage, net, L, chosen=None, *a: type(f).loop(f, stage, net, L, None if chosen is None else 3, *a))
+    went = []
+    f.log = went.append
+    parted, b = f.twice(f.stages()[-1], f.start(), claims.Part(tmp_path / "part"))
+    assert any("goes on after epoch 2 of the round " + round_ in m for m in went) and a == b
+    for k in ("watched", "final"):
+        assert all(torch.equal(v, parted[k].state_dict()[n]) for n, v in whole[k].state_dict().items())
+
+
+def test_an_update_without_a_finite_gradient_is_left_out_and_counted(small, fitted):
+    f = rivals.Fit(fitted("a43").fitted, "flow_matching", small.config.arm("flow_matching"), 17, "cpu", lambda m: None)
+    net = f.start()["final"]
+    opt, before = f.optimizer(net), {n: v.clone() for n, v in net.state_dict().items()}
+    bad = rivals.Stage("tuned", 1, 1, lambda net, L, rng, noise: sum((p * float("inf")).sum() for p in net.parameters()), None)
+    for _ in range(10):
+        assert f.update(bad, net, opt, f.final, 0) is None
+    assert f.skipped == 10 and all(torch.equal(before[n], v) for n, v in net.state_dict().items())
+    with pytest.raises(NumericsError):
+        f.update(bad, net, opt, f.final, 0)

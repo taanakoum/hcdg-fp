@@ -4,6 +4,8 @@ A reader fitted without a fast tool has seen slower tools, so its average is too
 seem to say the opposite of the truth, and a law fitted on them learns a rule that does not hold for a new tool.
 """
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -124,6 +126,25 @@ def test_self_supervision_ends_where_two_tools_left_out_were_best(monkeypatch):
     (a, held, none, first), (b, no, epochs, second) = calls
     assert len(held) == 2 and not set(a) & set(held) and set(a) | set(held) == set(range(8)) == set(b)
     assert none is None and no == () and epochs == 3 and first == second
+
+
+def test_the_labels_of_a_group_have_no_say_in_its_own_readings():
+    """Neither through weights nor through scales, stopping times or random numbers: with other labels of one group, the readings of that group stay what they
+    were to the last bit, and those of the others change."""
+    from wp12_research import encoders as en
+    rows, _, _ = cohort(1, tools=4, n=8)
+    rng = np.random.default_rng(0)
+    store = {i: dict(tokens=(rng.normal(size=(4, 8)) + v / 40).astype(np.float32), valid=np.ones(4, bool)) for i, v in zip(rows.ids, rows.level)}
+    sources = type("S", (), dict(names=("force",), index=staticmethod(("force",).index)))
+    s, groups = readers.NeuralSettings(pretrain_epochs=1, epochs=6, warmup=1, patience=1, lr=3e-3), [[0], [1], [2], [3]]
+    fit = lambda r: readers.fit_neural(r, store, sources, dict(force=("signal", 8)), groups, s, 17, "cpu")
+    first, _, _, a = fit(rows)
+    own = rows.tool == 2
+    other = replace(rows, level=np.where(own, 130.0 - 2 * rows.level, rows.level), residual=None if rows.residual is None else np.where(own[:, None], -3 * rows.residual, rows.residual))
+    second, _, _, b = fit(other)
+    assert np.array_equal(first[own], second[own], equal_nan=True) and not np.array_equal(first[~own], second[~own], equal_nan=True)
+    assert [f["used"] for f in a["folds"]][2] == [f["used"] for f in b["folds"]][2] and all(not set(f["held"]) & set(f["stopped_by"]) for f in a["folds"])
+    assert a["folds"][2]["watch"] != b["folds"][2]["watch"]  # what the group itself says is kept for the reader of new tools only
 
 
 def test_watching_does_not_change_the_epochs_that_are_watched():

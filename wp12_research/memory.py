@@ -83,7 +83,8 @@ class Memory(nn.Module):
         out = keep * M + (1 - keep) * goal
         if self.noisy:
             e = noise.at(part="memory").normal((*x.W.shape, self.across.shape[1])).to(w)
-            out = out + torch.sqrt((1 - keep ** 2).clamp_min(0)) * ((F.softplus(self.spread(torch.cat([M, *more], -1))) * e) @ self.across.T)
+            var = 1 - keep ** 2  # zero for a tool that does not move; the root has no finite derivative there, not even one that is multiplied by zero
+            out = out + torch.where(var > 0, torch.sqrt(torch.where(var > 0, var, torch.ones_like(var))), torch.zeros_like(var)) * ((F.softplus(self.spread(torch.cat([M, *more], -1))) * e) @ self.across.T)
         return out
 
     def penalty(self):

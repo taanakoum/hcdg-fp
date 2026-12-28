@@ -40,6 +40,12 @@ class World:
     slow: float = 0.0  # lasting log speed of the tools to forecast, moved by this many sd
     passes: int = 30
     noise: float = 4.0  # um, of a wear reading
+    # sudden wear and what may be taken for it (V4, II.4). Their random numbers are streams of their own, so a world without them stays what it was
+    jumps: float = 0.0  # per ks: a compound Poisson process beside the smooth wear
+    jump: tuple = (10.0, 8.0)  # um, smallest jump and mean of what comes on top of it
+    spikes: float = 0.0  # share of the passes at which the wear reading, and apart from it the photo, is far off
+    spike: float = 25.0  # um, by which they are off, up or down, give or take a fifth
+    spells: tuple = ()  # (how many, ks, factor on the speed) per kind of spell
 
 
 PLAIN = World()
@@ -55,7 +61,20 @@ class Loan:
     passes: int = 20
 
 
-def course(rng, w, u, s):
+def sudden(rng, w, end):
+    """What a tool goes through beside the plain course until `end` ks: ({grid step: um of jumps}, [(ks, um)], factor on the speed per grid step)."""
+    n = int(np.ceil(end / STEP)) + 1
+    at = np.sort(rng.uniform(0, end, rng.poisson(w.jumps * end)))
+    size, factor, steps = w.jump[0] + rng.exponential(w.jump[1], len(at)), np.ones(n), {}
+    for t, v in zip(at, size):
+        steps[int(t / STEP)] = steps.get(int(t / STEP), 0.0) + v
+    for many, length, by in w.spells:
+        for t in rng.uniform(0.1, max(end - length, 0.2), many):
+            factor[int(t / STEP):int((t + length) / STEP)] = by
+    return steps, [(float(t), float(v)) for t, v in zip(at, size)], factor
+
+
+def course(rng, w, u, s, extra=None):
     """(wear, log speed, load, past) at exposures s [ks], from a fine grid. The load wanders with a memory of SLOW; the past follows it with the
     same delay again and sets the speed. Two tools with equal wear, speed and past can still differ in the load, and so in what comes next."""
     n = int(np.ceil(s[-1] / STEP)) + 1
@@ -63,8 +82,10 @@ def course(rng, w, u, s):
     W, load, past, out = 15.0 + rng.normal(0, 2), 0.0, 0.0, []
     for k in range(n):
         log_speed = np.log(BASE) + u + w.accelerate * (min(W, 160.0) - 60) / 100 + w.history * np.tanh(1.4 * past)
+        if extra is not None:
+            log_speed = log_speed + np.log(extra[2][min(k, len(extra[2]) - 1)])
         out.append((k * STEP, W, log_speed, load, past))
-        W += rng.gamma(STEP / KAPPA, KAPPA * np.exp(log_speed))
+        W += rng.gamma(STEP / KAPPA, KAPPA * np.exp(log_speed)) + (0.0 if extra is None else extra[0].get(k, 0.0))
         load, past = keep * load + np.sqrt(1 - keep ** 2) * shock[k], past + (1 - keep) * (load - past)
     grid = np.array(out)
     return [np.interp(s, grid[:, 0], grid[:, j]) for j in range(1, 5)]
@@ -85,14 +106,19 @@ def build(w, seed, tools=10, asked=8):
         asset, new = Asset(DATASET, name), i >= tools
         u = w.speed * (rng.normal() + (w.slow if new else 0.0))
         end = np.round(np.cumsum(np.where(np.arange(w.passes) % 5 == 3, 60.0, 100.0) + np.round(rng.uniform(-5, 5, w.passes), 3)), 3)
-        wear, log_speed, load, past = course(rng, w, u, end / 1000)
+        own = stream(seed, world=w.name, tool=i, part="sudden")
+        extra = sudden(own, w, end[-1] / 1000) if w.jumps or w.spells else None
+        wear, log_speed, load, past = course(rng, w, u, end / 1000, extra)
+        off = lambda: (own.random(w.passes) < w.spikes) * own.choice([-1.0, 1.0], w.passes) * w.spike * own.uniform(0.8, 1.2, w.passes) if w.spikes else np.zeros(w.passes)
+        off_grade, off_photo = off(), off()
         n = w.passes
         out = w.retire and not new and withdrawn < 4 and (wear[end <= 1000 * EARLY] >= w.retire).any()
         if out:
             n, withdrawn = max(int(np.flatnonzero(wear >= w.retire)[0]) + 1, 5), withdrawn + 1
         came = rng.random(n) < 1 / (1 + np.exp(-(1.5 + w.lost * (wear[:n] - 60) / 100))) if w.lost else np.ones(n, bool)
-        grade, extra = np.round(wear + rng.normal(0, w.noise, len(wear)), 2), w.camera if i % 2 else 0.0
-        truth[name] = dict(u=float(u), wear=wear[:n].tolist(), log_speed=log_speed[:n].tolist(), load=load[:n].tolist(), past=past[:n].tolist(), exposure=end[:n].tolist(), camera=extra, withdrawn=bool(out))
+        grade, camera = np.round(wear + rng.normal(0, w.noise, len(wear)) + off_grade, 2), w.camera if i % 2 else 0.0
+        truth[name] = dict(u=float(u), wear=wear[:n].tolist(), log_speed=log_speed[:n].tolist(), load=load[:n].tolist(), past=past[:n].tolist(), exposure=end[:n].tolist(), camera=camera, withdrawn=bool(out),
+                           jumps=[(1000 * t, v) for t, v in (extra[1] if extra else ()) if 1000 * t <= end[n - 1]], spikes=np.flatnonzero(off_grade[:n] + off_photo[:n]).tolist())
 
         def add(event, modality, view, k, order, tie, origin, payload=None, roots=None, **more):
             e = f"{name}/{event}"
@@ -112,8 +138,8 @@ def build(w, seed, tools=10, asked=8):
                 f = add(f"P{k + 1}/force", "force", "raw", k, 2 * k, 1, span, signal(rng, *seen["force"]))
                 c = add(f"P{k + 1}/log_force", "text_force", "clause", k, 2 * k, 2, span, f"Measured force level {5 + 0.05 * seen['force'][0]:.1f}.", roots=(f,))
                 links.append(Link(c, f, "content"))
-            read = seen["tool_photo"][0] + extra + rng.normal(0, 2)
-            p = add(f"P{k + 1}/photo", "tool_photo", "raw", k, 2 * k + 1, 0, (end[k], end[k]), photo(rng, read), device=f"camera {1 + bool(extra)}")
+            read = seen["tool_photo"][0] + camera + rng.normal(0, 2) + off_photo[k]
+            p = add(f"P{k + 1}/photo", "tool_photo", "raw", k, 2 * k + 1, 0, (end[k], end[k]), photo(rng, read), device=f"camera {1 + bool(camera)}")
             c = add(f"P{k + 1}/log_photo", "text_photo", "clause", k, 2 * k + 1, 1, (end[k], end[k]), f"Band height {0.25 * read:.1f} pixels.", roots=(p,))
             links.append(Link(c, p, "content"))
         q = [f"{name}/P{k + 1}/end" for k in range(n)]

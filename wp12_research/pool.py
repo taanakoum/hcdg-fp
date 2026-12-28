@@ -27,6 +27,7 @@ from pathlib import Path
 from p14_common import manifests
 
 from . import claims
+from .hardware import cuda_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 MARGIN = 600.0  # s before the end of the job
@@ -124,7 +125,7 @@ def worker(args):
         claims.deadline(args.end)
     from .run import state
     device = "cuda" if args.kind != "cpu" else "cpu"
-    if device == "cuda" and not torch.cuda.is_available():
+    if device == "cuda" and not cuda_ready():
         raise SystemExit("CUDA is not available; there is no fallback to the processor")
     board, idle, done, busy = Board([Source(w) for w in args.work], args.kind, state() / "runs"), None, [], 0.0
     while not claims.deadline() or time.time() < claims.deadline():

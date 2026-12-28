@@ -1,6 +1,9 @@
 """The scripts around the cluster jobs: what is wrong in a job file or list is named before anything is submitted, and results arrive as they left."""
 
+import hashlib
 import json
+import os
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -116,3 +119,81 @@ def test_a_package_has_the_same_bytes_for_the_same_files_and_is_made_again_when_
     (tmp_path / "b").write_text("three")
     package_ruche.pack(tmp_path / "1.tar", files)
     assert package_ruche.digest(tmp_path / "1.tar") != first
+
+
+class Mini:
+    """A package of a few bytes with the shape of the real one, and a repository whose checks are stand-ins, to run the installer from end to end."""
+    PARTS = ("forces_xyz_raw.mat", "tool", "chip", "work")
+
+    def __init__(self, root):
+        self.root, self.package, self.work = root, root / "package", root / "work"
+        [p.mkdir() for p in (self.package, self.work)]
+        hmm, repo = root / "hmm", root / "repo"
+        self.git(root, "init", "-q", "-b", "main", hmm)
+        self.commit(hmm, {"a.txt": "a"})
+        self.git(root, "init", "-q", "-b", package_ruche.BRANCH, repo)
+        self.git(repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", hmm.as_posix(), "external/HMM-model")
+        self.commit(repo, {"jobs/research/a/v4/site.example.sh": "\n", "jobs/research/a/v4/env.sh": 'export HCDG_RAW="$WORKDIR/p14-a/data/raw"\npy() { case "$*" in *"$BROKEN"*) return 1;; esac; }\nfalse\n'})
+        self.git(hmm, "bundle", "create", "-q", self.package / "hmm-model.bundle", "HEAD", "main")
+        self.git(repo, "bundle", "create", "-q", self.package / "p14-a.bundle", package_ruche.BRANCH)
+        (self.package / "install.sh").write_bytes((check_jobs.ROOT / "scripts/research/a/ruche_install.sh").read_bytes())
+        self.archives(self.PARTS)
+
+    @staticmethod
+    def git(at, *args):
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.org", *map(str, args)], cwd=at, check=True, capture_output=True)
+
+    def commit(self, repo, files):
+        for name, text in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_bytes(text.encode())
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-q", "-m", "x")
+
+    def archives(self, parts):
+        for name, inside in (("nonastreda.tar", parts), ("weights.tar", ("w",))):
+            with tarfile.open(self.package / name, "w") as t:
+                for p in inside:
+                    (self.root / "one").write_text(p)
+                    t.add(self.root / "one", p)
+        self.sums()
+
+    def sums(self):
+        names = [p for p in sorted(self.package.iterdir()) if p.name != "SHA256SUMS"]
+        (self.package / "SHA256SUMS").write_bytes("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in names).encode())
+
+    def install(self, broken="-nothing-"):
+        env = dict(os.environ, WORKDIR=self.work.as_posix(), HOME=self.root.as_posix(), BROKEN=broken)
+        env.pop("P14_SITE", None)
+        r = subprocess.run([check_jobs.bash(), (self.package / "install.sh").as_posix(), "--no-environment"], env=env, capture_output=True, text=True, timeout=120, cwd=self.root)
+        assert ("INSTALLED" in r.stdout) == (r.returncode == 0), r.stdout + r.stderr
+        return r.returncode, r.stdout + r.stderr
+
+
+def test_the_installer_says_installed_only_behind_every_check(tmp_path):
+    if not check_jobs.bash():
+        pytest.skip("no bash")
+    m = Mini(tmp_path)
+    code, said = m.install()
+    assert code == 0, said
+    assert m.install()[0] == 0  # a second time changes nothing
+    for broken, says in (("encoders", "weights of an encoder"), ("check_jobs", "job file")):  # the first of them failed and the later one passed
+        code, said = m.install(broken)
+        assert code != 0 and says in said, said
+    m.archives(("forces_xyz_raw.mat", "tool", "work"))
+    (m.work / "p14-a/data/raw/chip").unlink()
+    code, said = m.install()
+    assert code != 0 and "raw/chip is missing" in said, said
+    m.archives(m.PARTS)
+    (m.package / "weights.tar").write_bytes((m.package / "weights.tar").read_bytes()[:-1] + b"x")
+    code, said = m.install()
+    assert code != 0 and "differs from the one that was packed" in said and "2/6" not in said, said
+    (m.package / "weights.tar").write_bytes(b"no archive")
+    m.sums()
+    code, said = m.install()
+    assert code != 0 and "not unpacked completely" in said, said
+    m.archives(m.PARTS)
+    (m.package / "p14-a.bundle").write_bytes(b"no bundle")
+    m.sums()
+    code, said = m.install()
+    assert code != 0 and "bundle cannot be read" in said, said

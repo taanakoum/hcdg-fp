@@ -44,6 +44,34 @@ def test_the_event_term_is_the_share_of_paths_and_what_has_crossed_already_leave
     assert bool((w.grad >= 0).all()) and float(w.grad.sum()) > 0  # a record that ends below the limit asks for less wear
 
 
+def test_a_rare_passage_keeps_its_digits_and_its_gradient():
+    """The probability of an interval far in the tail, against arithmetic with 60 digits. A subtraction and a floor at 1e-4 gave 9.21 for all of these and
+    no gradient at all."""
+    from mpmath import exp, log, mp, mpf
+    mp.dps = 60
+    tool, tau, start = torch.zeros(1, dtype=torch.long), 0.25, torch.full((1, 2), 60.0, dtype=D)
+    s = lambda a: 1 / (1 + exp(-mpf(a)))
+    last = 0.0
+    for low, high in (([100.0, 101.0], [106.0, 107.0]), ([100.0, 101.0], [100.5, 101.5]), ([140.0, 150.0], [141.0, 152.0]), ([100.0, 100.0], [100.0 + 1e-9, 100.0])):
+        a, b = (torch.tensor([v], dtype=D, requires_grad=True) for v in (low, high))
+        facts = {}
+        got = O.event(a, b, start, 110.0, torch.tensor([1]), tool, tau, None, facts)
+        want = -log(sum(s((110 - mpf(x)) / tau) - s((110 - mpf(y)) / tau) for x, y in zip(low, high)) / 2)
+        assert float(got) == pytest.approx(float(want), rel=1e-6) and float(got) > 9.21
+        grads = torch.autograd.grad(got, (a, b))
+        assert all(torch.isfinite(g).all() for g in grads) and any(float(g.abs().max()) > 0 for g in grads)
+        assert facts == dict(events=1, events_rare=1, events_floored=0)
+        last = float(got)
+    w = torch.full((1, 2), 100.0, dtype=D)
+    facts = {}
+    O.event(w, w, start, 110.0, torch.tensor([1]), tool, tau, None, facts)  # wear that does not move at all cannot pass anything
+    assert facts["events_floored"] == 1 and last > 0
+    p = torch.softmax(torch.randn(1, 2, dtype=D), -1)
+    x, y = torch.tensor([[108.0, 109.0]], dtype=D), torch.tensor([[111.0, 112.0]], dtype=D)
+    S = lambda W: (p * torch.sigmoid((110 - W) / 1.0)).sum()
+    assert float(O.event(x, y, start, 110.0, torch.tensor([1]), tool, 1.0, p)) == pytest.approx(-math.log((S(x) - S(y)) / S(start)), rel=1e-9)
+
+
 def test_the_exact_last_gamma_step_agrees_with_draws_and_its_gradient_with_differences():
     W, r, k = torch.full((1,), 105.0, dtype=D), torch.full((1,), 40.0, dtype=D, requires_grad=True), torch.full((1,), 2.0, dtype=D, requires_grad=True)
     p = O.exact_gamma_survival(W, r, k, 0.1, 110.0)

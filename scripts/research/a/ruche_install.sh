@@ -3,6 +3,7 @@
 # computes nothing. It can be started again at any time; what is done already is left alone. Submits nothing.
 #   bash install.sh [--no-environment]      the option leaves the Python environment as it is
 #
+# Bash does not stop at a failure inside "a && b" or before "||", so every check below says itself what happens when it fails.
 # Everything goes to $WORKDIR/p14-a: repo (code), env (Python), data, weights, state (results). Nothing of WP09 is read or changed.
 set -euo pipefail
 trap 'c=$?; [ $c = 0 ] || echo "STOPPED with code $c. Repair what is named above and start the installer again." >&2' EXIT
@@ -10,16 +11,23 @@ trap 'c=$?; [ $c = 0 ] || echo "STOPPED with code $c. Repair what is named above
 package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=step-20-a-neural-generative
 site="${P14_SITE:-$HOME/p14-a-site.sh}"
 step() { echo; echo "== $*"; }
-[ -d "$WORKDIR" ] || { echo "no folder $WORKDIR; set WORKDIR first" >&2; exit 2; }
+fail() { echo "NOT READY: $*" >&2; exit 2; }
+[ -d "$WORKDIR" ] || fail "no folder $WORKDIR; set WORKDIR first"
 
 step "1/6 the package"
-(cd "$package" && sha256sum -c --quiet SHA256SUMS) && echo "every file is as it was packed"
+cd "$package"
+[ -s SHA256SUMS ] || fail "SHA256SUMS is missing or empty; copy the package again"
+for part in p14-a.bundle hmm-model.bundle nonastreda.tar weights.tar; do grep -q " [ *]\{0,1\}$part\$" SHA256SUMS || fail "$part is not listed in SHA256SUMS; copy the package again"; done
+sha256sum -c --quiet SHA256SUMS || fail "a file of the package differs from the one that was packed; copy it again"
+echo "every file is as it was packed"
+cd - > /dev/null
 
 step "2/6 code"
 mkdir -p "$home/state/logs"
 if [ -d "$home/repo/.git" ]; then
     [ -z "$(git -C "$home/repo" status --porcelain)" ] || { echo "$home/repo has uncommitted changes; look at them first: git -C $home/repo status" >&2; exit 2; }
-    git -C "$home/repo" fetch -q "$package/p14-a.bundle" "$branch" && git -C "$home/repo" merge -q --ff-only FETCH_HEAD
+    git -C "$home/repo" fetch -q "$package/p14-a.bundle" "$branch" || fail "the bundle cannot be read"
+    git -C "$home/repo" merge -q --ff-only FETCH_HEAD || fail "$home/repo has gone another way than the package; look at it: git -C $home/repo log --oneline -5"
 else
     git clone -q -b "$branch" "$package/p14-a.bundle" "$home/repo"
 fi
@@ -27,13 +35,18 @@ git -C "$home/repo" config submodule.external/HMM-model.url "$package/hmm-model.
 git -C "$home/repo" -c protocol.file.allow=always submodule update --init -q
 want=$(git -C "$home/repo" ls-tree HEAD external/HMM-model | awk '{print $3}')
 [ "$(git -C "$home/repo/external/HMM-model" rev-parse HEAD)" = "$want" ] || { echo "the submodule is not at $want" >&2; exit 2; }
-echo "code $(git -C "$home/repo" rev-parse HEAD), HMM-model $want"
+packed=$(git ls-remote "$package/p14-a.bundle" "refs/heads/$branch" | cut -f1)
+[ -n "$packed" ] && [ "$(git -C "$home/repo" rev-parse HEAD)" = "$packed" ] || fail "$home/repo is not at the packed commit ${packed:-(none found)}"
+echo "code $packed, HMM-model $want"
 
 unpack() {  # unpack ARCHIVE FOLDER: once per content of the archive
     local mark="$2/.unpacked-$(basename "$1")" sum
     sum=$(grep " $(basename "$1")\$" "$package/SHA256SUMS" | cut -c1-64)
     [ "$(cat "$mark" 2>/dev/null)" != "$sum" ] || { echo "$2 is there already"; return; }
-    mkdir -p "$2" && tar -xf "$1" -C "$2" && echo "$sum" > "$mark" && echo "$(find "$2" -type f | wc -l) files in $2"
+    mkdir -p "$2" || fail "cannot make $2"
+    tar -xf "$1" -C "$2" || fail "$1 was not unpacked completely; is the disk full?"
+    echo "$sum" > "$mark"    # only behind a complete archive
+    echo "$(find "$2" -type f | wc -l) files in $2"
 }
 step "3/6 raw data"
 unpack "$package/nonastreda.tar" "$home/data/raw"
@@ -63,13 +76,15 @@ step "6/6 settings and a last look"
 if [ -f "$site" ]; then
     echo "$site is kept. Compare it: diff $site $home/repo/jobs/research/a/v4/site.example.sh"
 else
-    cp "$home/repo/jobs/research/a/v4/site.example.sh" "$site" && echo "written: $site"
+    cp "$home/repo/jobs/research/a/v4/site.example.sh" "$site"
+    echo "written: $site"
 fi
 cd "$home/repo"
-( set +e; source jobs/research/a/v4/env.sh; set -e    # the profile of the system may return an error that means nothing
-  ls "$HCDG_RAW/forces_xyz_raw.mat" "$HCDG_RAW/tool" "$HCDG_RAW/chip" "$HCDG_RAW/work" > /dev/null && echo "raw data $HCDG_RAW"
-  HF_HUB_OFFLINE=1 py -c 'from wp12_research import encoders; [print("weights", n, encoders.files(n)) for n in encoders.registry()]'
-  py -m scripts.research.a.check_jobs ) || { echo "NOT READY: the last check above failed" >&2; exit 1; }
+set +eu; source jobs/research/a/v4/env.sh; set -eu    # the profile of the system may return an error that means nothing; env.sh itself ends the script with a message
+for part in forces_xyz_raw.mat tool chip work; do [ -e "$HCDG_RAW/$part" ] || fail "raw data: $HCDG_RAW/$part is missing"; done
+echo "raw data $HCDG_RAW"
+HF_HUB_OFFLINE=1 py -c 'from wp12_research import encoders; [print("weights", n, encoders.files(n)) for n in encoders.registry()]' || fail "the weights of an encoder are missing or damaged"
+py -m scripts.research.a.check_jobs || fail "a job file has a problem, named above"
 
 echo
 echo "INSTALLED. Now read what would be submitted, then submit it:"

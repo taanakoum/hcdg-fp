@@ -9,6 +9,7 @@ from p14_common import api
 from p14_common.replay import queries, visible_prefix
 from p14_common.synthetic import REGISTRY
 from wp12_research import train
+from wp12_research.process import Noise
 from wp12_research.v4 import pipeline, tools, training
 from wp12_research.v4.model import build_model
 
@@ -123,6 +124,19 @@ def test_forecasts_of_the_matched_regime_share_their_wear(small, fitted):
     assert np.isclose(P.point["wear"], float(x.W.mean())) and {"lost", "thin", "least", "particles"} <= set(m)
     said = {s.task: s.supported for s in P.support}
     assert said["matched"] == (m["empty"] == 0)
+
+
+def test_a_matched_forecast_of_the_mesh_law_starts_at_the_matched_wear_and_never_falls(small, fitted):
+    a, b = fitted("a42"), fitted("no_rate_evidence")
+    told = {v.query_id: 40.0 for v in a.asked}
+    inside = 0
+    for q in a.asked[2:-1:2]:
+        g = a.fitted.forecaster(small.store, draws=32, anchors=told, damage=b.fitted.forecaster(small.store, draws=32, anchors=told), match=dict(step=0.5, rate=False))
+        _, _, y, _, (_, tl, *_) = g.present(a.prefix(q))
+        w, *_ = g.future(y, tl, Noise(1))
+        inside += abs(float(tl.s[0, -1]) / 0.05 - round(float(tl.s[0, -1]) / 0.05)) > 1e-3
+        assert (w[:, 0] >= y.W[0, :, 0] - 1e-9).all() and (w.diff(dim=-1) >= -1e-9).all()
+    assert inside  # at least one cutoff lies inside a cell
 
 
 def test_what_comes_later_changes_no_forecast_and_replay_agrees(small, fitted):

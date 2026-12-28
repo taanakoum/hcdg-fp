@@ -40,6 +40,7 @@ class Settings:
     max_step: float | None = None
     trace: bool = False  # keep the states at every position
     record: bool = False  # keep what a proposal is trained on
+    jumps: bool = False  # keep how much of the wear of every interval came in jumps (A4.3)
     checkpoint_gradients: bool = False  # recompute every interval in the backward pass instead of keeping it
 
 
@@ -51,6 +52,7 @@ class Checkpoint:
     log_z: torch.Tensor  # [N]
     ancestor: torch.Tensor  # [N, P] particle at position 0
     lineage: tuple = ()  # wear at every position, re-ordered with the particles
+    jumped: tuple = ()  # um of jumps in the interval before every position, re-ordered with them; only where the settings ask for it
 
 
 @dataclass
@@ -98,7 +100,7 @@ class Filter:
             latent = replace(latent, bias=self.emission.start((N, P), n))
         logw, log_z, _ = self.weigh(torch.full((N, P), -math.log(P), dtype=torch.float64, device=tl.s.device) if self.mode == "particle" else torch.zeros(N, P, dtype=torch.float64, device=tl.s.device),
                                     draw.ratio, torch.zeros(N, dtype=torch.float64, device=tl.s.device))
-        return Checkpoint(0, latent, logw, log_z, torch.arange(P, device=tl.s.device).expand(N, P), (latent.W[..., 0],)), draw, (x, k)
+        return Checkpoint(0, latent, logw, log_z, torch.arange(P, device=tl.s.device).expand(N, P), (latent.W[..., 0],), (torch.zeros_like(latent.W[..., 0]),) if self.set.jumps else ()), draw, (x, k)
 
     def weigh(self, logw, gain, log_z):
         """(new log weights, new log normaliser, relative effective sample size)."""
@@ -112,13 +114,14 @@ class Filter:
         return logw, log_z + z, torch.exp(-torch.logsumexp(2 * logw.detach(), -1)) / a.shape[-1]
 
     def move(self, x, tl, g, ctx, noise):
-        """(state at position g before its readings, [N, P] log ratio, [N, P] log probability of the discrete draws, records, lost draws)."""
+        """(state at position g before its readings, [N, P] log ratio, [N, P] log probability of the discrete draws, records, lost draws, features of the left
+        state, [N, P] um of jumps)."""
         s0, s1 = tl.s[:, g - 1], tl.s[:, g]
         d = self.dyn.design
         steps = mesh(s0, s1, self.set.max_step or d.max_step, (self.set.max_step or d.max_step) if d.law == "flow" else None)
         fresh = tl.there[:, g].any(-1).any(-1) if self.set.readings else torch.zeros(len(s0), dtype=torch.bool, device=s0.device)
         ratio = torch.zeros(x.shape, dtype=torch.float64, device=s0.device)
-        discrete, records, s, lost, left = torch.zeros_like(ratio), [], s0, 0, None
+        discrete, records, s, lost, left, jumped = torch.zeros_like(ratio), [], s0, 0, None, torch.zeros_like(ratio)
         for j in range(steps.shape[1]):
             dt, at = steps[:, j], noise.at(position=g, step=j)
             use = (fresh & (dt > 0))[:, None]
@@ -140,10 +143,12 @@ class Filter:
                 ratio, discrete = ratio + from_law(p, self.set.how), discrete + p
             left = step.heads.b if left is None else left
             lost += 0 if step.dW is None else step.dW.underflow
+            if self.set.jumps and step.dW is not None and step.dW.sizes is not None:
+                jumped = jumped + step.dW.sizes.sum(-1)
             if self.set.record and bool(use.any()):
                 records.append(dict(position=g, b=step.heads.b.detach(), log_k=step.log_k.detach(), meta=meta, use=use[:, 0], before=before.detach(), k=step.x.k, d=dt, s=s, xi=None if chosen is None else chosen.xi.detach()))
             x, s = step.x, s + dt
-        return x, ratio, discrete, records, lost, left
+        return x, ratio, discrete, records, lost, left, jumped
 
     def evidence(self, x, tl, g, ctx, noise):
         """(gain from the groups the forecast may use, state then, gain from all groups, state then)."""
@@ -169,9 +174,9 @@ class Filter:
     def interval(self, c, tl, g, noise):
         """One position: move, meet the readings. Pure apart from its arguments, so that the backward pass can repeat it."""
         ctx = self.context(tl, g)
-        x, ratio, discrete, records, lost, left = self.move(c.x, tl, g, ctx, noise)
+        x, ratio, discrete, records, lost, left, jumped = self.move(c.x, tl, g, ctx, noise)
         early, x_early, full, x = self.evidence(x, tl, g, ctx, noise)
-        return x, ratio + full, discrete, records, lost, left, ratio + early, x_early
+        return x, ratio + full, discrete, records, lost, left, ratio + early, x_early, jumped
 
     def run(self, tl, noise, start=None, stop=None, wanted=()):
         """The filter over positions start + 1 .. stop. wanted: positions at which the state for a forecast is kept."""
@@ -191,12 +196,12 @@ class Filter:
                 got = checkpoint(self.interval, c, tl, g, noise, use_reentrant=False, preserve_rng_state=False)
             else:
                 got = self.interval(c, tl, g, noise)
-            x, gain, discrete, records, lost, left, early, x_early = got
+            x, gain, discrete, records, lost, left, early, x_early, jump = got
             if g in wanted:
                 a = self.weigh(c.logw, early, c.log_z)
                 out.early[g] = x_early, a[0]
             logw, log_z, ess = self.weigh(c.logw, gain, c.log_z)
-            ancestor, lineage = c.ancestor, (*c.lineage, x.W[..., 0])
+            ancestor, lineage, jumped = c.ancestor, (*c.lineage, x.W[..., 0]), (*c.jumped, jump) if self.set.jumps else ()
             for r in records:
                 out.records.append(dict(r, logw=logw.detach()))
             if self.set.record and self.set.readings:
@@ -214,12 +219,12 @@ class Filter:
                     i = systematic(logw.detach(), noise.at(position=g, what="resample").uniform((len(logw), 1)))
                     i = torch.where(again[:, None], i, torch.arange(i.shape[1], device=i.device))
                     x, ancestor = x.take(i), torch.gather(ancestor, 1, i)
-                    lineage = tuple(torch.gather(t, 1, i) for t in lineage)
+                    lineage, jumped = (tuple(torch.gather(t, 1, i) for t in v) for v in (lineage, jumped))
                     logw = torch.where(again[:, None], torch.full_like(logw, -math.log(logw.shape[1])), logw)
                 out.ancestors.append(torch.tensor([len(torch.unique(a)) for a in ancestor]))
             if self.set.trace:
                 out.trace.append((x, logw, log_z))
-            c = Checkpoint(g, x, logw, log_z, ancestor, lineage)
+            c = Checkpoint(g, x, logw, log_z, ancestor, lineage, jumped)
             if self.set.keep == "all":
                 out.checkpoints[g] = c
         out.last, out.log_z = c, c.log_z

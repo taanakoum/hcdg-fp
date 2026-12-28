@@ -1,9 +1,11 @@
 """Scores and tables of V4 (V4, II.2, II.6, II.7 and III.2). Reads sealed forecasts, outcomes and the reports of finished rows; never a model.
 
-Three rules hold for every comparison:
+Four rules hold for every comparison:
 
-    the same questions     two arms are compared on the queries that both have answered; what one of them could not answer is counted, never dropped
-                           in silence
+    the same questions     two arms are compared on one set of queries. Queries that the comparison is not about (no reading of the present wear where it
+                           is given, no overlap where it is matched) are taken out for both and counted
+    a failure is a result  a failed forecast, or a job that failed, leaves the average of its tool undefined, and so every comparison that needs the tool.
+                           What the answered queries alone say stands beside it as `answered_only` and is never the result
     tools count equally    queries are averaged within a tool, then seeds, then tools; intervals resample tools, and every table shows the tools
     nothing is hidden      failed rows, lost overlap, missing seeds and arms without a result stand in the tables as such
 
@@ -29,6 +31,7 @@ from .. import run
 
 WITHIN = (300.0, 600.0, 1200.0)  # s; every arm, the trajectory rivals too, has an answer up to there
 OLD = dict(full="v31", memory_bridge="v32")  # candidates of the V3.1 lists that are arms of V4
+UNASKED = "no reading of the present wear"  # the reason that a forecaster gives where a circumstance needs this reading and nobody made it. No arm can be asked there
 FEEDS = dict(force="signal", tool_photo="photo of the tool", chip_photo="photo of the chip", work_photo="photo of the workpiece")
 
 # (family, circumstances, protocol, score): what is compared in each. The first line is the main question of its family.
@@ -132,6 +135,7 @@ class Book:
                 if r.stage == "forecast":
                     for s in r.scenario.split("+"):
                         self.of[arm, s, r.seed, tool_of(r)] = run.folder(r)
+        self.broken = {k for k, v in self.of.items() if manifests.get_status(v)["status"] == "FAILED"}  # jobs that failed: every forecast of theirs did
         self.seen = {k: v for k, v in self.of.items() if (v / "scores" / f"{k[1]}-support.json").exists() or k[0] in OLD.values() and list((v / "scores").glob(f"{k[1]}-*.json"))}
 
     def arms(self):
@@ -152,7 +156,12 @@ class Book:
     def scores(self, arm, scenario, protocol, seed, tool):
         """{query: {score: value} or None for a failed forecast}, or None where nothing is scored."""
         at = self.seen.get((arm, scenario, seed, tool))
-        return None if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))
+        return None if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))[0]
+
+    def unasked(self, arm, scenario, protocol, seed, tool):
+        """Queries that the circumstance cannot ask."""
+        at = self.seen.get((arm, scenario, seed, tool))
+        return 0 if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))[1]
 
     def notes(self, arm, scenario, seed, tool):
         at = self.seen.get((arm, scenario, seed, tool))
@@ -162,8 +171,13 @@ class Book:
 
 @lru_cache(maxsize=20000)
 def rows_at(path):
+    """({query: scores, or None for a failed forecast}, number of queries that cannot be asked)."""
     p = Path(path)
-    return {r["query_id"]: r["scores"] for r in json.loads(p.read_text(encoding="utf-8"))["rows"]} if p.exists() else None
+    if not p.exists():
+        return None, 0
+    rows = json.loads(p.read_text(encoding="utf-8"))["rows"]
+    asked = [r for r in rows if UNASKED not in (r.get("failed") or "")]
+    return {r["query_id"]: r["scores"] for r in asked}, len(rows) - len(asked)
 
 
 def tool_of(row):
@@ -175,29 +189,56 @@ def order(tool):
 
 
 def means(book, arm, scenario, protocol, name, seeds):
-    """{tool: score averaged over its queries, then over the seeds}, failed queries left out, and how many failed."""
-    out, failed = {}, 0
+    """{tool: score averaged over its queries, then over the seeds; None where one of its forecasts failed}, the same over the answered queries alone, and
+    how many failed."""
+    strict, rest, failed = {}, {}, 0
     for t in set.intersection(*(book.tools(arm, scenario, s) for s in seeds)) if seeds else ():
-        per = []
+        per, bad = [], 0
         for s in seeds:
             got = book.scores(arm, scenario, protocol, s, t)
             if not got:
                 break
-            failed += sum(v is None for v in got.values())
+            bad += sum(v is None for v in got.values())
             x = [v[name] for v in got.values() if v is not None and v.get(name) is not None]
-            if not x:
-                break
-            per.append(float(np.mean(x)))
-        if len(per) == len(seeds):
-            out[t] = float(np.mean(per))
-    return dict(sorted(out.items(), key=lambda v: order(v[0]))), failed
+            per.append(float(np.mean(x)) if x else None)
+        if len(per) == len(seeds) and (bad or None not in per):
+            failed, some = failed + bad, [v for v in per if v is not None]
+            strict[t] = None if bad else float(np.mean(per))
+            if some:
+                rest[t] = float(np.mean(some))
+    by = lambda d: dict(sorted(d.items(), key=lambda v: order(v[0])))
+    return by(strict), by(rest), failed
+
+
+SAID = ("control_mean", "candidate_mean", "improvement", "interval", "improved", "sign_flip_p", "without_one_tool", "tool_that_matters", "without_T10", "worst_tool")
+
+
+def verdict(a, b, bad):
+    """What two sets of scores {tool: mean over the answered queries} say. bad: tools with a failed forecast of either arm. One such tool leaves the
+    result undefined; then the answered queries alone speak under the name `answered_only`."""
+    said = None
+    if len(a) >= 3:
+        p = metrics.paired(a, b)
+        lone = {t: float(np.mean([v for k, v in p.per_asset.items() if k != t])) for t in a}
+        ends = sorted(lone, key=lone.get)
+        said = dict(control_mean=float(np.mean(list(a.values()))), candidate_mean=float(np.mean(list(b.values()))), improvement=p.improvement, interval=list(p.interval), improved=p.improved, sign_flip_p=p.sign_flip_p,
+                    without_one_tool=[lone[ends[0]], lone[ends[-1]]], tool_that_matters=ends[0] if p.improvement > 0 else ends[-1], without_T10=lone.get("T10"),
+                    worst_tool=dict(control=max(a, key=a.get), candidate=max(b, key=b.get), control_score=max(a.values()), candidate_score=max(b.values())), per_tool=p.per_asset)
+    if not bad:
+        return said and dict(said, undefined=[], answered_only=None)
+    if len(set(a) | set(bad)) < 3:
+        return None
+    return dict({k: None for k in SAID}, per_tool={t: None if t in bad or said is None else said["per_tool"][t] for t in sorted(set(a) | set(bad), key=order)}, undefined=sorted(bad, key=order), answered_only=said)
 
 
 def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=None, only=None):
-    """Improvement of `candidate` over `control` on the questions that both have answered, control minus candidate: positive is better, for every score
-    that is better when lower. keep: (query, scores of the control) -> bool. only: tools. Returns None with fewer than three common tools."""
-    a, b, asked, lost = {}, {}, 0, dict(control=0, candidate=0, overlap=0)
+    """Improvement of `candidate` over `control` on the same questions, control minus candidate: positive is better, for every score that is better when
+    lower. It is None, with the tools named under `undefined`, where a forecast of either arm failed. keep: (query, scores of one of them) -> bool. only:
+    tools. Returns None with fewer than three common tools."""
+    a, b, bad, asked, lost = {}, {}, set(), 0, dict(control=0, candidate=0, overlap=0, unasked=0)
     common = set.intersection(*(book.tools(n, scenario, s) for n in (control, candidate) for s in seeds)) if seeds else set()
+    planned = {t for n in (control, candidate) for x, s, _, t in book.of if (x, s) == (n, scenario)} if only is None else set(only)
+    crashed = sorted([list(k[:1] + k[2:]) for k in book.broken if k[0] in (control, candidate) and k[1] == scenario and k[3] in planned], key=str)
     for t in sorted(common if only is None else common & set(only), key=order):
         x, y = [], []
         for s in seeds:
@@ -205,31 +246,29 @@ def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=Non
             if u is None or v is None:
                 break
             away = {q for n in (control, candidate) for q, m in book.notes(n, scenario, s, t).items() if not m["tasks"].get("matched", True)} if scenario.startswith("matched") else set()
+            lost["unasked"] += max(book.unasked(n, scenario, protocol, s, t) for n in (control, candidate))
             p, q = [], []
             for k in sorted(set(u) | set(v)):
-                known = (u.get(k) or v.get(k) or {}).get(name) is not None
-                if u.get(k) is None or v.get(k) is None:
+                one = u.get(k) or v.get(k)  # what the outcome of this query supports is the same for both
+                if k in away:
+                    lost["overlap"] += one is None or one.get(name) is not None
+                elif one is not None and (one.get(name) is None or keep is not None and not keep(k, one)):
+                    continue
+                elif u.get(k) is None or v.get(k) is None:
                     lost["control"] += u.get(k) is None
                     lost["candidate"] += v.get(k) is None
-                elif k in away:
-                    lost["overlap"] += known
-                elif known and u[k].get(name) is not None and v[k].get(name) is not None and (keep is None or keep(k, u[k])):
+                    bad.add(t)
+                elif u[k].get(name) is not None and v[k].get(name) is not None:
                     p.append(u[k][name])
                     q.append(v[k][name])
             asked += len(p)
             if p:
                 x.append(float(np.mean(p)))
                 y.append(float(np.mean(q)))
-        if len(x) == len(seeds):
+        if len(x) == len(seeds) or x and t in bad:
             a[t], b[t] = float(np.mean(x)), float(np.mean(y))
-    if len(a) < 3:
-        return None
-    p = metrics.paired(a, b)
-    lone = {t: float(np.mean([v for k, v in p.per_asset.items() if k != t])) for t in a}
-    ends = sorted(lone, key=lone.get)
-    return dict(control=control, candidate=candidate, scenario=scenario, protocol=protocol, score=name, seeds=list(seeds), tools=len(a), queries=asked, lost=lost, control_mean=float(np.mean(list(a.values()))), candidate_mean=float(np.mean(list(b.values()))),
-                improvement=p.improvement, interval=list(p.interval), improved=p.improved, sign_flip_p=p.sign_flip_p, without_one_tool=[lone[ends[0]], lone[ends[-1]]], tool_that_matters=ends[0] if p.improvement > 0 else ends[-1],
-                without_T10=lone.get("T10"), worst_tool=dict(control=max(a, key=a.get), candidate=max(b, key=b.get), control_score=max(a.values()), candidate_score=max(b.values())), per_tool=p.per_asset)
+    got = verdict(a, b, bad | {k[2] for k in crashed})
+    return got and dict(control=control, candidate=candidate, scenario=scenario, protocol=protocol, score=name, seeds=list(seeds), tools=len(got["per_tool"]), missing=sorted(planned - set(got["per_tool"]), key=order), queries=asked, lost=lost, failed_jobs=crashed, **got)
 
 
 def shared_seeds(book, names, scenario):
@@ -238,12 +277,13 @@ def shared_seeds(book, names, scenario):
 
 
 def family(book, pairs, questions):
-    """All comparisons of one family. Holm's correction runs over the pairs, separately for each question."""
+    """All comparisons of one family. Holm's correction runs over the pairs, separately for each question. An undefined comparison keeps its place among
+    them, as one that shows nothing, so that a failure never makes the others look better."""
     out = []
     for scenario, protocol, name in questions:
         got = [c for a, b in pairs for c in [contrast(book, a, b, scenario, protocol, name, shared_seeds(book, (a, b), scenario))] if c]
-        for i, p in metrics.holm({i: c["sign_flip_p"] for i, c in enumerate(got)}).items():
-            got[i]["holm_p"] = float(p)
+        for i, p in metrics.holm({i: 1.0 if c["undefined"] else c["sign_flip_p"] for i, c in enumerate(got)}).items():
+            got[i]["holm_p"] = None if got[i]["undefined"] else float(p)
         out += got
     return out
 
@@ -290,16 +330,22 @@ def circumstances_of(book, main, names, seed):
 
 
 def compare_circumstances(book, arm, usual, other, protocol, name, seed, tools):
-    a, b = {}, {}
+    """The arm under a circumstance against the same arm without it, on the queries that both can be asked. Undefined where a forecast failed, as everywhere."""
+    a, b, bad = {}, {}, set()
     for t in tools:
-        u, v = book.scores(arm, usual, protocol, seed, t), book.scores(arm, other, protocol, seed, t)
-        both = [k for k in u or {} if u[k] and (v or {}).get(k) and u[k].get(name) is not None and v[k].get(name) is not None]
+        u, v = book.scores(arm, usual, protocol, seed, t) or {}, book.scores(arm, other, protocol, seed, t) or {}
+        both = [k for k in u if k in v and not (one := u[k] or v[k]) or (one or {}).get(name) is not None and k in v]
+        if any(u[k] is None or v[k] is None for k in both):
+            bad.add(t)
+        both = [k for k in both if u[k] and v[k] and u[k].get(name) is not None and v[k].get(name) is not None]
         if both:
             a[t], b[t] = float(np.mean([u[k][name] for k in both])), float(np.mean([v[k][name] for k in both]))
-    if len(a) < 3:
+    got = verdict(a, b, bad)
+    if got is None:
         return None
-    p = metrics.paired(a, b)
-    return dict(usual=float(np.mean(list(a.values()))), changed=float(np.mean(list(b.values()))), loss=-p.improvement, interval=[-p.interval[1], -p.interval[0]], worse=len(a) - p.improved, tools=len(a))
+    turned = lambda s: s and dict(usual=s["control_mean"], changed=s["candidate_mean"], loss=-s["improvement"], interval=[-s["interval"][1], -s["interval"][0]], worse=len(s["per_tool"]) - s["improved"])
+    said = turned(got["answered_only"]) if bad else turned(got)
+    return dict(dict.fromkeys(("usual", "changed", "loss", "interval", "worse")) if bad else said, tools=len(got["per_tool"]), undefined=got["undefined"], answered_only=said if bad else None)
 
 
 def overlap(book, seed):
@@ -344,6 +390,57 @@ def recovered(book):
                                     each=p.per_asset, covered={k: float(np.mean([v["with"]["dynamic"][k] for v in cohorts.values() if v.get("with") and v["with"]["dynamic"][k] is not None])) for k in ("covered_200", "covered_400", "covered_800")
                                                                if any(v.get("with") and v["with"]["dynamic"].get(k) is not None for v in cohorts.values())})
     return out
+
+
+def sudden(book):
+    """Sudden wear (V4, II.4): one line per world and arm over all tools of all cohorts, and the gain in the path score by the arm with jumps. Shares are of
+    counts put together; their intervals resample tools."""
+    by = {}
+    for arm, _, v in reports(book, "sudden"):
+        by.setdefault(v["world"], {}).setdefault(arm, {}).update({f"{v['cohort']}/{t.split('/')[-1]}": x for t, x in v["tools"].items()})
+    lines, gains = [], {}
+    for world, arms in by.items():
+        for arm, tools in arms.items():
+            v, rng = list(tools.values()), np.random.default_rng(0)
+
+            def share(top, below):
+                """(share, 95% interval over tools) of counts, None where nothing was asked."""
+                a, b = np.array([top(x) for x in v], float), np.array([below(x) for x in v], float)
+                if not b.sum():
+                    return None
+                i = rng.integers(0, len(v), (2000, len(v)))
+                return [float(a.sum() / b.sum()), *np.quantile(a[i].sum(1) / np.maximum(b[i].sum(1), 1), [0.025, 0.975]).tolist()]
+            line = dict(world=world, arm=arm, cohorts=len({k.split("/")[0] for k in tools}), tools=len(v), clean_intervals=sum(x["clean_intervals"] for x in v), true_jumps=sum(x["true_jumps"] for x in v),
+                        covered_present=share(lambda x: x["covered_present"], lambda x: x["present"]))
+            for word in ("online", "later"):
+                line[word] = dict(false=share(lambda x: x[word]["false"], lambda x: x["clean_intervals"]), false_per_ks=share(lambda x: x[word]["false"], lambda x: x["clean_ks"]), found=share(lambda x: x[word]["found"], lambda x: x["jump_intervals"]),
+                                  found_nearby=share(lambda x: x[word]["found_nearby"], lambda x: x["jump_intervals"]))
+            line["covered_future"] = {h: share(lambda x: x["futures"].get(h, {}).get("covered", 0), lambda x: x["futures"].get(h, {}).get("asked", 0)) for h in sorted({h for x in v for h in x["futures"]}, key=lambda h: (len(h), h))}
+            lines.append(line)
+        if len(arms) == 2 and "a43_continuous" in arms:
+            a = arms["a43_continuous"]
+            b = next(x for n, x in arms.items() if n != "a43_continuous")
+            both = [k for k in a if k in b and a[k]["energy"] is not None and b[k]["energy"] is not None]
+            if len(both) >= 3:
+                p = metrics.paired({k: a[k]["energy"] for k in both}, {k: b[k]["energy"] for k in both})
+                gains[world] = dict(gain=p.improvement, interval=list(p.interval), better=p.improved, tools=len(both))
+    return dict(synthetic=True, lines=lines, gains=gains, trusted=trusted(lines))
+
+
+BELIEVED = dict(false=0.05, covered=(0.80, 0.97), found=0.5)  # written before any run: share of intervals without a jump that may be reported as one, coverage of the 90 % intervals, share of the jumps to be found
+
+
+def trusted(lines):
+    """{demand: met, or None where nothing was measured} for the arm with jumps. The jumps of real tools are shown as numbers of the model and not as something
+    seen unless all three hold; a cause is never named for one."""
+    mine = [v for v in lines if v["arm"] != "a43_continuous"]
+    if not mine:
+        return {}
+    low, high = BELIEVED["covered"]
+    false = [v["online"]["false"][0] for v in mine if v["online"]["false"]]
+    found = [v["later"]["found_nearby"][0] for v in mine if v["later"]["found_nearby"]]
+    covered = [x[0] for v in mine for x in [v["covered_present"], *(x for h, x in v["covered_future"].items() if "with a jump" not in h)] if x]
+    return dict(few_false_jumps=max(false) <= BELIEVED["false"] if false else None, true_jumps_are_found=min(found) >= BELIEVED["found"] if found else None, intervals_hold_the_truth=all(low <= v <= high for v in covered) if covered else None)
 
 
 def audited(book):
@@ -417,6 +514,8 @@ def solver(book):
         r = [v["worst"] for a, _, v in reports(book, "refine") if a == arm and v.get("worst")]
         if r:
             out.setdefault(arm, {})["steps"] = {k: {n: max(v[k][n] for v in r if k in v) for n in r[0][k]} for k in r[0]}
+            same = [v["same_law_as_the_forecasts"] for a, _, v in reports(book, "refine") if a == arm and v.get("worst")]
+            out[arm]["same_law_as_the_forecasts"] = {k: sum(v[k] for v in same) for k in ("compared", "disagree")}
         q = [v for a, _, v in reports(book, "coarse") if a == arm]
         if q:
             out.setdefault(arm, {})["long_step"] = {kind: {k: f"{sum(v[kind]['accepted'][k] for v in q if kind in v)}/{sum(kind in v for v in q)}" for k in q[0]["own"]["accepted"]} for kind in ("own", "joint") if any(kind in v for v in q)}
@@ -428,7 +527,7 @@ def draws_enough(book, seeds):
     out = {}
     for arm in book.arms():
         s = [k for k in seeds if k in book.seeds(arm, "anchored")]
-        a, b = (means(book, arm, "anchored", p, "energy", s)[0] for p in ("path", "path1024"))
+        a, b = (means(book, arm, "anchored", p, "energy", s)[1] for p in ("path", "path1024"))
         d = [b[t] - a[t] for t in a if t in b]
         if d:
             out[arm] = dict(mean=float(np.mean(d)), largest=float(np.max(np.abs(d))))
@@ -449,6 +548,7 @@ def report(paths, config, where, old=None):
     body["complete_cases"] = [c for a, b in laws for c in [contrast(book, a, b, "anchored", "path", "energy", shared_seeds(book, (a, b), "anchored"), keep=lambda q, s: s["coordinates"] == 3)] if c]
     body["circumstances"] = circumstances_of(book, main, [(g, n) for g, v in config.arms["interventions"].items() for n in v], first)
     body["overlap"], body["recovery"], body["audits"] = overlap(book, first), recovered(book), audited(book)
+    body["sudden"] = sudden(book)
     body["solver"], body["draws"], body["cost"] = solver(book), draws_enough(book, config.full["seeds"]), cost(book)
     body["matrix"] = matrix(book, config, body["audits"])
     body["earlier"] = earlier(book, old, main) if old and Path(old).exists() else []
@@ -466,9 +566,11 @@ def table(book):
             for protocol, names in TABLE.items():
                 line = dict(arm=arm, circumstances=scenario, protocol=protocol, seeds=" ".join(map(str, seeds)))
                 for n in names:
-                    v, failed = means(book, arm, scenario, protocol, n, seeds)
+                    v, rest, failed = means(book, arm, scenario, protocol, n, seeds)
                     if v:
-                        line |= {n: float(np.mean(list(v.values()))), "tools": len(v), "failed": failed}
+                        line |= {n: None if None in v.values() else float(np.mean(list(v.values()))), "tools": len(v), "failed": failed}
+                        if failed and rest:
+                            line[f"{n}, answered only"] = float(np.mean(list(rest.values())))
                 if "tools" in line:
                     out.append(line)
     return out
@@ -481,12 +583,11 @@ def earlier(book, path, main):
         for arm in ("v31", main):
             seeds = book.seeds(arm, "natural")
             for score in ("absolute_error", "log_score", "interval_score"):
-                b, a = means(book, arm, "natural", "registered", score, seeds)[0], {t: v[score] for t, v in tools.items() if v.get(score) is not None}
-                both = sorted(set(a) & set(b), key=order)
-                if len(both) >= 3 and not (n == "elapsed life" and score == "interval_score"):
-                    p = metrics.paired({t: a[t] for t in both}, {t: b[t] for t in both})
-                    out.append(dict(control=n, candidate=arm, scenario="natural", protocol="registered", score=score, seeds=seeds, tools=len(both), control_mean=float(np.mean([a[t] for t in both])), candidate_mean=float(np.mean([b[t] for t in both])),
-                                    improvement=p.improvement, interval=list(p.interval), improved=p.improved, sign_flip_p=p.sign_flip_p, per_tool=p.per_asset))
+                (strict, b, _), a = means(book, arm, "natural", "registered", score, seeds), {t: v[score] for t, v in tools.items() if v.get(score) is not None}
+                both, bad = sorted(set(a) & set(b), key=order), {t for t, v in strict.items() if v is None and t in a}
+                got = None if n == "elapsed life" and score == "interval_score" else verdict({t: a[t] for t in both}, {t: b[t] for t in both}, bad)
+                if got:
+                    out.append(dict(control=n, candidate=arm, scenario="natural", protocol="registered", score=score, seeds=seeds, tools=len(got["per_tool"]), **got))
     return out
 
 
@@ -505,16 +606,22 @@ COMPARED = ("| Control | Candidate | Circumstances | Score | Seeds | Control | C
 
 
 def compared(c):
-    d = digits(c["score"])
+    d, said = digits(c["score"]), c["answered_only"] if c["undefined"] else c
     f = lambda v, more=1: number(v, d + more)
-    one = c.get("without_one_tool")
-    return (f"| {c['control']} | {c['candidate']} | {c['scenario']} | {'' if c['protocol'] == 'path' else c['protocol'] + ' '}{c['score']} | {' '.join(map(str, c['seeds']))} | {f(c['control_mean'], 0)} | {f(c['candidate_mean'], 0)} | {f(c['improvement'])} | "
-            f"{f(c['interval'][0])} to {f(c['interval'][1])} | {c['improved']}/{c['tools']} | {f(one[0]) + ' to ' + f(one[1]) if one else '-'} | {f(c.get('without_T10'))} | {number(c['sign_flip_p'])} | {number(c.get('holm_p'))} | {c.get('queries', '-')} | {sum(c['lost'].values()) if 'lost' in c else '-'} |")
+    head = f"| {c['control']} | {c['candidate']} | {c['scenario']} | {'' if c['protocol'] == 'path' else c['protocol'] + ' '}{c['score']} | {' '.join(map(str, c['seeds']))} |"
+    tail = f"{c.get('queries', '-')} | {sum(c['lost'].values()) if 'lost' in c else '-'} |"
+    if c["undefined"]:
+        rest = f"answered only: {f(said['improvement'])} ({f(said['interval'][0])} to {f(said['interval'][1])})" if said else "-"
+        return f"{head} - | - | undefined, failed on {', '.join(c['undefined'])} | {rest} | -/{c['tools']} | - | - | - | - | {tail}"
+    one = c["without_one_tool"]
+    return (f"{head} {f(c['control_mean'], 0)} | {f(c['candidate_mean'], 0)} | {f(c['improvement'])} | {f(c['interval'][0])} to {f(c['interval'][1])} | {c['improved']}/{c['tools']} | {f(one[0])} to {f(one[1])} | {f(c['without_T10'])} | "
+            f"{number(c['sign_flip_p'])} | {number(c.get('holm_p'))} | {tail}")
 
 
 def page(b):
     out = ["# A V4 on the development splits", "", "Written by `python -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report`. Exploratory: these ten tools have been scored many times. Only new tools can confirm anything.", "",
-           "Improvement is control minus candidate, so positive means that the candidate is better. Queries are averaged within a tool, then seeds, then tools. Two arms are compared on the questions that both have answered; `Lost` counts the others.", ""]
+           "Improvement is control minus candidate, so positive means that the candidate is better. Queries are averaged within a tool, then seeds, then tools. Two arms are compared on the same questions. A forecast that failed leaves the average of its tool undefined, and so the comparison: it is then "
+           "marked `undefined`, and what the answered questions alone say stands beside it, which is not a result. `Lost` counts failed forecasts and questions that a circumstance cannot ask.", ""]
     if b["dataset"] != "nonastreda":
         out += [f"**SYNTHETIC ({b['dataset']}): a test of the machine. No number below says anything about a tool.**", ""]
     n = Counter(m["state"] for m in b["matrix"])
@@ -531,6 +638,15 @@ def page(b):
     held = [k for k, v in b["audits"].items() if v["passed"] < v["audits"]]
     out += ["Read this first. A gain from the past in the null world means that H1 is not believed on real tools. No gain in the other world means that a missing gain on real tools says nothing.", "",
             f"Gradient audits: {sum(v['passed'] for v in b['audits'].values())} of {sum(v['audits'] for v in b['audits'].values())} passed" + (f"; not all of {', '.join(held)}." if held else "."), ""]
+    out += ["## Sudden wear (synthetic)", "", "Cohorts with rare jumps of at least 10 um, and four kinds without any: readings that are far off, standstills, spells of fast smooth wear, and plain wear. A jump is reported where at least half of the belief puts 5 um of jumps between two passes, "
+            "`at once` from what is known at the end of the interval, `later` after three more passes. In brackets the 95% interval over tools.", ""]
+    q, word = lambda x: "-" if x is None else f"{number(x[0])} ({number(x[1])} to {number(x[2])})", lambda v: {True: "yes", False: "NO", None: "not measured"}[v]
+    z = b["sudden"]
+    out += ["| World | Arm | Tools | True jumps | Intervals without one | False, at once | False, later | False per ks | Found, later | Found within one interval | Present wear covered (90%) | Future covered, 200 / 400 / 800 s (90%) | Future with a jump in it, 800 s |", "|---|---|---:|---:|---:|---|---|---|---|---|---|---|---|",
+            *(f"| {v['world']} | {v['arm']} | {v['tools']} | {v['true_jumps']} | {v['clean_intervals']} | {q(v['online']['false'])} | {q(v['later']['false'])} | {q(v['online']['false_per_ks'])} | {q(v['later']['found'])} | {q(v['later']['found_nearby'])} | {q(v['covered_present'])} | "
+              f"{' / '.join(number((v['covered_future'].get(h) or [None])[0]) for h in ('200', '400', '800'))} | {q(v['covered_future'].get('800 with a jump'))} |" for v in z["lines"]), "",
+            *(f"- {k}: energy score better by {number(v['gain'], 4)} with jumps in the law ({number(v['interval'][0], 4)} to {number(v['interval'][1], 4)}; {v['better']} of {v['tools']} tools)" for k, v in z["gains"].items()), "",
+            "Demands written before any run: " + "; ".join(f"{k.replace('_', ' ')}: {word(v)}" for k, v in z["trusted"].items()) + ". Unless all hold, the jumps of the model on real tools are not shown as events. No cause is given for a jump in any case." if z["lines"] else "No cohort is finished.", ""]
     for title, rows, note in (("The main arm against its laws and its predecessors", b["main_family"], "Holm's correction runs over the five controls of one question."),
                               ("From the same present wear", b["matched_family"], "All arms start from the same draws of the present wear, taken from `no_rate_evidence`. A gain that disappears here was a better estimate of the present, not of the progression. `matched-rate` matches the estimated present rate as well."),
                               ("Queries with all three horizons only", b["complete_cases"], ""), ("Against the models of the earlier steps", b["earlier"], "Life only: these models forecast no path."), ("Laws and versions, one change at a time", b["laws"], "")):
@@ -540,7 +656,8 @@ def page(b):
         out += [f"### {g}", ""] + ([*COMPARED, *map(compared, rows)] if rows else ["Nothing has been scored yet."]) + [""]
     lines = []
     for c in b["circumstances"]:
-        v = lambda k, d: f"{number(c[k]['changed'], d)} ({number(c[k]['loss'], d + 1)}; {number(c[k]['interval'][0], d + 1)} to {number(c[k]['interval'][1], d + 1)})" if k in c else "-"
+        said = lambda x, d: f"{number(x['changed'], d)} ({number(x['loss'], d + 1)}; {number(x['interval'][0], d + 1)} to {number(x['interval'][1], d + 1)})"
+        v = lambda k, d: "-" if k not in c else said(c[k], d) if not c[k]["undefined"] else "undefined" + (f"; answered only: {said(c[k]['answered_only'], d)}" if c[k]["answered_only"] else "")
         lines.append(f"| {c['group']} | {c['name']} | {', '.join(c['feeds']) or ('clock only' if c['forecasts'] else '-')} | {v('path energy', 3)} | {v('registered log_score', 3)} | {v('registered absolute_error', 0)} | {v('window brier', 3)} | {c['without_evidence']}/{c['forecasts']} | {c['failed']} |")
     out += ["## The main arm under other circumstances", "", "Score, and in brackets the loss against the usual circumstances with its interval over tools. `What was left` names the recordings that still reached the model after everything derived from a lost one was removed. Forecasts without any evidence are those of the prior and the clock.", "",
             "| Group | Circumstance | What was left | Path energy | Life, log score | Life, absolute error (s) | Event within 1200 s, Brier | No evidence | Failed |", "|---|---|---|---|---|---|---|---:|---:|", *lines, ""]
@@ -553,7 +670,8 @@ def page(b):
             out += ["| Particles | Risk, 95% of states | Median life (s) | Present wear (um) | Log normaliser, spread | Smallest effective share | Seconds |", "|---:|---:|---:|---:|---:|---:|---:|", *(f"| {p['particles']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} | {number(p.get('wear_p95_um'), 2)} | {number(p.get('spread_of_it'), 2)} | {number(p.get('least_effective_share'), 3)} | {number(p.get('seconds'), 1)} |" for p in v["particles"]), "",
                     "| Futures | Risk, 95% of states | Median life (s) |", "|---:|---:|---:|", *(f"| {p['draws']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} |" for p in v["draws"]), ""]
         if "steps" in v:
-            out += ["| Step (ks) | Wear, rms (um) | Crossing | Chance (um) |", "|---|---:|---:|---:|", *(f"| {k} | {number(p['wear_rms_um'], 3)} | {number(p['crossing_error'], 4)} | {number(p['monte_carlo_um'], 3)} |" for k, p in v["steps"].items()), ""]
+            out += ["| Step (ks) | Wear, rms (um) | Crossing | Chance (um) |", "|---|---:|---:|---:|", *(f"| {k} | {number(p['wear_rms_um'], 3)} | {number(p['crossing_error'], 4)} | {number(p['monte_carlo_um'], 3)} |" for k, p in v["steps"].items()), "",
+                    f"Against the code that makes the forecasts: {v['same_law_as_the_forecasts']['disagree']} of {v['same_law_as_the_forecasts']['compared']} comparisons lie beyond four Monte Carlo errors.", ""]
         if "long_step" in v:
             out += [f"Long step accepted on (tools): {'; '.join(kind + ' ' + ', '.join(f'{k} {n}' for k, n in x.items()) for kind, x in v['long_step'].items())}.", ""]
     out += ["Energy score of 1,024 instead of 2,048 futures, difference:", "", "| Arm | Mean | Largest of one tool |", "|---|---:|---:|", *(f"| {k} | {number(v['mean'], 4)} | {number(v['largest'], 4)} |" for k, v in b["draws"].items()), ""]
@@ -577,7 +695,8 @@ def sheet(rows):
 
 def write(where, body, choices):
     from ..studies import decision_text
-    flat = [dict(c, low=c["interval"][0], high=c["interval"][1], seeds=" ".join(map(str, c["seeds"])), family=f) for f, rows in (("main", body["main_family"]), ("matched", body["matched_family"]), ("laws", body["laws"]), ("complete", body["complete_cases"]), ("earlier", body["earlier"]),
+    ends = lambda c: dict(zip(("low", "high"), c["interval"] or (None, None)), undefined_for=" ".join(c["undefined"]), answered_only_improvement=(c["answered_only"] or {}).get("improvement"))
+    flat = [dict(c, **ends(c), seeds=" ".join(map(str, c["seeds"])), family=f) for f, rows in (("main", body["main_family"]), ("matched", body["matched_family"]), ("laws", body["laws"]), ("complete", body["complete_cases"]), ("earlier", body["earlier"]),
                                                                                                                                  *body["one_change"].items()) for c in rows]
     tools = [dict(family=c["family"], control=c["control"], candidate=c["candidate"], circumstances=c["scenario"], protocol=c["protocol"], score=c["score"], tool=t, improvement=v) for c in flat for t, v in c["per_tool"].items()]
     manifests.write_atomic(where / "v4.json", json.dumps(plain(body), indent=1, default=float) + "\n")

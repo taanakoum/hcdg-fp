@@ -178,3 +178,17 @@ def test_the_local_queue_finishes_a_list_reports_failures_and_goes_on_where_it_s
     second = queue()
     assert second.returncode == 0 and "1 rows to do" in second.stdout and "finished; 0 failed" in second.stdout, second.stdout + second.stderr
     assert all(manifests.get_status(tmp_path / "runs" / r.run_id)["status"] == "SUCCEEDED" for r in rows)
+
+
+def test_a_card_that_is_hidden_is_no_card(monkeypatch):
+    """PyTorch 2.7 answers is_available() with True and counts zero devices when CUDA_VISIBLE_DEVICES is empty."""
+    import torch
+
+    from wp12_research.hardware import cuda_ready
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 0)
+    assert not cuda_ready()
+    with pytest.raises(ContractError, match="CUDA is not available"):
+        run.device_of(argparse.Namespace(device="cuda", require_cuda=True), dict(settings={}))
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    assert cuda_ready()

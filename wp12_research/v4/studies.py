@@ -9,6 +9,9 @@
     recovery   SYNTHETIC cohorts of known truth. Pairs of cohorts share every tool and every wear path; in one the recordings show the tool, in the
                other they show a random other state. Forecasts of both start from the true present wear. If damage is all there is (null) the
                first must not win; if the past matters (positive) it should
+    sudden     SYNTHETIC cohorts with rare jumps, and four without any in which something else may be taken for one: readings that are far off, standstills,
+               spells of fast smooth wear, and plain wear (V4, II.4). How often does the model see a jump that was not there, does it see those that
+               were, and do its intervals hold the truth? The arm without jumps is fitted to the same cohorts
 """
 
 import copy
@@ -26,7 +29,7 @@ from p14_common.splits import FitScope
 
 from .. import worlds
 from ..evaluate import GRID, LIMITS
-from ..process import LIMIT, Noise, NumericsError
+from ..process import LIMIT, Noise, NumericsError, clipped
 from ..survival import EDGES, survival_from_hits
 from .emissions import SCALE
 from .history import Inputs, group
@@ -189,7 +192,8 @@ def refine(row, world, device, log, wait, where, particles=512, duration=0.8):
         for k, v in t["steps"].items():
             if isinstance(v, dict):
                 worst[k] = {n: max(worst.get(k, {}).get(n, 0.0), v[n]) for n in ("wear_rms_um", "wear_mean_um", "crossing_error", "monte_carlo_um", "monte_carlo_risk", "reading_error_um")}
-    return dict(refined=table, worst=worst, used=model.dynamics.design.max_step)
+    pairs = [v["usual"] for t in table for v in t["steps"].values() if isinstance(v, dict)]
+    return dict(refined=table, worst=worst, used=model.dynamics.design.max_step, same_law_as_the_forecasts=dict(compared=len(pairs), disagree=sum(not p["agrees"] for p in pairs)))
 
 
 # one long step
@@ -242,7 +246,7 @@ def coarse_train(dyn, states, use, noise, device, updates=600, rows=24, M=48, lr
         loss = discrepancy(net(dyn, y, ctx[i], d, n.at(use="coarse")), (u.end.W[..., 0], u.end.z, u.end.m), (90.0, 110.0, 130.0), dyn.scales)
         opt.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        clipped(net.parameters(), 1.0, f"long step, update {k}")
         opt.step()
         history.append(float(loss.detach()))
     return net.requires_grad_(False), history
@@ -354,7 +358,7 @@ def truth_known(fitted, c, scope, store, M):
     future is forecast well and whether the hidden numbers are found are two questions and get two answers."""
     from ..path_scores import energy
     f, dyn, scale = fitted.forecaster(store, draws=M // 2), fitted.model.dynamics, torch.tensor(fitted.up.data.scale, dtype=torch.float64)
-    scores, crossing, inside, speeds, memory, past, tool = {}, {}, {h: [] for h in CHANGES}, [], [], [], []
+    scores, crossing, floored, inside, speeds, memory, past, tool = {}, {}, [], {h: [] for h in CHANGES}, [], [], [], []
     for asset in scope.predict:
         t, mine = c.truth[asset.key], [r for r in c.records if r.acquisition.asset == asset]
         own = {r.event_id for r in mine}
@@ -365,7 +369,7 @@ def truth_known(fitted, c, scope, store, M):
             noise = Noise(f.seed, tl.s.device, query=q.query_id, stage="v4-recovery")
             near = torch.log_softmax(lw - 0.5 * ((x.W[..., 0] - now) / 2.0) ** 2, -1)  # the state that goes with this damage
             y, _ = draws(x, near, M, noise.at(use="pick"))
-            y = replace(y, W=torch.full_like(y.W, now))
+            y = y.at_wear(torch.full_like(y.W, now))
             path, low, high = f.future(y, tl, noise)
             change = torch.stack([path[:, int(np.flatnonzero(GRID == h)[0]) - 1] - now for h in CHANGES], -1).cpu()
             ok = np.array([q.exposure + h <= t["exposure"][-1] for h in CHANGES])
@@ -380,7 +384,8 @@ def truth_known(fitted, c, scope, store, M):
             if now < LIMIT and len(hit):
                 S = survival_from_hits(low, high)[LIMITS.index(LIMIT)].cpu().numpy()
                 a, b = (np.interp(t["exposure"][i] - q.exposure, EDGES, S) if i >= 0 else 1.0 for i in (hit[0] - 1, hit[0]))
-                crossing.setdefault(asset.key, []).append(-math.log(max(a - b, 1e-4)))
+                crossing.setdefault(asset.key, []).append(-math.log(max(a - b, 0.5 / M)))  # finite draws cannot show less than one path
+                floored.append(a - b < 0.5 / M)
             w = torch.exp(near)
             speeds.append((math.log(float((w * dyn.speed(dyn.heads(x, dyn.context(tl.C[:, -1].to(dyn.dtype))))).sum())), float(at(q.exposure, "log_speed"))))
             memory.append((w[..., None] * torch.cat([x.m, x.z], -1).double()).sum(1)[0].cpu().numpy())
@@ -388,8 +393,95 @@ def truth_known(fitted, c, scope, store, M):
             tool.append(asset.key)
     mean = lambda d: {k: float(np.mean(v)) for k, v in d.items()}
     v = np.array(speeds)
-    return dict(scores=mean(scores), crossing=mean(crossing), dynamic={f"covered_{h:g}": float(np.mean(x)) if x else None for h, x in inside.items()},
+    return dict(scores=mean(scores), crossing=mean(crossing), crossing_floored=float(np.mean(floored)) if floored else None, dynamic={f"covered_{h:g}": float(np.mean(x)) if x else None for h, x in inside.items()},
                 latent=dict(speed_correlation=float(np.corrcoef(v.T)[0, 1]) if v.std(0).min() > 1e-9 else None, past_from_state=probe(np.array(memory), np.array(past), np.array(tool))))
+
+
+SUDDEN = {"rare-jumps": worlds.World("rare-jumps", jumps=0.5), "noise-spikes": worlds.World("noise-spikes", spikes=0.08), "standstills": worlds.World("standstills", spells=((2, 0.35, 0.05),)),
+          "fast-smooth": worlds.World("fast-smooth", spells=((2, 0.2, 3.0),)), "no-jumps": worlds.World("no-jumps")}
+SEEN = dict(um=5.0, share=0.5, later=3)  # a jump is reported where at least half of the belief puts 5 um of jumps, half of the smallest true one, into the interval between two passes;
+# and once more after three further passes, when the readings behind it have been seen
+PATHS = 1024
+
+
+def sudden(row, world, device, log, wait, where, epochs=None):
+    from .. import train
+    from ..fixture import FixtureStore
+    from .pipeline import fit_arm
+    from p14_common.labels import LabelRegistry
+    name, k = row.scenario.rsplit("-", 1)
+    c, scope = worlds.build(SUDDEN[name], 300 + int(k), TOOLS, ASKED), cohort_scope()
+    store, rooms = FixtureStore(c), where / "checkpoints"
+    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), cheap(world.settings), worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
+    report = dict(synthetic=True, world=name, cohort=int(k), epochs=fitted.report["v4"]["epochs"], rule=SEEN, tools=jumps_known(fitted, c, scope, store))
+    if rooms.exists():
+        shutil.rmtree(rooms)
+    return report
+
+
+@torch.no_grad()
+def jumps_known(fitted, c, scope, store):
+    """{tool: what the model believes about sudden wear against the truth}. Evidence is that of a forecast, the recordings; no wear reading of the tool is
+    used. Probabilities stand for the intervals between passes, `online` from what was known at their end and `later` after three more passes."""
+    from ..path_scores import energy
+    f, scale, out = fitted.forecaster(store, draws=PATHS // 2), torch.tensor(fitted.up.data.scale, dtype=torch.float64), {}
+    share = lambda w, v: float((w * v).sum())
+    band = lambda v, w=None: torch.quantile(v, torch.tensor([0.05, 0.95], dtype=v.dtype, device=v.device)) if w is None else quantiles(v, w, (0.05, 0.95))
+    for asset in scope.predict:
+        t, mine = c.truth[asset.key], [r for r in c.records if r.acquisition.asset == asset]
+        own = {r.event_id for r in mine}
+        links, asked, at = [k for k in c.links if k.child in own], queries(mine, asset), lambda s, t=t: np.interp(s, t["exposure"], t["wear"])
+        ev, _, tl = f.timeline(visible_prefix(mine, links, asked[-1], None, worlds.REGISTRY))
+        f.model.dynamics.adapt(fitted.support)
+        run = f.model.final(keep="all", jumps=True).run(tl, Noise(f.seed, tl.s.device, stage="v4-sudden", tool=asset.key))
+        places, rows = [int(g) for g in ev.passes], []
+        for j, (a, b) in enumerate(zip(places, places[1:])):
+            s0, s1 = 1000 * float(ev.s[a]), 1000 * float(ev.s[b])
+            true = sum(v for s, v in t["jumps"] if s0 < s <= s1)
+            row = dict(from_s=s0, to_s=s1, true_um=float(true))
+            for word, e in (("online", b), ("later", places[min(j + 1 + SEEN["later"], len(places) - 1)])):
+                v = run.checkpoints[e]
+                w, own_jumps = torch.exp(v.logw[0]), sum(v.jumped[g][0] for g in range(a + 1, b + 1))
+                row[word] = dict(probability=share(w, (own_jumps >= SEEN["um"]).double()), um=share(w, own_jumps))
+            v = run.checkpoints[b]
+            low, high = band(v.x.W[0, :, 0], torch.exp(v.logw[0]))
+            real = float(at(s1))
+            rows.append(dict(row, wear=real, low=float(low), high=float(high), covered=bool(low <= real <= high)))
+        futures = []
+        for q in asked[2:-1:EVERY]:
+            x, lw, y, _, (_, told, *_) = f.present(visible_prefix(mine, links, q, None, worlds.REGISTRY))
+            path, *_ = f.future(y, told, Noise(f.seed, told.s.device, query=q.query_id, stage="v4-sudden"))
+            change = torch.stack([path[:, int(np.flatnonzero(GRID == h)[0]) - 1] - y.W[0, :, 0] for h in CHANGES], -1).cpu()
+            ok, real = np.array([q.exposure + h <= t["exposure"][-1] for h in CHANGES]), np.array([float(at(q.exposure + h) - at(q.exposure)) for h in CHANGES])
+            for j in np.flatnonzero(ok):
+                low, high = band(change[:, j])
+                futures.append(dict(horizon=CHANGES[j], jump=any(q.exposure < s <= q.exposure + CHANGES[j] for s, _ in t["jumps"]), covered=bool(low <= real[j] <= high), width=float(high - low)))
+            if ok.any():
+                futures.append(dict(horizon=None, energy=float(energy(change[None], torch.as_tensor(real)[None], torch.as_tensor(ok)[None], scale)[0])))
+        out[asset.key] = dict(tally(rows, futures), true_jumps=len(t["jumps"]), intervals=rows)
+    return out
+
+
+def quantiles(v, w, levels):
+    """Quantiles of weighted draws: the smallest value that has at least this share of the weight at or below it."""
+    order = torch.argsort(v)
+    total = torch.cumsum(w[order], 0)
+    return v[order][torch.searchsorted(total, torch.tensor(levels, dtype=total.dtype, device=v.device) * total[-1]).clamp_max(len(v) - 1)]
+
+
+def tally(rows, futures):
+    """Counts of one tool, kept as counts so that tools and cohorts can be put together afterwards."""
+    clean, hit = [r for r in rows if not r["true_um"]], [r for r in rows if r["true_um"]]
+    near = lambda i, word: any(rows[j][word]["probability"] >= SEEN["share"] for j in range(max(i - 1, 0), min(i + 2, len(rows))))
+    out = dict(clean_intervals=len(clean), clean_ks=sum(r["to_s"] - r["from_s"] for r in clean) / 1000, jump_intervals=len(hit), covered_present=sum(r["covered"] for r in rows), present=len(rows))
+    for word in ("online", "later"):
+        out[word] = dict(false=sum(r[word]["probability"] >= SEEN["share"] for r in clean), found=sum(r[word]["probability"] >= SEEN["share"] for r in hit), found_nearby=sum(near(i, word) for i, r in enumerate(rows) if r["true_um"]),
+                         probability_where_none=float(np.mean([r[word]["probability"] for r in clean])) if clean else None, probability_where_one=float(np.mean([r[word]["probability"] for r in hit])) if hit else None,
+                         um_where_none=sum(r[word]["um"] for r in clean), um_where_one=sum(r[word]["um"] for r in hit), true_um=sum(r["true_um"] for r in hit))
+    out["futures"] = {f"{h:g}{' with a jump' if jump else ''}": dict(covered=sum(v["covered"] for v in x), asked=len(x), width=float(np.mean([v["width"] for v in x])))
+                      for h in CHANGES for jump in (False, True) for x in [[v for v in futures if v["horizon"] == h and v["jump"] == jump]] if x}
+    e = [v["energy"] for v in futures if v["horizon"] is None]
+    return dict(out, energy=float(np.mean(e)) if e else None)
 
 
 def probe(X, y, tool, ridge=10.0):

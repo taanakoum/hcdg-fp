@@ -21,6 +21,7 @@ from . import encoders as en
 from . import matches
 from .conditional_innovations import log_t, submatrix_cholesky
 from .observations import _equal
+from .process import clipped
 
 
 @dataclass
@@ -299,7 +300,7 @@ def pretrain(encoder, data, tools, s, rng, held=(), epochs=None):
                 continue
             opt.zero_grad()
             sum(terms).backward()
-            torch.nn.utils.clip_grad_norm_(encoder.parameters(), s.clip)
+            clipped(encoder.parameters(), s.clip, "reader")
             opt.step()
             teacher.follow(encoder)
             steps += 1
@@ -419,10 +420,11 @@ def corrupt(x, ok, share, rng):
     return torch.where(hit.view(each), x + noise, x), hit
 
 
-def supervised(encoder, data, losses, tools, held, s, rng, epochs=None):
+def supervised(encoder, data, losses, tools, held, s, rng, epochs=None, least=0):
     """Fit the heads (and the adapters under them) on `tools`. held: rows whose predictions are recorded after every epoch.
 
     Returns (raw predictions [epoch, held, 4], held-out loss per epoch, history). epochs: train exactly so long, without looking at `held`.
+    least: so many epochs at the least, whatever `held` says.
     """
     opt = torch.optim.AdamW([p for n, p in encoder.named_parameters() if not n.startswith(("guess", "next", "hidden"))], lr=s.lr, weight_decay=s.weight_decay)
     total, reference, out, watch, history = epochs or s.epochs, None, [], [], []
@@ -453,7 +455,7 @@ def supervised(encoder, data, losses, tools, held, s, rng, epochs=None):
             loss = sum(weight[k] * v / reference[k] for k, v in value.items())
             opt.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(encoder.parameters(), s.clip)
+            clipped(encoder.parameters(), s.clip, "reader")
             opt.step()
             seen.append({k: float(v.detach()) for k, v in value.items()})
         history.append({k: round(float(np.mean([v[k] for v in seen])), 4) for k in seen[0]})
@@ -461,7 +463,7 @@ def supervised(encoder, data, losses, tools, held, s, rng, epochs=None):
             raw, loss = predict(encoder, data, losses, held)
             out.append(raw)
             watch.append(loss)
-            if epochs is None and e - int(np.argmin(watch)) >= s.patience:
+            if epochs is None and e + 1 >= least and e - int(np.argmin(watch)) >= s.patience:
                 break
     return out, watch, dict(history=history, reference=reference)
 
@@ -533,7 +535,9 @@ class NeuralReader:
 def fit_neural(rows, store, sources, widths, groups, s, seed, device, compact=False):
     """Self-supervision on all training tools, then cross-fitted heads and one fit on all.
 
-    The number of epochs of each cross-fitted model is the median of the best numbers of the OTHER ones, so no tool chooses for itself.
+    The number of epochs behind the readings of a group is chosen by a model that never saw that group: it is trained without the group and without one or
+    two other tools, and these say when to stop. (The best numbers of the other cross-fitted models would not do. Those have trained on the group, so
+    its labels would have a say in its own readings.) The reader for new tools takes the median of what every group said.
     Returns (raw out-of-tool predictions [n, 4], reader without its scaler, vectors [n, 96], report).
     """
     torch.manual_seed(seed)
@@ -560,15 +564,19 @@ def fit_neural(rows, store, sources, widths, groups, s, seed, device, compact=Fa
     raw, runs = np.full((len(rows.ids), 4), np.nan), []
     for k, g in enumerate(groups):
         held, fit = np.flatnonzero(np.isin(rows.tool, g)), np.array([t for t in tools if t not in g])
+        stop, used = np.sort(np.random.default_rng([seed, 15, k]).choice(fit, 2 if len(fit) > 4 else 1, replace=False)) if len(fit) > 1 else np.zeros(0, int), s.epochs
+        if len(stop):
+            inner = np.setdiff1d(fit, stop)
+            torch.manual_seed(1000 * seed + 2 * k)  # dropout too: how long another model trained must not show in this one
+            _, watch, _ = supervised(copy.deepcopy(describer).requires_grad_(True), data, losses_of(np.isin(rows.tool, inner)), inner, np.flatnonzero(np.isin(rows.tool, stop)), s, np.random.default_rng([seed, 2, k]))
+            used = int(np.argmin(watch)) + 1
         m = copy.deepcopy(describer).requires_grad_(True)
-        losses = losses_of(~np.isin(rows.tool, g))
-        p, watch, info = supervised(m, data, losses, fit, held, s, np.random.default_rng([seed, 2, k]))
-        runs.append((held, p, int(np.argmin(watch))))
-        report["folds"].append(dict(held=[int(t) for t in g], best=int(np.argmin(watch)), watch=np.round(watch, 4).tolist(), **info))
-    for k, (held, p, _) in enumerate(runs):
-        others = [b for j, (_, _, b) in enumerate(runs) if j != k]
-        raw[held] = p[min(int(np.median(others)), len(p) - 1)]
-    epochs = int(np.median([b for *_, b in runs])) + 1
+        torch.manual_seed(1000 * seed + 2 * k + 1)
+        p, watch, info = supervised(m, data, losses_of(np.isin(rows.tool, fit)), fit, held, s, np.random.default_rng([seed, 2, k]), least=used)
+        raw[held] = p[used - 1]
+        runs.append(int(np.argmin(watch)))
+        report["folds"].append(dict(held=[int(t) for t in g], best=runs[-1], used=used, stopped_by=[int(t) for t in stop], watch=np.round(watch, 4).tolist(), **info))
+    epochs = int(np.median(runs)) + 1
     m = copy.deepcopy(describer).requires_grad_(True)
     losses = losses_of(np.ones(len(rows.ids), bool))
     *_, info = supervised(m, data, losses, tools, None, s, np.random.default_rng([seed, 3]), epochs)

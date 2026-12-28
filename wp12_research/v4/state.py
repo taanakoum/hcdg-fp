@@ -72,6 +72,12 @@ class Latent:
     def detach(self):
         return self.map(torch.Tensor.detach)
 
+    def at_wear(self, W):
+        """The same particles with another present wear W [N, P, 1]. Under A4.2 the line of the open mesh cell moves along: what a particle still has to go
+        until the end of its cell stays its own, so the path goes on from W and never falls."""
+        by = (W - self.W)[..., 0]
+        return replace(self, W=W, cell=None if self.cell is None else Cell(self.cell.left + by, self.cell.right + by, self.cell.index))
+
     @staticmethod
     def cat(states):
         f = lambda g: None if g(states[0]) is None else torch.cat([g(x) for x in states])

@@ -186,15 +186,19 @@ class Dynamics(nn.Module):
     # one step
 
     def begin_cell(self, x, heads, s, noise, tilt=None):
-        """Draw the wear at the end of the mesh cell that starts at exposure s [N], for the rows that enter a new one."""
+        """Draw the wear at the end of the mesh cell that holds exposure s [N], for the rows that enter a new one. A walk that starts inside a cell takes the
+        share of the increment that is left of it: the line is drawn through the present wear, not from it."""
         index = torch.floor(s / self.design.mesh + 1e-6).long()
         old = x.cell if x.cell is not None else Cell(x.W[..., 0], x.W[..., 0], torch.full_like(index, -1))
         new = index != old.index
         if not bool(new.any()):
             return replace(x, cell=old), None
         step = flow_step(heads.raw, self.design.mesh, self.scales.rate, noise.at(what="increment"), new[:, None].expand(x.shape), tilt)
-        left = torch.where(new[:, None], x.W[..., 0], old.left)
-        right = torch.where(new[:, None], x.W[..., 0] + step.dW, old.right)
+        behind = s / self.design.mesh - index
+        behind = torch.where(behind > 1e-6, behind, torch.zeros_like(behind))[:, None]
+        first = x.W[..., 0] - step.dW * behind
+        left = torch.where(new[:, None], first, old.left)
+        right = torch.where(new[:, None], first + step.dW, old.right)
         return replace(x, cell=Cell(left, right, torch.where(new, index, old.index))), step
 
     def step(self, x, ctx, s, d, noise, choice=None):

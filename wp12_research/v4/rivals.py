@@ -26,7 +26,7 @@ from p14_common.contracts import TaskSupport, digest
 
 from .. import readers
 from ..evaluate import GRID, LIMITS
-from ..process import LIMIT, Noise
+from ..process import LIMIT, Noise, NumericsError
 from ..smc import log_grade, systematic
 from ..survival import EDGES, EndpointBridge
 from . import objectives as O
@@ -40,7 +40,7 @@ from .training import Mark
 
 KINDS = dict(flow_matching=FlowMatching, diffusion=Diffusion, direct_survival=DirectSurvival)
 WINDOW = STEPS * LENGTH  # ks
-STAGE = dict(synthetic=2, imputed=2, tuned=2, survival=2)  # raised when the code of a stage changes its result
+STAGE = dict(synthetic=3, imputed=3, tuned=3, survival=3)  # raised when the code of a stage changes its result
 
 
 @dataclass
@@ -146,11 +146,21 @@ class Lessons:
         return self._present
 
 
+@dataclass(frozen=True)
+class Stage:
+    """One stage of a rival. one(net, L, rng, noise): loss of an update. look(net, L): score on the tools left out."""
+    name: str
+    epochs: int
+    updates: int
+    one: object
+    look: object
+
+
 class Fit:
     """Stages of one rival. A stage chooses its number of epochs on the tools left out, then all tools are used for that number."""
 
     def __init__(self, base, kind, settings, seed, device, log=print):
-        self.kind, self.s, self.seed, self.device, self.log, self.base = kind, settings["losses"]["rival"], seed, device, log, base
+        self.kind, self.s, self.seed, self.device, self.log, self.base, self.skipped = kind, settings["losses"]["rival"], seed, device, log, base, 0
         self.losses = settings["losses"]
         for b in (base, base.watched):
             if b is not None:
@@ -167,47 +177,94 @@ class Fit:
     def optimizer(self, net):
         return torch.optim.AdamW(net.parameters(), lr=self.s["lr"], weight_decay=self.losses["weight_decay"])
 
-    def loop(self, name, net, epochs, updates, one, look, L, chosen=None):
-        """Train a copy of net on the lessons L. one(net, L, rng, noise): loss. look(net, L): score on the tools left out. Returns (net, epochs, history)."""
-        net, best, kept, history = copy.deepcopy(net), math.inf, None, []
-        opt = self.optimizer(net)
-        for epoch in range((epochs if chosen is None else chosen) + 1):
+    def update(self, stage, net, opt, L, k, watch=None):
+        """One optimiser step, or None where its loss or gradient is not finite: such a step is left out and counted, and more than ten end the fit. watch:
+        called with the loss before the backward pass; the audit looks at the very step that the training makes."""
+        rng = np.random.default_rng([self.seed, 90 + list(STAGE).index(stage.name), k])
+        opt.zero_grad(set_to_none=True)
+        loss = stage.one(net, L, rng, Noise(self.seed, self.device, stage="v4-rival-" + stage.name, update=k))
+        if watch is not None:
+            watch(loss)
+        if bool(torch.isfinite(loss)):
+            loss.backward()
+            if math.isfinite(float(torch.nn.utils.clip_grad_norm_(net.parameters(), self.losses["clip"]))):
+                opt.step()
+                return float(loss.detach())
+        opt.zero_grad(set_to_none=True)
+        self.skipped += 1
+        self.log(f"{stage.name}, update {k} left out: its loss or gradient is not finite")
+        if self.skipped > 10:
+            raise NumericsError(f"{stage.name}: more than ten updates without a finite gradient")
+        return None
+
+    def loop(self, stage, net, L, chosen=None, part=None, done=None):
+        """Train a copy of net on the lessons L, to the best epoch on the tools left out or for exactly `chosen` epochs. part: claims.Part; every update has
+        random numbers of its own, so a round that goes on from there gives what an uninterrupted one gives. done: what the round before this one
+        gave, which is kept beside the state. Returns (net, epochs, history)."""
+        net, best, kept, history, first, which = copy.deepcopy(net), math.inf, None, [], 0, "watched" if chosen is None else "final"
+        opt, self.skipped = self.optimizer(net), 0
+        old = part.load() if part is not None else None
+        if old is not None and old["round"] == which:
+            net.load_state_dict(old["net"])
+            opt.load_state_dict(old["optimizer"])
+            first, best, kept, history, self.skipped = (old[k] for k in ("epoch", "best", "kept", "history", "skipped"))
+            self.log(f"{stage.name} goes on after epoch {first} of the round {which}")
+        for epoch in range(first, (stage.epochs if chosen is None else chosen) + 1):
             if chosen is None:
                 net.eval()
                 with torch.no_grad():
-                    v = look(net, L)
+                    v = stage.look(net, L)
                 history.append(round(v, 5))
                 if v < best:
                     best, kept = v, (epoch, copy.deepcopy(net.state_dict()))
-                if epoch - kept[0] >= self.losses["patience"] or epoch == epochs:
+                if kept is None:
+                    raise NumericsError(f"{stage.name}: the score on the tools left out is not finite")
+                if epoch - kept[0] >= self.losses["patience"] or epoch == stage.epochs:
                     net.load_state_dict(kept[1])
                     return net, kept[0], history
             if epoch == chosen:
                 break
             net.train()
-            for k in range(epoch * updates, (epoch + 1) * updates):
-                rng = np.random.default_rng([self.seed, 90 + list(STAGE).index(name), k])
-                opt.zero_grad(set_to_none=True)
-                loss = one(net, L, rng, Noise(self.seed, self.device, stage="v4-rival-" + name, update=k))
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(net.parameters(), self.losses["clip"])
-                opt.step()
-                if chosen is not None and (k + 1) % updates == 0:
-                    history.append(round(float(loss.detach()), 5))
+            for k in range(epoch * stage.updates, (epoch + 1) * stage.updates):
+                loss = self.update(stage, net, opt, L, k)
+                if chosen is not None and (k + 1) % stage.updates == 0:
+                    history.append(None if loss is None else round(loss, 5))
+            if part is not None:
+                part.keep(lambda e=epoch + 1: dict(round=which, done=done, net=net.state_dict(), optimizer=opt.state_dict(), epoch=e, best=best, kept=kept, history=history, skipped=self.skipped))
         return net, chosen, history
 
-    def twice(self, name, start, epochs, updates, one, look):
-        """({watched, final} networks, report)."""
-        first, n, a = start["watched"], epochs, []
+    def twice(self, stage, start, part=None):
+        """({watched, final} networks, report). part: where the unfinished stage is kept, both rounds of it."""
+        first, n, a, done, lost = start["watched"], stage.epochs, [], None, {}
         if self.watched is not None:
-            first, n, a = self.loop(name, start["watched"], epochs, updates, one, look, self.watched)
-            self.log(f"{name}: {n} epochs, {a[0]} -> {min(a)} on the tools left out")
-        last, _, b = self.loop(name, start["final"], epochs, updates, one, look, self.final, n)
-        return dict(watched=first, final=last), dict(epochs=n, watch=a, history=b)
+            old = part.load() if part is not None else None
+            if old is not None and old["round"] == "final":  # the first round is behind us
+                state, n, a, lost = old["done"]
+                first = copy.deepcopy(first)
+                first.load_state_dict(state)
+            else:
+                first, n, a = self.loop(stage, first, self.watched, None, part)
+                lost = dict(watched=self.skipped)
+                self.log(f"{stage.name}: {n} epochs, {a[0]} -> {min(a)} on the tools left out")
+            done = first.state_dict(), n, a, lost
+        last, _, b = self.loop(stage, start["final"], self.final, n, part, done)
+        return dict(watched=first, final=last), dict(epochs=n, watch=a, history=b, skipped=dict(lost, final=self.skipped))
+
+    def start(self, stage=None):
+        """New networks of both rounds. The scale of the rates comes from the made-up tools of the round."""
+        net = lambda L: None if L is None else self.new(None if self.kind == "direct_survival" else L.synthetic(-1)[0])
+        return dict(watched=net(self.watched), final=net(self.final))
+
+    def stages(self, imputer=None):
+        """[Stage] of this rival in their order."""
+        if self.kind == "direct_survival":
+            return [self.survival()]
+        by = lambda L: imputer.watched if L is self.watched else imputer
+        return [self.on_paths("synthetic", lambda L, k: L.synthetic(k)), *([self.on_paths("imputed", lambda L, k: L.imputed(by(L)))] if imputer is not None else []), self.tuned()]
 
     # trajectories
 
-    def on_paths(self, name, start, bank):
+    def on_paths(self, name, bank):
         """bank(L, k): material number k of the lessons L; the made-up tools are new every eighth epoch, imputed paths are drawn once."""
         def rows(L, k):
             if (name, k) not in L.kept:
@@ -225,7 +282,7 @@ class Fit:
             x, c, t = rows(L, -1 if name == "synthetic" else 0)
             i = torch.isin(t, torch.tensor(L.held, device=t.device))
             return float(net.loss(net.standard(x[i]), c[i], Noise(self.seed, self.device, stage="v4-rival-watch")))
-        return self.twice(name, start, self.s["epochs"][name], self.s["updates"], one, look)
+        return Stage(name, self.s["epochs"][name], self.s["updates"], one, look)
 
     def scored(self, net, L, marks, noise, paths, steps):
         """Energy score of the changes read after the marks, from samples that carry a gradient."""
@@ -254,7 +311,7 @@ class Fit:
         i = torch.multinomial(torch.softmax(lw, -1), paths, replacement=True, generator=noise._generator())[0]
         return W[i]
 
-    def tuned(self, start):
+    def tuned(self):
         s, steps = self.s["tuned"], STEPS if self.kind == "flow_matching" else self.s["reverse"]["train"]
 
         def marks(L, tools, rng=None, count=None):
@@ -271,7 +328,7 @@ class Fit:
 
         def look(net, L):
             return float(self.scored(net, L, marks(L, L.held), Noise(self.seed, self.device, stage="v4-rival-watch"), 128, steps))
-        return self.twice("tuned", start, self.s["epochs"]["tuned"], s["updates"], one, look)
+        return Stage("tuned", self.s["epochs"]["tuned"], s["updates"], one, look)
 
     # the time to the limit
 
@@ -287,19 +344,19 @@ class Fit:
                     out.append((t, int(g), *present[t, k][1:], s, low - s, high - s, status))
         return out
 
-    def survival(self, start):
+    def survival(self):
         def nll(net, L, tools):
             rows, scene = self.intervals(L, tools), L.present()[1]
             t, g = (torch.tensor([r[j] for r in rows], device=self.device) for j in (0, 1))
             m, sd, s, low, high, status = (torch.tensor([r[j] for r in rows], dtype=torch.float64, device=self.device) for j in range(2, 8))
-            fine = net(scene.h[t, g], scene.C[t, g], m, sd, s, EDGES / 1000)  # [R, edge]
-            at = lambda x: torch.exp(torch.gather(L, 1, i(x)) * (1 - u(x)) + torch.gather(L, 1, i(x) + 1) * u(x))[:, 0]
-            L, step = torch.log(fine.clamp_min(1e-12)), float(EDGES[1]) / 1000
-            i = lambda x: (x / step).floor().long().clamp(0, L.shape[1] - 2)[:, None]
+            H, step = net.hazard(scene.h[t, g], scene.C[t, g], m, sd, s, EDGES / 1000), float(EDGES[1]) / 1000  # [R, edge], minus the log survival
+            i = lambda x: (x / step).floor().long().clamp(0, H.shape[1] - 2)[:, None]
             u = lambda x: (x / step)[:, None] - i(x)
-            p = torch.where(status > 0, at(low) - at(high), at(low))
-            return O.equal_tools(-torch.log(p.clamp_min(1e-6)), t)
-        return self.twice("survival", start, self.s["epochs"]["survival"], self.s["updates"], lambda net, L, rng, noise: nll(net, L, L.train), lambda net, L: float(nll(net, L, L.held)))
+            at = lambda x: (torch.gather(H, 1, i(x)) * (1 - u(x)) + torch.gather(H, 1, i(x) + 1) * u(x))[:, 0]
+            a, z = at(low), torch.where(status > 0, high, low + 1)
+            log_p = -a + torch.where(status > 0, torch.log(-torch.expm1(-(at(z) - a).clamp_min(O.TINY))), torch.zeros_like(a))  # log(S(low) - S(high))
+            return O.equal_tools(-log_p, t)
+        return Stage("survival", self.s["epochs"]["survival"], self.s["updates"], lambda net, L, rng, noise: nll(net, L, L.train), lambda net, L: float(nll(net, L, L.held)))
 
 
 def fit_rival(base, imputer, settings, arm, seed, get, device, log=print):
@@ -312,25 +369,13 @@ def fit_rival(base, imputer, settings, arm, seed, get, device, log=print):
     on = lambda nets: {k: v and v.to("cpu") for k, v in nets.items()}
     back = lambda nets: {k: v and v.to(device) for k, v in nets.items()}
 
-    def stage(name, more, work):
-        nonlocal last
-        def make():
-            nets, r = work()
-            return dict(nets=on(nets), report=r)
-        got, last = get(f"v4-rival-{name}", [*key, name, STAGE[name], last, more], make)
-        report[name] = got["report"]
-        return back(got["nets"])
-    if kind == "direct_survival":
-        net = f.new()
-        nets = stage("survival", None, lambda: f.survival(dict(watched=net, final=net)))
-    else:
-        def first():
-            net = lambda L: f.new(L.synthetic(-1)[0])  # the scale of the rates comes from the tools of the round
-            return f.on_paths("synthetic", dict(watched=None if f.watched is None else net(f.watched), final=net(f.final)), lambda L, k: L.synthetic(k))
-        nets = stage("synthetic", None, first)
-        if imputer is not None:
-            nets = stage("imputed", imputer.parts.digest, lambda: f.on_paths("imputed", nets, lambda L, k: L.imputed(imputer.watched if L is f.watched else imputer)))
-        nets = stage("tuned", None, lambda: f.tuned(nets))
+    nets = None
+    for s in f.stages(imputer):
+        def make(part=None, s=s, nets=nets):
+            new, r = f.twice(s, nets or f.start(), part)
+            return dict(nets=on(new), report=r)
+        got, last = get(f"v4-rival-{s.name}", [*key, s.name, STAGE[s.name], last, imputer.parts.digest if s.name == "imputed" else None], make)
+        report[s.name], nets = got["report"], back(got["nets"])
     net = nets["final"].requires_grad_(False).eval()
     parts = copy.copy(base.parts)
     parts.name, parts.config_digest = arm, digest(settings)

@@ -31,6 +31,7 @@ from p14_common.contracts import ContractError, digest, plain
 from p14_common.splits import split_manifest
 
 from .. import claims, run
+from ..hardware import cuda_ready
 from . import config as settings
 
 DEVICE = {"device", "require_cuda", "threads"}
@@ -89,7 +90,7 @@ def device_of(a, config):
     import torch
     torch.set_num_threads(a.threads if "threads" in a else 1)
     name = a.device if "device" in a else config.hardware["device"]
-    if (name.startswith("cuda") or "require_cuda" in a) and not (name.startswith("cuda") and torch.cuda.is_available()):
+    if (name.startswith("cuda") or "require_cuda" in a) and not (name.startswith("cuda") and cuda_ready()):
         raise ContractError("CUDA is not available or not asked for; use --device cpu to run on the processor on purpose")
     return name
 
@@ -122,7 +123,7 @@ def preflight(a, config):
     from . import circumstances, jobs
     from .model import FitRegistry, build_model
     from .rivals import KINDS
-    problems, about = [], dict(code=manifests.code_state(run.ROOT), versions=manifests.versions(), cuda=torch.cuda.get_device_name(0) if torch.cuda.is_available() else None, main=config.main, arms={})
+    problems, about = [], dict(code=manifests.code_state(run.ROOT), versions=manifests.versions(), cuda=torch.cuda.get_device_name(0) if cuda_ready() else None, main=config.main, arms={})
     if "require_cuda" in a and not about["cuda"]:
         problems.append("CUDA is not available")
     for n, arm in config.arms["arms"].items():

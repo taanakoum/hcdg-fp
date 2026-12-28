@@ -38,9 +38,9 @@ from .conditional_innovations import BIAS, ESCALATED, SIZE, ObservationModel, fa
 from .evaluate import Forecaster, Parts, contexts, model_digest, without_offsets
 from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import energy, student
-from .process import Noise, ProcessSpec, State, WearProcess
+from .process import Noise, ProcessSpec, State, WearProcess, clipped
 from .smc import Filter, Proposal, Settings, joined, log_gamma, pick, standard_log_prob, trajectories
-from .survival import EDGES, EndpointBridge, crossings, grid_paths, interval_nll, rao_blackwell, survival_from_hits
+from .survival import EDGES, EndpointBridge, at_floor, crossings, grid_paths, interval_nll, rao_blackwell, survival_from_hits
 
 # configuration
 
@@ -59,7 +59,7 @@ SCHEMA = dict(
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, relaxation=1, dynamics=3, memory=1, reader=3, law=7, forecast=3, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
+VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=4, law=7, forecast=4, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=3)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
@@ -321,7 +321,7 @@ def steps_on(data, tl, new, sigma, s, seed, steps, lr, held, patience=3):
         loss = -z[use].sum() + p.penalty() * float(use.sum()) / T
         opt.zero_grad()
         loss.backward()
-        nn.utils.clip_grad_norm_(free, 1.0 * T)
+        clipped(free, 1.0 * T, f"physical process, update {k}")
         opt.step()
         history.append(round(float(loss.detach()), 3))
     else:
@@ -565,7 +565,7 @@ def train_law(data, prox, process, baseline, paths, s, seed, steps, train, watch
         loss = (-(fit.density(Noise(seed, stage="law", update=k))[use]).sum() + fit.penalty()) / n[use].sum()
         opt.zero_grad()
         loss.backward()
-        nn.utils.clip_grad_norm_(body, 1.0, foreach=False)
+        clipped(body, 1.0, f"law of the readings, update {k}", foreach=False)
         opt.step()
         history.append(round(float(loss.detach()), 4))
         if watch and k % 10 == 9:
@@ -628,8 +628,9 @@ def subset(tl, t):
     return replace(tl, **{k.name: f(getattr(tl, k.name)) for k in dataclasses.fields(tl)})
 
 
-def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng):
-    """{energy, event, proxy} of forecasts from landmarks of the picked tools, given the filter's result. Tools count equally."""
+def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng, tail=None):
+    """{energy, event, proxy} of forecasts from landmarks of the picked tools, given the filter's result. Tools count equally. tail: a dictionary that takes
+    how many event terms there were and how many of them only the numerical floor kept finite."""
     # landmarks: passes of each tool with at least one supported horizon
     rows = []
     for a, t in enumerate(pickd):
@@ -667,7 +668,10 @@ def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life
         surv = torch.cummin(torch.cat([first, surv], 1), 1).values
         b = np.searchsorted(TRAIN_EDGES, y, side="right") - 1
         seen = b < len(TRAIN_EDGES) - 1
-        parts["event"] = mean(interval_nll(surv, torch.as_tensor(np.minimum(b, len(TRAIN_EDGES) - 1)), torch.as_tensor(seen.astype(int)), 1e-3), i)
+        nll = interval_nll(surv, torch.as_tensor(np.minimum(b, len(TRAIN_EDGES) - 1)), torch.as_tensor(seen.astype(int)))
+        if tail is not None:
+            tail |= dict(events=len(nll), events_floored=at_floor(nll))
+        parts["event"] = mean(nll, i)
     count = tl.valid.any(-1).sum((1, 2)).clamp_min(1)
     parts["proxy"] = -(out.log_z / count).mean()
     return parts
@@ -683,7 +687,7 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
     body = [*process.parameters(), *observation.parameters(), *(graph.parameters() if graph else ())]
     opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=1e-3)
     width = torch.tensor(pt.scale(dict(enumerate(data.targets)), range(len(data.assets))), dtype=torch.float64)
-    life, history, reference, curve = data.remaining(), [], None, []
+    life, history, reference, curve, tail = data.remaining(), [], None, [], {}
     anchor = [p.detach().clone() for p in body]
     epoch = max(1, round(len(train) / s["tools"]))
     warm = max(1, min(5 * epoch, s["steps"] // 6))
@@ -693,7 +697,7 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
         lo, _ = contexts(graph, ev, px, data.scaler, observation.scale.numpy())
         tl = build_timeline(ev, px, lo)
         out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(robust_mask(tl, ev, rng) if robust else tl, noise)
-        return predictive_terms(data, process, out, tl, tools, s, noise, sigma, width, life, rng)
+        return predictive_terms(data, process, out, tl, tools, s, noise, sigma, width, life, rng, tail)
 
     def total(parts):
         return sum(s[a] * b / reference.setdefault(a, max(abs(float(b.detach())), 1e-4)) for a, b in parts.items())
@@ -722,9 +726,9 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
         loss = total(parts) + 0.05 * near + 1e-3 * process.penalty()
         opt.zero_grad()
         loss.backward()
-        norm = float(nn.utils.clip_grad_norm_(body, 1.0))
+        norm = clipped(body, 1.0, f"forecast stage, update {k}")
         opt.step()
-        history.append({a: round(float(b.detach()), 4) for a, b in parts.items()} | dict(gradient=round(norm, 3)))
+        history.append({a: round(float(b.detach()), 4) for a, b in parts.items()} | dict(gradient=round(norm, 3)) | tail)
     else:
         if held:
             watch()
@@ -807,7 +811,7 @@ def fit_proposal(data, prox, process, observation, graph, baseline, s, seed):
         loss = num / den
         opt.zero_grad()
         loss.backward()
-        nn.utils.clip_grad_norm_(q.parameters(), 1.0)
+        clipped(q.parameters(), 1.0, "proposal")
         opt.step()
         history.append(round(float(loss.detach()), 5))
     sets, how = [], Filter(process, observation, settings=Settings(s["particles"], 9), baseline=baseline)

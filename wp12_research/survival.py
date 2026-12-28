@@ -1,5 +1,7 @@
 """First passage from future paths: smooth for training, hard hits with brackets for reporting (V3.1, 2.4 and C3)."""
 
+import math
+
 import numpy as np
 import torch
 from torch import nn
@@ -39,12 +41,19 @@ def ordered(p):
     return torch.cummin(p, dim=-1).values.clamp(0, 1)
 
 
-def interval_nll(survival, k, status, floor=1e-6):
+def interval_nll(survival, k, status, floor=1e-12):
     """Negative log probability of what was seen. survival [N, B+1] at the bin edges; k [N] bin of the event, or of the censoring edge;
-    status [N]: 1 event in bin k, 0 no event up to edge k."""
-    lo = torch.gather(survival, 1, k[:, None])[:, 0]
+    status [N]: 1 event in bin k, 0 no event up to edge k. The logarithm of a difference is log S_low + log(1 - S_high / S_low). floor: numerical only;
+    where it is reached there is no gradient, so whoever trains with it counts how often (`at_floor`)."""
+    lo = torch.gather(survival, 1, k[:, None])[:, 0].clamp_min(floor)
     hi = torch.gather(survival, 1, (k + 1).clamp_max(survival.shape[1] - 1)[:, None])[:, 0]
-    return -torch.log(torch.where(status > 0, lo - hi, lo).clamp_min(floor))
+    out = torch.log(lo) + torch.log(-torch.expm1(torch.log(hi.clamp_min(floor * 1e-3)) - torch.log(lo)).clamp_max(-floor))
+    return -torch.where(status > 0, out, torch.log(lo)).clamp_min(math.log(floor))
+
+
+def at_floor(nll, floor=1e-12):
+    """How many of these terms are no longer a probability but the floor."""
+    return int((nll.detach() >= -math.log(floor) - 1e-6).sum())
 
 
 def crossings(process, x, s, horizon, noise, limits=(LIMIT,), C=None, longest=None):
@@ -129,7 +138,7 @@ class EndpointBridge(nn.Module):
         def loss():
             opt.zero_grad()
             p = self(S, edges)
-            v = (w * interval_nll(_blur(p), k, one)).sum() + 0.02 * (self.raw[0] ** 2 + (F.softplus(self.raw[1]) - 1) ** 2 + F.softplus(self.raw[2]) ** 2)
+            v = (w * interval_nll(_blur(p), k, one, 1e-6)).sum() + 0.02 * (self.raw[0] ** 2 + (F.softplus(self.raw[1]) - 1) ** 2 + F.softplus(self.raw[2]) ** 2)
             v.backward()
             return v
         opt.step(loss)

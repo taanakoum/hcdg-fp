@@ -5,7 +5,11 @@ Every source of chance is fixed on the finest mesh and shared by all steps, so t
     innovations   normal numbers of the finest cells; a longer step takes their scaled sum
     Gamma         one uniform number per finest cell, turned into an increment by the quantile function of that cell's share of the shape
     jumps         points (time, height) of a Poisson measure under a declared bound; a point is a jump if its height is below the intensity
-    regimes       points (time, target, height) in the same way; a point is a change if its height is below that entry of the generator
+    regimes       points (time, target, height) in the same way; a point is a change if its height is below that entry of the generator. Points come at the
+                  declared bound for every one of the four targets, the present regime among them, whose points change nothing
+
+Steps that agree with each other could still share one error. So every step is also compared with the code that makes the forecasts (`usual`), which draws
+regimes from the matrix exponential, Gamma increments from their sampler and jumps from Poisson counts, with random numbers of its own.
 
 A4.2 lives on its mesh and has no finer solution; its meshes are compared as separately trained models.
 """
@@ -31,7 +35,7 @@ def world(shape, cells, h, innovations, noise, jump_bound, regime_bound):
     N, P = shape
     n = lambda what: noise.at(refine=what)
     points = lambda what, rate: torch.poisson(torch.full((cells, N, P), rate * h, dtype=torch.float64), generator=n(what)._generator()).long()
-    jumps, turns = points("jumps", jump_bound), points("turns", regime_bound * (REGIMES - 1))
+    jumps, turns = points("jumps", jump_bound), points("turns", regime_bound * REGIMES)
     J, R = max(1, int(jumps.max())), max(1, int(turns.max()))
     there = lambda count, M: torch.arange(M) < count[..., None]
     return dict(xi=n("xi").normal((cells, N, P, innovations)), gamma=n("gamma").uniform((cells, N, P)),
@@ -77,6 +81,24 @@ def solve(dyn, x, ctx, s, w, cells, group, h, noise, bounds):
     return x
 
 
+def usual(dyn, x, ctx, s, duration, step, noise):
+    """The state after the duration by the code of the forecasts."""
+    for j in range(round(duration / step)):
+        x = dyn.step(x, ctx, s + j * step, torch.full_like(s, step), noise.at(usual=j)).x
+    return x
+
+
+def against(y, u):
+    """Two samples of the same law? Difference of the mean wear and of the share of every regime, each beside its Monte Carlo error."""
+    P = y.k.numel()
+    a, b = y.W.double(), u.W.double()
+    share = lambda v: torch.stack([(v.k == j).double().mean() for j in range(REGIMES)])
+    p, q = share(y), share(u)
+    wear, error = abs(float(a.mean() - b.mean())), math.sqrt(float(a.var() + b.var()) / P)
+    away, noise = (p - q).abs(), torch.sqrt((p * (1 - p) + q * (1 - q)) / P).clamp_min(1 / P)
+    return dict(wear_mean_um=wear, wear_error_um=error, regime=float(away.max()), regime_error=float(noise[away.argmax()]), agrees=bool(wear <= 4 * error + 1e-9 and (away <= 4 * noise).all()))
+
+
 @torch.no_grad()
 def refine(dyn, x, ctx, s, duration, noise, steps=STEPS, limits=(90.0, 110.0), jump_bound=30.0, regime_bound=30.0, resolution=8.0):
     """Per step size the distance from the finest solution, beside the Monte Carlo error and the error of a wear reading."""
@@ -98,5 +120,5 @@ def refine(dyn, x, ctx, s, duration, noise, steps=STEPS, limits=(90.0, 110.0), j
                       wear_mean_um=abs(float(dW.mean())), wear_rms_um=float(torch.sqrt((dW ** 2).mean())), crossing=cross,
                       crossing_error=max(abs(p - q) for p, q in cross.values()), same_regime=float((y.k == best.k).double().mean()),
                       monte_carlo_um=float(best.W.std() / math.sqrt(P)), monte_carlo_risk=max(float(np.sqrt(q * (1 - q) / P)) for _, q in cross.values()),
-                      reading_error_um=resolution)
+                      reading_error_um=resolution, usual=against(y, usual(dyn, x, ctx, s, duration, v, noise.at(refine="usual", of=f"{v:g}"))))
     return out
