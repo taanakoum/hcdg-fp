@@ -1,4 +1,4 @@
-"""E0: the forecasts of steps 6 and 9 on the ten development pairs of track A (split of fold f, test tool of fold f + 1).
+"""E0: the forecasts of steps 6 and 9 on registered historical fold/tool pairs.
 
     python -B -m scripts.research.a.compare_earlier --cache <folder with the caches `final` and `diagnosis` of step 9>
 
@@ -54,11 +54,17 @@ def main():
         check[n] = dict(published=published["models"][old]["mae"], rebuilt=new)
         if abs(new - published["models"][old]["mae"]) > 1e-6 * new:
             raise SystemExit(f"{n}: rebuilt {new}, published {published['models'][old]['mae']}")
-    test = {s.fold: s.predict for s in train.splits("outer")}
-    pairs = [(f, test[(f + 1) % 10]) for f in range(10)]
-    table = {n: {t.split("/")[1]: {new: scores[n][f, t].get(old) for old, new in NAMES.items()} | dict(queries=scores[n][f, t]["n"]) for f, t in pairs if (f, t) in scores[n]} for n in CONTENT}
+    pairs = [(s.fold, s.predict) for s in train.splits("inner", registered_only=True)]
+    table = {}
+    for n in CONTENT:
+        table[n] = {}
+        for t in sorted({tool for _, tool in pairs}):
+            values = [scores[n][f, t] for f, tool in pairs if tool == t and (f, t) in scores[n]]
+            if values:
+                table[n][t.split("/")[-1]] = {new: float(np.mean([v[old] for v in values])) if all(v.get(old) is not None for v in values) else None for old, new in NAMES.items()}
+                table[n][t.split("/")[-1]]["queries"] = sum(v["n"] for v in values)
     mean = {n: {m: float(np.mean([v[m] for v in t.values()])) for m in NAMES.values() if all(v[m] is not None for v in t.values())} | dict(tools=len(t)) for n, t in table.items() if t}
-    body = dict(scope="ten development pairs; exploratory", pairs=[[f, t] for f, t in pairs], content=CONTENT, check_all_90_splits_mae=check, mean=mean, per_tool=table, code=manifests.code_state(ROOT))
+    body = dict(scope="40 registered historical inner pairs; exploratory", pairs=[[f, t] for f, t in pairs], content=CONTENT, check_all_90_splits_mae=check, mean=mean, per_tool=table, code=manifests.code_state(ROOT))
     where = ROOT / "docs/research/a/results/earlier-models.json"
     manifests.write_atomic(where, json.dumps(manifests.plain(body) if hasattr(manifests, "plain") else body, indent=1, default=float) + "\n")
     for n, m in mean.items():

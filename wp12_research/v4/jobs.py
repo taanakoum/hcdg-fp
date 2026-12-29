@@ -122,14 +122,17 @@ class List:
         s = self.arm(arm)
         for n in names:
             circumstances.check(n)
-        return self.add((scope.digest, seed, "forecast", arm, "+".join(names)), "forecast", self.identity(arm), scope, seed, "+".join(names), arm, (self.fitted(arm, scope, seed), *needs),
+        return self.add((scope.fold, scope.predict, scope.digest, seed, "forecast", arm, "+".join(names)), "forecast", self.identity(arm), scope, seed, "+".join(names), arm, (self.fitted(arm, scope, seed), *needs),
                         draws=self.config.full["draws"], particles=s["filter"]["particles"])
 
 
 def v31_of(config):
     """(configuration of V3.1 behind the readers, (its candidates, its interventions))."""
     path = config.path.parent / config.full["upstream"]
-    return run.read_config(path), run.beside(path)
+    base = run.read_config(path)
+    if base["splits"] != config.folds["splits"]:
+        raise ContractError("the V3.1 and V4 fold protocols differ")
+    return base, run.beside(path)
 
 
 def manifest(config, store_digest, code, scopes=None, only=None):
@@ -138,6 +141,10 @@ def manifest(config, store_digest, code, scopes=None, only=None):
     L, scopes = List(config, store_digest, code), scopes or run.splits(run.read_config(config.path.parent / config.full["upstream"]) | dict(dataset=config.full["dataset"]))
     arms, seeds, main = config.arms["arms"], config.full["seeds"], config.main
     first, natural = seeds[0], tuple(config.full["scenarios"])
+    if only is not None:
+        unknown = set(only) - {n for n, a in arms.items() if a["version"] == "4"}
+        if unknown:
+            raise ContractError(f"unknown V4 fixture arms: {sorted(unknown)}")
     mine = [n for n, a in arms.items() if a["version"] == "4" and (only is None or n in only)]
     primary = [n for n in (main, *mine) if n in mine and (arms[n]["group"] == "primary" or n == main)]
     primary = list(dict.fromkeys(primary))
@@ -149,7 +156,7 @@ def manifest(config, store_digest, code, scopes=None, only=None):
             done = L.fitted(arm, s, seed)
             L.forecast(arm, s, seed, natural)
             L.forecast(arm, s, seed, MATCHES if arm in primary else MATCHES[:1], (L.fitted(MATCHED, s, seed),))
-            L.add((s.digest, seed, "audit", arm), "audit", L.identity(arm), s, seed, "", arm, (done,))
+            L.add((s.fold, s.predict, s.digest, seed, "audit", arm), "audit", L.identity(arm), s, seed, "", arm, (done,))
     for arm in primary:
         for seed in seeds:
             arm_rows(arm, seed)
@@ -163,7 +170,7 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         for what in STUDIES:
             for arm in primary + dict(coarse=["long_step"], converge=["particle_training", "baseline_posterior"]).get(what, []):  # the two proposals for one target (H8)
                 if what != "refine" or L.arm(arm)["model"]["law"] != "flow":  # A4.2 has no finer solution; its meshes are arms of their own
-                    L.add((s.digest, first, what, arm), what, L.identity(arm), s, first, "", arm, (L.fitted(arm, s, first),))
+                    L.add((s.fold, s.predict, s.digest, first, what, arm), what, L.identity(arm), s, first, "", arm, (L.fitted(arm, s, first),))
     for world in RECOVERY["worlds"] if only is None else ():
         for history in RECOVERY["histories"]:
             for k in range(RECOVERY["cohorts"]):
@@ -248,6 +255,8 @@ def execute(row, world, device, log=print, wait=True, strict=True):
         report = WORK.get(row.stage, fit_stage)(row, world, device, log, wait, where)
         report = dict(report, hardware=run.hardware(device), seconds=round(time.perf_counter() - t0, 1))
         manifests.write_atomic(where / "fit.json", json.dumps(plain(report), indent=1, default=float) + "\n")
+        if row.stage == "audit" and not report["audit"]["passed"]:
+            raise ContractError("neural activity audit failed: " + "; ".join(report["audit"]["problems"]))
         manifests.set_status(where, "SUCCEEDED", **about, seconds=report["seconds"], peak_mb=report["hardware"].get("peak_mb"))
         return "SUCCEEDED"
     except (claims.Busy, claims.Later) as e:

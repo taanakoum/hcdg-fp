@@ -7,7 +7,7 @@ node_tmp="${TMPDIR:-/tmp}"      # local disk of the node, emptied by Slurm when 
 source jobs/research/a/env.sh   # checks the paths; caches of tools go to $P14_STATE
 export TMPDIR="$node_tmp" PYTHONPATH="$PWD" PYTHONNOUSERSITE=1
 export CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1    # many processes per card, one thread each
-V31=configs/research/a/full.yaml V4=configs/research/a/v4/full.yaml LISTS="$P14_STATE/v4/now"    # now: link to the lists of the present commit
+V31=configs/research/a/registered.yaml V4=configs/research/a/v4/full.yaml LISTS="$P14_STATE/v4/now"    # now: link to the lists of the present commit
 py() { "$PROJECT14_PYTHON" -B "$@"; }
 
 begin() {

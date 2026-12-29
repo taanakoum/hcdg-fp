@@ -179,7 +179,7 @@ def write_lists(a, config, scopes=None, only=None, where=None):
     got = jobs.manifest(config, w.store().digest, code["commit"], scopes, only)
     # a list is never changed: another commit gives another folder beside the first one, and the plain names stay with the newest
     own = where / "lists" / f"{code['commit'][:8]}-{digest([r.run_id for v in got.values() for r in v])[:8]}"
-    manifests.write_atomic(own / "splits.json", json.dumps(split_manifest(scopes, w.records, "one development split per tool, fixed before scoring"), indent=1) + "\n")
+    manifests.write_atomic(own / "splits.json", json.dumps(split_manifest(scopes, w.records, config.folds["splits"]), indent=1) + "\n")
     every = [*got["tier1"], *got["upstream"], *got["tier2"]]  # the main arm first
     for name, rows in dict(jobs=every, **got).items():
         manifests.write_rows(own / f"{name}.jsonl", rows)
@@ -204,7 +204,7 @@ def fixture(a, config):
     own = write_lists(a, small, only=tuple(a.arms.split(",")) if "arms" in a else (config.main, jobs.MATCHED), where=where)
     rows = manifests.read_rows(own / "jobs.jsonl")
     world, did = jobs.World(small), []
-    for r in {x.run_id: x for row in rows if row.stage != "audit" for x in jobs.chain(rows, row)}.values():  # audits have tests of their own; one takes longer than all of this
+    for r in {x.run_id: x for row in rows for x in jobs.chain(rows, row)}.values():
         t = time.perf_counter()
         did.append(dict(row=r.run_id, stage=r.stage, arm=r.candidate, status=jobs.execute(r, world, "cpu", lambda m: None), seconds=round(time.perf_counter() - t, 1)))
         say(f"{r.stage} {r.candidate} {r.scenario}: {did[-1]['status']} after {did[-1]['seconds']} s")

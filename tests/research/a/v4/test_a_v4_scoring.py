@@ -18,8 +18,8 @@ class Made:
     def __init__(self, root):
         self.root, self.rows = root, []
 
-    def add(self, arm, tool, seed, scores, scenario="natural", protocol="path", name="energy", away=(), v4=True, status="SUCCEEDED"):
-        r = manifests.RunRow("a", "forecast", "c", dict(role="development", fit=[["x", "x/A"]], predict=[["x", f"x/{tool}"]], sealed=[], fold=0), seed, scenario, arm, inputs=dict(upstream="u") if v4 else {}, code="0" * 40)
+    def add(self, arm, tool, seed, scores, scenario="natural", protocol="path", name="energy", away=(), v4=True, status="SUCCEEDED", fold=0):
+        r = manifests.RunRow("a", "forecast", "c", dict(role="development", fit=[["x", "x/A"]], predict=[["x", f"x/{tool}"]], sealed=[], fold=fold), seed, scenario, arm, inputs=dict(upstream="u") if v4 else {}, code="0" * 40)
         where = run.folder(r)
         if not any(x.run_id == r.run_id for x in self.rows):
             self.rows.append(r)
@@ -40,6 +40,17 @@ class Made:
 def made(tmp_path, monkeypatch):
     monkeypatch.setenv("P14_STATE", str(tmp_path))
     return Made(tmp_path)
+
+
+def test_repeated_rotations_pair_by_fold_and_keep_one_vote_per_tool(made):
+    for tool in TOOLS:
+        made.add("control", tool, 17, {"same_query": 6})
+        made.add("candidate", tool, 17, {"same_query": 4})
+    made.add("control", TOOLS[0], 17, {"same_query": 10}, fold=1)
+    made.add("candidate", TOOLS[0], 17, {"same_query": 2}, fold=1)
+    c = scoring.contrast(made.book(), "control", "candidate", "natural", "path", "energy", (17,))
+    assert c["queries"] == 6 and c["tools"] == 5
+    assert c["improvement"] == pytest.approx((5 + 2 * 4) / 5)
 
 
 def test_tools_count_equally(made):

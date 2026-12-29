@@ -134,9 +134,14 @@ class Book:
                 self.rows.append((arm, r))
                 if r.stage == "forecast":
                     for s in r.scenario.split("+"):
-                        self.of[arm, s, r.seed, tool_of(r)] = run.folder(r)
-        self.broken = {k for k, v in self.of.items() if manifests.get_status(v)["status"] == "FAILED"}  # jobs that failed: every forecast of theirs did
-        self.seen = {k: v for k, v in self.of.items() if (v / "scores" / f"{k[1]}-support.json").exists() or k[0] in OLD.values() and list((v / "scores").glob(f"{k[1]}-*.json"))}
+                        rotations = self.of.setdefault((arm, s, r.seed, tool_of(r)), {})
+                        fold = r.scope["fold"]
+                        at = run.folder(r)
+                        if rotations.setdefault(fold, at) != at:
+                            raise ContractError(f"multiple forecasts for {arm}, {s}, seed {r.seed}, {tool_of(r)}, fold {fold}")
+        self.broken = {k for k, rotations in self.of.items() if any(manifests.get_status(v)["status"] == "FAILED" for v in rotations.values())}
+        self.seen = {k: rotations for k, rotations in self.of.items() if all((v / "scores" / f"{k[1]}-support.json").exists() or
+                     k[0] in OLD.values() and list((v / "scores").glob(f"{k[1]}-*.json")) for v in rotations.values())}
 
     def arms(self):
         return list(dict.fromkeys(a for a, _ in self.rows))
@@ -155,18 +160,29 @@ class Book:
 
     def scores(self, arm, scenario, protocol, seed, tool):
         """{query: {score: value} or None for a failed forecast}, or None where nothing is scored."""
-        at = self.seen.get((arm, scenario, seed, tool))
-        return None if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))[0]
+        rotations = self.seen.get((arm, scenario, seed, tool))
+        if not rotations:
+            return None
+        combined = {}
+        for fold, at in rotations.items():
+            rows, _ = rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))
+            if rows is None:
+                return None
+            combined.update({(fold, q): v for q, v in rows.items()})
+        return combined
 
     def unasked(self, arm, scenario, protocol, seed, tool):
         """Queries that the circumstance cannot ask."""
-        at = self.seen.get((arm, scenario, seed, tool))
-        return 0 if at is None else rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))[1]
+        return sum(rows_at(str(at / "scores" / f"{scenario}-{protocol}.json"))[1]
+                   for at in self.seen.get((arm, scenario, seed, tool), {}).values())
 
     def notes(self, arm, scenario, seed, tool):
-        at = self.seen.get((arm, scenario, seed, tool))
-        f = None if at is None else at / "scores" / f"{scenario}-support.json"
-        return json.loads(f.read_text(encoding="utf-8")) if f is not None and f.exists() else {}
+        combined = {}
+        for fold, at in self.seen.get((arm, scenario, seed, tool), {}).items():
+            f = at / "scores" / f"{scenario}-support.json"
+            if f.exists():
+                combined.update({(fold, q): v for q, v in json.loads(f.read_text(encoding="utf-8")).items()})
+        return combined
 
 
 @lru_cache(maxsize=20000)
@@ -334,7 +350,7 @@ def compare_circumstances(book, arm, usual, other, protocol, name, seed, tools):
     a, b, bad = {}, {}, set()
     for t in tools:
         u, v = book.scores(arm, usual, protocol, seed, t) or {}, book.scores(arm, other, protocol, seed, t) or {}
-        both = [k for k in u if k in v and not (one := u[k] or v[k]) or (one or {}).get(name) is not None and k in v]
+        both = [k for k in u.keys() & v.keys() if not (u[k] or v[k]) or (u[k] or v[k]).get(name) is not None]
         if any(u[k] is None or v[k] is None for k in both):
             bad.add(t)
         both = [k for k in both if u[k] and v[k] and u[k].get(name) is not None and v[k].get(name) is not None]
@@ -579,12 +595,18 @@ def table(book):
 def earlier(book, path, main):
     """The main arm and V3.1 against the models of the earlier steps on the same pairs of split and tool, for the life alone: they forecast no path."""
     old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
+    # Baseline scores are already averaged across these historical rotations.
+    # A comparison may use only tools with exactly the same completed folds.
+    pairs = {}
+    for fold, tool in old["pairs"]:
+        pairs.setdefault(tool.split("/")[-1], set()).add(fold)
     for n, tools in old["per_tool"].items():
         for arm in ("v31", main):
             seeds = book.seeds(arm, "natural")
             for score in ("absolute_error", "log_score", "interval_score"):
                 (strict, b, _), a = means(book, arm, "natural", "registered", score, seeds), {t: v[score] for t, v in tools.items() if v.get(score) is not None}
-                both, bad = sorted(set(a) & set(b), key=order), {t for t, v in strict.items() if v is None and t in a}
+                matched = {t for t in a if seeds and all(set(book.seen.get((arm, "natural", k, t), {})) == pairs.get(t) for k in seeds)}
+                both, bad = sorted(matched & set(b), key=order), {t for t, v in strict.items() if v is None and t in matched}
                 got = None if n == "elapsed life" and score == "interval_score" else verdict({t: a[t] for t in both}, {t: b[t] for t in both}, bad)
                 if got:
                     out.append(dict(control=n, candidate=arm, scenario="natural", protocol="registered", score=score, seeds=seeds, tools=len(got["per_tool"]), **got))
