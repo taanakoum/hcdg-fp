@@ -92,7 +92,10 @@ def test_a_failed_job_is_a_failure_and_a_missing_one_is_named(made):
     r = made.add("candidate", "S5", 17, dict(q0=1.0), status="FAILED")
     for f in (run.folder(r) / "scores").iterdir():
         f.unlink()
-    c = scoring.contrast(made.book("again"), "control", "candidate", "natural", "path", "energy", (17,))
+    book = made.book("again")
+    strict, _, failures = scoring.means(book, "candidate", "natural", "path", "energy", book.seeds("candidate", "natural"))
+    assert failures == 1 and strict["S5"] is None
+    c = scoring.contrast(book, "control", "candidate", "natural", "path", "energy", (17,))
     assert c["improvement"] is None and c["undefined"] == ["S5"] and c["failed_jobs"] == [["candidate", 17, "S5"]] and c["answered_only"]["improvement"] == 1.0
 
 
@@ -155,6 +158,14 @@ def test_a_circumstance_is_compared_on_the_same_questions_and_names_what_was_lef
     assert line["path energy"]["loss"] is None and line["path energy"]["undefined"] == list(TOOLS) and line["path energy"]["answered_only"]["loss"] == pytest.approx(0.5) and line["path energy"]["answered_only"]["worse"] == 5 and line["failed"] == 5 and line["forecasts"] == 10 and line["feeds"] == ["signal"]
 
 
+def test_step16_keeps_both_original_endpoints():
+    ref = scoring.historical_reference()
+    assert ref["wear16"]["models"]["own speed"]["mae"] == pytest.approx(17.6, abs=0.1)
+    assert ref["lifetime"]["models"]["own speed"]["mae"] == pytest.approx(370.72, abs=0.01)
+    assert ref["wear16"]["unit"] == "um" and ref["lifetime"]["unit"] == "cutting_s"
+    assert len(ref["lifetime"]["models"]["one speed"]["per_tool"]) == 10
+
+
 def test_v31_rows_enter_as_the_arms_v31_and_v32(made):
     for t in TOOLS:
         made.add("a43", t, 17, dict(q0=1.0))
@@ -184,7 +195,7 @@ def test_the_report_is_written_with_most_arms_missing_and_says_that_it_is_synthe
     body = json.loads((made.root / "report/v4.json").read_text(encoding="utf-8"))
     state = {m["arm"]: m["state"] for m in body["matrix"]}
     assert page.index("## Known truth") < page.index("Gradient audits: 0 of 0") < page.index("## The main arm against")  # nothing about a tool is read before it
-    assert "**SYNTHETIC" in page and "NumericsError: made up" in page and state["a43"] == "FIXTURE_PASSED" and state["a42"] == "FAILED" and state["diffusion"] == "PLANNED"
+    assert "**SYNTHETIC" in page and "NumericsError: made up" in page and state["a43"] == "IMPLEMENTED" and state["a42"] == "FAILED" and state["diffusion"] == "PLANNED"
     assert len(state) == len(c.arms["arms"]) and body["main_family"][0]["control"] == "a41" and body["main_family"][0]["improvement"] == pytest.approx(0.5)
     # the support counts, by hand: a reading within a quarter of the horizon
     t = body["support"]["per_tool"]

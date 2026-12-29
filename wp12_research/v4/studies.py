@@ -334,12 +334,6 @@ def cohort(name, history, k):
     return worlds.build(w if history == "with" else replace(w, silent=BLIND), 100 + k, TOOLS, ASKED)
 
 
-def cheap(v31):
-    """The part of V3.1 below the readings, small: a linear reader is enough for signals that are made of a few sines."""
-    from ..train import configure
-    return configure({k: v for k, v in v31.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu", groups=v31["reader"]["groups"]), process=dict(profile=())))
-
-
 def recovery(row, world, device, log, wait, where, epochs=None):
     from .. import train
     from ..fixture import FixtureStore
@@ -348,8 +342,8 @@ def recovery(row, world, device, log, wait, where, epochs=None):
     name, history, k = row.scenario.rsplit("-", 2)
     c, scope = cohort(name, history, int(k)), cohort_scope()
     store, rooms = FixtureStore(c), where / "checkpoints"
-    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), cheap(world.settings), worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
-    report = dict(synthetic=True, world=name, history=history, cohort=int(k), epochs=fitted.report["v4"]["epochs"], **truth_known(fitted, c, scope, store, world.config.full["draws"]))
+    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), world.settings, worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
+    report = dict(synthetic=True, reader=world.settings["reader"]["kind"], world=name, history=history, cohort=int(k), epochs=fitted.report["v4"]["epochs"], **truth_known(fitted, c, scope, store, world.config.full["draws"]))
     if rooms.exists():
         shutil.rmtree(rooms)  # the stages of this row; it is finished and nobody else can use them
     return report
@@ -400,8 +394,8 @@ def truth_known(fitted, c, scope, store, M):
                 latent=dict(speed_correlation=float(np.corrcoef(v.T)[0, 1]) if v.std(0).min() > 1e-9 else None, past_from_state=probe(np.array(memory), np.array(past), np.array(tool))))
 
 
-SUDDEN = {"rare-jumps": worlds.World("rare-jumps", jumps=0.5), "noise-spikes": worlds.World("noise-spikes", spikes=0.08), "standstills": worlds.World("standstills", spells=((2, 0.35, 0.05),)),
-          "fast-smooth": worlds.World("fast-smooth", spells=((2, 0.2, 3.0),)), "no-jumps": worlds.World("no-jumps")}
+SUDDEN = {"rare-jumps": worlds.World("rare-jumps", jumps=0.5), "noise-spikes": worlds.World("noise-spikes", spikes=0.08), "standstills": worlds.World("standstills", spells=((2, 0.35, 0.0),)),
+          "fast-smooth": worlds.World("fast-smooth", smooth=True, spells=((2, 0.2, 3.0),)), "no-jumps": worlds.World("no-jumps")}
 SEEN = dict(um=5.0, share=0.5, later=3)  # a jump is reported where at least half of the belief puts 5 um of jumps, half of the smallest true one, into the interval between two passes;
 # and once more after three further passes, when the readings behind it have been seen
 PATHS = 1024
@@ -413,10 +407,10 @@ def sudden(row, world, device, log, wait, where, epochs=None):
     from .pipeline import fit_arm
     from p14_common.labels import LabelRegistry
     name, k = row.scenario.rsplit("-", 1)
-    c, scope = worlds.build(SUDDEN[name], 300 + int(k), TOOLS, ASKED), cohort_scope()
+    c, scope = worlds.build(SUDDEN[name], 300 + int(k), TOOLS, ASKED, truth_horizons=CHANGES), cohort_scope()
     store, rooms = FixtureStore(c), where / "checkpoints"
-    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), cheap(world.settings), worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
-    report = dict(synthetic=True, world=name, cohort=int(k), epochs=fitted.report["v4"]["epochs"], rule=SEEN, tools=jumps_known(fitted, c, scope, store))
+    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), world.settings, worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
+    report = dict(synthetic=True, reader=world.settings["reader"]["kind"], world=name, cohort=int(k), epochs=fitted.report["v4"]["epochs"], rule=SEEN, tools=jumps_known(fitted, c, scope, store))
     if rooms.exists():
         shutil.rmtree(rooms)
     return report
@@ -433,7 +427,7 @@ def jumps_known(fitted, c, scope, store):
     for asset in scope.predict:
         t, mine = c.truth[asset.key], [r for r in c.records if r.acquisition.asset == asset]
         own = {r.event_id for r in mine}
-        links, asked, at = [k for k in c.links if k.child in own], queries(mine, asset), lambda s, t=t: np.interp(s, t["exposure"], t["wear"])
+        links, asked, at = [k for k in c.links if k.child in own], queries(mine, asset), lambda s, t=t: np.interp(s, t.get("path_times", t["exposure"]), t.get("path_wear", t["wear"]))
         ev, _, tl = f.timeline(visible_prefix(mine, links, asked[-1], None, worlds.REGISTRY))
         f.model.dynamics.adapt(fitted.support)
         run = f.model.final(keep="all", jumps=True).run(tl, Noise(f.seed, tl.s.device, stage="v4-sudden", tool=asset.key))

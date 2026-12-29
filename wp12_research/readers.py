@@ -77,13 +77,13 @@ class Ridge:
     """Several targets on the same standardised inputs; the penalty is chosen on training tools that are left out."""
     ALPHAS = tuple(np.geomspace(1e-3, 1e2, 11))
 
-    def fit(self, X, Y, tool):
+    def fit(self, X, Y, tool, min_tools=3):
         self.mean, self.sd = X.mean(0), np.maximum(X.std(0), 1e-6)
         Z = (X - self.mean) / self.sd / math.sqrt(X.shape[1])
         self.weights, self.center, self.alpha = np.zeros((X.shape[1], Y.shape[1])), np.zeros(Y.shape[1]), np.full(Y.shape[1], np.nan)
         for j in range(Y.shape[1]):
             ok = np.isfinite(Y[:, j])
-            if ok.sum() < 8 or len(np.unique(tool[ok])) < 3:
+            if ok.sum() < 8 or len(np.unique(tool[ok])) < min_tools:
                 continue
             z, y, t = Z[ok], Y[ok, j], tool[ok]
             K, loss, names = z @ z.T, np.zeros(len(self.ALPHAS)), np.unique(t)
@@ -139,11 +139,11 @@ class RidgeReader:
     models: dict = field(default_factory=dict)
     shown: tuple = (True, "tokens")  # see `look`
 
-    def fit(self, rows, X):
+    def fit(self, rows, X, min_tools=3):
         """X: {source index: (row numbers, features)}."""
         for k, (i, x) in X.items():
             Y = np.column_stack([rows.level[i], np.full((len(i), 3), np.nan) if rows.residual is None else rows.residual[i]])
-            self.models[k] = Ridge().fit(x, Y, rows.tool[i])
+            self.models[k] = Ridge().fit(x, Y, rows.tool[i], min_tools)
             self.models[k].center[1:] = 0.0
         return self
 
@@ -160,13 +160,13 @@ class RidgeReader:
         return self.predict(X, len(events.ids)), np.zeros((len(events.ids), 0), np.float32)
 
 
-def crossfit(rows, X, groups, sources):
+def crossfit(rows, X, groups, sources, min_tools=3):
     """Out-of-tool predictions of a ridge reader and the reader fitted on all. groups: list of lists of tool indices."""
     raw = np.full((len(rows.ids), 4), np.nan)
     for g in groups:
         a, b = ~np.isin(rows.tool, g), np.isin(rows.tool, g)
         cut = lambda keep: {k: (i[keep[i]], x[keep[i]]) for k, (i, x) in X.items()}
-        raw[b] = RidgeReader(sources).fit(rows, cut(a)).predict(cut(b), len(rows.ids))[b]
+        raw[b] = RidgeReader(sources).fit(rows, cut(a), min_tools).predict(cut(b), len(rows.ids))[b]
     return raw, RidgeReader(sources).fit(rows, X)
 
 

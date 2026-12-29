@@ -88,12 +88,20 @@ def test_sudden_wear_is_the_plain_course_with_the_declared_change():
     for k, t in b.truth.items():
         s, more = np.array(t["exposure"]), np.array(t["wear"]) - np.array(a.truth[k]["wear"])
         want = np.array([sum(v for at, v in t["jumps"] if at <= e) for e in s])
-        far = np.array([min([abs(at - e) for at, _ in t["jumps"]], default=99.0) > 10 for e in s])  # wear is read from a grid of 5 s
-        assert np.allclose(more[far], want[far], atol=1e-6) and all(v >= 10 for _, v in t["jumps"])
+        assert np.allclose(more, want, atol=1e-6) and all(v >= 10 for _, v in t["jumps"])
+    smooth = studies.SUDDEN["fast-smooth"]
+    times = np.arange(600) * worlds.STEP
+    extra = worlds.sudden(np.random.default_rng(42), smooth, times[-1])
+    curve = worlds.course(np.random.default_rng(17), smooth, 0.0, times, extra)[0]
+    assert np.allclose(np.diff(curve), worlds.BASE * worlds.STEP * extra[2][:-1])
     c = worlds.build(replace(plain, spikes=0.2), 7, 2, 2)
     off = np.concatenate([np.array([o.value for o in c.outcomes["raw_wear", ""]]) - np.array([o.value for o in a.outcomes["raw_wear", ""]])])
     assert all(c.truth[k]["wear"] == a.truth[k]["wear"] for k in a.truth) and set(np.round(np.abs(off[off != 0]) / 25, 6) >= 0.8) == {True} and 0 < (off != 0).mean() < 0.45
-    d, e = (worlds.build(replace(plain, spells=((1, 0.4, f),)), 7, 2, 2) for f in (0.05, 3.0))
+    d, e = (worlds.build(replace(plain, spells=((1, 0.4, f),)), 7, 2, 2) for f in (0.0, 3.0))
+    for t in d.truth.values():
+        stopped = np.asarray(t["speed"]) == 0
+        assert np.any(stopped[:-1] & stopped[1:])
+        assert np.all(np.diff(t["wear"])[stopped[:-1] & stopped[1:]] == 0)
     assert all(d.truth[k]["wear"][-1] < a.truth[k]["wear"][-1] < e.truth[k]["wear"][-1] for k in a.truth)
 
 
@@ -126,8 +134,10 @@ def test_the_study_of_sudden_wear_runs_and_reports_every_interval(small, tmp_pat
     monkeypatch.setattr(studies, "TOOLS", 5), monkeypatch.setattr(studies, "ASKED", 2), monkeypatch.setattr(studies, "PATHS", 64), monkeypatch.setattr(studies, "EVERY", 9)
     monkeypatch.setitem(studies.SUDDEN, "rare-jumps", worlds.World("rare-jumps", jumps=3.0, passes=14))
     row = SimpleNamespace(scenario="rare-jumps-0", candidate="a43", seed=17, code="0" * 40)
-    r = studies.sudden(row, SimpleNamespace(config=small.config, settings=small.v31), "cpu", lambda m: None, True, tmp_path, epochs=dict(synthetic=1, observation=1, proposal=1, joint=1))
-    assert r["world"] == "rare-jumps" and r["cohort"] == 0 and len(r["tools"]) == 2 and not (tmp_path / "checkpoints").exists()
+    from wp12_research import train
+    settings = train.configure(small.v31, dict(reader=dict(kind="neural", epochs=1, pretrain_epochs=1, stop=False)))
+    r = studies.sudden(row, SimpleNamespace(config=small.config, settings=settings), "cpu", lambda m: None, True, tmp_path, epochs=dict(synthetic=1, observation=1, proposal=1, joint=1))
+    assert r["reader"] == "neural" and r["world"] == "rare-jumps" and r["cohort"] == 0 and len(r["tools"]) == 2 and not (tmp_path / "checkpoints").exists()
     for t in r["tools"].values():
         assert len(t["intervals"]) == 13 == t["present"] and t["clean_intervals"] + t["jump_intervals"] == 13 and t["futures"] and t["energy"] > 0
         assert sum(v["true_um"] > 0 for v in t["intervals"]) == t["jump_intervals"] and all(0 <= v[w]["probability"] <= 1 for v in t["intervals"] for w in ("online", "later"))

@@ -20,7 +20,10 @@ BELOW = ("p14_common", "wp10_hcdg", "wp10_hcdg/adapters", "wp12_research")
 def files(version):
     """Paths of the files behind the stages of version "3.1" or "4"."""
     folders = BELOW + (("wp12_research/v4",) if version == "4" else ())
-    return [p for f in folders for p in sorted((ROOT / f).glob("*.py")) if p.stem not in PASSIVE.get(f, ())]
+    included = [p for f in folders for p in sorted((ROOT / f).glob("*.py")) if p.stem not in PASSIVE.get(f, ())]
+    if version == "3.1":  # V3.2 bridge training uses these shared definitions through the inherited runner.
+        included.extend(ROOT / "wp12_research/v4" / name for name in ("memory.py", "splines.py", "state.py"))
+    return included
 
 
 @lru_cache

@@ -152,7 +152,7 @@ class Book:
     def seeds(self, arm, scenario):
         """Seeds with every tool that any seed has."""
         by = {}
-        for a, s, k, t in self.seen:
+        for a, s, k, t in self.seen.keys() | self.broken:
             if (a, s) == (arm, scenario):
                 by.setdefault(k, set()).add(t)
         most = max(map(len, by.values()), default=0)
@@ -222,6 +222,10 @@ def means(book, arm, scenario, protocol, name, seeds):
             strict[t] = None if bad else float(np.mean(per))
             if some:
                 rest[t] = float(np.mean(some))
+    for a, sc, seed, tool in book.broken:
+        if (a, sc) == (arm, scenario) and seed in seeds:
+            strict[tool] = None
+            failed += 1
     by = lambda d: dict(sorted(d.items(), key=lambda v: order(v[0])))
     return by(strict), by(rest), failed
 
@@ -254,7 +258,7 @@ def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=Non
     a, b, bad, asked, lost = {}, {}, set(), 0, dict(control=0, candidate=0, overlap=0, unasked=0)
     common = set.intersection(*(book.tools(n, scenario, s) for n in (control, candidate) for s in seeds)) if seeds else set()
     planned = {t for n in (control, candidate) for x, s, _, t in book.of if (x, s) == (n, scenario)} if only is None else set(only)
-    crashed = sorted([list(k[:1] + k[2:]) for k in book.broken if k[0] in (control, candidate) and k[1] == scenario and k[3] in planned], key=str)
+    crashed = sorted([list(k[:1] + k[2:]) for k in book.broken if k[0] in (control, candidate) and k[1] == scenario and k[2] in seeds and k[3] in planned], key=str)
     for t in sorted(common if only is None else common & set(only), key=order):
         x, y = [], []
         for s in seeds:
@@ -506,9 +510,12 @@ def matrix(book, config, audits):
         mine = [(r, manifests.get_status(run.folder(r))["status"]) for arm, r in book.rows if arm == n]
         ends = [s for r, s in mine if r.stage in ("joint", "rival")]
         cards = {(json.loads((run.folder(r) / "fit.json").read_text(encoding="utf-8")).get("hardware") or {}).get("gpu") for r, s in mine if s == "SUCCEEDED" and r.stage in ("joint", "rival", "forecast")}
-        scored = {(s, k) for x, s, k, t in book.seen if x == n}
+        planned_scores = {key for key in book.of if key[0] == n}
+        scored = planned_scores and all(key in book.seen for key in planned_scores)
+        checked = [status for r, status in mine if r.stage == "audit"]
+        activity = a["version"] != "4" or bool(checked) and all(v == "SUCCEEDED" for v in checked) and audits.get(n, {}).get("passed") == len(checked)
         forecast = [s for r, s in mine if r.stage == "forecast"]
-        state = "PLANNED" if not mine else "FAILED" if any(s == "FAILED" for _, s in mine) else ("EMPIRICALLY_EVALUATED" if config.full["dataset"] == "nonastreda" else "FIXTURE_PASSED") if forecast and all(s == "SUCCEEDED" for s in forecast) and scored else "GPU_CHECKED" if any(cards - {None}) else "IMPLEMENTED"
+        state = "PLANNED" if not mine else "FAILED" if any(s == "FAILED" for _, s in mine) else ("EMPIRICALLY_EVALUATED" if config.full["dataset"] == "nonastreda" else "FIXTURE_PASSED") if forecast and all(s == "SUCCEEDED" for s in forecast) and scored and activity else "GPU_CHECKED" if any(cards - {None}) else "IMPLEMENTED"
         out.append(dict(arm=n, version=a["version"], group=a["group"], against=a["against"], change=json.dumps(a["change"], sort_keys=True), says=a["says"], state=state, fitted=f"{ends.count('SUCCEEDED')}/{len(ends)}", forecast=f"{forecast.count('SUCCEEDED')}/{len(forecast)}",
                         seeds=",".join(map(str, book.seeds(n, "natural"))), matched=",".join(map(str, book.seeds(n, "matched"))), audits=f"{audits[n]['passed']}/{audits[n]['audits']}" if n in audits else "-", gpus=", ".join(sorted(c for c in cards if c))))
     return out
@@ -567,7 +574,8 @@ def report(paths, config, where, old=None):
     body["sudden"] = sudden(book)
     body["solver"], body["draws"], body["cost"] = solver(book), draws_enough(book, config.full["seeds"]), cost(book)
     body["matrix"] = matrix(book, config, body["audits"])
-    body["earlier"] = earlier(book, old, main) if old and Path(old).exists() else []
+    body["step16"] = historical_reference() if config.full["dataset"] == "nonastreda" else None
+    body["earlier"] = earlier(book, old, main, body["step16"]) if body["step16"] and old else []
     body["table"] = table(book)
     choices = decision_tables([p for p in paths if any("upstream" in r.inputs for r in manifests.read_rows(p)[:1])], [main, "a41", "a42", "a43_continuous"])
     write(where, body, choices)
@@ -592,7 +600,21 @@ def table(book):
     return out
 
 
-def earlier(book, path, main):
+def historical_reference():
+    """Frozen 40-rotation Step 16 development evidence, with original units and per-tool means."""
+    root = run.ROOT / "docs/hcdg/results"
+    out = {}
+    for task, file, suffix, unit in (("lifetime", "rates", "", "cutting_s"), ("wear16", "ahead", ", 16 passes ahead", "um")):
+        path = root / f"step-16-{file}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not data["scope"].startswith("40 paired inner splits"):
+            raise ContractError(f"unrecognized historical split scope in {path}")
+        out[task] = dict(source=path.relative_to(run.ROOT).as_posix(), scope=data["scope"], unit=unit,
+                         models={name: data["models"][name + suffix] for name in ("own speed", "one speed")})
+    return out
+
+
+def earlier(book, path, main, step16=None):
     """The main arm and V3.1 against the models of the earlier steps on the same pairs of split and tool, for the life alone: they forecast no path."""
     old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
     # Baseline scores are already averaged across these historical rotations.
@@ -600,12 +622,16 @@ def earlier(book, path, main):
     pairs = {}
     for fold, tool in old["pairs"]:
         pairs.setdefault(tool.split("/")[-1], set()).add(fold)
-    for n, tools in old["per_tool"].items():
+    controls = dict(old["per_tool"])
+    if step16:
+        historic = step16["lifetime"]["models"]["own speed"]["per_tool"]
+        controls["step16"] = {t.split("/")[-1]: dict(absolute_error=v["mae"], log_score=v["log_score"], interval_score=v["interval_score"]) for t, v in historic.items()}
+    for n, tools in controls.items():
         for arm in ("v31", main):
             seeds = book.seeds(arm, "natural")
             for score in ("absolute_error", "log_score", "interval_score"):
                 (strict, b, _), a = means(book, arm, "natural", "registered", score, seeds), {t: v[score] for t, v in tools.items() if v.get(score) is not None}
-                matched = {t for t in a if seeds and all(set(book.seen.get((arm, "natural", k, t), {})) == pairs.get(t) for k in seeds)}
+                matched = {t for t in a if seeds and all(set(book.of.get((arm, "natural", k, t), {})) == pairs.get(t) for k in seeds)}
                 both, bad = sorted(matched & set(b), key=order), {t for t, v in strict.items() if v is None and t in matched}
                 got = None if n == "elapsed life" and score == "interval_score" else verdict({t: a[t] for t in both}, {t: b[t] for t in both}, bad)
                 if got:
@@ -648,6 +674,13 @@ def page(b):
         out += [f"**SYNTHETIC ({b['dataset']}): a test of the machine. No number below says anything about a tool.**", ""]
     n = Counter(m["state"] for m in b["matrix"])
     out += [f"Main arm: `{b['main']}`, registered before any score. Arms by state: {', '.join(f'{v} {k}' for k, v in n.items())}. Code of the jobs: {', '.join(c[:8] for c in b['job_code'])}.", ""]
+    if b["step16"]:
+        out += ["## Step 16 historical reference", "", "Published means on the 40 paired development rotations. The wear comparison used photos only. The lifetime comparison included force.", "",
+                "| Target | Unit | Individual speed MAE | Common speed MAE |", "|---|---|---:|---:|"]
+        for task, title in (("wear16", "Wear 16 passes ahead"), ("lifetime", "Remaining life")):
+            ref = b["step16"][task]
+            out.append(f"| {title} | {ref['unit']} | {ref['models']['own speed']['mae']:.2f} | {ref['models']['one speed']['mae']:.2f} |")
+        out.append("")
     s = b["support"]
     out += ["## What can be asked", "", f"{s['readings']} readings on {s['tools']} tools; {s['complete']} of them have a later reading near all three horizons.", "", "| Horizon | Supported | Tools | Lost, record ends | Lost, no reading in the window | Mean wear where supported (um) | Mean wear where lost (um) |", "|---|---:|---:|---:|---:|---:|---:|",
             *(f"| {k} | {v['pairs']} | {v['tools']} | {v['record_ends']} | {v['no_reading_in_window']} | {number(v['wear_supported'], 1)} | {number(v['wear_lost'], 1)} |" for k, v in s["horizons"].items()), "",

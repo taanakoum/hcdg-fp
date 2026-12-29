@@ -111,9 +111,13 @@ def registry(up, store):
     w0, sd = float(p.w0_mean), float(p.w0_sd)
     kappa = max(p.spec.kappa * (rate if p.spec.dispersion == "rate" else 1.0), 0.05)
     baseline = tuple(tuple(float(v) for v in row) for row in d.baseline.weights)
+    positive_wear = [v[np.isfinite(v) & (v > 0)] for v in d.grades]
+    if not any(len(v) for v in positive_wear):
+        raise ContractError("the fit contains no positive wear for the network scale")
+    wear_ref = float(np.median([np.quantile(v, 0.9) for v in positive_wear if len(v)]))
     width = WIDTH + next(iter(d.fitted_reader["vector"].values())).shape[1]
     return FitRegistry(d.dataset, d.scope.digest, tuple(a.key for a in d.assets), d.reader_digest, getattr(store, "digest", ""), width, len(d.events[0].context),
-                       Scales(100.0, rate, kappa, max(kappa, 1.0), max(w0, 5.0)), (w0, sd), (float(d.sigma), 5.0), baseline)
+                       Scales(wear_ref, rate, kappa, max(kappa, 1.0), max(w0, 5.0)), (w0, sd), (float(d.sigma), 5.0), baseline)
 
 
 class Exchange:
