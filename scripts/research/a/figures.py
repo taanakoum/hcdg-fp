@@ -20,7 +20,7 @@ def curves(tables, scenario="natural"):
     for name, *_ in SERIES:
         for key, points in tables.get(name, {}).get(scenario, {}).get("signed_error", {}).items():
             tool, seed, fold = re.fullmatch(r"(.+) seed (\d+)(?: fold (\d+))?", key).groups()
-            history = (int(seed), int(fold)) if fold is not None else (int(seed),)
+            history = (int(seed), int(fold)) if fold is not None else int(seed)
             out.setdefault(tool.split("/")[-1], {}).setdefault(name, {})[history] = np.array(sorted(points), float).reshape(-1, 2) * [1e-3, 1.0]
     return out
 
@@ -48,7 +48,7 @@ def draw(data, where):
         ax.set_visible(False)
     fig.supxlabel("Cutting time so far, 1000 s", fontsize=9, color=SOFT)
     fig.supylabel("Forecast minus registered remaining life, s", fontsize=9, color=SOFT)
-    seeds = max(len({key[0] for key in v}) for t in data.values() for v in t.values())
+    seeds = max(len({key[0] if isinstance(key, tuple) else key for key in v}) for t in data.values() for v in t.values())
     shown = [s for s in SERIES if any(s[0] in t for t in data.values())]
     fig.legend([plt.Line2D([], [], color=c, lw=2) for *_, c in shown], [f"{label}, {seeds} seed{'s' * (seeds > 1)}" for _, label, _ in shown], loc="outside upper left", ncols=2, frameon=False, fontsize=9)
     fig.savefig(where, metadata=dict(Date=None))

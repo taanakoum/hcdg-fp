@@ -140,6 +140,8 @@ def test_signed_errors_are_drawn_for_every_tool(tmp_path):
     spec.loader.exec_module(figures)
     tables = {"full": {"natural": {"signed_error": {"T1 seed 17 fold 1": [[100, -2]], "T1 seed 17 fold 2": [[100, 9]]}}}}
     assert set(figures.curves(tables)["T1"]["full"]) == {(17, 1), (17, 2)}
+    legacy = {"full": {"natural": {"signed_error": {"T1 seed 17": [[100, -2]]}}}}
+    assert 17 in figures.curves(legacy)["T1"]["full"]
     rng = np.random.default_rng(0)
     made = lambda b: dict(natural=dict(signed_error={f"T{t} seed {s}": [[100 * k, float(b + 40 * t - 3 * k + rng.normal(0, 20))] for k in range(20)] for t in range(1, 11) for s in (17, 43)}))
     (tmp_path / "d.json").write_text(json.dumps(dict(tables=dict(full=made(100), level_only=made(300)))), encoding="utf-8")
