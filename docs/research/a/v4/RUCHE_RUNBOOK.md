@@ -249,7 +249,7 @@ tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memo
 | `weights_missing`, `weights_differ` | incomplete or other weights | `bash install.sh` again |
 | `Disk quota exceeded` | `$WORKDIR` is full | `ruche-quota`; ask before deleting anything |
 
-New code: make the package again (section 2), copy `p14-a.bundle`, `SHA256SUMS` and `install.sh`, run `bash install.sh --no-environment`, then `submit.sh --submit all`.
+After a code change, make the package again (section 2), transfer the updated checksum file and every changed file listed in it, then run `bash install.sh --no-environment`, then `submit.sh --submit all`.
 Stages whose own code did not change are found again and not computed twice.
 
 A job sent by hand always gets `--output="$P14_STATE/logs/%x-%j.out"`. Without it Slurm writes its log into the checkout, and the next job stops there.

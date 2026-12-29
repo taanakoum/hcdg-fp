@@ -2,7 +2,7 @@
 
     1. the main arm up to its proposal
     2. encoders: low-rank maps in the last two blocks of the signal and photo encoders and the heads of the reader are trained together with the
-       whole model under L_A (stage `joint`, learning rate 3e-5), then the native blocks themselves (stage `final`, 1e-5)
+       whole model under L_A (new neural blocks 1e-4, low-rank adapters 3e-5), then the native blocks themselves (stage `final`, 1e-5)
     3. every stage of V4 once more on what the tuned reader now says
 
 Gradients. Future wear, event, residual, rank and alignment go through the released readings into heads and encoders. The density of the readings does
@@ -73,7 +73,7 @@ class EndTrainer(training.Trainer):
                 low = n.endswith((".up", ".down"))
                 p.requires_grad_(low or self.native)
                 (maps if low else native).append(p)
-        rows = [([p for p in self.encoder.parameters() if p.requires_grad] + maps, s["lr_adapter"]), (native if self.native else [], s["lr_native"])]
+        rows = [([p for p in self.encoder.parameters() if p.requires_grad], lr), (maps, s["lr_adapter"]), (native if self.native else [], s["lr_native"])]
         return out + [dict(params=p, lr=v, top=v, weight_decay=s["weight_decay"]) for p, v in rows if p]
 
     def packaged(self):

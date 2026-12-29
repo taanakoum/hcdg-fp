@@ -45,11 +45,31 @@ def protocol(eligible=None):
 
 # tables from the rows of scored files: [{asset, seed, exposure, scores}]
 
+def history_key(row):
+    key = (row["asset"], row["seed"])
+    return (*key, row["fold"]) if row.get("fold") is not None else key
+
+
+def history_label(key):
+    label = f"{key[0]} seed {key[1]}"
+    return f"{label} fold {key[2]}" if len(key) == 3 else label
+
+
+def history_weights(keys):
+    """Equal mass per asset, then seed, then fold, for the histories present."""
+    folds, seeds = {}, {}
+    for key in keys:
+        asset, seed = key[:2]
+        seeds.setdefault(asset, set()).add(seed)
+        folds[asset, seed] = folds.get((asset, seed), 0) + 1
+    return {k: 1.0 / (len(seeds[k[0]]) * folds[k[:2]]) for k in keys}
+
+
 def by_tool(rows):
     """{(asset, seed): rows in the order of use}; failed forecasts stay in as rows without scores."""
     out = {}
     for r in sorted(rows, key=lambda r: r["exposure"]):
-        out.setdefault((r["asset"], r["seed"]), []).append(r)
+        out.setdefault(history_key(r), []).append(r)
     return out
 
 
@@ -79,27 +99,41 @@ def frontier(rows, horizons=(300.0, 600.0), runs=(1, 2), delays=(0.0, 100.0, 300
             for d in delays:
                 for t in thresholds:
                     a = [alarm(v, h, t, k, d) for v in tools.values()]
-                    left = [v["left"] for v in a if not v["missed"]]
-                    out.append(dict(horizon=h, consecutive=k, delay=d, threshold=t, cost_ratio=t / (1 - t), tools=len(a), missed=float(np.mean([v["missed"] for v in a])), never=float(np.mean([v["alarm"] is None for v in a])),
-                                    early=float(np.mean([v["early"] for v in a])), discarded_s=float(np.mean([v["discarded"] for v in a])), lead_s=float(np.median(left)) if left else None))
+                    weights = list(history_weights(tools).values())
+                    mean = lambda values: float(np.average(values, weights=weights))
+                    left = sorted((v["left"], w) for v, w in zip(a, weights) if not v["missed"])
+                    lead = None
+                    if left:
+                        times, w = np.asarray(left).T
+                        cdf = np.cumsum(w)
+                        middle = cdf[-1] / 2
+                        lead = float((times[np.searchsorted(cdf, middle)] + times[np.searchsorted(cdf, middle, side="right")]) / 2)
+                    out.append(dict(horizon=h, consecutive=k, delay=d, threshold=t, cost_ratio=t / (1 - t), tools=len({key[0] for key in tools}), missed=mean([v["missed"] for v in a]), never=mean([v["alarm"] is None for v in a]),
+                                    early=mean([v["early"] for v in a]), discarded_s=mean([v["discarded"] for v in a]), lead_s=lead))
     return out
 
 
 def equal(rows, value):
     """Mean over tools (and seeds) of a value of their forecasts; None if no forecast has it."""
-    per = [[x for x in map(value, v) if x is not None and np.isfinite(x)] for v in by_tool(rows).values()]
-    per = [np.mean(v) for v in per if v]
-    return float(np.mean(per)) if per else None
+    per = {}
+    for key, history in by_tool(rows).items():
+        values = [x for x in map(value, history) if x is not None and np.isfinite(x)]
+        if values:
+            per[key] = np.mean(values)
+    return float(np.average(list(per.values()), weights=list(history_weights(per).values()))) if per else None
 
 
 def reliability(rows, horizon, bins=BINS):
     """Predicted against observed share of tools at the limit within the horizon, by predicted risk. Every tool has equal weight."""
     p, y, w = [], [], []
-    for v in by_tool(rows).values():
+    histories = by_tool(rows)
+    weights = history_weights(histories)
+    for key, v in histories.items():
         ok = [r["scores"] for r in v if r["scores"] and r["scores"]["remaining"] is not None]
         p += [s[f"risk_{horizon:g}"] for s in ok]
         y += [float(s["remaining"] <= horizon) for s in ok]
-        w += [1 / len(ok)] * len(ok)
+        if ok:
+            w += [weights[key] / len(ok)] * len(ok)
     p, y, w = map(np.array, (p, y, w))
     k = np.clip(np.searchsorted(bins, p, side="right") - 1, 0, len(bins) - 2)
     return [dict(low=bins[j], high=bins[j + 1], forecasts=int((k == j).sum()), predicted=float(np.average(p[k == j], weights=w[k == j])), observed=float(np.average(y[k == j], weights=w[k == j])))
@@ -112,11 +146,14 @@ def selective(rows, flag, shares=(1.0, 0.8, 0.6, 0.4)):
     out = []
     for q in shares:
         kept = []
-        for v in by_tool(rows).values():
+        inspected = {}
+        for key, v in by_tool(rows).items():
             ok = [r for r in v if r["scores"] and flag(r) is not None]
-            kept += sorted(ok, key=flag)[:max(1, round(q * len(ok)))] if ok else []
+            selected = sorted(ok, key=flag)[:max(1, round(q * len(ok)))] if ok else []
+            kept.extend(selected)
+            inspected[key] = len(v) - len(selected)
         if kept:
-            out.append(dict(kept=q, forecasts=len(kept), inspections_per_tool=float((sum(len(v) for v in by_tool(rows).values()) - len(kept)) / len(by_tool(rows))),
+            out.append(dict(kept=q, forecasts=len(kept), inspections_per_tool=float(np.average(list(inspected.values()), weights=list(history_weights(inspected).values()))),
                             absolute_error=equal(kept, lambda r: r["scores"]["absolute_error"]), width_90=equal(kept, lambda r: r["scores"]["width_90"]), covered_90=equal(kept, lambda r: r["scores"]["covered_90"])))
     return out
 
@@ -131,11 +168,11 @@ def summary(rows, lives=None):
                coverage={f"{100 * q:g}%": dict(covered=equal(good, get(f"covered_{100 * q:g}")), width=equal(good, get(f"width_{100 * q:g}"))) for q in LEVELS},
                last_600_s=dict(forecasts=len(late), absolute_error=equal(late, get("absolute_error")), signed_error=equal(late, get("signed_error"))) if late else None,
                reliability={f"{h:g} s": reliability(good, h) for h in (300.0, 600.0)}, frontier=frontier(rows),
-               signed_error={f"{a} seed {s}": [[round(r["exposure"]), round(r["scores"]["signed_error"])] for r in v if r["scores"]] for (a, s), v in by_tool(good).items()},
+               signed_error={history_label(key): [[round(r["exposure"]), round(r["scores"]["signed_error"])] for r in v if r["scores"]] for key, v in by_tool(good).items()},
                selective=dict(disagreement=selective(good, get("disagreement"))))
     if lives:
         def outside(r):
-            lo, hi = lives[r["asset"], r["seed"]]
+            lo, hi = lives[history_key(r)]
             return max(lo - r["scores"]["life"], r["scores"]["life"] - hi, 0.0)
         flagged = [r for r in good if outside(r) > 0]
         out["selective"]["life outside those of the training tools"] = dict(

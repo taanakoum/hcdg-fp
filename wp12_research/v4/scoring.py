@@ -503,19 +503,31 @@ def cost(book):
     return dict(stages=stages, seconds_per_forecast={k: float(np.mean(v)) for k, v in arms.items()}, failed=failed)
 
 
-def matrix(book, config, audits):
+def matrix(book, config, audits, historic=None):
     """Arm by requirement: how far every arm has come. The words are those of the state protocol; GPU_CHECKED needs a row that ran on one."""
     out = []
+    expected = set()
+    if config.full["dataset"] == "nonastreda":
+        from .jobs import v31_of
+        expected = {(scope.fold, scope.predict[0].name.split("/")[-1], seed) for scope in run.splits(v31_of(config)[0]) for seed in config.full["seeds"]}
     for n, a in config.arms["arms"].items():
         mine = [(r, manifests.get_status(run.folder(r))["status"]) for arm, r in book.rows if arm == n]
         ends = [s for r, s in mine if r.stage in ("joint", "rival")]
         cards = {(json.loads((run.folder(r) / "fit.json").read_text(encoding="utf-8")).get("hardware") or {}).get("gpu") for r, s in mine if s == "SUCCEEDED" and r.stage in ("joint", "rival", "forecast")}
         planned_scores = {key for key in book.of if key[0] == n}
         scored = planned_scores and all(key in book.seen for key in planned_scores)
+        if expected:
+            covered = {(fold, tool, seed) for (arm, scenario, seed, tool), rotations in book.seen.items() if arm == n and scenario == "natural" for fold in rotations}
+            scored = scored and expected <= covered
         checked = [status for r, status in mine if r.stage == "audit"]
         activity = a["version"] != "4" or bool(checked) and all(v == "SUCCEEDED" for v in checked) and audits.get(n, {}).get("passed") == len(checked)
+        if expected and a["version"] == "4":
+            inspected = {(r.scope["fold"], tool_of(r), r.seed) for r, status in mine if r.stage == "audit" and status == "SUCCEEDED"}
+            activity = activity and expected <= inspected
         forecast = [s for r, s in mine if r.stage == "forecast"]
         state = "PLANNED" if not mine else "FAILED" if any(s == "FAILED" for _, s in mine) else ("EMPIRICALLY_EVALUATED" if config.full["dataset"] == "nonastreda" else "FIXTURE_PASSED") if forecast and all(s == "SUCCEEDED" for s in forecast) and scored and activity else "GPU_CHECKED" if any(cards - {None}) else "IMPLEMENTED"
+        if n == "step16" and historic:
+            state = "EMPIRICALLY_EVALUATED"  # the published development reference
         out.append(dict(arm=n, version=a["version"], group=a["group"], against=a["against"], change=json.dumps(a["change"], sort_keys=True), says=a["says"], state=state, fitted=f"{ends.count('SUCCEEDED')}/{len(ends)}", forecast=f"{forecast.count('SUCCEEDED')}/{len(forecast)}",
                         seeds=",".join(map(str, book.seeds(n, "natural"))), matched=",".join(map(str, book.seeds(n, "matched"))), audits=f"{audits[n]['passed']}/{audits[n]['audits']}" if n in audits else "-", gpus=", ".join(sorted(c for c in cards if c))))
     return out
@@ -573,8 +585,8 @@ def report(paths, config, where, old=None):
     body["overlap"], body["recovery"], body["audits"] = overlap(book, first), recovered(book), audited(book)
     body["sudden"] = sudden(book)
     body["solver"], body["draws"], body["cost"] = solver(book), draws_enough(book, config.full["seeds"]), cost(book)
-    body["matrix"] = matrix(book, config, body["audits"])
     body["step16"] = historical_reference() if config.full["dataset"] == "nonastreda" else None
+    body["matrix"] = matrix(book, config, body["audits"], body["step16"])
     body["earlier"] = earlier(book, old, main, body["step16"]) if body["step16"] and old else []
     body["table"] = table(book)
     choices = decision_tables([p for p in paths if any("upstream" in r.inputs for r in manifests.read_rows(p)[:1])], [main, "a41", "a42", "a43_continuous"])

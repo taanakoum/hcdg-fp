@@ -432,18 +432,35 @@ def rollout(args, config):
 def collect(paths, stage="forecast"):
     """{(candidate, scenario, protocol): {seed: {tool: {score: value}}}} of scored rows, with what each row reported."""
     from .run import folder
-    out, about = {}, {}
+    out, about, planned, scored = {}, {}, {}, {}
     for path in paths:
         for r in manifests.read_rows(path):
-            if r.stage != stage:  # rows of the long-life challenge learn from other tools
+            if r.stage != stage:
                 continue
-            where = folder(r)
-            for f in sorted((where / "scores").glob("*.json")) if (where / "scores").exists() else []:
+            where, fold = folder(r), r.scope["fold"]
+            tool, status = r.scope["predict"][0][1].split("/")[-1], manifests.get_status(where)["status"]
+            for scenario in r.scenario.split("+"):
+                planned.setdefault((r.candidate, scenario, r.seed, tool), {})[fold] = status
+            for f in sorted((where / "scores").glob("*.json")):
                 scenario, protocol = f.stem.rsplit("-", 1)
-                s = json.loads(f.read_text(encoding="utf-8"))
-                tool = r.scope["predict"][0][1].split("/")[-1]
-                out.setdefault((r.candidate, scenario, protocol), {}).setdefault(r.seed, {})[tool] = {k: v["mean"] for k, v in s["summary"].items()} | dict(queries=s["queries"], failed=s["failed"])
-            about.setdefault(r.candidate, []).append(dict(row=r.run_id, status=manifests.get_status(where)["status"], seed=r.seed, tool=r.scope["predict"][0][1].split("/")[-1]))
+                value = json.loads(f.read_text(encoding="utf-8"))
+                if "summary" in value:
+                    scored.setdefault((r.candidate, scenario, protocol), {})[r.seed, tool, fold] = value
+            about.setdefault(r.candidate, []).append(dict(row=r.run_id, status=status, seed=r.seed, tool=tool, fold=fold))
+    for (arm, scenario, protocol), scores in scored.items():
+        cell = out[arm, scenario, protocol] = {}
+        for (candidate, case, seed, tool), folds in planned.items():
+            if (candidate, case) != (arm, scenario):
+                continue
+            runs = [scores[seed, tool, f] for f in folds if (seed, tool, f) in scores]
+            failed = sum(v["failed"] for v in runs) + sum(s == "FAILED" for s in folds.values())
+            incomplete = len(runs) != len(folds) or any(status != "SUCCEEDED" for status in folds.values())
+            names = {k for v in runs for k in v["summary"]}
+            summary = {}
+            for name in names:
+                values = [v["summary"].get(name, {}).get("mean") for v in runs]
+                summary[name] = float(np.mean(values)) if not (incomplete or failed or None in values) else None
+            cell.setdefault(seed, {})[tool] = dict(summary, queries=sum(v["queries"] for v in runs), failed=failed, incomplete=incomplete, folds=sorted(folds))
     return out, about
 
 
@@ -454,12 +471,13 @@ def decision_tables(paths, wanted):
     rows, lives = {}, {}
     for r in (r for p in paths for r in manifests.read_rows(p) if r.stage == "forecast"):
         for f in sorted((folder(r) / "scores").glob("*-decisions.json")) if r.candidate in wanted else []:
-            rows.setdefault((r.candidate, f.stem.rsplit("-", 1)[0]), []).extend(json.loads(f.read_text(encoding="utf-8"))["rows"])
-            lives[tuple(r.scope["predict"][0])[-1], r.seed] = json.loads((folder(r) / "fit.json").read_text(encoding="utf-8")).get("lives")
+            forecast = json.loads(f.read_text(encoding="utf-8"))["rows"]
+            rows.setdefault((r.candidate, f.stem.rsplit("-", 1)[0]), []).extend(dict(x, fold=r.scope["fold"]) for x in forecast)
+            lives[r.candidate, r.scope["predict"][0][-1], r.seed, r.scope["fold"]] = json.loads((folder(r) / "fit.json").read_text(encoding="utf-8")).get("lives")
     out = {}
     for (c, s), v in rows.items():
         v = [dict(x, asset=x["asset"] if isinstance(x["asset"], str) else x["asset"][-1]) for x in v]
-        known = {(x["asset"], x["seed"]): lives.get((x["asset"], x["seed"])) for x in v}
+        known = {decisions.history_key(x): lives.get((c, x["asset"], x["seed"], x["fold"])) for x in v}
         out.setdefault(c, {})[s] = decisions.summary(v, known if all(known.values()) else None) | dict(
             clock={("copied" if k else "recorded"): t for k, t in decisions.strata([x for x in v if x["scores"] and x["scores"]["remaining"] is not None], lambda x: bool(x["scores"]["copied_clock"])).items()})
     return out
@@ -467,6 +485,8 @@ def decision_tables(paths, wanted):
 
 def averaged(cell, seeds, name):
     """{tool: score averaged over the seeds} for tools that have all of them."""
+    if any(v.get("failed") or v.get("incomplete") for s in seeds for v in cell.get(s, {}).values()):
+        return {}
     tools = set.intersection(*(set(cell.get(s, {})) for s in seeds)) if seeds else set()
     out = {t: [cell[s][t].get(name) for s in seeds] for t in tools}
     return {t: float(np.mean(v)) for t, v in out.items() if all(x is not None for x in v)}
@@ -475,6 +495,8 @@ def averaged(cell, seeds, name):
 def contrast(data, control, candidate, name, seeds):
     a, b = averaged(data.get(control, {}), seeds, name), averaged(data.get(candidate, {}), seeds, name)
     both = sorted(set(a) & set(b), key=lambda t: int(t[1:]))
+    if any(data[control][s][t].get("folds") != data[candidate][s][t].get("folds") for t in both for s in seeds):
+        return None
     if len(both) < 3:
         return None
     p = metrics.paired({t: a[t] for t in both}, {t: b[t] for t in both})
@@ -506,7 +528,11 @@ def challenge(paths, seeds):
 def earlier(data, path, seeds):
     """`full` against the models of the earlier steps on the same pairs of split and tool (E0). path: result of compare_earlier.py."""
     old, out = json.loads(Path(path).read_text(encoding="utf-8")), []
+    rotations = {}
+    for fold, tool in old.get("pairs", ()):
+        rotations.setdefault(tool.split("/")[-1], []).append(fold)
     for n, tools in old["per_tool"].items():
+        tools = {t: dict(v, folds=sorted(rotations[t])) if t in rotations else v for t, v in tools.items()}
         for score in ("log_score", "absolute_error", "interval_score"):
             c = contrast(data | {(n, "natural", "registered"): dict.fromkeys(seeds, tools)}, (n, "natural", "registered"), ("full", "natural", "registered"), score, seeds)
             if c and not (n == "elapsed life" and score == "interval_score"):  # one number has no interval
@@ -561,7 +587,9 @@ def report(args, config):
     body["trade_off"] = [dict(candidate=n, future_wear=points[n][0], life=points[n][1], not_beaten=good[n]) for n in good]
     for key, cell in sorted(data.items()):
         s = [v for v in seeds if v in cell]
-        row = dict(candidate=key[0], scenario=key[1], protocol=key[2], seeds=s)
+        row = dict(candidate=key[0], scenario=key[1], protocol=key[2], seeds=s,
+                   failed=sum(v.get("failed", 0) for seed in s for v in cell[seed].values()),
+                   incomplete=sum(bool(v.get("incomplete")) for seed in s for v in cell[seed].values()))
         for score in (PATH if key[2] == "path" else EVENT):
             v = averaged(cell, s, score)
             if v:

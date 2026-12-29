@@ -175,6 +175,26 @@ def test_v31_rows_enter_as_the_arms_v31_and_v32(made):
     assert book.arms() == ["a43", "v31"] and scoring.contrast(book, "v31", "a43", "natural", "path", "energy", (17,))["improvement"] == 1.0
 
 
+def test_partial_real_manifests_cannot_mark_an_arm_empirically_evaluated(made, monkeypatch):
+    from types import SimpleNamespace
+    from dataclasses import replace
+    cfg = config.read(V4)
+    cfg.full["seeds"] = [17]
+    monkeypatch.setattr(run, "splits", lambda c: [SimpleNamespace(fold=f, predict=[SimpleNamespace(name="x/S1")]) for f in (0, 1)])
+
+    def add(fold):
+        forecast = made.add("a43", "S1", 17, dict(q0=1.0), fold=fold)
+        audit = replace(forecast, stage="audit")
+        made.rows.append(audit)
+        manifests.set_status(run.folder(audit), "SUCCEEDED")
+
+    add(0)
+    state = lambda file, n: next(v["state"] for v in scoring.matrix(made.book(file), cfg, {"a43": {"audits": n, "passed": n}}) if v["arm"] == "a43")
+    assert state("one", 1) == "IMPLEMENTED"
+    add(1)
+    assert state("both", 2) == "EMPIRICALLY_EVALUATED"
+
+
 def test_the_report_is_written_with_most_arms_missing_and_says_that_it_is_synthetic(made):
     c = config.fixture(config.read(V4))
     w = run.world(c.full["dataset"])

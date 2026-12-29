@@ -30,4 +30,6 @@ The review starts at `741767c`. Commit `cf8fd33` captures the edits already pres
 
 The 40-rotation V4 graph has 1,152 upstream rows, 14,850 first-tier rows and 18,960 second-tier rows. The inherited graph has 7,858 rows. These totals describe the registered workload. The historical report preserves both the 16-pass wear error in µm and the remaining-life error in cutting seconds.
 
+The inherited scorer averages complete rotations within each tool. Its decision analysis evaluates consecutive alarms separately for each seed and fold, then weights the tools equally. V4 requires the registered fold, tool and seed combinations and successful activity audits before assigning the empirical evaluation status.
+
 The local release rehearsal uses the raw archive, 13 registered encoder files, a pinned HMM bundle and a separate Variant A checkout. The installer uses the existing local Python environment for this rehearsal. The cluster builds its Linux environment and generated feature caches in its own state directory. Validation of the native Ruche environment, V100/A100 pilot measurements and empirical arm comparisons require cluster execution. Confirmation requires newly measured tools. Only cross-tool transfer is supported by the single development domain.
