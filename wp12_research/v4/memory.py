@@ -82,8 +82,8 @@ class BridgeMemory(nn.Module):
         return m, self.modulation(m)
 
     def modulation(self, m):
-        """What the memory adds to the log rate. g(0) is taken off, so that an unused tool has the rate of V3.1."""
-        g = self.g(m) - self.g(torch.zeros_like(m[..., :1, :]))
+        """Bounded log-rate effect; fixed_alpha=0 exactly recovers V3.1."""
+        g = self.g(m)
         return (self.alpha * torch.tanh(g[..., 0])).double()
 
     def move(self, x, d, noise, C=None):

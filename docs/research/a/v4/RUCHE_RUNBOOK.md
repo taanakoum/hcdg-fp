@@ -68,18 +68,18 @@ laptop       scp the archive ─> verify ─> open v4/report/v4.md
 
 ## 2. Laptop: the package
 
-It exists already in `D:\Project14\p14-parallel\handoff-a\ruche`. After a change of the code, commit and make it again; data and weights are not packed twice:
+It exists already in `D:\Project14\p14-parallel\handoff-a\ruche-repair`. After a change of the code, commit and make it again; data and weights are not packed twice:
 
 ```powershell
-cd D:\Project14\p14-parallel\repo-a
-$py = "D:\Project14\hcdg-fp\.venv\Scripts\python.exe"
+cd D:\Project14\p14-parallel\repo-a-ruche-repair
+$py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 git status --short                          # must print nothing
-& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche
+& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche-repair
 ```
 
 | File | Holds |
 |---|---|
-| `p14-a.bundle` | the code, branch `step-20-a-neural-generative` with its history |
+| `p14-a.bundle` | the code, branch `repair/a-v4-ruche-plan` with its history |
 | `hmm-model.bundle` | the read-only submodule at `af87d7f`, so no GitHub key is needed on Ruche |
 | `nonastreda.tar` | raw recordings and wear readings (1.3 GB) |
 | `weights.tar` | Mantis-8M, DINOv2-small, Qwen3-Embedding-0.6B (1.3 GB) |
@@ -93,7 +93,7 @@ Define both variables in every new PowerShell window:
 $RucheLogin = "your-ruche-login"
 $Ruche = "$RucheLogin@ruche.mesocentre.universite-paris-saclay.fr"
 ssh $Ruche "mkdir -p /workdir/$RucheLogin/p14-a/package"
-scp D:\Project14\p14-parallel\handoff-a\ruche\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
+scp D:\Project14\p14-parallel\handoff-a\ruche-repair\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
 ssh $Ruche
 ```
 
@@ -265,8 +265,8 @@ mkdir from-ruche -Force | Out-Null
 scp "${Ruche}:/workdir/$RucheLogin/p14-a/state/v4/packed/p14-a-v4-*.tar.gz*" from-ruche\
 dir from-ruche                                                    # note the name of the newest archive
 
-cd D:\Project14\p14-parallel\repo-a
-$py = "D:\Project14\hcdg-fp\.venv\Scripts\python.exe"
+cd D:\Project14\p14-parallel\repo-a-ruche-repair
+$py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 $name = "p14-a-v4-..."                                            # without .tar.gz
 & $py -B -m scripts.research.a.pack_results --verify "..\state-a\from-ruche\$name.tar.gz" --unpack "..\state-a\from-ruche\$name"
 ```
