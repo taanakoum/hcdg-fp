@@ -81,7 +81,10 @@ class Latent:
     @staticmethod
     def cat(states):
         f = lambda g: None if g(states[0]) is None else torch.cat([g(x) for x in states])
-        c = None if states[0].cell is None else Cell(*(torch.cat([getattr(x.cell, n) for x in states]) for n in ("left", "right", "index")))
+        c = None
+        if any(x.cell is not None for x in states):
+            cells = [x.cell if x.cell is not None else Cell(x.W[..., 0], x.W[..., 0], torch.full_like(x.k[:, 0], -1)) for x in states]
+            c = Cell(*(torch.cat([getattr(cell, n) for cell in cells]) for n in ("left", "right", "index")))
         return Latent(*(f(lambda x, n=n: getattr(x, n)) for n in ("W", "z", "m", "e", "k", "bias")), c)
 
     @staticmethod

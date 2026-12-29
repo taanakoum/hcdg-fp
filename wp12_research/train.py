@@ -1108,7 +1108,11 @@ def prepared(data, s):
     store = readers.Seen(data.store, s["words"], "described" if s["encoder"] == "compact" else s["features"]) if (s["words"], s["encoder"], s["features"]) != (True, "frozen", "tokens") else data.store
     if s["sources"]:
         rows = rows.take(np.isin(rows.src, [sources.index(n) for n in s["sources"]]))
-    parts = groups_of(len(data.assets), s["groups"])
+    # Each cross-fitted ridge needs at least three other training tools to select its penalty.
+    n = len(data.assets)
+    if n < 4:
+        raise ContractError("cross-fitted reader needs at least four training tools")
+    parts = groups_of(n, min(s["groups"], n - 3))
     X = {int(k): (i, np.stack([readers.flat(store[rows.ids[j]]) for j in i])) for k in np.unique(rows.src) for i in [np.flatnonzero(rows.src == k)]}
     raw, _ = readers.crossfit(rows, X, parts, sources.names)
     est = readers.damage_estimate(rows, raw)
@@ -1139,11 +1143,11 @@ def fit_reader(data, s, seed):
     return exported(data, rows, raw, vec, reader, baseline, report | dict(damage_error_um=damage))
 
 
-def exported(data, rows, raw, vec, reader, baseline, report):
+def exported(data, rows, raw, vec, reader, baseline, report, calibrated=None):
     """Calibration on out-of-tool readings, and the readings of every training tool by its events."""
     sources = data.sources
     cal = Calibrator().fit(rows.src, rows.tool, raw, rows.level, rows.residual, sources)
-    z, sd = cal(rows.src, raw, sources)
+    z, sd = cal(rows.src, raw, sources) if calibrated is None else calibrated
     out = {k: {} for k in ("z", "sd", "vector")}
     place = {e: i for i, e in enumerate(rows.ids)}
     for e in data.events:

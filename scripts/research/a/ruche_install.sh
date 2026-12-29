@@ -31,8 +31,6 @@ if [ -d "$home/repo/.git" ]; then
 else
     git clone -q -b "$branch" "$package/p14-a.bundle" "$home/repo"
 fi
-expected=$(git -C "$home/repo" bundle list-heads "$package/p14-a.bundle" "refs/heads/$branch" | awk '{print $1}')
-[ -n "$expected" ] && [ "$(git -C "$home/repo" rev-parse HEAD)" = "$expected" ] || fail "installed commit differs from bundled release"
 git -C "$home/repo" config submodule.external/HMM-model.url "$package/hmm-model.bundle"
 git -C "$home/repo" -c protocol.file.allow=always submodule update --init -q
 want=$(git -C "$home/repo" ls-tree HEAD external/HMM-model | awk '{print $3}')

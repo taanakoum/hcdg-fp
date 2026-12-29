@@ -35,7 +35,7 @@ from .emissions import SCALE
 from .history import Inputs, group
 from .objectives import LongStep, discrepancy, exact_gamma_survival
 from .paths import draws, rollout
-from .state import Cell, Latent
+from .state import Latent
 
 PARTICLES, REFERENCE, RUNS = (256, 512, 1024, 2048), 4096, 4
 DRAWS = (512, 1024, 2048, 4096)
@@ -216,9 +216,6 @@ def starts(fitted, noise, device, moments=16, each=8):
         for g in own:
             y, lw = out.early[g]
             y, _ = draws(replace(y, bias=None).rows(slice(t, t + 1)), lw[t:t + 1], each, noise.at(use="pick", tool=t, position=g))
-            if dyn.design.law == "flow" and y.cell is None:
-                # The initial observation can precede the first positive-duration step.
-                y = replace(y, cell=Cell(y.W[..., 0], y.W[..., 0], torch.full((1,), -1, device=y.W.device, dtype=torch.long)))
             state = y.map(lambda v: v[0][:, None])
             if state.cell is not None:
                 state = replace(state, cell=replace(state.cell, index=y.cell.index.reshape(1).expand(each)))
@@ -340,7 +337,7 @@ def cohort(name, history, k):
 def cheap(v31):
     """The part of V3.1 below the readings, small: a linear reader is enough for signals that are made of a few sines."""
     from ..train import configure
-    return configure({k: v for k, v in v31.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu"), process=dict(profile=())))
+    return configure({k: v for k, v in v31.items() if k != "reader"}, dict(reader=dict(kind="ridge", device="cpu", groups=v31["reader"]["groups"]), process=dict(profile=())))
 
 
 def recovery(row, world, device, log, wait, where, epochs=None):
