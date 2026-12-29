@@ -33,3 +33,12 @@ The 40-rotation V4 graph has 1,152 upstream rows, 14,850 first-tier rows and 18,
 The inherited scorer averages complete rotations within each tool. Its decision analysis evaluates consecutive alarms separately for each seed and fold, then weights the tools equally. V4 requires the registered fold, tool and seed combinations and successful activity audits before assigning the empirical evaluation status.
 
 The local release rehearsal uses the raw archive, 13 registered encoder files, a pinned HMM bundle and a separate Variant A checkout. The installer uses the existing local Python environment for this rehearsal. The cluster builds its Linux environment and generated feature caches in its own state directory. Validation of the native Ruche environment, V100/A100 pilot measurements and empirical arm comparisons require cluster execution. Confirmation requires newly measured tools. Only cross-tool transfer is supported by the single development domain.
+
+### Revision-specific evidence
+
+| Revision or report | Observed result |
+|---|---|
+| `284784a` | A clean-clone synthetic A4.3 run completed all 13 jobs and wrote 45 score files. |
+| `14f2fe9` | Offline installation, CUDA pre-cache validation with the packaged inputs, and the submission dry run passed locally. The two-arm synthetic rehearsal completed 12 of 16 jobs before it was stopped for laptop resource pressure. |
+| Local verification reports | `repair-root.xml` records 337 passes. `repair-exclusions.xml` records the held-label mutation check. `repair-neural-study.xml` records two trained synthetic checks. `repair-report-final.xml` records 13 reporting checks. These reports come from the repair sequence. |
+| `b74ea0c` | Adds rotation-aware reporting and activity probes for sparse reader inputs. The earlier rehearsal package pins `14f2fe9`. Verification of the updated end-to-end route and packaging of the updated branch are pending. |
