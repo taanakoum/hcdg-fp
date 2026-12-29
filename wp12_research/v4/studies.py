@@ -35,7 +35,7 @@ from .emissions import SCALE
 from .history import Inputs, group
 from .objectives import LongStep, discrepancy, exact_gamma_survival
 from .paths import draws, rollout
-from .state import Latent
+from .state import Cell, Latent
 
 PARTICLES, REFERENCE, RUNS = (256, 512, 1024, 2048), 4096, 4
 DRAWS = (512, 1024, 2048, 4096)
@@ -129,7 +129,7 @@ def surrogate(dyn, x, ctx, s, noise, horizons=(0.2, 0.4, 0.8, 1.6), widths=(2.0,
         for h in horizons:
             before = rollout(dyn, x, ctx, s, [h - d], noise.at(horizon=f"{h:g}"))
             heads = dyn.heads(before.end, ctx)
-            exact = exact_gamma_survival(before.wear[..., 0], heads.rate, heads.kappa, d, LIMIT).mean(1)
+            exact = exact_gamma_survival(before.wear[..., 0], heads.scalar_rate, heads.kappa, d, LIMIT).mean(1)
             step = rollout(dyn, before.end, ctx, s + h - d, [d], noise.at(horizon=f"{h:g}", last=1))
             worst = max(worst, float((exact - (step.wear[..., 0] < LIMIT).double().mean(1)).abs().max()))
         out["exact_last_step"] = worst
@@ -215,8 +215,14 @@ def starts(fitted, noise, device, moments=16, each=8):
     for t, own in enumerate(at):
         for g in own:
             y, lw = out.early[g]
-            y, _ = draws(replace(y, bias=None, cell=None).rows(slice(t, t + 1)), lw[t:t + 1], each, noise.at(use="pick", tool=t, position=g))
-            x.append(y.map(lambda v: v[0][:, None]))
+            y, _ = draws(replace(y, bias=None).rows(slice(t, t + 1)), lw[t:t + 1], each, noise.at(use="pick", tool=t, position=g))
+            if dyn.design.law == "flow" and y.cell is None:
+                # The initial observation can precede the first positive-duration step.
+                y = replace(y, cell=Cell(y.W[..., 0], y.W[..., 0], torch.full((1,), -1, device=y.W.device, dtype=torch.long)))
+            state = y.map(lambda v: v[0][:, None])
+            if state.cell is not None:
+                state = replace(state, cell=replace(state.cell, index=y.cell.index.reshape(1).expand(each)))
+            x.append(state)
             s.append(tl.s[t, g].expand(each, 1))
             c.append(dyn.context(tl.C[t:t + 1, g].to(dyn.dtype)).expand(each, -1))
             tool += [t] * each
@@ -243,7 +249,7 @@ def coarse_train(dyn, states, use, noise, device, updates=600, rows=24, M=48, lr
         y, n = copies(x, i, M), noise.at(update=k)
         with torch.no_grad():
             u = rollout(dyn, y, ctx[i], s[i], d, n.at(use="fine"))
-        loss = discrepancy(net(dyn, y, ctx[i], d, n.at(use="coarse")), (u.end.W[..., 0], u.end.z, u.end.m), (90.0, 110.0, 130.0), dyn.scales)
+        loss = discrepancy(net(dyn, y, ctx[i], d, n.at(use="coarse"), s[i]), (u.end.W[..., 0], u.end.z, u.end.m), (90.0, 110.0, 130.0), dyn.scales)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         clipped(net.parameters(), 1.0, f"long step, update {k}")
@@ -253,11 +259,11 @@ def coarse_train(dyn, states, use, noise, device, updates=600, rows=24, M=48, lr
 
 
 @torch.no_grad()
-def pieces(net, dyn, x, ctx, d, n, noise):
+def pieces(net, dyn, x, ctx, start, d, n, noise):
     """Wear after d [N, 1] ks in n coarse steps. The regime changes by its own law between them."""
     for j in range(n):
         k = dyn.draw_regime(dyn.log_regimes(x, ctx, d / n), noise.at(piece=j, what="regime"))
-        W, z, m = net(dyn, x, ctx, d / n, noise.at(piece=j))
+        W, z, m = net(dyn, x, ctx, d / n, noise.at(piece=j), start + j * d / n)
         x = replace(x, W=W[..., None], z=z, m=m, k=k)
     return x.W[..., 0]
 
@@ -291,7 +297,7 @@ def coarse_judge(net, dyn, states, use, noise, device, M=1024, most=48):
         line("chance", fine(step / 4, "chance"), None)
         line("fine", *timed(lambda: fine(step, "fine")))
         for k in PIECES:
-            line(f"coarse-{k}", *timed(lambda: pieces(net, dyn, y, ctx[i], d, k, n.at(use="coarse", pieces=k))))
+            line(f"coarse-{k}", *timed(lambda: pieces(net, dyn, y, ctx[i], s[i], d, k, n.at(use="coarse", pieces=k))))
     ok = lambda r, c: r["risk_p95"] <= BAR["risk"] + c["risk_p95"] and r["wear_p95_um"] <= BAR["wear_um"] + c["wear_p95_um"]
     chance = {r["gap"]: r for r in table if r["by"] == "chance"}
     return dict(table=table, bar=BAR, accepted={f"coarse-{k}": all(ok(r, chance[r["gap"]]) for r in table if r["by"] == f"coarse-{k}") for k in PIECES}, solver_converged=all(ok(r, chance[r["gap"]]) for r in table if r["by"] == "fine"))
@@ -300,7 +306,7 @@ def coarse_judge(net, dyn, states, use, noise, device, M=1024, most=48):
 def coarse(row, world, device, log, wait, where, **sizes):
     """The network never stands in for the physics in any forecast; what is reported is how far it could."""
     fitted = world.fit(row, row.candidate, device, log, wait)
-    dyn, noise = fitted.model.dynamics, Noise(row.seed, device, stage="v4-coarse")
+    dyn, noise = copy.deepcopy(fitted.model.dynamics).requires_grad_(False), Noise(row.seed, device, stage="v4-coarse")
     states = starts(fitted, noise.at(task="states"), device)
     unseen = states[3] >= len(fitted.tools.events) - 2  # states of two tools are kept for the judgement
     more = {b: sizes[a] for a, b in dict(updates="updates", rows="rows", paths="M").items() if a in sizes}

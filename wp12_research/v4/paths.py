@@ -22,7 +22,7 @@ class Future:
     end: Latent
 
 
-def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=False, until_passed=False):
+def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=False, until_passed=False, dwell=None):
     """x: equal draws [N, M] of the state at exposure s [N, 1] ks. offsets: increasing ks after s, a list or [N, K].
 
     recompute: every step is computed again in the backward pass instead of being kept; the numbers are the same, the memory is that of one
@@ -54,11 +54,18 @@ def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=F
             if until_passed and limits and bool(torch.isfinite(high).all()):
                 break
             dt, at = steps[:, j:j + 1], s + here[:, None]
+            previous = x.k
             if recompute and torch.is_grad_enabled():
                 from torch.utils.checkpoint import checkpoint
                 x, p, hit = checkpoint(one, x, at, dt, step_no, use_reentrant=False, preserve_rng_state=False)
             else:
                 x, p, hit = one(x, at, dt, step_no)
+            if dwell is not None:
+                # Endpoint changes on the solver grid. Include right-censored exposure in time at risk.
+                for regime in range(d.regimes):
+                    active = (previous == regime) & (dt > 0)
+                    dwell[regime, 0] += (active * dt).sum()
+                    dwell[regime, 1] += (active & (previous != x.k)).sum()
             for i, (a, z) in enumerate(hit):
                 new = torch.isinf(high[i]) & torch.isfinite(z) & (dt > 0)
                 low[i], high[i] = torch.where(new, here[:, None] + a, low[i]), torch.where(new, here[:, None] + z, high[i])

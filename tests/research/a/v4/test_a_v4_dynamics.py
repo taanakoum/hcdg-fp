@@ -29,7 +29,7 @@ def test_shapes_positive_rate_and_no_change_without_exposure(law):
     x, ctx = start(d)
     h = d.heads(x, ctx)
     assert h.b.shape == (2, 16, 193) and h.drift.shape == (2, 16, 64) and h.spread.shape == (2, 16, 64, 8) and h.memory.shape == (2, 16, 32) and h.memory_spread.shape == (2, 16, 32, 4)
-    assert (h.rate > 0).all() and h.rate.dtype == D
+    assert (h.rate > 0).all() and h.rate.dtype == D and h.rate.shape == x.W.shape
     out = d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.tensor([[0.0], [0.05]], dtype=D), Noise(1)).x
     for n in ("W", "z", "m", "e", "k"):
         assert torch.equal(getattr(out, n)[0], getattr(x, n)[0])  # to the last bit
@@ -331,6 +331,6 @@ def test_jumps_can_be_switched_off_and_leave_the_rate_alone():
     with torch.no_grad():
         a.intensity[-1].bias.fill_(6.0)
     p, q = go(a), go(b)
-    assert torch.allclose(q.x.W - x.W, 0.05 * q.heads.rate[..., None]) and torch.equal(p.heads.rate, q.heads.rate) and (p.x.W > q.x.W).any()
-    assert (a.speed(p.heads) > p.heads.rate).all() and torch.equal(b.speed(q.heads), q.heads.rate)
+    assert torch.allclose(q.x.W - x.W, 0.05 * q.heads.rate) and torch.equal(p.heads.rate, q.heads.rate) and (p.x.W > q.x.W).any()
+    assert (a.speed(p.heads) > p.heads.scalar_rate).all() and torch.equal(b.speed(q.heads), q.heads.scalar_rate)
     assert isinstance(p.dW, increments.Increment)

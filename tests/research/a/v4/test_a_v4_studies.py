@@ -27,7 +27,7 @@ def test_no_time_changes_nothing_in_the_long_step(small):
     from wp12_research.v4.state import Latent
     x = Latent(torch.full((2, 5, 1), 60.0, dtype=torch.float64), torch.randn(2, 5, 64), torch.randn(2, 5, 32), torch.randn(2, 5, 16), torch.zeros(2, 5, dtype=torch.long))
     with torch.no_grad():
-        W, z, m = LongStep()(dyn, x, dyn.context(torch.zeros(2, small.up.registry(small.store).contexts)), torch.zeros(2, 1, dtype=torch.float64), Noise(1))
+        W, z, m = LongStep()(dyn, x, dyn.context(torch.zeros(2, small.up.registry(small.store).contexts)), torch.zeros(2, 1, dtype=torch.float64), Noise(1), torch.ones(2, 1))
     assert torch.equal(W, x.W[..., 0]) and torch.equal(z, x.z) and torch.equal(m, x.m)
 
 

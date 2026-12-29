@@ -428,13 +428,13 @@ class Forecaster:
         y = x.map(lambda t: torch.gather(t, 1, i.reshape(1, -1, *[1] * (t.dim() - 2)).expand(1, -1, *t.shape[2:])))
         return y.at_wear(base.W.to(y.W))
 
-    def future(self, y, tl, noise):
+    def future(self, y, tl, noise, dwell=None):
         """(wear at GRID[1:] [paths, G - 1], first passage brackets [limit, paths]) after the cutoff, from the generative law alone."""
         dyn, s, ctx = self.model.dynamics, tl.s[:, -1:], self.model.dynamics.context(tl.C[:, -1].to(self.model.dynamics.dtype))
         near, paths, low, high = GRID[-1] / 1000, [], [], []
         for c in range(0, y.shape[1], self.chunk):
             part, n = y.map(lambda t: t[:, c:c + self.chunk]), noise.at(chunk=c)
-            a = rollout(dyn, part, ctx, s, GRID[1:] / 1000, n.at(use="path"), LIMITS)
+            a = rollout(dyn, part, ctx, s, GRID[1:] / 1000, n.at(use="path"), LIMITS, dwell=dwell)
             b = rollout(dyn, a.end, ctx, s + near, [HORIZON - near], n.at(use="life"), LIMITS, until_passed=True)
             seen = torch.isfinite(a.high)
             paths.append(a.wear[0])
@@ -442,12 +442,12 @@ class Forecaster:
             high.append(torch.where(seen, a.high, near + b.high)[:, 0])
         return torch.cat(paths), torch.cat(low, 1), torch.cat(high, 1)
 
-    def outlook(self, x, lw, y, tl, noise):
+    def outlook(self, x, lw, y, tl, noise, dwell=None):
         """(times in s, wear at all of them but the first [paths, G - 1], survival at EDGES per limit, what is not supported)."""
         if self.fitted.rival is not None:
             from .rivals import outlook
             return outlook(self.fitted, y, lw, x, tl, noise, self.steps)
-        path, low, high = self.future(y, tl, noise)
+        path, low, high = self.future(y, tl, noise, dwell)
         return GRID, path, dict(zip(LIMITS, survival_from_hits(low, high))), ()
 
     @torch.no_grad()
@@ -455,7 +455,8 @@ class Forecaster:
         q, p, dyn = prefix.query, self.parts, self.model.dynamics
         x, lw, y, anchor, (out, tl, events, prox) = self.present(prefix)
         noise = Noise(p.seed, self.device, query=q.query_id, stage="v4-forecast")
-        grid, path, curves, missing = self.outlook(x, lw, y, tl, noise)
+        dwell = torch.zeros(dyn.design.regimes, 2, dtype=torch.float64, device=self.device) if self.fitted.rival is None else None
+        grid, path, curves, missing = self.outlook(x, lw, y, tl, noise, dwell)
         W0 = y.W[0, :, 0]
         e = student(noise.at(use="later"), (self.draws, 3), p.grade_nu) * p.grade_sigma
         if anchor is None:
@@ -481,6 +482,8 @@ class Forecaster:
         if self.damage is not None:
             support += (TaskSupport("matched", self.overlap["empty"] == 0, None if self.overlap["empty"] == 0 else "no_overlap"),)
         d = sizes(out) | (dict(overlap=self.overlap) if self.damage is not None else {}) | dict(recomputed=out.recomputed, regimes=[round(mean(x.k == j), 4) for j in range(dyn.design.regimes)], disagreement=disagreement(events, prox), first_passage_kept_apart=True)
+        if dwell is not None:
+            d["regime_dwell"] = [dict(exposure_ks=t, exits=int(n), ks_per_exit=t / n if n else None) for t, n in dwell.tolist()]
         return Prediction(q.query_id, q.asset, q.order, q.exposure, q.unit, self.digest, self.config_digest, p.scope.digest, p.seed, scenario, point, support,
                           EvidenceLineage(prefix.lineage.used, prefix.lineage.excluded, prefix.lineage.sources), q.clock_quality, arrays, d)
 

@@ -358,7 +358,7 @@ class Trainer:
         x = x.detach()
         with torch.no_grad():
             u = rollout(dyn, x, ctx, s0, [d], noise.at(use="short"))
-        coarse = self.model.long_step(dyn, x, ctx, torch.full((len(marks), 1), d, dtype=torch.float64, device=self.device), noise.at(use="coarse"))
+        coarse = self.model.long_step(dyn, x, ctx, torch.full((len(marks), 1), d, dtype=torch.float64, device=self.device), noise.at(use="coarse"), s0)
         return O.discrepancy(coarse, (u.end.W[..., 0], u.end.z, u.end.m), (90.0, 110.0, 130.0), dyn.scales)
 
     # the proposal

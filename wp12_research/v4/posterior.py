@@ -161,7 +161,7 @@ class PathProposal(nn.Module):
 
     def choose(self, heads, log_k, h, use, meta, noise, how):
         """(Choice for the step, function that turns the step's increment into a Draw). use [N, 1]: rows with a reading at the end of the interval."""
-        N, P = heads.rate.shape
+        N, P = heads.scalar_rate.shape
         n, u = noise.at(what="xi").normal((N, P, self.innovations)), noise.at(what="regime").uniform((N, P))
         if not how.guided or h is None or not bool(use.any()):
             k = pick(log_k, u)

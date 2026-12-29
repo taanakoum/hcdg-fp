@@ -139,7 +139,7 @@ def whole_probe(trainer, T, picked):
         damage, change = model.branches(hi, torch.full(hi.shape[:2], 60.0, dtype=torch.float64, device=hi.device), torch.full(hi.shape[:2], 1.0, dtype=torch.float64, device=hi.device))
         out |= dict(damage=damage, change=change, next=model.branches.guess(tl.h_minus), fill=model.branches.fill(hi), match=torch.cat([m(hi) for m in model.branches.match], -1))
         if model.long_step is not None:
-            out["long"] = model.long_step(model.dynamics, x, ctx, torch.full((len(x.W), 1), 0.4, dtype=torch.float64, device=hi.device), Noise(7, hi.device, stage="v4-audit-long"))[0]
+            out["long"] = model.long_step(model.dynamics, x, ctx, torch.full((len(x.W), 1), 0.4, dtype=torch.float64, device=hi.device), Noise(7, hi.device, stage="v4-audit-long"), tl.s[:, -1:])[0]
         if model.critic is not None:
             out["critic"] = model.critic(model.dynamics.features(x, ctx))
     return out
