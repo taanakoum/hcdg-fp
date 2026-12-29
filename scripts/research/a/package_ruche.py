@@ -9,14 +9,13 @@ and have not changed are not packed again. SHA256SUMS is checked by install.sh o
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
 import sys
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-BRANCH, SUBMODULE = "step-20-a-neural-generative", "external/HMM-model"
+BRANCH, SUBMODULE = "repair/a-v4-ruche-plan", "external/HMM-model"
 
 
 def git(*args, cwd=ROOT):
@@ -72,7 +71,7 @@ def main(argv=None):
         weights |= {f"hub/models--{e['repo'].replace('/', '--')}/snapshots/{e['revision']}/{f}": folder / f for f in e["files"]}
     pack(a.out / "weights.tar", weights)
     for source, name in ((ROOT / "scripts/research/a/ruche_install.sh", "install.sh"), (ROOT / "docs/research/a/v4/RUCHE_RUNBOOK.md", "RUCHE_RUNBOOK.md")):
-        shutil.copyfile(source, a.out / name)
+        (a.out / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     names = ("p14-a.bundle", "hmm-model.bundle", "nonastreda.tar", "weights.tar", "install.sh", "RUCHE_RUNBOOK.md")
     sums = {n: digest(a.out / n) for n in names}
     (a.out / "SHA256SUMS").write_text("".join(f"{v}  {k}\n" for k, v in sums.items()), encoding="utf-8", newline="\n")

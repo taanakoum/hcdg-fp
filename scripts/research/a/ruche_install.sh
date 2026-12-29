@@ -8,7 +8,7 @@
 set -euo pipefail
 trap 'c=$?; [ $c = 0 ] || echo "STOPPED with code $c. Repair what is named above and start the installer again." >&2' EXIT
 [ -n "${WORKDIR:-}" ] || export WORKDIR="/workdir/$USER"
-package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=step-20-a-neural-generative
+package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=repair/a-v4-ruche-plan
 site="${P14_SITE:-$HOME/p14-a-site.sh}"
 step() { echo; echo "== $*"; }
 fail() { echo "NOT READY: $*" >&2; exit 2; }
@@ -31,6 +31,8 @@ if [ -d "$home/repo/.git" ]; then
 else
     git clone -q -b "$branch" "$package/p14-a.bundle" "$home/repo"
 fi
+expected=$(git -C "$home/repo" bundle list-heads "$package/p14-a.bundle" "refs/heads/$branch" | awk '{print $1}')
+[ -n "$expected" ] && [ "$(git -C "$home/repo" rev-parse HEAD)" = "$expected" ] || fail "installed commit differs from bundled release"
 git -C "$home/repo" config submodule.external/HMM-model.url "$package/hmm-model.bundle"
 git -C "$home/repo" -c protocol.file.allow=always submodule update --init -q
 want=$(git -C "$home/repo" ls-tree HEAD external/HMM-model | awk '{print $3}')
