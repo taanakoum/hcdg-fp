@@ -8,7 +8,7 @@ From the laptop to result tables you can open. One package goes up, one command 
 
 Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powershell` are typed **on the laptop**.
 
-**State on 28 December 2026: rehearsed on the laptop with a stand-in for Slurm, never run on Ruche.** Hours are not guessed here: the fourth job measures them.
+**Local rehearsal, 29 December 2026.** The offline installer and submission dry run were exercised on the laptop. The Ruche pilot measures throughput and memory on the selected partition.
 
 ---
 
@@ -18,11 +18,10 @@ Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powers
 |---|---|
 | Question | Does the recorded history of a tool improve the forecast of its next 200, 400 and 800 s of wear, and of its remaining life? |
 | Data | Nonastreda, ten tools; force, tool, chip and workpiece photos, and sentences made from them |
-| Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the sealed forecasts of step 16 |
-| Rows | V4: 282 upstream, 3,680 first tier, 4,660 second tier. V3.1: 1,968 |
-| Splits | each tool is forecast by a model fitted on eight others; the outer test tool of the split stays sealed |
+| Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
+| Rows | V4: 1,152 upstream, 14,850 first tier, 18,960 second tier. V3.1: 7,858 |
+| Splits | 40 registered historical inner fold/tool pairs; eight training tools per pair and a sealed outer tool |
 | Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
-| Cost to your Claude limit | none: the jobs are ordinary programs |
 
 ### The path at a glance
 

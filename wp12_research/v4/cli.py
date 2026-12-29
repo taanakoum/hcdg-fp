@@ -35,7 +35,7 @@ from ..hardware import cuda_ready
 from . import config as settings
 
 DEVICE = {"device", "require_cuda", "threads"}
-ALLOWED = dict(preflight={"out", "verify", "require_cuda"}, fixture={"out", "threads", "arms"}, manifest={"out", "dirty"}, cache={"only", *DEVICE}, train={"manifest", "row", *DEVICE}, audit={"manifest", "row", *DEVICE},
+ALLOWED = dict(preflight={"out", "verify", "before_cache", "require_cuda"}, fixture={"out", "threads", "arms"}, manifest={"out", "dirty"}, cache={"only", *DEVICE}, train={"manifest", "row", *DEVICE}, audit={"manifest", "row", *DEVICE},
                resume={"manifest", "row", *DEVICE}, seal={"manifest"}, score={"manifest", "part", "row"}, report={"manifest", "out"}, status={"manifest"}, plan={"manifest", "seconds", "cards", "per_card"})
 RAW = ("forces_xyz_raw.mat", "tool", "chip", "work")  # raw files of Nonastreda that the cache stage reads
 CACHES = ("clean", "trunk", "extras", "noise-20", "noise-10", "noise-0", "shift-10")
@@ -51,7 +51,9 @@ def parser():
     p.add_argument("--require-cuda", action="store_true", help="stop if there is no GPU")
     p.add_argument("--threads", type=int)
     p.add_argument("--out", help="folder for what the stage writes")
-    p.add_argument("--verify", action="store_true", help="read every feature file and compare its digest")
+    cache_check = p.add_mutually_exclusive_group()
+    cache_check.add_argument("--verify", action="store_true", help="read every feature file and compare its digest")
+    cache_check.add_argument("--before-cache", action="store_true", help="check the prerequisites for building the feature caches")
     p.add_argument("--dirty", action="store_true", help="allow uncommitted code, for trials only")
     p.add_argument("--only", help=f"some of: {', '.join(CACHES)}")
     p.add_argument("--arms", help="fixture: arms, separated by commas")
@@ -115,6 +117,35 @@ def say(m):
 
 # stages
 
+def verified_sources(folder, kind, expected, records, verify):
+    """Check acquisition coverage and encoder revisions for each required cache, including trunks and raw extras."""
+    from .. import prepare
+    keys = {}
+    for name in sorted(expected):
+        index = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+        rows = [r for r in records if r.acquisition.modality == name]
+        ids, route = [r.event_id for r in rows], prepare.ROUTES[name]
+        if index["name"] != name or index["ids"] != ids:
+            raise ContractError(f"cache acquisition mismatch for {name}")
+        if kind in ("trunk", "extras"):
+            key = digest([index["files"], ids] if kind == "trunk" else [index["files"], ids, prepare.BAND])
+            valid = index["revision"] == prepare.route_revision(route) and index["key"] == key
+        else:
+            payloads = [r.acquisition.payload_digest if kind == "clean" else digest([r.acquisition.payload_digest, kind]) for r in rows]
+            expected_key = prepare.describe(folder, folder.name, name, ids, route, index["quality"], index["files"], payloads)["key"]
+            valid = index["route"] == route and index["key"] == expected_key
+        if not valid:
+            raise ContractError(f"cache provenance mismatch for {name}")
+        if not index["files"]:
+            raise ContractError(f"empty cache for {name}")
+        for filename, sha in index["files"].items():
+            path = folder / filename
+            if not path.is_file() or verify and manifests.file_digest(path) != sha:
+                raise ContractError(f"missing or changed cache file {path}")
+        keys[name] = index["key"]
+    return keys
+
+
 def preflight(a, config):
     """What is there and what is missing, without computing. One small model of every arm shows that no arm is dropped or merged into another."""
     import torch
@@ -128,7 +159,7 @@ def preflight(a, config):
         problems.append("CUDA is not available")
     for n, arm in config.arms["arms"].items():
         if arm["version"] != "4":
-            about["arms"][n] = dict(version=arm["version"], runs="through V3.1" if arm["version"].startswith("3") else "sealed forecasts, never refitted")
+            about["arms"][n] = dict(version=arm["version"], runs="through V3.1" if arm["version"].startswith("3") else "frozen development scores for lifetime and 16-pass wear")
             continue
         s = config.arm(n)
         if "rival" in s:
@@ -152,15 +183,20 @@ def preflight(a, config):
         about["raw"], about["stores"] = str(raw), {}
         if lost:
             problems.append(f"{raw}: no {', '.join(lost)}. Raw recordings are needed by --stage cache; HCDG_RAW names their folder")
-        for name in ("clean", "noise-20", "noise-10", "noise-0", "shift-10"):
-            try:
-                about["stores"][name] = prepare.Store("nonastreda" if name == "clean" else f"nonastreda+{name}", verify="verify" in a).digest[:16]
-            except (FileNotFoundError, ContractError) as e:
-                problems.append(f"{name}: {e}. --stage cache --only {name}")
-        trunk = prepare.cache() / "trunk/nonastreda"
-        about["stores"]["trunk"] = sorted(p.stem for p in trunk.glob("*.json"))
-        if not about["stores"]["trunk"]:
-            problems.append("no activations in front of the last blocks (end-to-end arm). --stage cache --only trunk")
+        if "before_cache" in a:
+            about["deferred_stores"] = list(CACHES)
+        else:
+            from p14_common import adapters
+            records, _ = adapters.records_of("nonastreda")
+            sources = {r.acquisition.modality for r in records} & set(prepare.ROUTES)
+            raw_sources = sources & set(circumstances.RAW)
+            for name in CACHES:
+                expected = sources if name == "clean" else raw_sources
+                folder = prepare.cache() / name / "nonastreda" if name in ("trunk", "extras") else prepare.folder("nonastreda" if name == "clean" else f"nonastreda+{name}")
+                try:
+                    about["stores"][name] = verified_sources(folder, name, expected, records, "verify" in a)
+                except (OSError, ValueError, KeyError, ContractError) as e:
+                    problems.append(f"{name}: {e}. --stage cache --only {name}")
         about["splits"] = [f"fold {s.fold} -> {s.predict[0].name}" for s in run.splits(jobs.v31_of(config)[0])]
     about["problems"] = problems
     where = Path(a.out) if "out" in a else run.state() / "v4"

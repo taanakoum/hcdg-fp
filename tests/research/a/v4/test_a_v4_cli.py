@@ -52,6 +52,33 @@ def test_the_chain_of_a_row_holds_everything_it_stands_on_once():
         jobs.chain(got["tier1"], audit)
 
 
+def test_preflight_validates_the_cache_index_and_each_payload(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from p14_common import manifests
+    from wp12_research import prepare
+    rows = [SimpleNamespace(event_id="A/0", acquisition=SimpleNamespace(modality="force", payload_digest="a" * 64))]
+    payload = tmp_path / "force-tokens.npy"
+    payload.write_bytes(b"fixture")
+    files = {payload.name: manifests.file_digest(payload)}
+    for kind in ("clean", "noise-10", "trunk", "extras"):
+        ids = ["A/0"]
+        digests = ["a" * 64] if kind == "clean" else [cli.digest(["a" * 64, kind])]
+        index = prepare.describe(tmp_path, tmp_path.name, "force", ids, "mantis", [[]], files, digests)
+        if kind in ("trunk", "extras"):
+            index.update(revision=prepare.route_revision("mantis"), key=cli.digest([files, ids] if kind == "trunk" else [files, ids, prepare.BAND]))
+        path = tmp_path / "force.json"
+        path.write_text(json.dumps(index), encoding="utf-8")
+        assert cli.verified_sources(tmp_path, kind, {"force"}, rows, True) == {"force": index["key"]}
+        path.write_text(json.dumps(dict(index, key="stale")), encoding="utf-8")
+        with pytest.raises(ContractError, match="provenance"):
+            cli.verified_sources(tmp_path, kind, {"force"}, rows, True)
+    path.write_text(json.dumps(index), encoding="utf-8")
+    payload.write_bytes(b"changed")
+    with pytest.raises(ContractError, match="changed"):
+        cli.verified_sources(tmp_path, "extras", {"force"}, rows, True)
+
+
 def test_small_settings_can_never_be_taken_for_the_real_ones():
     real = config.read(V4)
     small = config.fixture(real)

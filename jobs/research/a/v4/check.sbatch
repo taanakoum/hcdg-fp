@@ -14,8 +14,9 @@ cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/a/v4/env.sh
 set -euo pipefail
 begin
+mkdir -p "$P14_STATE/v4"
 need_gpu
-py -m wp12_research.run --config "$V4" --stage preflight --require-cuda --out "$P14_STATE/v4" > "$P14_STATE/v4/preflight.txt" || echo "preflight names what is missing (stores come with the next job): $P14_STATE/v4/preflight.json"
+py -m wp12_research.run --config "$V4" --stage preflight --before-cache --require-cuda --out "$P14_STATE/v4" > "$P14_STATE/v4/preflight.txt"
 py -m pytest -p no:cacheprovider --import-mode=importlib -q tests/research/a/v4/test_a_v4_devices.py tests/research/a/v4/test_a_v4_reference.py -rs
 py -m wp12_research.run --config "$V4" --stage fixture --out "$P14_STATE/v4/$SLURM_JOB_ID"
 echo "CHECK PASSED $(date)"
