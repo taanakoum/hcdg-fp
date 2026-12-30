@@ -46,9 +46,8 @@ def file_problems(path):
     for pattern, why in FORBIDDEN.items():
         if re.search(pattern, code):
             say(f"`{re.search(pattern, code)[0]}` {why}")
-    bash = shutil.which("bash")
-    if bash and "System32" not in bash and "WindowsApps" not in bash:  # those two start another system
-        got = subprocess.run([bash, "-n", path.name], cwd=path.parent, capture_output=True, text=True)
+    if bash():
+        got = subprocess.run([bash(), "-n", path.name], cwd=path.parent, capture_output=True, text=True)
         if got.returncode:
             say(got.stderr.strip())
     if path.suffix != ".sbatch":
@@ -75,6 +74,12 @@ def file_problems(path):
     if "source jobs/research/a/v4/env.sh" not in text:
         say("does not read env.sh")
     return out
+
+
+def bash():
+    """The bash of this system, or None. The two that Windows brings start another system."""
+    found = shutil.which("bash")
+    return found if found and "System32" not in found and "WindowsApps" not in found else None
 
 
 def ask_slurm(path):

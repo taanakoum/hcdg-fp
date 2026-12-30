@@ -9,6 +9,7 @@
     audit                                 the gradient audit of one arm
     converge, refine, coarse              size of the filter, number of draws, length of the step and one long step, on the fitted primary arms
     recovery                              SYNTHETIC cohorts of known truth, with and without recordings that show the tool (studies.py)
+    sudden                                SYNTHETIC cohorts with rare jumps, or with something that may be taken for one, for the arm with jumps and the one without
 
 A row names the rows that it needs by the digest of everything that determines them. A row is never overwritten: other code, settings or data
 give another row. The stage store underneath keeps every finished stage under its own digest, so that nothing is computed twice.
@@ -35,6 +36,7 @@ from . import circumstances
 from .config import upstream
 from .end_to_end import Copies
 from .pipeline import inner_scope
+from .studies import SUDDEN as JUMPS
 from .studies import WORLDS, cohort_scope
 from ..train import groups_of
 from .training import STAGES, held_out, key_of
@@ -44,6 +46,8 @@ CLOCK = "wear against cutting time in ks; what may be known against the order of
 MATCHED = "no_rate_evidence"  # the arm that lends the distribution of present wear in the matched regime
 MATCHES = ("matched", "matched-fine", "matched-rate")
 RECOVERY = dict(worlds=tuple(WORLDS), histories=("with", "without"), cohorts=5)
+SUDDEN = dict(worlds=tuple(JUMPS), without="a43_continuous", cohorts=3)
+MADE = ("recovery", "sudden")  # on cohorts of their own, with every fit of theirs
 STUDIES = ("converge", "refine", "coarse")
 
 
@@ -98,11 +102,11 @@ class List:
         chain = digest([self.inputs, s["emission"]["shuffled_rate"], s["cross"]])
         if s["route"] == "end_to_end":
             size, chain = s["losses"]["adapters"]["groups"], digest([chain, "encoders", self.identity(arm)])
-            watched, others = Copies.names(len(scope.fit), size)
+            parts, (first, others) = groups_of(len(scope.fit), size), Copies.names(len(scope.fit), size)
             copy = lambda name, needs: self.add((scope.digest, seed, "copy", arm, name), "copy", self.identity(arm), scope, seed, name, arm, needs)
-            held = lambda name: self.upstream(scope, seed, groups_of(len(scope.fit), size)[int(name.split("-")[1])])
-            first = {n: copy(n, (*last, *held(n))) for n in watched}
-            done = [copy(n, [v for k, v in first.items() if k.split("-")[1] != n.split("-")[-1]]) for n in others]
+            held = lambda name: self.upstream(scope, seed, Copies.without(name, parts)[0]) if Copies.without(name, parts)[0] else ()
+            first = {n: copy(n, (*last, *held(n))) for n in first}
+            done = [copy(n, (*last, *held(n), *(first[k] for k in Copies.needs(n, len(parts))))) for n in others]
             last = [self.add((scope.digest, seed, "encoders", chain), "encoders", chain, scope, seed, "", arm, done)]
         elif self.held(scope, seed):
             last = (*last, *self.upstream(scope, seed, self.held(scope, seed)))
@@ -164,6 +168,10 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         for history in RECOVERY["histories"]:
             for k in range(RECOVERY["cohorts"]):
                 L.add(("recovery", world, history, k), "recovery", digest([L.identity(main), world, history, k]), cohort_scope(), first, f"{world}-{history}-{k}", main, (), synthetic=True)
+    for world in SUDDEN["worlds"] if only is None else ():
+        for arm in (main, SUDDEN["without"]):
+            for k in range(SUDDEN["cohorts"]):
+                L.add(("sudden", world, arm, k), "sudden", digest([L.identity(arm), "sudden", world, k]), cohort_scope(), first, f"{world}-{k}", arm, (), synthetic=True)
     L.tier = 2
     for seed in seeds[1:]:
         for arm in others:
@@ -179,8 +187,10 @@ def needs_gpu(row):
 def check(row, config):
     """A row runs under the settings that it was made from, or not at all."""
     arm = row.candidate
-    now = digest([config.identity(arm), *row.scenario.rsplit("-", 2)[:2], int(row.scenario.rsplit("-", 1)[1])]) if row.stage == "recovery" else config.identity(arm)
-    if row.stage in ("forecast", "audit", "rival", "recovery", "copy", *STUDIES) and row.config_digest != now:
+    now, (*world, k) = config.identity(arm), row.scenario.rsplit("-", 2 if row.stage == "recovery" else 1) if row.stage in MADE else ("",)
+    if row.stage in MADE:
+        now = digest([now, *(["sudden"] if row.stage == "sudden" else []), *world, int(k)])
+    if row.stage in ("forecast", "audit", "rival", "copy", *MADE, *STUDIES) and row.config_digest != now:
         raise ContractError(f"row {row.run_id} was made from other settings of {arm}; write a new list")
 
 
@@ -200,7 +210,7 @@ class World:
         self.settings, self.known = run.settings(self.v31, self.names["full"]), {}
 
     def input(self, row):
-        if row.inputs.get("features") and row.inputs["features"] != self.store.digest and row.stage != "recovery":
+        if row.inputs.get("features") and row.inputs["features"] != self.store.digest and row.stage not in MADE:
             raise ContractError("the feature store differs from the one of the job list")
         if self.config.arm(row.candidate)["route"] == "end_to_end":
             from ..joint import TrunkStore
@@ -299,7 +309,7 @@ def study(row, world, device, log, wait, where):
     return getattr(studies, row.stage)(row, world, device, log, wait, where)
 
 
-WORK = dict(forecast=forecast, audit=audited, recovery=study, **dict.fromkeys(STUDIES, study))
+WORK = dict(forecast=forecast, audit=audited, **dict.fromkeys(MADE, study), **dict.fromkeys(STUDIES, study))
 
 
 # order and cost

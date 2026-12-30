@@ -128,18 +128,35 @@ def temperature(epoch, first=2.0, last=0.25, epochs=20):
     return first * (last / first) ** min(max(epoch, 0) / epochs, 1.0)
 
 
-def event(wear_low, wear_high, start, limit, status, tool, tau, weight=None, floor=1e-4):
+TINY = 1e-300
+RARE = 1e-4  # a probability that is counted as rare in the reports; it changes no loss
+
+
+def log_passage(wear_low, wear_high, start, limit, status, tau, weight=None):
+    """([R] log probability of what was seen, [R] whether only the numerical floor kept it finite). Arguments as in `event`.
+
+    The probability of an interval is a mean over paths of sigmoid(a) - sigmoid(b), a >= b, and each of these differences is
+    sigmoid(a) sigmoid(-b) (1 - exp(b - a)). Its logarithm is summed from there, so that nothing is subtracted, a probability of any size keeps its
+    digits, and the gradient never ends at a floor (II.6: stable log differences)."""
+    w = torch.full_like(wear_low, -math.log(wear_low.shape[-1])) if weight is None else torch.log(weight.clamp_min(TINY))
+    a, b, now = ((limit - W) / tau for W in (wear_low, wear_high, start))
+    gap = a - b
+    between = F.logsigmoid(a) + F.logsigmoid(-b) + torch.log(-torch.expm1(-gap.clamp_min(TINY)))
+    interval = (status > 0)[:, None]
+    p = torch.logsumexp(w + torch.where(interval, between, F.logsigmoid(a)), -1) - torch.logsumexp(w + F.logsigmoid(now), -1)
+    return p, (interval & (gap <= TINY)).all(-1)
+
+
+def event(wear_low, wear_high, start, limit, status, tool, tau, weight=None, facts=None):
     """Negative log probability that the limit is reached between two times. wear_low, wear_high [R, M]: wear on common paths at the last time it
     was below and the first at which it was above; status 1: interval, 0: censored at the first. start [R, M]: wear now; the share that is
-    already across cannot cross again and stays in the denominator.
+    already across cannot cross again and stays in the denominator. facts: a dictionary that takes how many of the terms are rare or floored.
 
     The wear never falls, so S(h) = P(W(h) < limit). For training the step is a sigmoid of width tau, evaluated on the same paths."""
-    w = torch.full_like(wear_low, 1 / wear_low.shape[-1]) if weight is None else weight
-    S = lambda W: (w * torch.sigmoid((limit - W) / tau)).sum(-1)
-    now, low = S(start), S(wear_low)
-    high = torch.minimum(S(wear_high), low)
-    p = torch.where(status > 0, low - high, low) / now.clamp_min(floor)
-    return equal_tools(-torch.log(p.clamp_min(floor)), tool)
+    p, floored = log_passage(wear_low, wear_high, start, limit, status, tau, weight)
+    if facts is not None:
+        facts |= dict(events=len(p), events_rare=int((p.detach() < math.log(RARE)).sum()), events_floored=int(floored.sum()))
+    return equal_tools(-p, tool)
 
 
 def exact_gamma_survival(W, r, kappa, d, limit):

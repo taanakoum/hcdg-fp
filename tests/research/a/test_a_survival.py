@@ -7,7 +7,7 @@ from scipy import stats
 
 from wp12_research import resolution
 from wp12_research.process import Noise, ProcessSpec, State, WearProcess, rollout
-from wp12_research.survival import EDGES, EndpointBridge, crossings, interval_nll, rao_blackwell, summary, survival_from_hits
+from wp12_research.survival import EDGES, EndpointBridge, at_floor, crossings, interval_nll, rao_blackwell, summary, survival_from_hits
 
 D = torch.float64
 N = Noise(17, test="survival")
@@ -87,6 +87,17 @@ def test_event_probabilities_and_censoring():
     s = torch.tensor([[1.0, 0.7, 0.4, 0.1]] * 2, dtype=D)
     v = interval_nll(s, torch.tensor([1, 2]), torch.tensor([1, 0]))
     assert torch.allclose(v, -torch.log(torch.tensor([0.3, 0.4], dtype=D)))
+
+
+def test_a_rare_event_keeps_its_gradient_and_only_an_impossible_one_reaches_the_floor():
+    rare = torch.tensor([[1.0, 0.7 + 1e-9, 0.7]], dtype=D, requires_grad=True)
+    v = interval_nll(rare, torch.tensor([1]), torch.tensor([1]))
+    v.sum().backward()
+    assert v.item() == pytest.approx(-math.log(1e-9), abs=1e-6) and rare.grad[0, 1] < 0 < rare.grad[0, 2] and at_floor(v) == 0
+    never = torch.tensor([[1.0, 0.7, 0.7]], dtype=D, requires_grad=True)
+    v = interval_nll(never, torch.tensor([1]), torch.tensor([1]))
+    v.sum().backward()
+    assert v.item() == pytest.approx(-math.log(1e-12)) and at_floor(v) == 1 and torch.isfinite(never.grad).all()
 
 
 def test_summary_of_a_known_law():

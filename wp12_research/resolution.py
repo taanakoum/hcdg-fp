@@ -12,7 +12,7 @@ from torch.nn import functional as F
 
 from .memory import Residual
 from .path_scores import energy
-from .process import W_SCALE, State, rollout
+from .process import W_SCALE, State, clipped, rollout
 
 
 class CoarseOperator(nn.Module):
@@ -85,7 +85,7 @@ def train(process, operator, noise, steps=300, rows=64, paths=64, longest=0.8, l
             loss = torch.stack([energy(a, b[:, i], valid, one) for i in range(0, paths, 4)]).mean()
             opt.zero_grad()
             loss.backward()
-            nn.utils.clip_grad_norm_(operator.parameters(), 1.0)
+            clipped(operator.parameters(), 1.0, "long step")
             opt.step()
             history.append(float(loss.detach()))
     finally:

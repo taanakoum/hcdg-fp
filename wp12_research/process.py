@@ -27,6 +27,15 @@ class NumericsError(ArithmeticError):
     """No supported state or a covariance that cannot be used. The row fails; nothing is substituted."""
 
 
+def clipped(params, limit, what, **how):
+    """Clip the gradient and return its norm before that. One step along a gradient that is not finite turns every later number into NaN, and the
+    failure then shows far from its cause; so it is an error here, before the optimiser takes the step."""
+    norm = float(nn.utils.clip_grad_norm_(params, limit, **how))
+    if not math.isfinite(norm):
+        raise NumericsError(f"{what}: the gradient is not finite; the step was not taken")
+    return norm
+
+
 @dataclass(frozen=True)
 class ProcessSpec:
     kind: str = "neural"

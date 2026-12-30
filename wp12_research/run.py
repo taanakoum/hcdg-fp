@@ -38,6 +38,7 @@ from p14_common.contracts import Asset, ContractError, digest, plain
 from p14_common.splits import FitScope, split_manifest
 
 from . import claims
+from .hardware import cuda_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "p14-a/1"
@@ -233,7 +234,7 @@ def device_of(args, config):
     """The requested device, or the one of the configuration. A missing GPU is an error; the CPU has to be asked for."""
     import torch
     device = args.device or config["settings"].get("reader", {}).get("device", "cpu")
-    if (device.startswith("cuda") or args.require_cuda) and not (device.startswith("cuda") and torch.cuda.is_available()):
+    if (device.startswith("cuda") or args.require_cuda) and not (device.startswith("cuda") and cuda_ready()):
         raise ContractError("CUDA is not available; use --device cpu to run on the processor on purpose")
     return device
 
@@ -381,7 +382,7 @@ def preflight(args, config):
     from .encoders import EncoderUnavailable, registry
     from .prepare import ROUTES, Store
     from .train import identity
-    problems, about = [], dict(code=manifests.code_state(ROOT), versions=manifests.versions(), cuda=torch.cuda.is_available(), dataset=config["dataset"])
+    problems, about = [], dict(code=manifests.code_state(ROOT), versions=manifests.versions(), cuda=cuda_ready(), dataset=config["dataset"])
     try:
         store = Store(config["dataset"], verify=args.verify)
         about["stores"] = store.keys

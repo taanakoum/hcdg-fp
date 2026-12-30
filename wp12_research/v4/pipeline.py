@@ -37,7 +37,7 @@ from .paths import draws, rollout
 from .state import Latent, Scales, conditioned, strata
 from .tools import Errors, real
 
-VERSIONS = dict(synthetic=2, observation=2, proposal=2, joint=2, final=2, bridge=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
+VERSIONS = dict(synthetic=3, observation=2, proposal=2, joint=3, final=3, bridge=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 LIFE = 2  # paths simulated for the life curve per path that is stored
 MORE = (1, 2, 4, 8)  # times as many particles, one after the other, while strata of the matched regime are empty
 HORIZON = 15.0  # ks
@@ -234,7 +234,8 @@ class Basis:
 
 
 def basis(name, settings, up, seed, store, hardware, held=(), watch=True):
-    """The round `name` with the tools `held` left out of everything that was fitted before it. watch: they choose the numbers of epochs."""
+    """The round `name` with the tools `held` left out of everything that was fitted before it. watch: they choose the numbers of epochs; or a list of those of
+    them that do."""
     mine, train_on = nested(up, held) if held else up, [t for t in range(len(up.data.assets)) if t not in held]
     d, target, shuffled = mine.data, settings["losses"]["event_target"], settings["emission"]["shuffled_rate"]
     tools = real(d, mine.process, seed, target)
@@ -243,7 +244,7 @@ def basis(name, settings, up, seed, store, hardware, held=(), watch=True):
         tools.proxies = [exchange(e, p, t) for t, (e, p) in enumerate(zip(tools.events, tools.proxies))]
     fit, dtype = mine.registry(store), torch.float64 if hardware["networks"] == "float64" else torch.float32
     about = dict(baseline=d.baseline, scaler=d.scaler, width=d.scale, sigma=d.sigma, limit=d.limit, source=(Errors.of(tools, d.baseline, train_on), mine.process))
-    r = training.Round(name, lambda: build_model(settings, fit, d.reader_digest, d.scope.digest, seed, dtype), tools, train_on, list(held) if watch else [], about, [fit.digest, hardware["networks"], shuffled, target])
+    r = training.Round(name, lambda: build_model(settings, fit, d.reader_digest, d.scope.digest, seed, dtype), tools, train_on, list(held) if watch is True else list(watch or ()), about, [fit.digest, hardware["networks"], shuffled, target])
     return Basis(mine, tools, exchange, r)
 
 
@@ -425,7 +426,7 @@ class Forecaster:
         self.overlap = dict(lost=round(m.lost, 5), thin=round(m.thin, 5), least=round(m.least, 2), particles=times * self.model.settings["filter"]["particles"], strata=len(np.unique(m.stratum)), empty=len(m.empty), **self.match)
         i = torch.as_tensor(index, device=self.device)[None]
         y = x.map(lambda t: torch.gather(t, 1, i.reshape(1, -1, *[1] * (t.dim() - 2)).expand(1, -1, *t.shape[2:])))
-        return replace(y, W=base.W.to(y.W))
+        return y.at_wear(base.W.to(y.W))
 
     def future(self, y, tl, noise):
         """(wear at GRID[1:] [paths, G - 1], first passage brackets [limit, paths]) after the cutoff, from the generative law alone."""

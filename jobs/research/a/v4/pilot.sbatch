@@ -21,7 +21,7 @@ most=$SLURM_CPUS_PER_TASK out="$P14_STATE/v4/pilot/$SLURM_JOB_PARTITION"
 lists="$LISTS/tier1.jsonl,$LISTS/upstream.jsonl"
 py -m wp12_research.v4.pilot --config "$V4" --manifest "$lists" --out "$out" --try 1 4 "$((most - 2))" "$most" "4+norecompute" "$most+norecompute" --window 60 --minutes 170
 if start_mps; then
-    py -m wp12_research.v4.pilot --config "$V4" --manifest "$lists" --out "$out" --try "$((most - 2))" "$most" "$most+norecompute" --window 60 --minutes 45 || echo "the trial with MPS failed; the runs go on without it"
+    py -m wp12_research.v4.pilot --config "$V4" --manifest "$lists" --out "$out" --try "$((most - 2))" "$most" "$most+norecompute" --window 60 --minutes 45 || echo "THE TRIAL WITH MPS FAILED, see above; the runs go on without it" >&2
 fi
 echo "rows per card, recompute, MPS: $(py -m wp12_research.v4.pilot --choose "$out")"
 py -m wp12_research.run --config "$V4" --stage plan --manifest "$LISTS/upstream.jsonl,$LISTS/tier1.jsonl,$LISTS/tier2.jsonl" --seconds "$out/pilot.json" --cards 4 || echo "no estimate of the hours"

@@ -28,6 +28,14 @@ def test_the_smallest_number_within_five_percent_that_fits_is_recommended():
     assert s["joint"] == 60 * (2 * 8 + 1) and set(s) == {*pilot.STAGES, "forecast"}
 
 
+def test_the_trial_with_mps_and_a_job_that_starts_again_get_folders_of_their_own(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "77")
+    rooms = [pilot.own_room(tmp_path, m) for m in (False, True, False)]
+    assert [r.name for r in rooms] == ["77", "77-mps", "77.2"]
+    for r in rooms:
+        (r / "4").mkdir()  # the same trial in each of them
+
+
 def test_two_processes_run_every_stage_together_and_store_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("P14_STATE", str(tmp_path))
     small = config.fixture(config.read(V4))

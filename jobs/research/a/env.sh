@@ -25,7 +25,7 @@ need_gpu() {  # stops the job, naming the node, when the GPU cannot be used: the
     nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
     "$PROJECT14_PYTHON" - <<'PY' || { echo "BAD GPU NODE: $(hostname)" >&2; exit 3; }
 import torch
-assert torch.cuda.is_available(), "CUDA required"
+assert torch.cuda.is_available() and torch.cuda.device_count() > 0, "CUDA required"
 x = torch.randn(512, 512, device="cuda", dtype=torch.float64)
 assert torch.isfinite(x @ x.T).all()
 print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))

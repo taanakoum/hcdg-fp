@@ -42,14 +42,60 @@ def made(tmp_path, monkeypatch):
     return Made(tmp_path)
 
 
-def test_tools_count_equally_and_only_common_questions_count(made):
+def test_tools_count_equally(made):
     for i, t in enumerate(TOOLS):
         n = 2 + 10 * i  # a long tool must not weigh more
         made.add("control", t, 17, {f"q{k}": 2.0 for k in range(n)})
-        made.add("candidate", t, 17, {f"q{k}": 1.0 if i == 0 else 2.0 for k in range(n)} | ({"q0": None} if i == 4 else {}))
+        made.add("candidate", t, 17, {f"q{k}": 1.0 if i == 0 else 2.0 for k in range(n)})
     c = scoring.contrast(made.book(), "control", "candidate", "natural", "path", "energy", (17,))
-    assert c["improvement"] == pytest.approx(1 / 5) and c["improved"] == 1 and c["tools"] == 5 and c["lost"] == dict(control=0, candidate=1, overlap=0)
-    assert c["queries"] == sum(2 + 10 * i for i in range(5)) - 1 and c["tool_that_matters"] == "S1" and c["without_one_tool"][0] == 0.0  # everything came from one tool, and the table says so
+    assert c["improvement"] == pytest.approx(1 / 5) and c["improved"] == 1 and c["tools"] == 5 and c["undefined"] == [] and c["answered_only"] is None and not any(c["lost"].values())
+    assert c["queries"] == sum(2 + 10 * i for i in range(5)) and c["tool_that_matters"] == "S1" and c["without_one_tool"][0] == 0.0  # everything came from one tool, and the table says so
+
+
+def test_one_failed_forecast_leaves_the_comparison_undefined(made):
+    """The shared contract: the average of the tool does not exist, so no average over tools does. A model may not win by failing on hard queries."""
+    for i, t in enumerate(TOOLS):
+        made.add("control", t, 17, dict(q0=1.0, q1=9.0))
+        made.add("candidate", t, 17, dict(q0=1.0, q1=None if i == 4 else 9.0))  # it fails where the control is bad
+        made.add("sound", t, 17, dict(q0=0.5, q1=8.0))
+    book = made.book()
+    c = scoring.contrast(book, "control", "candidate", "natural", "path", "energy", (17,))
+    assert all(c[k] is None for k in scoring.SAID) and c["undefined"] == ["S5"] and c["lost"]["candidate"] == 1 and c["per_tool"]["S5"] is None and c["per_tool"]["S1"] == 0.0
+    assert c["answered_only"]["improvement"] == 0.0 and c["answered_only"]["per_tool"]["S5"] == 0.0
+    strict, rest, failed = scoring.means(book, "candidate", "natural", "path", "energy", (17,))
+    assert strict == dict(S1=5.0, S2=5.0, S3=5.0, S4=5.0, S5=None) and rest["S5"] == 1.0 and failed == 1
+    line = next(r for r in scoring.table(book) if r["arm"] == "candidate" and r["protocol"] == "path")
+    assert line["energy"] is None and line["energy, answered only"] == pytest.approx(4.2) and line["failed"] == 1
+    got = scoring.family(book, [("control", "candidate"), ("control", "sound")], (("natural", "path", "energy"),))
+    assert got[0]["holm_p"] is None and got[1]["holm_p"] == pytest.approx(2 * got[1]["sign_flip_p"])  # it still counts among the pairs
+    assert "undefined, failed on S5" in scoring.compared(got[0]) and "answered only" in scoring.compared(got[0]) and scoring.compared(got[0]).count("|") == scoring.COMPARED[0].count("|") == scoring.compared(got[1]).count("|")
+
+
+def test_a_failed_job_is_a_failure_and_a_missing_one_is_named(made):
+    for t in TOOLS:
+        made.add("control", t, 17, dict(q0=2.0))
+        if t != "S5":
+            made.add("candidate", t, 17, dict(q0=1.0))
+    c = scoring.contrast(made.book(), "control", "candidate", "natural", "path", "energy", (17,))
+    assert c["improvement"] == 1.0 and c["tools"] == 4 and c["missing"] == ["S5"]  # not run yet
+    r = made.add("candidate", "S5", 17, dict(q0=1.0), status="FAILED")
+    for f in (run.folder(r) / "scores").iterdir():
+        f.unlink()
+    c = scoring.contrast(made.book("again"), "control", "candidate", "natural", "path", "energy", (17,))
+    assert c["improvement"] is None and c["undefined"] == ["S5"] and c["failed_jobs"] == [["candidate", 17, "S5"]] and c["answered_only"]["improvement"] == 1.0
+
+
+def test_a_query_that_a_circumstance_cannot_ask_is_no_failure(made):
+    """Where nobody measured the present wear, no arm can be asked for a forecast from it."""
+    for t in TOOLS:
+        for arm, v in (("control", 2.0), ("candidate", 1.0)):
+            r = made.add(arm, t, 17, dict(q0=v, q1=None), "anchored")
+            f = run.folder(r) / "scores/anchored-path.json"
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d["rows"][1]["failed"] = "NumericsError: " + scoring.UNASKED
+            manifests.write_atomic(f, json.dumps(d))
+    c = scoring.contrast(made.book(), "control", "candidate", "anchored", "path", "energy", (17,))
+    assert c["improvement"] == 1.0 and c["undefined"] == [] and c["lost"] == dict(control=0, candidate=0, overlap=0, unasked=5)
 
 
 def test_seeds_are_averaged_within_a_tool_and_an_incomplete_seed_is_not_used(made):
@@ -95,7 +141,7 @@ def test_a_circumstance_is_compared_on_the_same_questions_and_names_what_was_lef
         made.add("a43", t, 17, dict(q0=1.0, q1=1.0))
         made.add("a43", t, 17, dict(q0=1.5, q1=None), "outage-signal")
     line = scoring.circumstances_of(made.book(), "a43", [("outages", "outage-signal")], 17)[0]
-    assert line["path energy"]["loss"] == pytest.approx(0.5) and line["path energy"]["worse"] == 5 and line["failed"] == 5 and line["forecasts"] == 10 and line["feeds"] == ["signal"]
+    assert line["path energy"]["loss"] is None and line["path energy"]["undefined"] == list(TOOLS) and line["path energy"]["answered_only"]["loss"] == pytest.approx(0.5) and line["path energy"]["answered_only"]["worse"] == 5 and line["failed"] == 5 and line["forecasts"] == 10 and line["feeds"] == ["signal"]
 
 
 def test_v31_rows_enter_as_the_arms_v31_and_v32(made):

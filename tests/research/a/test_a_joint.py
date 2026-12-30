@@ -85,6 +85,7 @@ def test_the_joint_stage_gives_a_tuned_reader_and_a_law_fitted_again(started):
     r, info = m.parts.reader, m.report["joint_fit"]["joint"]
     assert isinstance(r, joint.JointReader) and set(r.tails) == {"tool_photo"} and info["mode"] == "lora" and info["native_parameters_trained"] == 2 * 2 * 2 * 2 * 24
     assert len(info["folds"]) == 3 and all(len(f["watch"]) == 3 for f in info["folds"]) and info["steps"] % 2 == 0
+    assert all(f["used"] % 2 == 0 and not set(f["held"]) & set(f["stopped_by"]) for f in info["folds"])  # a group does not say how long its own reader trains
     z = [np.concatenate([v[a.key] for a in m.data.assets]) for v in (m.data.fitted_reader["z"], first.data.fitted_reader["z"])]
     assert np.array_equal(np.isfinite(z[0]), np.isfinite(z[1])) and m.parts.digest != first.parts.digest
     assert not any(p.failed for p in forecasts(world, m))

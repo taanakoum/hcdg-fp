@@ -211,3 +211,23 @@ def test_a_model_without_a_memory_keeps_its_name_and_refuses_one_elsewhere(world
         fitted(world, mechanism=dict(kind="clock_only"), process=dict(kind="neural", memory=8))
     with pytest.raises(ValueError):
         memory.make(ProcessSpec(memory=8, memory_kind="other"))
+
+
+def test_a_tool_that_does_not_move_leaves_the_gradient_finite():
+    """Tools of different length are padded: some rows of a step have length zero. The root of zero has no derivative, and zero times infinity was NaN."""
+    p = process(memory=16).requires_grad_(True)
+    x = begin(p, 8)
+    M = p.memory.move(x, torch.tensor([[0.0], [0.05]], dtype=D), Noise(3))
+    M.sum().backward()
+    assert torch.equal(M[0].detach(), x.M[0]) and not torch.equal(M[1].detach(), x.M[1])
+    assert all(torch.isfinite(q.grad).all() for q in p.memory.parameters() if q.grad is not None) and p.memory.across.grad.abs().sum() > 0
+
+
+def test_a_gradient_that_is_not_finite_stops_the_fit_before_the_step():
+    from wp12_research.process import NumericsError, clipped
+    w = torch.nn.Parameter(torch.ones(2))
+    w.grad = torch.tensor([1.0, float("nan")])
+    with pytest.raises(NumericsError, match="update 3: the gradient is not finite"):
+        clipped([w], 1.0, "update 3")
+    w.grad = torch.tensor([3.0, 4.0])
+    assert clipped([w], 1.0, "update 4") == pytest.approx(5.0) and w.grad.norm() == pytest.approx(1.0)

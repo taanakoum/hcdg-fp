@@ -28,6 +28,7 @@ from p14_common import manifests
 from p14_common.contracts import ContractError
 
 from .. import pool, run
+from ..hardware import cuda_ready
 from . import config as settings
 
 STAGES = ("synthetic", "observation", "proposal", "joint")
@@ -49,7 +50,7 @@ class Clock:
 
     def keep(self, content):
         import torch
-        if torch.cuda.is_available():
+        if cuda_ready():
             torch.cuda.synchronize()
         self.at.append(time.perf_counter())
         if len(self.at) > self.skip and self.at[-1] - self.at[self.skip - 1] > self.seconds:  # the first updates pay for the start of CUDA
@@ -147,6 +148,18 @@ def child(a, config):
     return 0
 
 
+def own_room(where, mps):
+    """A folder that nothing else has used. One job measures twice, without and with MPS, and a job that Slurm starts again keeps its number."""
+    name, k = (os.environ.get("SLURM_JOB_ID") or time.strftime("%Y%m%d-%H%M%S")) + ("-mps" if mps else ""), 1
+    while True:
+        room = where / (name if k == 1 else f"{name}.{k}")
+        try:
+            room.mkdir(parents=True)
+            return room
+        except FileExistsError:
+            k += 1
+
+
 def measure(what, a, where):
     """All numbers of one entry of --try, or why it failed."""
     n, _, how = what.partition("+")
@@ -232,13 +245,13 @@ def main(argv=None):
     import torch
     config, start = settings.read(a.config), time.time()
     config = settings.fixture(config) if a.fixture else config
-    if a.device.startswith("cuda") and not torch.cuda.is_available():
+    if a.device.startswith("cuda") and not cuda_ready():
         raise SystemExit("CUDA is not available; the pilot measures a GPU")
     if a.child is not None:
         return child(a, config)
     from . import jobs
     where = Path(a.out) if a.out else run.state() / "v4" / "pilot"
-    room = where / (os.environ.get("SLURM_JOB_ID") or time.strftime("%Y%m%d-%H%M%S"))
+    room = own_room(where, bool(os.environ.get("CUDA_MPS_PIPE_DIRECTORY")))
     row, _ = first(a.manifest.split(","), config)
     print(f"split {row.scope['predict'][0][1]}: physical process and reader first", flush=True)
     t = time.time()

@@ -9,8 +9,8 @@ maps on the attention (`lora`) or everything in the two blocks (`blocks`).
 Gradients. Event, energy, rank and alignment reach tails, heads and law. The density of the readings reaches the law only: an encoder could
 raise it by making all readings the same. The history graph sees readings as data, without gradient. Resampled ancestors are detached.
 
-Cross-fitting. As for the reader: each group of training tools is read by a copy that was tuned on the others, and the number of updates of
-a copy is chosen by the other copies. The law that the tuning starts from has seen all training tools; it is fitted again afterwards.
+Cross-fitting. As for the reader: each group of training tools is read by a copy that was tuned on the others, and the number of
+updates of that copy is chosen by a further one, which has seen neither the group nor the next one and is stopped by the latter. The law that the tuning starts from has seen all training tools; it is fitted again afterwards.
 """
 
 import copy
@@ -23,7 +23,7 @@ import torch
 from torch import nn
 
 from p14_common.artifacts import file_digest
-from p14_common.contracts import digest
+from p14_common.contracts import ContractError, digest
 
 from . import encoders as en
 from . import prepare, readers
@@ -351,37 +351,40 @@ def fit(data, prox, first, rd, reader_settings, s, seed):
     names = {f for f in readers.NeuralSettings.__dataclass_fields__}
     ns = readers.NeuralSettings(**{k: v for k, v in reader_settings.items() if k in names})
 
-    def copies(tools, k):
-        """Heads trained as in the reader stage on these tools, and untouched tails."""
+    def copies(tools, epochs, *name):
+        """Heads trained as in the reader stage on these tools for so many epochs, and untouched tails. name: numbers that name its random numbers."""
+        torch.manual_seed(1000 * seed + 100 * name[0] + name[1])
         c, sp, wd, base = readers.scales(rows, np.isin(rows.tool, tools))
         losses = readers.Losses(rows, ns, c, sp, wd, device, base)
         enc = copy.deepcopy(old.describer).requires_grad_(True).to(device)
-        readers.supervised(enc, readers.Tensors(rows, data.store, data.sources, device), losses, tools, None, ns, np.random.default_rng([seed, 3 if k is None else 2, k or 0]), rd["report"]["epochs"])
+        readers.supervised(enc, readers.Tensors(rows, data.store, data.sources, device), losses, tools, None, ns, np.random.default_rng([seed, *name]), epochs)
         tails = {n: Tail(r, s["mode"], s["rank"], device) for n, r in routes.items()}
         return enc, tails, losses
-    every, runs, report = np.unique(rows.tool), [], []
-    for k, g in enumerate(parts):
-        fit_on = np.array([t for t in every if t not in g])
-        enc, tails, losses = copies(fit_on, k)
+    def tuned(tools, held, epochs, *name):
+        """A copy of `tools` that is scored on `held` at every look. Returns (encoder, tails, batches, losses, history, scores, snapshots, best look)."""
+        enc, tails, losses = copies(tools, epochs, *name)
         batches = Batches(rows, data.store, data.sources, device, tails)
-        o = Objective(data, prox, first, rows, losses, batches, rd["calibrator"], s, seed + k)
-        history, watch, kept = tune(o, first, enc, tails, fit_on, list(g), s, seed + k)
+        history, watch, kept = tune(Objective(data, prox, first, rows, losses, batches, rd["calibrator"], s, seed + name[1]), first, enc, tails, tools, held, s, seed + name[1])
         gain = np.array(watch) / np.maximum(np.abs(watch[0]), 1e-4)
-        best, held, raws = int(np.argmin(gain.mean(1))), np.flatnonzero(np.isin(rows.tool, g)), []
-        for _, a, b in kept:
-            enc.load_state_dict(a)
-            for n, t in tails.items():
-                t.load_state_dict(b[n])
-            raws.append(readers.predict(enc, batches, losses, held)[0])
-        runs.append((held, raws, best))
-        report.append(dict(held=[int(t) for t in g], best=int(kept[best][0]), watch=np.round(watch, 4).tolist(), history=history[::5]))
-        del enc, tails, batches, o
-    raw = np.full((len(rows.ids), 4), np.nan)
-    for k, (held, raws, _) in enumerate(runs):
-        others = [b for j, (*_, b) in enumerate(runs) if j != k]
-        raw[held] = raws[int(np.median(others))]
-    steps = int(np.median([b for *_, b in runs])) * s["every"]
-    enc, tails, losses = copies(every, None)
+        return enc, tails, batches, losses, history, watch, kept, int(np.argmin(gain.mean(1)))
+    if len(parts) < 3:
+        raise ContractError("the steps behind the readings of a group are chosen by a copy without this group and one more; this needs three groups")
+    every, runs, report, raw = np.unique(rows.tool), [], [], np.full((len(rows.ids), 4), np.nan)
+    for k, g in enumerate(parts):
+        fit_on, stop, epochs = np.array([t for t in every if t not in g]), [int(t) for t in parts[(k + 1) % len(parts)]], rd["report"]["folds"][k]["used"]
+        # how long the copy that reads the group was trained is said by one that has not seen the group. Copies of other groups have
+        *_, look = tuned(np.array([t for t in fit_on if t not in stop]), stop, epochs, 4, k)
+        enc, tails, batches, losses, history, watch, kept, best = tuned(fit_on, list(g), epochs, 2, k)
+        held, (at, a, b) = np.flatnonzero(np.isin(rows.tool, g)), kept[look]
+        enc.load_state_dict(a)
+        for n, t in tails.items():
+            t.load_state_dict(b[n])
+        raw[held] = readers.predict(enc, batches, losses, held)[0]
+        runs.append(best)
+        report.append(dict(held=[int(t) for t in g], best=int(kept[best][0]), used=int(at), stopped_by=stop, watch=np.round(watch, 4).tolist(), history=history[::5]))
+        del enc, tails, batches
+    steps = int(np.median(runs)) * s["every"]
+    enc, tails, losses = copies(every, rd["report"]["epochs"], 3, 0)
     o = Objective(data, prox, first, rows, losses, Batches(rows, data.store, data.sources, device, tails), rd["calibrator"], s, seed + 99)
     history, _, _ = tune(o, first, enc, tails, every, None, s, seed + 99, steps)
     trained = sum(p.numel() for t in tails.values() for p in t.trained())

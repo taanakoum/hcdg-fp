@@ -164,6 +164,10 @@ class DirectSurvival(nn.Module):
 
     def forward(self, h, ctx, wear, sd, s, edges):
         """Survival [N, edge] at edges in ks."""
+        return torch.exp(-self.hazard(h, ctx, wear, sd, s, edges))
+
+    def hazard(self, h, ctx, wear, sd, s, edges):
+        """Cumulative hazard [N, edge]: minus the log of the survival, without the way through a number that may round to zero."""
         c = torch.cat([h.float(), ctx.float(), torch.stack([wear / 100, sd / 20, s / 5], -1).float()], -1)
         log = self.net(c).double()
         t = torch.as_tensor(edges, dtype=torch.float64, device=h.device)
@@ -173,4 +177,4 @@ class DirectSurvival(nn.Module):
         rate = torch.exp((log[:, i] * (1 - u) + log[:, i + 1] * u).clamp(-12, 8))
         H = torch.cat([torch.zeros_like(rate[:, :1]), torch.cumsum((rate[:, 1:] + rate[:, :-1]) / 2 * fine.diff(), -1)], -1)
         j = torch.searchsorted(fine, t).clamp_max(len(fine) - 1)
-        return torch.exp(-H[:, j])
+        return H[:, j]

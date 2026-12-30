@@ -140,6 +140,32 @@ def test_the_declared_mesh_draws_once_and_queries_only_read_the_line():
     assert (z.x.W > y.W).all()
 
 
+def test_wear_that_is_set_inside_a_cell_goes_on_from_there():
+    """The matched regime gives every arm the same present wear. The line of the open cell has to move along, or the next step falls back to the old wear."""
+    d = shake(dyn("flow"))
+    x, ctx = start(d)
+    s = torch.zeros(2, 1, dtype=D)
+    y = d.step(x, ctx, s, torch.full((2, 1), 0.02, dtype=D), Noise(4)).x
+    W = y.W + torch.linspace(-9, 30, y.W.shape[1], dtype=D)[None, :, None]
+    m = y.at_wear(W)
+    own, told = (d.step(v, ctx, s + 0.02, torch.full((2, 1), 0.03, dtype=D), Noise(5)) for v in (y, m))
+    assert torch.equal(m.W, W) and torch.allclose(told.x.W - W, own.x.W - y.W, atol=1e-9) and (told.x.W > W).all()
+    f = paths.rollout(d, m, ctx, s + 0.02, [1e-9, 0.01, 0.03, 0.1, 0.4], Noise(6), (float(W.median()) + 1.0,))
+    assert torch.allclose(f.wear[..., 0], W[..., 0], atol=1e-5) and (f.wear.diff(dim=-1) >= 0).all() and (f.wear[..., 0] >= W[..., 0] - 1e-9).all()
+    a, b = d.crossing(m, told, s + 0.02, 0.03, float(W[0, 5, 0]) + 0.01), told.x.W[..., 0] >= float(W[0, 5, 0]) + 0.01
+    assert torch.equal(torch.isfinite(a[0]), b) and (a[0][b] >= 0).all()
+
+
+def test_a_walk_that_starts_inside_a_cell_takes_only_what_is_left_of_it():
+    d = shake(dyn("flow"))
+    x, ctx = start(d)
+    begin = torch.full((2, 1), 0.03, dtype=D)
+    y = d.step(x, ctx, begin, torch.full((2, 1), 0.02, dtype=D), Noise(4))  # the last two fifths of the first cell
+    assert torch.allclose(y.x.W[..., 0] - x.W[..., 0], 0.4 * y.dW.dW) and (y.x.W > x.W).all()
+    z = d.step(x, ctx, begin, torch.full((2, 1), 1e-9, dtype=D), Noise(4)).x
+    assert torch.allclose(z.W, x.W, atol=1e-5)
+
+
 def test_steps_stop_at_every_point_of_the_declared_mesh():
     m = dy.mesh(torch.tensor([0.0, 0.03], dtype=D), torch.tensor([0.12, 0.05], dtype=D), 0.05, 0.05)
     assert np.allclose(m.numpy(), [[0.05, 0.05, 0.02], [0.02, 0, 0]])
@@ -173,6 +199,27 @@ def test_refining_the_solver_converges_with_coupled_noise(law):
     err = [out[h]["state_rms"] for h in (0.1, 0.05, 0.025)]
     assert err[0] > err[1] > err[2] > 0 and out[0.0125]["state_rms"] == 0
     assert out[0.05]["wear_mean_um"] < 1.0
+    assert all(v["usual"]["agrees"] for v in out.values())  # and it is the law that the forecasts use
+
+
+def test_regimes_of_the_reference_change_at_the_rates_of_the_generator():
+    """A constant generator has an exact answer, exp(d Q). Targets drawn among four for candidates of three gave every change 0.75 of its rate."""
+    from wp12_research.v4 import refine
+    d = dyn("jumps", seed=4, jumps=False)
+    with torch.no_grad():
+        d.generator[-1].weight.zero_()
+        d.generator[-1].bias.copy_(torch.tensor([0.5, 1.0, 2.0, 0.2], dtype=D))
+        x, ctx = start(d, N=1, P=6000)
+        x = replace(x, k=torch.zeros_like(x.k))
+        s = torch.zeros(1, 1, dtype=D)
+        w = refine.world(x.shape, 4, 0.1, d.innovations, Noise(3), 1.0, 30.0)
+        want = torch.matrix_exp(0.4 * d.generator_matrix(x, ctx)[0, 0])[0]
+        for group in (1, 4):
+            y = refine.solve(d, x, ctx, s, w, 4, group, 0.1, Noise(3), (1.0, 30.0))
+            got = torch.stack([(y.k == j).double().mean() for j in range(4)])
+            assert ((got - want).abs() < 4 * torch.sqrt(want * (1 - want) / 6000)).all()
+        slow = torch.matrix_exp(0.3 * d.generator_matrix(x, ctx)[0, 0])[0]
+        assert ((slow - want).abs() > 8 * torch.sqrt(want * (1 - want) / 6000)).any()  # the test would have seen the old rate
 
 
 def test_no_support_is_the_identity_and_a_support_set_changes_the_drift():

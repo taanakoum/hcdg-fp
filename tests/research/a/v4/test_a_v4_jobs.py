@@ -54,6 +54,10 @@ def test_every_declared_circumstance_and_study_is_in_the_first_tier(made):
     done = {(r.stage, r.candidate) for r in lists["tier1"]}
     assert ("coarse", "long_step") in done and {(s, c.main) for s in ("converge", "refine", "coarse")} <= done
     assert sum(r.stage == "recovery" for r in lists["tier1"]) == len(jobs.RECOVERY["worlds"]) * 2 * jobs.RECOVERY["cohorts"]
+    sudden = [r for r in lists["tier1"] if r.stage == "sudden"]
+    assert {(r.candidate, r.scenario) for r in sudden} == {(a, f"{w}-{k}") for a in (c.main, "a43_continuous") for w in ("rare-jumps", "noise-spikes", "standstills", "fast-smooth", "no-jumps") for k in range(3)} and len(sudden) == 30
+    for r in sudden:
+        jobs.check(r, c)
 
 
 def test_the_end_to_end_arm_waits_for_copies_that_know_nothing_of_what_they_read(made):
@@ -62,12 +66,17 @@ def test_the_end_to_end_arm_waits_for_copies_that_know_nothing_of_what_they_read
     s = scopes[0].digest
     arm = next(n for n, a in c.arms["arms"].items() if a["version"] == "4" and c.arm(n)["route"] == "end_to_end")
     rows = {r.scenario: r for r in lists["tier1"] if r.stage == "copy" and r.candidate == arm and r.seed == 17 and r.scope["predict"][0][1] == scopes[0].predict[0].name}
-    assert set(rows) == {*(f"watched-{k}" for k in range(4)), *(f"applied-{k}" for k in range(4)), "all"} and s
+    assert set(rows) == {*(f"{kind}-{k}" for kind in ("watched", "inner", "applied") for k in range(4)), "all"} and s
+    fit = rows["all"].scope["fit"]
+    copies = lambda name: {by[d].scenario for d in rows[name].depends_on if by[d].stage == "copy"}
+    readers = lambda name: [by[d] for d in rows[name].depends_on if by[d].stage == "reader"]
+    assert copies("all") == {f"watched-{j}" for j in range(4)}
     for k in range(4):
-        needs = {by[d].scenario for d in rows[f"applied-{k}"].depends_on}
-        assert needs == {f"watched-{j}" for j in range(4) if j != k}
-        readers = [by[d] for d in rows[f"watched-{k}"].depends_on if by[d].stage == "reader"]
-        assert {len(r.scope["fit"]) for r in readers} == {8, 6}
+        part = [fit[i] for i in range(2 * k, 2 * k + 2)]
+        assert copies(f"applied-{k}") == {f"inner-{k}"} and not copies(f"inner-{k}") | copies(f"watched-{k}")
+        assert [{len(r.scope["fit"]) for r in readers(f"{kind}-{k}")} for kind in ("watched", "inner", "applied")] == [{8, 6}, {8, 4}, {8, 6}]
+        own = [r for r in readers(f"inner-{k}") if len(r.scope["fit"]) == 4] + [r for r in readers(f"applied-{k}") if len(r.scope["fit"]) == 6]
+        assert len(own) == 2 and not any(p in r.scope["fit"] for r in own for p in part)  # nothing that has seen the part
     tuned = next(r for r in lists["tier1"] if r.stage == "encoders" and r.seed == 17 and r.scope["predict"][0][1] == scopes[0].predict[0].name)
     assert {by[d].scenario for d in tuned.depends_on} == {*(f"applied-{k}" for k in range(4)), "all"}
 

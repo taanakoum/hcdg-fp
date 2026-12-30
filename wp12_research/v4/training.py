@@ -125,6 +125,7 @@ class Trainer:
         self.whole, self.views = self.model, ()  # whole: everything that a stage trains and stores
         self.train, self.taught = list(range(len(tools.events))), None
         self.readings = sum(len(e.ids) for e in tools.events)
+        self.tail = {}  # of the last event term: how many of its passages were rare or kept finite by the numerical floor
         self.stage, self.skipped, self.unsupported = "", 0, dict(transfer="one data set: cross-domain episodes have no second domain; cross-tool episodes stand under this name")
 
     # a batch
@@ -305,7 +306,7 @@ class Trainer:
 
     def futures(self, T, marks, out, tl, noise, tau, need, paths=None):
         """Energy score of joint future graded changes and the likelihood of the first passage, on simulated paths from the marks."""
-        dyn, M = self.model.dynamics, paths or self.s["paths"]
+        dyn, M, self.tail = self.model.dynamics, paths or self.s["paths"], {}
         x, lw, s0, ctx = self.states(T, marks, out, tl, noise, M)
         tool, f = torch.tensor([m.t for m in marks], device=self.device), lambda a: torch.as_tensor(np.asarray(a, float), device=self.device)
         weight = lambda w, u: torch.softmax(w + u.discrete - u.discrete.detach(), 1)
@@ -327,7 +328,7 @@ class Trainer:
                 y, w = x.rows(j).map(lambda t: t[:, :E]), lw[j, :E]
                 off = torch.stack([f(low - here), f(high - here)], 1)[j]
                 u = rollout(dyn, y, ctx[j], s0[j], off, noise.at(use="life"), longest=None if dyn.design.law == "flow" else self.s["event_step"], recompute=self.recompute)
-                parts["event"] = O.event(u.wear[..., 0], u.wear[..., 1], y.W[..., 0], self.limit, f(status)[j], tool[j], tau, weight(w, u))
+                parts["event"] = O.event(u.wear[..., 0], u.wear[..., 1], y.W[..., 0], self.limit, f(status)[j], tool[j], tau, weight(w, u), self.tail)
         return parts
 
     def branches(self, T, picked, ev, px, hi):
@@ -449,6 +450,7 @@ class Trainer:
         picked = sorted(rng.choice(train, min(s["tools"], len(train)), replace=False).tolist())
         body = [p for g in opt.param_groups for p in g["params"]]
         opt.zero_grad(set_to_none=True)
+        self.tail = {}
         try:
             if stage == "proposal":
                 loss, parts, facts = self.lesson(T, picked, noise, rng), {}, {}
@@ -473,6 +475,7 @@ class Trainer:
             if not bool(torch.isfinite(loss)):
                 raise NumericsError("the loss is not finite")
             loss.backward()
+            tail = self.tail  # of the update itself, not of the episode below
             if stage in ("joint", "final") and w["transfer"] and k % s["transfer"]["every"] == 0:
                 got = self.episode(T, picked, rng, noise.at(episode=True))
                 if got is not None:
@@ -496,7 +499,7 @@ class Trainer:
                 raise
             return None
         opt.step()
-        return {n: round(float(v.detach()), 4) for n, v in parts.items()} | dict(gradient=round(norm, 4))
+        return {n: round(float(v.detach()), 4) for n, v in parts.items()} | dict(gradient=round(norm, 4)) | tail
 
     @torch.no_grad()
     def validate(self, held, guided, marks=24, paths=128):
@@ -514,7 +517,7 @@ class Trainer:
         out = self.filter(guided, self.s["particles"]["last"]).run(tl, noise, wanted=sorted({m.g for m in chosen}))
         parts = self.futures(self.tools, chosen, out, tl, noise, self.s["temperature"]["last"], {"energy", "event"}, paths)
         self.model.train()
-        return {n: float(v) for n, v in parts.items()} | sizes(out)
+        return {n: float(v) for n, v in parts.items()} | sizes(out) | self.tail
 
     def run(self, stage, train, held=(), epochs=None, part=None):
         """Train one stage on `train`. held: tools that choose the epoch. epochs: exactly so many instead. part: claims.Part, where the unfinished
