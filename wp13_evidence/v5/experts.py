@@ -9,6 +9,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from ..views import SOURCES
+from .evidence_graph import precise
 
 FEATURES = 14  # mean, SD, P(> 0), P(< -eps), three quantiles, log(1 + I), log(1 + V), pair effects, triple effect, support; two bits for supported interactions
 OTHER = SOURCES
@@ -66,15 +67,18 @@ class Router(nn.Module):
             nn.init.normal_(self.net[-1].weight, std=1e-3)
             nn.init.zeros_(self.net[-1].bias)
 
+    @precise
     def inputs(self, source, features, visible, horizon):
-        """source [Q, 3, d]; features [Q, S, G, 3, 14]; visible [Q, S, 3]; horizon [Q, G, 10] -> [Q, S, G, 256]"""
+        """source [Q, 3, d], or [Q, S, G, 3, d] where a source says something else in every view (stochastic evidence); features [Q, S, G, 3, 14]; visible [Q, S, 3]; horizon [Q, G, 10] -> [Q, S, G, 256]"""
         s, g = features.shape[1:3]
-        z = self.source(torch.cat([source[:, None, None].expand(-1, s, g, -1, -1), features], -1)) + self.horizon(horizon)[:, None, :, None]
+        source = source[:, None, None].expand(-1, s, g, -1, -1) if source.dim() == 3 else source
+        z = self.source(torch.cat([source, features], -1)) + self.horizon(horizon)[:, None, :, None]
         on = visible[:, :, None, :, None]
         mean = (z * on).sum(3) / on.sum(3).clamp(min=1)
         most = torch.where(on.any(3), torch.where(on, z, torch.full_like(z, -torch.inf)).amax(3), torch.zeros_like(mean))
         return torch.cat([mean, most], -1)
 
+    @precise
     def forward(self, pooled, q, summary, code, empty, drop=None):
         """pooled [Q, S, T, 256], q and summary [Q, S, T, d], code [32], empty [Q, S], drop [Q, S, T, K] experts that are left out. -> log weights [Q, S, T, K]"""
         if self.mode == "equal":

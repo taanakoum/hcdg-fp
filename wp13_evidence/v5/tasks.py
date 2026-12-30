@@ -12,7 +12,7 @@ from torch import nn
 
 from .. import registry, scores
 from ..heads import _ordinal, width
-from ..targets import INTERVAL
+from ..targets import INTERVAL, OBSERVED
 from . import flows, lifetime
 
 DECODERS = ("hazard", "flow", "grid")
@@ -109,19 +109,27 @@ class Forecast:
         a = self.life.cumulative(torch.as_tensor(span, dtype=torch.float64, device=self.log_weight.device)[:, None, None].expand(self.log_weight.shape))
         return (torch.exp(self.log_weight) * a).sum(-1)
 
+    def intensity(self, at):
+        """Onset: rate per second at `at` seconds [Q] after the query, the same combination of the experts as in the interval hazard [Q, S]"""
+        t = torch.as_tensor(at, dtype=torch.float64, device=self.log_weight.device)[:, None, None].expand(self.log_weight.shape)
+        return (torch.exp(self.log_weight) * self.life.net(self.life.h, t[..., None])[..., 0]).sum(-1) / lifetime.KS
+
     def loss(self, target, cell=None):
         """[Q, S] nats, NaN without a label. The findings of a multilabel endpoint count as one joint outcome, divided by their number as in the marginal score."""
         out = torch.full(self.log_weight.shape[:2], math.nan, dtype=torch.float64, device=self.log_weight.device)
         if self.task.head == "survival":
             return lifetime.losses(lifetime.Mixture(self.life, self.log_weight), target, cell)
         if self.task.head == "onset":
+            exact = (target.code == OBSERVED) & (target.value > 0) & ~(target.value > target.span + 1e-6)  # its time is known: integrated intensity minus log intensity
             yes = (target.code == INTERVAL) & (target.upper <= target.span + 1e-6)
-            rows = yes | target.known & ~yes & (target.lower >= target.span - 1e-6)
+            rows = yes | exact | target.known & ~yes & (target.lower >= target.span - 1e-6)
             i = rows.nonzero()[:, 0]
             if not len(i):
                 return out
-            a = Forecast(self.task, self.fit, self.log_weight[i], life=lifetime.pick(self.life, i)).interval_hazard(target.span[i])
-            return out.index_copy(0, i, torch.where(yes[i][:, None], -torch.log(-torch.expm1(-a)), a))
+            own, at = Forecast(self.task, self.fit, self.log_weight[i], life=lifetime.pick(self.life, i)), torch.where(exact, target.value, target.span)[i]
+            a = own.interval_hazard(at)
+            l = torch.where(yes[i][:, None], -torch.log(-torch.expm1(-a)), a)
+            return out.index_copy(0, i, torch.where(exact[i][:, None], a - torch.log(own.intensity(at)), l) if bool(exact.any()) else l)
         i = target.known.nonzero()[:, 0]
         if not len(i):
             return out

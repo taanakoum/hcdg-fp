@@ -7,6 +7,8 @@ its place stays zero and its divergence is not counted.
 import torch
 from torch import nn
 
+from .evidence_graph import precise
+
 SIZE, LOW, HIGH = 64, -6.0, 2.0
 
 
@@ -15,13 +17,14 @@ class Evidence(nn.Module):
         super().__init__()
         self.posterior = nn.Sequential(nn.LayerNorm(3 * dim), nn.Linear(3 * dim, 256), nn.GELU(), nn.Linear(256, 2 * SIZE))
         self.prior = nn.Sequential(nn.LayerNorm(2 * dim), nn.Linear(2 * dim, 256), nn.GELU(), nn.Linear(256, 2 * SIZE))
-        self.back = nn.Linear(SIZE, dim, bias=False)
+        self.back = nn.ModuleList([nn.Linear(SIZE, dim), nn.Linear(2 * dim, dim)])  # the draw at width d, then the residual map of [source, draw]
 
     @staticmethod
     def _parts(y):
         m, s = y.chunk(2, -1)
         return m, s.clamp(LOW, HIGH)
 
+    @precise
     def forward(self, source, history, q, there, noise=None):
         """source, history, q [..., d], there [...] -> (source with its draw [..., d], KL in nats [...], statistics). noise None: the mean (deterministic control)."""
         m, s = self._parts(self.posterior(torch.cat([source, history, q], -1)))
@@ -29,8 +32,10 @@ class Evidence(nn.Module):
         z = m if noise is None else m + torch.exp(s) * noise
         kl = (s0 - s + 0.5 * (torch.exp(2 * (s - s0)) + (m - m0) ** 2 * torch.exp(-2 * s0) - 1)).double()
         on = there.to(z.dtype)
-        active = (kl * there[..., None]).flatten(0, -2).sum(0) / there.sum().clamp(min=1)  # nats per coordinate; near zero everywhere means collapse
-        return source + self.back(z) * on[..., None], kl.sum(-1) * there, dict(active=active.detach(), sd=torch.exp(s).detach())
+        dims = tuple(range(1, there.dim()))
+        active = (kl * there[..., None]).sum(dims) / there.sum(dims).clamp(min=1)[..., None]  # [Q, 64] nats per coordinate; near zero everywhere means collapse
+        change = self.back[1](torch.cat([source, self.back[0](z)], -1)) * on[..., None]
+        return source + change, kl.sum(-1) * there, dict(active=active.detach(), change=change)
 
 
 def ramp(epoch, whole=1e-3, epochs=10):

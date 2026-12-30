@@ -191,7 +191,7 @@ def test_the_smallest_subset_within_the_tolerance_is_chosen():
 
 
 def test_the_selector_reads_only_what_it_chose(small, facts, table):
-    net = model.build_model(dict(arm="test", dims=DIMS, dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale", dropout=0.0, draws=(1, 1), routing="none", signal="none", graph=0, effects="none", domain=False,
+    net = model.build_model(dict(arm="test", dims=DIMS, dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale", dropout=0.0, draws=(1, 1), routing="none", signal="none", graph=0, decoder=2, effects="none", domain=False,
                                  local=False, experts=1), facts, ("test",), facts.features, 17).eval()
     made, log = comparators.fit_subset(net, small.study, table, optim.Schedule(epochs=1, steps=2), 17, (0, 1), size=32)
     assert log["labels"] and "not reproduced" in log["note"]

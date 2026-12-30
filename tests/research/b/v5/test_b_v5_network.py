@@ -6,9 +6,9 @@ import math
 import pytest
 import torch
 
-from wp13_evidence import common, registry, views
+from wp13_evidence import common, history, registry, views
 from wp13_evidence import study as studies
-from wp13_evidence.v5 import domain, evidence_graph, experts, latent, lifetime, model
+from wp13_evidence.v5 import backbone, domain, evidence_graph, experts, latent, lifetime, model
 from wp13_evidence.v5 import views as seen_views
 
 HISTORY = ("continuous", "cde", "release")
@@ -214,7 +214,7 @@ def test_the_registered_capacities():
 
 
 def test_every_tensor_belongs_to_one_part(small):
-    for more in (dict(), dict(routing="attention", experts=1, decoder=2), dict(evidence=True), dict(signal="quality", local=False), dict(graph=0)):
+    for more in (dict(), dict(routing="attention", experts=1, decoder=2), dict(evidence=True), dict(signal="quality", local=False), dict(graph=0, decoder=2)):
         net = small.net(**more)
         ids = [id(p) for v in net.groups().values() for m in v for p in m.parameters()]
         assert len(ids) == len(set(ids)) and set(ids) == {id(p) for p in net.parameters()}
@@ -233,6 +233,8 @@ def test_the_factory_refuses_what_it_cannot_vouch_for(small):
             call()
     with pytest.raises(ValueError):
         build(dict(experts=4, routing="attention"))
+    with pytest.raises(ValueError, match="decoder"):  # a third decoder layer reads the graph; without one it was silently left out
+        build(dict(graph=0))
     assert build(arms=("v5",)).config.arm == "v5" and build().config.arm == "v5" and build(f=native, encoders=dict(image="def", signal="abc")).config.arm == "v5"
 
 
@@ -299,3 +301,105 @@ def test_equal_views_are_computed_once_and_say_the_same(small):
             assert torch.allclose(y.params[k][ok], z.params[k][ok], atol=1e-5), k
             assert torch.equal(z.params[k][:, 1:], z.params[k].gather(1, less[..., None].expand(-1, -1, z.params[k].shape[-1]))), k
         assert torch.allclose(y.mass[ok], z.mass[ok], atol=1e-5) and all(torch.allclose(y.extra[k], z.extra[k], atol=1e-5) for k in y.extra) and y.extra
+
+
+# what the audit of 30 December found
+
+def test_probabilities_and_small_differences_are_computed_outside_mixed_precision():
+    """The campaign trains in bf16. Effects, router, stochastic evidence, domain code, local correction and the integral of the CDE must not notice"""
+    torch.manual_seed(0)
+    d, code, there = 32, torch.randn(domain.SIZE), torch.tensor([[[True] * 12] * 2] * 3)
+    n = lambda *s: torch.randn(*s)
+    router, home, local, said = experts.Router(d, 4), domain.Domain(d), domain.Local(15), latent.Evidence(d)
+    for m in (router, home, local):
+        for p in m.parameters():
+            p.data += 0.1 * torch.randn_like(p)
+    given = n(3, 2, 8, 3, d), n(3, 2, d), n(3, d)
+    calls = dict(effects=(evidence_graph.Effects(d), given), rank16=(evidence_graph.Rank16(d), given), inputs=(router.inputs, (n(3, 3, d), n(3, 1, 2, 3, 14), torch.ones(3, 1, 3, dtype=torch.bool), n(3, 2, 10))),
+                 router=(router, (n(3, 1, 2, 256), n(3, 1, 2, d), n(3, 1, 2, d), code, torch.zeros(3, 1, dtype=torch.bool))), infer=(lambda *a: home.infer(*a).mean, (n(2, d), n(2, 24))), film=(home.film, (code,)),
+                 local=(local, (n(5, 128), code, 2)), equation=(backbone.CDE(d).knot, (n(3, 128), n(3, 32), n(3, 2), n(3, 32), n(3, 2))), evidence=(said, (n(3, 2, 12, d), n(3, 2, 12, d), n(3, 2, 12, d), there, n(3, 1, 12, 64))))
+    flat = lambda y: [y] if isinstance(y, torch.Tensor) else list(y.values()) if isinstance(y, dict) else [v for x in y for v in flat(x)]
+    for name, (f, args) in calls.items():
+        with torch.no_grad():
+            want = flat(f(*args))
+            with torch.autocast("cpu", torch.bfloat16):
+                got = flat(f(*args))
+        assert all(torch.equal(a, b) and a.dtype == b.dtype for a, b in zip(got, want)), name
+
+
+def test_a_graph_that_says_nothing_changes_no_law_of_a_gain(small):
+    """B5-003: the map from the graph to the utility starts at zero"""
+    net = small.net(draws=(1, 1)).eval()
+    b = small.pack([4])
+    with torch.no_grad():
+        x = net(b).draws[0].stats
+        for p in net.graph.parameters():
+            p += 0.1
+        assert torch.equal(x, net(b).draws[0].stats)
+
+
+def test_a_draw_of_the_evidence_reaches_the_router_and_its_use_is_reported(small):
+    """II.2: the draw is concatenated to the source, and the source that the router weighs is the one that the utility read"""
+    net = small.net(stir=0.05, evidence=True, domain=False, local=False, draws=(2, 4)).eval()
+    d = net.config.dim
+    assert [(m.in_features, m.out_features) for m in net.evidence.back] == [(64, d), (2 * d, d)]
+    b = small.pack([5])
+    with torch.no_grad():
+        net.router.source[0].weight[:, d:] = 0  # the router now hears nothing about the utility, only the source itself
+        y = net(b, torch.arange(8).expand(1, -1))
+        first, second = (v.log_weight[:, b.mask_valid[0]] for v in y.draws[:2])
+        assert torch.equal(first[:, 0], second[:, 0]) and not torch.equal(first[:, 1:], second[:, 1:])  # without a source there is nothing to draw
+        assert y.extra["latent/nats"].shape == (1, 64) and float(y.extra["latent/nats"].min()) >= 0 and float(y.extra["latent/spread"]) > 0
+        for p in net.evidence.back.parameters():
+            p.zero_()
+        assert float(net(b).extra["latent/spread"]) == pytest.approx(0, abs=1e-9)
+    assert latent.collapse(torch.tensor([0.0, 0.5, 0.002, 1.0])) == 0.5
+
+
+def test_an_effect_that_is_not_learned_is_not_called_supported(small):
+    b = small.pack([5])
+    assert int(small.net().present(b)) == 7
+    for more, want in ((dict(), (1, 1)), (dict(highest=2), (1, 0)), (dict(highest=1), (0, 0)), (dict(effects="rank16", highest=2), (1, 0)), (dict(effects="none"), (0, 0))):
+        net = small.net(stir=0.05, **more).eval()
+        with torch.no_grad():
+            state = net.encode(b)
+            x = net.features(net(b, state=state).draws[0], state.evidence.there)
+        assert tuple(x[0, 0, 7, 0, 12:].tolist()) == want and (want[1] or not x[0, 0, 7, :, 10].any()), more
+
+
+def test_every_source_group_is_an_independent_witness(small):
+    """A clause belongs to the group of the recording that it was made from, so the number of groups that arrived is the number of independent ones, and a view that shows nothing new is no
+    observation of its own"""
+    c, w, seen = small.cohort, small.world, set()
+    lost = frozenset(r.event_id for r in c.by_asset[c.assets[0]] if r.acquisition.view == "raw" and registry.source_of(c.dataset, r.acquisition.modality) == 0)
+    for derived in ("proxy", "all"):
+        for replay in (None, common.replay.Intervention("feed", lost=lost)):
+            t = history.Timeline(c, c.assets[0], replay, derived)
+            for n in range(len(t.queries)):
+                r = views.reveal(t, n)
+                assert seen_views.independent_groups(r) == r.present.bit_count()
+                same = seen_views.effective(r)
+                assert all(r.edge(e) == (same[e[2]] != same[e[1]] and same[e[2]] >= 0) for e in views.EDGES if r.problem is None)
+                seen.add((derived, r.present))
+    assert w.study.derived == "proxy" and len(seen) > 2
+
+
+@pytest.mark.parametrize("inputs,hidden", [("full", ()), ("clock", ("contents", "quality", "settings")), ("metadata", ("contents", "clocks", "exposure")), ("no_exposure", ("exposure",)),
+                                           ("content", ("clocks", "exposure", "quality", "settings"))])
+def test_a_control_of_the_inputs_is_blind_behind_the_history_too(small, inputs, hidden):
+    """Plan 433 and B-002: what a control must not know reaches neither the graph nor the experts, the utility, the router or the domain code. What it may know does."""
+    net, b = small.net(stir=0.05, inputs=inputs).eval(), small.pack([5])
+    away = torch.tensor([500.0, 0.0, 0.0], dtype=torch.float64)
+    late = dict(ev_time=b.ev_time * 1.5 + 60, q_time=b.q_time * 1.5 + 60, f_offset=b.f_offset + 0.5, r_offset=b.r_offset + 0.5, ev_start=b.ev_start * 1.5)
+    others = dict(contents=dict(items=[dataclasses.replace(i, values=i.values + torch.randn_like(i.values), numbers=None if i.numbers is None else i.numbers + 1) for i in b.items]),
+                  quality=dict(ev_quality=b.ev_quality + 1), settings=dict(q_context=b.q_context + 1, ev_context=b.ev_context + 1), clocks=late,
+                  exposure=dict(ev_time=b.ev_time + away, q_time=b.q_time + away, ev_start=b.ev_start + 500))  # the asset is older, and everything on it is as old as before
+    code = lambda c: net.domain.infer(torch.ones(2, net.config.dim), c.q_context.expand(2, -1))
+    with torch.no_grad():
+        x, z = net(b, torch.arange(8).expand(1, -1), code=code(b)), net.encode(b)
+        assert bool(z.evidence.there.any()) and x.draws[0].stats is not None
+        for k, more in others.items():
+            c = dataclasses.replace(b, **more)
+            y = net(c, torch.arange(8).expand(1, -1), code=code(c))
+            seen = [*((x.params[n], y.params[n]) for n in x.params), (x.draws[0].stats, y.draws[0].stats), (x.draws[0].log_weight, y.draws[0].log_weight)]
+            assert all(torch.equal(p.nan_to_num(), q.nan_to_num()) for p, q in seen) == (k in hidden), k

@@ -4,6 +4,7 @@ Everything is read from a batch that was packed from causal prefixes. The views 
 `wp13_evidence.views`; `exact` rebuilds each of them from the event tables and is the reference.
 """
 
+import dataclasses
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -13,6 +14,7 @@ from .. import common
 from ..backbone import clock_features
 from ..views import MASKS, SOURCES, exact, reveal  # noqa: F401  (the public names of this module)
 
+BLIND = ("clock", "metadata")  # controls that never read what a recording says
 LATEST = 16  # older nodes per source; what is older still enters as one pooled node per source
 RELATION = 24  # 10 numbers for the exposure gap, 10 for the release gap, same source, same kind of sensor, overlap, shared origin
 
@@ -44,6 +46,21 @@ class Seen:
         there = (self.fresh_event >= 0)[..., None]
         source = torch.where(self.fresh_source < 0, SOURCES, self.fresh_source)
         return nodes(self.content[at], self.quality[at], source, torch.zeros(at.shape, dtype=self.content.dtype, device=at.device)) * there
+
+
+def told(batch, inputs):
+    """The batch as a control of the inputs may read it. The history has switches of its own; without this one, graph, utility, router and domain would read past them.
+    clock and content: no quality, no settings. metadata and content: no clock and no age. no_exposure: not how far an asset is; how old a recording is stays known."""
+    more, none = {}, lambda *names: {k: torch.zeros_like(getattr(batch, k)) for k in names}
+    if inputs in ("clock", "content"):
+        more |= none("ev_quality", "q_context")
+    if inputs in ("metadata", "content"):
+        more |= none("ev_known", "q_known", "f_offset", "r_offset")
+    if inputs == "metadata":  # of its four times only the length of a recording is no clock
+        more["ev_meta"] = batch.ev_meta * torch.tensor([1, 0, 0, 0, 1, 0, 0, 0] + [1] * 8, device=batch.device).to(batch.ev_meta)
+    if inputs == "no_exposure":
+        more["ev_known"] = batch.ev_known & torch.tensor([False, True, True], device=batch.device)
+    return dataclasses.replace(batch, **more) if more else batch
 
 
 def see(batch, latest=LATEST):

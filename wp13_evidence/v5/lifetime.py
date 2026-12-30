@@ -23,7 +23,7 @@ CELL, NODES, FLOOR = 0.06, 16, 1e-6  # ks, points per cell, least hazard per ks
 # hazard and gets parts of 1 s (`fine` of the laws below)
 FINE = 12
 CHUNK = 2 ** 22  # numbers per call of a hazard net or a spline when nothing has to be remembered for a gradient
-# B5-003: 16 points per 60 s cannot integrate a network that sees sin(s / 1 s): up to 1.7 % error in a cell. The hazard reads the same ten numbers at
+# B5-001: 16 points per 60 s cannot integrate a network that sees sin(s / 1 s): up to 1.7 % error in a cell. The hazard reads the same ten numbers at
 # scales ten times longer; the literal scales are an arm with eight parts per cell.
 SCALES, LITERAL = (10.0, 100.0, 1000.0, 10000.0), (1.0, 10.0, 100.0, 1000.0)
 
@@ -50,10 +50,12 @@ class HazardNet(nn.Module):
         nn.init.constant_(self.last.bias, math.log(math.expm1(max(KS / usual, 1e-3))))
 
     def forward(self, h, seconds):
-        """h [..., d], seconds [..., T] -> hazard per ks [..., T] in float64. The part of the first map that does not depend on time is computed once."""
-        d, w = h.shape[-1], self.first.weight
-        a = F.linear(h.to(w.dtype), w[:, :d], self.first.bias)[..., None, :] + F.linear(time_code(seconds, self.scales).to(w.dtype), w[:, d:])
-        return F.softplus(self.last(F.gelu(self.second(F.gelu(a))))[..., 0].double()) + FLOOR
+        """h [..., d], seconds [..., T] -> hazard per ks [..., T] in float64. The part of the first map that does not depend on time is computed once. The losses call
+        this net under mixed precision, and an integral is no place for eight binary digits."""
+        with torch.autocast(h.device.type, enabled=False):
+            d, w = h.shape[-1], self.first.weight
+            a = F.linear(h.to(w.dtype), w[:, :d], self.first.bias)[..., None, :] + F.linear(time_code(seconds, self.scales).to(w.dtype), w[:, d:])
+            return F.softplus(self.last(F.gelu(self.second(F.gelu(a))))[..., 0].double()) + FLOOR
 
 
 # laws of one or several experts [..., K]

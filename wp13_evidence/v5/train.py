@@ -11,7 +11,9 @@ A control without gain labels gets the same stages and the same number of update
 """
 
 import dataclasses
+import json
 from collections import defaultdict
+from pathlib import Path
 
 import torch
 
@@ -26,6 +28,7 @@ from .backbone import History
 
 EPOCHS = dict(ssl=100, task=40, utility=30, route=20, joint=30, domain=20)
 SIZES = (0, 1, 2, 4, 8)  # support assets of an episode
+REFINED = 2  # epochs that every cell of the grid of V4 is refined before the choice, as in V3 (B-021)
 GRID = dict(beta=(0.0, 0.5, 1.0, 2.0), lam=(0.0, 0.25, 1.0), tau=(0.25, 1.0, 2.0))
 NEW = ("queries", "graph", "utility", "effects", "domain", "latent", "memory", "experts", "router", "heads")
 LEARNS = dict(task=("queries", "memory", "experts", "heads", "graph", "router"), utility=("graph", "utility", "effects", "latent"), warm=("graph", "utility", "effects", "latent"),
@@ -92,8 +95,8 @@ def labelled(study, assets, table, replays):
     return out
 
 
-def validation(model, study, device, code=None, beta=None, assets=None):
-    """Hierarchical loss of the whole reveal over all labelled queries of the validation assets, lifetimes by the chance of their bin"""
+def validation(model, study, device, code=None, beta=None, assets=None, tally=None):
+    """Hierarchical loss of the whole reveal over all labelled queries of the validation assets, lifetimes by the chance of their bin. tally: the loss of every task"""
     eligible = study.eligible(study.validation if assets is None else assets)
     if not eligible:
         return None
@@ -103,44 +106,77 @@ def validation(model, study, device, code=None, beta=None, assets=None):
     with torch.no_grad():
         for a, b in microbatches(study, draws):
             b = b.to(device)
-            v = objectives.task_loss(model, model(b, beta=beta, code=None if code is None else code(a)), b, study.supervision, w, cell=True)
+            v = objectives.task_loss(model, model(b, beta=beta, code=None if code is None else code(a)), b, study.supervision, w, tally, cell=True)
             value += 0.0 if v is None else float(v)
     return value
+
+
+class Judge:
+    """Validation of a stage by the task losses. The loss of every task is kept after every epoch, also while only their average gets better, and a fit that goes on
+    after a stop finds what was written before. codes {name: function asset -> code}: several validations whose mean counts."""
+
+    def __init__(self, model, study, device, folder=None, beta=None, codes=None):
+        self.model, self.study, self.device, self.beta, self.codes = model, study, device, beta, codes or {"": None}
+        self.path = None if folder is None else Path(folder) / "validation.json"
+        self.rows = json.loads(self.path.read_text(encoding="utf-8")) if self.path is not None and self.path.exists() else {}
+
+    def __call__(self, epoch):
+        value, row = 0.0, {}
+        for name, code in self.codes.items():
+            tally = Tally()
+            value += validation(self.model, self.study, self.device, code, self.beta, tally=tally) / len(self.codes)
+            row |= {f"{k} {name}".strip(): tally.mean(k) for k, v in tally.rows.items() if v[1]}
+        self.rows[str(epoch + 1)] = row
+        if self.path is not None:
+            common.write(self.path, json.dumps(self.rows, indent=1) + "\n")
+        return value
+
+
+def _record(tally, judge, **more):
+    return dict(tally.record(), **more, **({} if judge is None else dict(validation=judge.rows)))
 
 
 def run(model, study, schedule, seed, stage, names, step, judge, steps, folder=None, stop_after=None, about=None, after=None, extra=(), tune="full", rate="adapter", kept=()):
     """extra: modules outside the network that learn with it. kept: modules that only follow, but belong to what a stopped fit leaves behind."""
     trained = freeze(model, names, tune, rate) + list(extra)
-    return optim.loop(model if not extra else torch.nn.ModuleList([model, *[m for m, _ in extra], *kept]), optim.groups(trained, dict(schedule.rates)), step, judge, schedule, steps, seed, stage, folder,
+    return optim.loop(model if not extra else torch.nn.ModuleList([model, *[m for m, _ in extra], *kept]), optim.groups(trained, dict(schedule.rates), literal=True), step, judge, schedule, steps, seed, stage, folder,
                       trained=[m for m, _ in trained], stop_after=stop_after, after=after, about=dict(scope=study.train_scope.digest, arm=model.config.arm, **(about or {})))
 
 
 # stages by the task losses
 
-def supervised(model, study, schedule, seed, stage, names, folder=None, device="cpu", mix=None, assets=4, queries=8, plain=False, weights=None, stop_after=None):
-    """Task losses under the scenario mix and simulated views. plain: nothing is said about the sources and every expert has the same weight."""
+def supervised(model, study, schedule, seed, stage, names, folder=None, device="cpu", mix=None, assets=4, queries=8, plain=False, weights=None, stop_after=None, rate="adapter"):
+    """Task losses under the scenario mix and simulated views. plain: nothing is said about the sources and every expert has the same weight. rate: of the history, if
+    it learns here."""
     sampler, tally, weights = Sampler(study.eligible(study.training), assets, queries), Tally(), weights or objectives.WEIGHTS
 
     def step(epoch, i, rng):
-        draws = sampler.draw(rng)
-        w, replays = _weights(study, draws), [history.draw(study.cohorts[a.dataset], a, rng, mix) for a, _ in draws]
+        draws = objectives.mixed_up(sampler.draw(rng), rng)
+        w, replays, balance = _weights(study, draws), [history.draw(study.cohorts[a.dataset], a, rng, mix) for a, _ in draws], objectives.Balance(sum(len(n) for _, n in draws))
         for _, b in microbatches(study, draws, replays):
             views = subset(rng, b)
             b = b.to(device)
             out = model(b, views, beta=0 if plain else None)
             parts = dict(tasks=objectives.task_loss(model, out, b, study.supervision, w, tally))
-            if parts["tasks"] is not None and not plain and model.config.chooses:
-                parts |= dict(balance=objectives.balance(out) / len(draws), diversity=objectives.diversity(out) / len(draws))
+            if not plain:
+                parts |= regular(model, out, balance, len(draws))
             yield objectives.total(parts, weights, epoch)
-    judge = (lambda epoch: validation(model, study, device, beta=0 if plain else None)) if study.validation else None
-    return run(model, study, schedule, seed, stage, names, step, judge, sampler.steps, folder, stop_after), tally.record()
+    judge = Judge(model, study, device, folder, beta=0 if plain else None) if study.eligible(study.validation) else None
+    return run(model, study, schedule, seed, stage, names, step, judge, sampler.steps, folder, stop_after, rate=rate), _record(tally, judge)
 
 
-def task(model, study, schedule, seed, **more):
-    """Experts before any routing. A control in which nothing is ever said about a source trains its router here as well."""
+def regular(model, out, balance, assets):
+    """The two penalties on the use of the experts. Equal weights have no balance to learn, but their experts can be too much alike all the same"""
+    c = model.config
+    return ({"balance": balance(out)} if c.chooses else {}) | ({"diversity": objectives.diversity(out) / assets} if c.routing == "experts" and c.experts > 1 else {})
+
+
+def task(model, study, schedule, seed, scratch=False, **more):
+    """Experts before any routing. A control in which nothing is ever said about a source trains its router here as well. scratch: the control without pretraining. Its
+    history has learned nothing yet, so all of it learns here, as fast as the other new layers."""
     silent = model.config.signal == "none"
     names = ("queries", "memory", "experts", "heads") + (("graph",) if len(model.memory) or model.config.routing == "experts" else ()) + (("router",) if silent else ())
-    return supervised(model, study, schedule, seed, "task", names, plain=not silent, **more)
+    return supervised(model, study, schedule, seed, "task", ("backbone", *names) if scratch else names, plain=not silent, rate="new" if scratch else "adapter", **more)
 
 
 def warm(model, study, schedule, seed, **more):
@@ -152,16 +188,26 @@ def route(model, study, schedule, seed, **more):
     return supervised(model, study, schedule, seed, "route", ("memory", "experts", "router", "heads") + (() if model.config.faithful else ("utility", "effects")), **more)
 
 
-def pick_modifier(model, study, device="cpu", grid=GRID):
-    """V4: beta, lambda and tau with the lowest validation loss; ties go to the weaker router. Only the configuration changes."""
-    if model.config.routing != "attention" or not study.validation or model.config.signal != "gain":
+def pick_modifier(model, study, device="cpu", grid=GRID, schedule=None, seed=17, folder=None, **more):
+    """V4: beta, lambda and tau with the lowest validation loss after every cell was refined for a few epochs from the same weights; ties go to the weaker router. A
+    decoder that has never seen a modifier says nothing about its worth. The weights are put back, only the configuration changes. folder: finished cells are kept
+    there, so that a stopped job goes on with the next one."""
+    if model.config.routing != "attention" or not study.eligible(study.validation) or model.config.signal != "gain":
         return dict(beta=model.config.beta, lam=model.config.lam, tau=model.config.tau, reason="kept", losses=[])
     rows, start = [], model.config
     cells = [(0.0, start.lam, start.tau)] * (0.0 in grid["beta"]) + [(b, l, t) for b in sorted(grid["beta"]) if b for t in sorted(grid["tau"], reverse=True) for l in sorted(grid["lam"], reverse=True)]
-    for b, l, t in cells:
+    first, schedule = {k: v.detach().clone() for k, v in model.state_dict().items()}, dataclasses.replace(schedule or optim.Schedule(REFINED), epochs=REFINED, fixed=None)
+    path = None if folder is None else Path(folder) / "cells.json"
+    rows = json.loads(path.read_text(encoding="utf-8")) if path is not None and path.exists() else rows
+    for b, l, t in cells[len(rows):]:
+        model.load_state_dict(first)
         model.config = dataclasses.replace(start, beta=float(b), lam=float(l), tau=float(t))
-        rows.append(dict(beta=float(b), lam=float(l), tau=float(t), validation=validation(model, study, device)))
-    best = min(rows, key=lambda r: r["validation"])
+        r, _ = route(model, study, schedule, seed, device=device, **more)
+        rows.append(dict(beta=float(b), lam=float(l), tau=float(t), validation=r.best, epoch=r.epoch))
+        if path is not None:
+            common.write(path, json.dumps(rows) + "\n")
+    model.load_state_dict(first)
+    best = min(rows, key=lambda r: r["validation"])  # the first of equals, and the list starts with the weakest router
     model.config = dataclasses.replace(start, beta=best["beta"], lam=best["lam"], tau=best["tau"])
     return dict(beta=best["beta"], lam=best["lam"], tau=best["tau"], reason="lowest validation loss", losses=rows)
 
@@ -295,16 +341,13 @@ def domain(model, study, schedule, seed, groups=None, table=None, replays=(0,), 
                 yield objectives.total(dict(tasks=loss, latent=objectives.latent_loss(out)), weights, epoch) / assets
     steps = Sampler(study.eligible(study.training), assets, queries).steps
 
-    def judge(epoch):
-        """Mean over no support and two support assets of the same domain"""
-        def code(a):
-            own = [v for v in study.training if (groups or {}).get(v, v.dataset) == (groups or {}).get(a, a.dataset)]
-            return support_code(model, study, own[:2], device)
-        with torch.no_grad():
-            model.eval()
-            return 0.5 * (validation(model, study, device) + validation(model, study, device, code))
-    result = run(model, study, schedule, seed, "domain", ("domain",), step, judge if study.eligible(study.validation) else None, steps, folder, stop_after, dict(episodes=note["kind"]))
-    return result, dict(tally.record(), note=note)
+    def code(a):
+        """From two assets of the same domain"""
+        own = [v for v in study.training if (groups or {}).get(v, v.dataset) == (groups or {}).get(a, a.dataset)]
+        return support_code(model, study, own[:2], device)
+    judge = Judge(model, study, device, folder, codes={"without support": None, "with support": code}) if study.eligible(study.validation) else None
+    result = run(model, study, schedule, seed, "domain", ("domain",), step, judge, steps, folder, stop_after, dict(episodes=note["kind"]))
+    return result, _record(tally, judge, note=note)
 
 
 # stage: joint
@@ -315,7 +358,7 @@ def composite(model, study, draws, table, replays, seed, rng, epoch, device="cpu
     want = lambda k: weights[k] and (terms is None or k in terms)
     chosen = [int(replays[int(rng.integers(len(replays)))]) for _ in draws]
     w = _weights(study, draws)
-    g = None if table is None else _gain_weights(study, draws, table, chosen)
+    g, balance = None if table is None else _gain_weights(study, draws, table, chosen), objectives.Balance(sum(len(numbers) for _, numbers in draws))
     for (a, numbers), r, replay in zip(draws, chosen, _replayed(study, draws, seed, chosen)):
         b = study.pack(study.reveals(a, numbers, replay))
         views = subset(rng, b)
@@ -324,15 +367,14 @@ def composite(model, study, draws, table, replays, seed, rng, epoch, device="cpu
         parts = dict(tasks=objectives.task_loss(model, out, b, s, w, tally)) if want("tasks") else {}
         if table is not None:
             parts |= {k: v for k, v in objectives.utility_losses(model, out, b, table, r, g, tally).items() if want(k)}
-        if model.config.chooses:
-            parts |= {k: f(out) / n for k, f in (("balance", objectives.balance), ("diversity", objectives.diversity)) if want(k)}
+        parts |= {k: v for k, v in regular(model, out, balance, n).items() if want(k)}
         if want("latent") and model.evidence is not None:
             parts["latent"] = objectives.latent_loss(out) / n
         yield a.key, parts
     if domains is not None and model.domain is not None and want("episode"):
         found, name = episode(model, study, domains, rng, seed, table, replays, device=device, tally=tally, weights=weights)
         if found is not None:
-            yield f"episode {name}", dict(episode=found[0], latent=objectives.latent_loss(found[1]))
+            yield f"episode {name}", dict(episode=found[0], latent=objectives.latent_loss(found[1], evidence=False))
     if pretext is not None and want("ssl"):
         yield "ssl", dict(ssl=pretrain.pretext_loss(pretext, study, draws, rng, tally or Tally(), device))
 
@@ -356,18 +398,18 @@ def joint(model, study, table, schedule, seed, replays=(0,), folder=None, device
             out_ = names[(epoch * sampler.steps + i) % len(names)]
             shown = {out_: domains[out_]}
         rest = {a: q for a, q in eligible.items() if out_ is None or a not in domains[out_]}
-        draws = Sampler(rest or eligible, assets, queries).draw(rng)
+        draws = objectives.mixed_up(Sampler(rest or eligible, assets, queries).draw(rng), rng)
         for _, parts in composite(model, study, draws, table, replays, seed, rng, epoch, device, tally, shown, pretext, weights):
             yield objectives.total(parts, weights, epoch)
     names = NEW if tune == "frozen" else ("backbone", *NEW)
     # the hands of the pretext heads: they learn with the encoder and are thrown away
-    extra = [] if pretext is None else [(m, "new") for m in (pretext.decode, pretext.out, pretext.next, pretext.which, pretext.project)]
-    judge = (lambda epoch: validation(model, study, device)) if study.validation else None
+    extra = [] if pretext is None else [(m, "new") for m in (pretext.decode, pretext.out, pretext.next, pretext.which, pretext.project, torch.nn.ParameterList([pretext.asks]))]
+    judge = Judge(model, study, device, folder) if study.eligible(study.validation) else None
     result = run(model, study, schedule, seed, "joint", names, step, judge, sampler.steps, folder, stop_after, dict(episodes=note["kind"], ssl=pretext is not None),
                  None if pretext is None else pretext.average, extra, tune, kept=() if pretext is None else (pretext.teacher,))
     if result is not None:
         tuning.merge(model)
-    return result, dict(tally.record(), note=note, tune=tune)
+    return result, _record(tally, judge, note=note, tune=tune)
 
 
 # checkpoints

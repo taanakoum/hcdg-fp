@@ -25,7 +25,7 @@ from . import evidence_graph as graphs
 from . import experts, latent, lifetime, native, tasks, utility
 from .backbone import HISTORIES, Ask as Asker
 from .backbone import History
-from .views import LATEST, see
+from .views import BLIND, LATEST, see, told
 
 SURFACE = (0.0, 60.0, 300.0, 600.0)  # seconds; with eight quantiles of the fit grid the horizons on which a lifetime is routed
 ROUTES = ("experts", "attention", "none")
@@ -49,7 +49,7 @@ class Config:
     inputs: str = "full"
     checkpointing: bool = False
     history: str = "continuous"
-    decoder: int = 3  # common history, graph memory (decoder - 2 blocks), local evidence
+    decoder: int = 3  # common history, graph memory (decoder - 2 blocks), local evidence. Without a graph there is nothing for a block in between: 2
     graph: int = 3  # layers; 0: no graph
     latest: int | None = LATEST
     effects: str = "readout"  # rank16, none
@@ -80,7 +80,7 @@ class Config:
     def __post_init__(self):
         rules = [(self.history in HISTORIES, "history"), (self.routing in ROUTES, "routing"), (self.signal in SIGNALS, "signal"), (self.law in utility.KINDS, "law"),
                  (self.effects in ("readout", "rank16", "none"), "effects"), (self.weights in experts.ROUTING, "weights"), (self.decoder_life in tasks.DECODERS, "decoder_life"), (self.wear in ("student", "flow"), "wear"),
-                 (self.decoder >= 2, "decoder"), (self.highest in (1, 2, 3), "highest"), (self.experts >= 1, "experts"), (self.native in native.HOW, "native"), (not self.dim % self.heads, "dim"),
+                 (self.decoder == 2 or self.decoder > 2 and self.graph, "decoder"), (self.highest in (1, 2, 3), "highest"), (self.experts >= 1, "experts"), (self.native in native.HOW, "native"), (not self.dim % self.heads, "dim"),
                  (self.routing == "experts" or self.experts == 1, "one attention has one law: experts"), (self.signal == "gain" or not self.local, "a local correction needs a law of the gain: local")]
         wrong = [name for ok, name in rules if not ok]
         if wrong:
@@ -198,11 +198,13 @@ class Model(nn.Module):
         self.ask = Asker(d, c.heads, c.expansion, c.dropout, c.inputs)
         self.graph = graphs.Graph(d, c.graph, c.heads, c.dropout) if c.graph else None
         self.lift = nn.Linear(d, d, bias=False) if c.graph and c.signal == "gain" else None
+        if self.lift is not None:
+            nn.init.zeros_(self.lift.weight)  # B5-003: a graph that says nothing changes nothing
         self.memory = nn.ModuleList(CrossBlock(d, c.heads, c.expansion, c.dropout) for _ in range(c.decoder - 2)) if c.graph else nn.ModuleList()
         self.utility = utility.Utility(d, c.law, len(registry.CONTEXT) * 2) if c.signal == "gain" else None
         self.quality = {"quality": lambda: nn.Sequential(nn.LayerNorm(d + 18), nn.Linear(d + 18, 256), nn.GELU(), nn.Linear(256, 1)), "reliability": lambda: QualityGate(d)}.get(c.signal, lambda: None)()
         self.effects = None if c.signal != "gain" or c.effects == "none" else graphs.Effects(d, c.highest) if c.effects == "readout" else graphs.Rank16(d)
-        self.domain = domains.Domain(d, len(registry.CONTEXT) * 2, c.chooses, bool(c.graph)) if c.domain else None
+        self.domain = domains.Domain(d, len(registry.CONTEXT) * 2, c.chooses, bool(c.graph), c.inputs not in ("clock", "content")) if c.domain else None
         self.local = domains.Local(utility.WIDTH[c.law]) if c.domain and c.local else None
         self.evidence = latent.Evidence(d) if c.evidence else None
         if c.routing == "experts":
@@ -266,8 +268,13 @@ class Model(nn.Module):
             out = out.index_put((q, s), self.backbone.summary(context, batch.q_row[q], batch.q_group[q], x, member).to(out.dtype))
         same = ~want  # views whose fresh part is empty
         history = torch.where(same[..., None], h0[:, None], out)
+        batch = told(batch, c.inputs)  # from here on everything reads what the control of the inputs leaves, as the history does
+        if c.inputs in BLIND:
+            context = dataclasses.replace(context, local=dataclasses.replace(context.local, tokens=torch.zeros_like(context.local.tokens), mask=torch.zeros_like(context.local.mask)))
         nothing = h0.new_zeros(len(batch), 1, 1)
         evidence = gather(batch, context, nothing, torch.full((1,), math.nan, dtype=torch.float64), history)
+        if c.inputs in BLIND:  # that a source has delivered is no content: its gain can still be learned from the clocks or the settings
+            evidence = dataclasses.replace(evidence, there=self.arrived(batch))
         seen = None
         if self.graph is not None:
             seen = see(batch, c.latest)
@@ -284,8 +291,12 @@ class Model(nn.Module):
     @staticmethod
     def present(batch):
         """Mask of what arrived: the view that holds everything"""
-        bits = (batch.f_source[..., None] == torch.arange(SOURCES, device=batch.device)).any(1)
-        return (bits * 2 ** torch.arange(SOURCES, device=batch.device)).sum(-1)
+        return (Model.arrived(batch) * 2 ** torch.arange(SOURCES, device=batch.device)).sum(-1)
+
+    @staticmethod
+    def arrived(batch):
+        """[Q, 3]: which sources have delivered"""
+        return (batch.f_source[..., None] == torch.arange(SOURCES, device=batch.device)).any(1)
 
     # one draw of the latent variables
 
@@ -309,7 +320,7 @@ class Model(nn.Module):
         tq = q[:, :p.count]
         film = None if code is None or not c.graph else [self.domain.film(code)] * c.graph
         memory = None if self.graph is None else self.graph(state.seen, tq, batch.f_member, film)
-        features = None
+        features = drawn_ = None
         if beta == 0 and decode:
             pass  # nothing is said about any source, so nothing has to be known
         elif c.signal == "gain":
@@ -317,12 +328,14 @@ class Model(nn.Module):
             before, source = _BEFORE.to(q.device), _SOURCE.to(q.device)
             h = detach(state.history)[:, None].expand(-1, g, -1, -1)
             if memory is not None:
-                h = h + self.lift(memory.summary)[:, of]
+                with torch.autocast(q.device.type, enabled=False):
+                    h = full(h) + self.lift(full(memory.summary))[:, of]
             uq, e = detach(q), detach(x.e)
             wide = lambda v: v[:, None].expand(-1, g, *v.shape[1:])
             es = wide(e[:, source])
             if self.evidence is not None:
                 es, out.evidence_kl, out.latent = self.evidence(es, h[:, :, before], uq[:, :, None].expand(-1, -1, 12, -1), wide(x.there[:, source]), noise)
+                drawn_ = out.latent.pop("change")  # [Q, G, 12, d] what the draw adds to a source, for every edge
             z = self.utility.features(uq[:, :, None].expand(-1, -1, 12, -1), es, h[:, :, before], wide(x.quality[:, source]), self._times(state, seconds)[:, :, source].to(q.dtype), wide(x.settings[:, None].expand(-1, 12, -1)))
             shift = None if self.local is None or code is None else self.local(z, code, count)
             out.law, out.moments = self.utility.law(z, shift), self.utility.moments(z)
@@ -333,10 +346,12 @@ class Model(nn.Module):
             features = self.features(out, x.there)
             features = features.detach() if c.faithful else features
         elif c.signal == "quality":
-            y = self.quality(torch.cat([q[:, :, None].expand(-1, -1, 3, -1), x.quality[:, None].expand(-1, g, -1, -1), x.offsets[:, None].expand(-1, g, -1, -1)], -1))[..., 0]
+            with torch.autocast(q.device.type, enabled=False):
+                y = self.quality(torch.cat([full(q)[:, :, None].expand(-1, -1, 3, -1), x.quality[:, None].expand(-1, g, -1, -1), x.offsets[:, None].expand(-1, g, -1, -1)], -1))[..., 0]
             features = self._single(y, x.there)
         elif c.signal == "reliability":
-            y = self.quality.net(torch.cat([x.quality, x.offsets], -1))[..., 0]
+            with torch.autocast(q.device.type, enabled=False):
+                y = self.quality.net(torch.cat([x.quality, x.offsets], -1))[..., 0]
             features = self._single(y[:, None].expand(-1, g, -1), x.there)
         if not decode:
             return out, None, None, None
@@ -382,7 +397,10 @@ class Model(nn.Module):
             out.log_weight = torch.log_softmax(logits if drop is None else logits.masked_fill(drop, float("-inf")), -1)
         else:
             zero = q.new_zeros(n, s, g, SOURCES, experts.FEATURES) if features is None else features.to(q.dtype)
-            pooled = self.router.inputs(x.e, zero, visible, clock_features(torch.nan_to_num(seconds), torch.isfinite(seconds)).to(q.dtype) * torch.isfinite(seconds)[..., None])
+            own = x.e  # the source as the utility read it: with its draw, given the other members of the view
+            if drawn_ is not None:
+                own = own[:, None, None] + take((drawn_.detach() if c.faithful else drawn_)[:, :, EDGE_OF.to(q.device)].transpose(1, 2))
+            pooled = self.router.inputs(own, zero, visible, clock_features(torch.nan_to_num(seconds), torch.isfinite(seconds)).to(q.dtype) * torch.isfinite(seconds)[..., None])
             pooled = torch.einsum("tg,qsgf->qstf", use.to(q.dtype), pooled)
             code_ = q.new_zeros(domains.SIZE) if code is None else code * self.domain.enter
             out.log_weight = self.router(pooled, dq, torch.zeros_like(dq) if summary is None else summary, code_, nothing, drop)
@@ -409,7 +427,7 @@ class Model(nn.Module):
             triple = torch.zeros_like(pairs)
             triple[:, :, 7] = (d.effects[..., 7] * all_[:, None])[..., None]
             count = inside.sum(-1, keepdim=True)
-            two, three = (count >= 2).expand_as(inside).expand(-1, s.shape[1], -1, -1).to(s), (count == 3).expand_as(inside).expand(-1, s.shape[1], -1, -1).to(s)
+            two, three = ((count >= n).expand_as(inside).expand(-1, s.shape[1], -1, -1).to(s) * (self.config.highest >= n) for n in (2, 3))  # an effect that is not learned is not supported
         support = inside.expand(-1, s.shape[1], -1, -1).to(s)
         x = torch.cat([s, m.flip(-1), torch.stack([pairs, triple, support, two, three], -1)], -1).clamp(-10, 10)
         return x * inside[..., None]
@@ -478,6 +496,9 @@ class Model(nn.Module):
         if decode and not self.training and c.experts > 1:
             row, column = torch.arange(len(batch), device=q.device), torch.zeros(len(batch), dtype=torch.long, device=q.device) if shown is None else shown
             extra = {f"experts/{t}": torch.stack([torch.exp(d.log_weight[row, column, i]) for d in found]).mean(0).float() for i, t in enumerate(laws)}
+        if decode and not self.training and self.evidence is not None:  # is the draw used at all, and how much does a forecast of the gain depend on it?
+            gains, on = torch.stack([d.stats[:, :len(p.asks), :, 0] for d in found]), batch.edge_valid[:, None].expand(-1, len(p.asks), -1)
+            extra |= {"latent/nats": torch.stack([d.latent["active"] for d in found]).mean(0).float(), "latent/spread": ((gains.std(0, correction=0) * on).sum((1, 2)) / on.sum((1, 2)).clamp(min=1))[:, None].float()}
         return Output(forecasts, params, masks, mass, state.context, found, None if self.training else self.predicted(found, p), prior, tuple(asked[0]),
                       {a.task: torch.stack([d.vectors[:, :, t] for d in found]).mean(0) for t, a in enumerate(p.asks[:p.count])} if vectors else None, extra)
 

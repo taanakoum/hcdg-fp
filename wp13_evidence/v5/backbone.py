@@ -15,6 +15,8 @@ from ..encoders import Block, CrossBlock
 from ..packing import META, PAD
 from ..queries import BINS
 from ..registry import CONTEXT, QUERY_TYPES, TASKS, UNITS
+from .evidence_graph import precise
+from .views import told
 
 HISTORIES = ("continuous", "release", "cde")
 
@@ -90,6 +92,7 @@ class History(Backbone):
     # tokens of one event
 
     def event_tokens(self, batch, local):
+        batch = told(batch, self.inputs)
         if self.history == "release":
             return super().event_tokens(batch, local)
         v, some = len(local.tokens), local.mask.any(1)
@@ -187,8 +190,9 @@ class CDE(nn.Module):
             z = z + (a + 2 * b + 2 * c + self.slope(z + c, d)) / 6
         return z
 
+    @precise
     def knot(self, z, x, c, new_x, new_c):
-        """One release group: time passes, then content arrives"""
+        """One release group: time passes, then content arrives. An integral is never taken in mixed precision."""
         clocks, content = torch.zeros_like(x), torch.zeros_like(c)
         z = self.segment(z, torch.cat([clocks, new_c - c], -1))
         return self.segment(z, torch.cat([new_x - x, content], -1))

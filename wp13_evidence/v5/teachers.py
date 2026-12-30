@@ -6,17 +6,18 @@ the way down to its pretraining, and its forecasts were sealed before anybody re
     g_jm(S) = [l_j(S) - l_j(S + m)] / R,   U = mean over j,   V = sample variance over j (two teachers or more),   I_j = KL(p_j with m || p_j without m) in nats
 """
 
+import dataclasses
 from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
 import torch
 
-from .. import common, registry
+from .. import common, registry, scores
 from ..heads import divergence, law, losses
 from ..scores import discrete_kl
-from ..targets import CENSORED, reference_losses
-from ..views import EDGES, MASKS
+from ..targets import CENSORED, NONE, reference_losses
+from ..views import EDGES, FACES, MASKS
 from . import evidence_graph as graphs
 from .views import drawn_horizons
 
@@ -83,6 +84,7 @@ class Censoring:
     a sensitivity analysis beside the unweighted result, never a replacement of it."""
 
     def __init__(self, rows):
+        """rows (asset, code, value, lower, upper) of the training assets"""
         time = np.array([r[3] if r[1] == CENSORED else r[4] for r in rows], float)
         left = np.array([r[1] == CENSORED for r in rows])
         self.at, self.value, g = [0.0], [1.0], 1.0
@@ -107,8 +109,10 @@ class Labels:
     inform: np.ndarray  # [J, G, 12]
     tie: np.ndarray  # [J, G, 12] the two effective forecasts were the same
     seconds: np.ndarray  # [F] drawn horizons, all survival tasks one after the other
-    weight: np.ndarray  # [G] censoring weight
+    weight: np.ndarray  # [G] 1 / chance of still being observed, at most 10; the training reads it only if the table is `weighted`
     teachers: tuple  # (family, seed, excluded part) of every row
+    loss: np.ndarray | None = None  # [J, G, 8] raw score of every view in the unit of the task, before the division; None for a control that has no scores of its own
+    scale: np.ndarray | None = None  # [G] the common divisor R of an ask
 
 
 @dataclass
@@ -118,6 +122,7 @@ class Table:
     drawn: dict
     rows: dict  # {(query, replay): Labels}
     log: dict
+    weighted: bool = False  # sensitivity analysis: labels at a horizon count by the inverse chance of still being observed
 
     def floating(self, dataset, ids, replay):
         """{task: seconds [Q, H]} for the forward pass. A query without labels asks at one second and is not counted."""
@@ -140,7 +145,7 @@ class Table:
                 if v is not None:
                     out[:len(v.gain), i] = getattr(v, name)
             return torch.from_numpy(out).to(device)
-        w = np.stack([np.ones(g) if v is None else v.weight for v in r])
+        w = np.stack([np.ones(g) if v is None or not self.weighted else v.weight for v in r])
         return stack("gain", 12, np.nan), stack("effect", MASKS, np.nan), stack("inform", 12, np.nan), stack("tie", 12, False, bool), torch.from_numpy(w).to(device)
 
     def known(self, task, query, replay):
@@ -160,13 +165,24 @@ class Table:
         return at
 
     def only(self, wanted):
-        """Labels of some teachers: one seed, one family (comparison of single and several teachers). wanted(family, seed, part) -> bool"""
+        """Labels of some teachers, for example of one family. wanted(family, seed, part) -> bool"""
+        return self._pick(lambda who: [i for i, t in enumerate(who) if wanted(*t)])
+
+    def single(self):
+        """Control: one teacher instead of several. Every query keeps one attention teacher, that of the first seed and the first population that miss its asset, so
+        nothing is averaged and nothing is known about disagreement."""
+        def first(who):
+            own = [i for i, t in enumerate(who) if t[0] == FAMILIES[0]]
+            return [min(own, key=lambda i: who[i][1:])] if own else []
+        return self._pick(first)
+
+    def _pick(self, which):
         rows = {}
         for k, r in self.rows.items():
-            at = [i for i, t in enumerate(r.teachers) if wanted(*t)]
+            at = which(r.teachers)
             if at:
-                rows[k] = Labels(r.gain[at], r.effect[at], r.inform[at], r.tie[at], r.seconds, r.weight, tuple(r.teachers[i] for i in at))
-        return Table(self.reported, self.drawn, rows, dict(self.log, selected=len(rows)))
+                rows[k] = dataclasses.replace(r, teachers=tuple(r.teachers[i] for i in at), **{n: getattr(r, n)[at] for n in ("gain", "effect", "inform", "tie", "loss") if getattr(r, n) is not None})
+        return dataclasses.replace(self, rows=rows, log=dict(self.log, selected=len(rows), teachers=max((len(r.gain) for r in rows.values()), default=0)))
 
     def means(self):
         """{data set: [G, 12]} mean gain of what really happened over the reported asks, assets and teachers with the same weight: what somebody would guess who sees no recording"""
@@ -194,7 +210,7 @@ class Table:
                 complete = np.where(np.isfinite(g), weight, 0.0).sum(-1) > 1 - 1e-9
                 gain = np.where(here & complete[..., None], share[..., None], gain)
             rows[k] = Labels(gain, np.full_like(r.effect, np.nan), r.inform, np.zeros_like(r.tie), r.seconds, r.weight, r.teachers)
-        return Table(self.reported, self.drawn, rows, dict(self.log, shapley=True))
+        return dataclasses.replace(self, rows=rows, log=dict(self.log, shapley=True))
 
     def shuffled(self, seed):
         """Control: every ask of a data set gets the labels of another query. What a query looks like then says nothing about its gains."""
@@ -208,7 +224,7 @@ class Table:
                 for k, o in zip(keys, order):
                     for name in ("gain", "effect", "inform", "tie"):
                         getattr(out[k], name)[:, g] = getattr(self.rows[keys[o]], name)[:, g]
-        return Table(self.reported, self.drawn, out, dict(self.log, shuffled=True))
+        return dataclasses.replace(self, rows=out, log=dict(self.log, shuffled=True))
 
     def spread(self):
         """Where disagreement comes from, per task: total variance of the gain, the part between training populations (seeds averaged first) and the part between
@@ -234,11 +250,40 @@ class Table:
                 out[f"{a.task}@{a.horizon or 0:g}"] = dict(total=m(total), between_populations=m(between), between_seeds=m(within), queries=len(total))
         return out
 
+    def horizons(self, supervision):
+        """{task@horizon: how many queries say what had happened by then and how many do not, and the mean gain without and with weights against censoring}. What
+        really happened only; every asset has the same weight. The horizons that were drawn for single queries stand together under `drawn`."""
+        out = {}
+        for d, own in self.drawn.items():
+            first = len(self.reported[d])
+            for name, _ in own:
+                known = supervision.rows[name]
+                for g in self.asks(d, name):
+                    h = self.reported[d][g].horizon if g < first else None
+                    if g < first and h is None:
+                        continue  # the score of the whole law needs no horizon and drops no censored query
+                    r = out.setdefault(f"{name}@{'drawn' if h is None else format(h, 'g')}", dict(known=0, unknown=0, largest=1.0, by=defaultdict(list)))
+                    for (q, replay), v in self.rows.items():
+                        if replay or q not in known:
+                            continue
+                        at, (asset, code, _, lower, upper) = v.seconds[g - first] if h is None else h, known[q]
+                        told = bool(code != NONE and (upper <= at or lower >= at))
+                        r["known"], r["unknown"] = r["known"] + told, r["unknown"] + (not told)
+                        x = v.gain[:, g]
+                        if told and np.isfinite(x).any():
+                            r["by"][asset].append((float(np.nanmean(x)), float(v.weight[g])))
+                            r["largest"] = max(r["largest"], float(v.weight[g]))
+        for r in out.values():
+            by = [np.array(v).T for v in r.pop("by").values()]
+            r |= dict(assets=len(by), gain=float(np.mean([x.mean() for x, _ in by])) if by else None, gain_weighted=float(np.mean([(x * w).sum() / w.sum() for x, w in by])) if by else None)
+        return out
 
-def legal(shards, scope):
+
+def legal(shards, scope, validation=()):
     """What a set of teachers may tell a student of `scope`. The teachers are shared by all folds: one that knew an asset outside the training population of this
-    fold has no say here, and what it said about the held-out assets is left out. Returns shards of this scope, for `join` of V3 and of V5."""
-    fit, out = {a.key for a in scope.fit}, []
+    fold has no say here, and neither has one that knew a validation asset, because its labels would carry that asset into the choice of epochs and settings.
+    What it said about the held-out assets is left out. Returns shards of this scope, for `join` of V3 and of V5."""
+    fit, judges, out = {a.key for a in scope.fit}, {a.key for a in validation}, []
     for s in shards:
         about = s["about"]
         known, held = set(about["fit"]), set(about["excluded"])
@@ -246,6 +291,8 @@ def legal(shards, scope):
             raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
         if known - fit:
             raise common.contracts.ContractError([f"teacher {about['checkpoint'][:12]} has seen {sorted(known - fit)[0]}, which this fold holds out"])
+        if known & judges:
+            raise common.contracts.ContractError([f"teacher {about['checkpoint'][:12]} has seen {sorted(known & judges)[0]}, which validates this fold"])
         rows = [r for r in s["rows"] if "/".join(r["query"][0].split("/")[:2]) in fit]
         if rows:
             out.append(dict(s, rows=rows, about=dict(about, parent=scope.digest, excluded=sorted(held & fit), population=",".join(sorted(held)))))
@@ -281,12 +328,15 @@ def between_domains(full, without):
     return {d: dict(domain=m(v["domain"]), seed=m(v["seed"]), excess=None if m(v["domain"]) is None or m(v["seed"]) is None else m(v["domain"]) - m(v["seed"]), pairs=len(v["domain"])) for d, v in out.items()}
 
 
-def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, censoring=False):
+def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, censoring=False, training=None, least=1):
     """Sealed forecasts + labels of the parent scope -> Table. A teacher that knew the asset, a shard of another scope and a second copy are refused, and so is a
-    query that some teachers of its asset forecast and others do not."""
+    query that some teachers of its asset forecast and others do not. training: the assets behind the censoring weights, default all of the scope. censoring: the
+    training uses these weights; they are reported in any case. least: populations that have to stand behind every labelled query. A task may still have fewer, where the assets of
+    a population have no label of it: `alone` counts these queries per task."""
     found, seen, ids_of = defaultdict(list), set(), defaultdict(set)
     survival = {d: [t for t in registry.tasks_of(d, tuple(facts.fits)) if t.head == "survival" and t.name in facts.ranges] for d in reported}
-    left = {t.name: Censoring([r for r in supervision.rows[t.name].values()]) for ts in survival.values() for t in ts} if censoring else {}
+    left = {t.name: Censoring([r for r in supervision.rows[t.name].values() if training is None or r[0] in training]) for ts in survival.values() for t in ts}
+    whole, worst, inexact = 0, 0.0, defaultdict(list)
     for s in shards:
         about = s["about"]
         if parent is not None and about["parent"] != parent:
@@ -305,23 +355,53 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
                 raise common.contracts.ContractError([f"two shards hold the same forecast {key}"])
             seen.add(key)
             ids_of[asset, row["replay"]].add(tuple(ids))
-            for n, labels in enumerate(_label(row, ids, s["fits"], supervision, reported[asset.split("/")[0]], survival[asset.split("/")[0]], facts, seed, drawn, left)):
+            made, (complete, gap), off = _label(row, ids, s["fits"], supervision, reported[asset.split("/")[0]], survival[asset.split("/")[0]], facts, seed, drawn, left)
+            if gap > 1e-9:
+                raise common.contracts.ContractError([f"{about['checkpoint'][:12]}: the gains of {asset} do not add up, by {gap:.2g} of the largest benefit"])
+            whole, worst = whole + complete, max(worst, gap)
+            for name, v in off.items():
+                inexact[name].append(v)
+            for n, labels in enumerate(made):
                 if labels is not None:
                     found[ids[n], row["replay"]].append((who, labels))
     torn = [k for k, v in ids_of.items() if len(v) > 1]
     if torn:
         raise common.contracts.ContractError([f"the teachers of {torn[0][0]} forecast different queries: a paired record is missing"])
+    parts = lambda who: len({p for _, _, p in who})
+    few = [k for k, v in found.items() if parts(w for w, _ in v) < least]
+    if few:
+        raise common.contracts.ContractError([f"{few[0][0]} has labels of fewer than {least} training populations"])
     rows = {}
     for k, v in found.items():
         stack = lambda i: np.stack([x[i] for _, x in v])
-        rows[k] = Labels(stack(0), stack(1), stack(2), stack(3), v[0][1][4], v[0][1][5], tuple(w for w, _ in v))
+        rows[k] = Labels(stack(0), stack(1), stack(2), stack(3), v[0][1][4], v[0][1][5], tuple(w for w, _ in v), stack(6), v[0][1][7])
     log = dict(shards=len(shards), labelled=len(rows), teachers=max((len(r.gain) for r in rows.values()), default=0), families=sorted({t[0] for r in rows.values() for t in r.teachers}),
-               ties=int(sum(r.tie.sum() for r in rows.values())), edges=int(sum(np.isfinite(r.gain).sum() for r in rows.values())), censoring=censoring)
-    return Table({d: tuple(a) for d, a in reported.items()}, {d: tuple((t.name, drawn + 1) for t in ts) for d, ts in survival.items()}, rows, log)
+               ties=int(sum(r.tie.sum() for r in rows.values())), edges=int(sum(np.isfinite(r.gain).sum() for r in rows.values())), weighted=bool(censoring), complete=whole, identities=worst,
+               integration={k: dict(mean=float(np.concatenate(v).mean()), largest=float(np.concatenate(v).max())) for k, v in inexact.items() if sum(map(len, v))})
+    out = Table({d: tuple(a) for d, a in reported.items()}, {d: tuple((t.name, drawn + 1) for t in ts) for d, ts in survival.items()}, rows, log, bool(censoring))
+    log["censoring"], log["alone"] = out.horizons(supervision), {}
+    for (q, _), r in rows.items():
+        for name in {a.task for a in out.reported[q.split("/")[0]]}:
+            told = np.isfinite(r.gain[:, out.asks(q.split("/")[0], name)]).any((1, 2))
+            log["alone"][name] = log["alone"].get(name, 0) + int(parts(w for w, ok in zip(r.teachers, told) if ok) == 1)
+    return out
+
+
+def identities(f, g, c):
+    """(queries with all eight views, twelve additions and seven coefficients; largest violation among them as a share of the largest benefit). The gains along any
+    order of the sources have to add up to the benefit, the coefficients as well, and each of the six conditional pair effects has to be the same from both."""
+    ok = torch.isfinite(f).all(-1) & torch.isfinite(g).all(-1) & torch.isfinite(c[:, 1:]).all(-1)
+    if not bool(ok.any()):
+        return 0, 0.0
+    f, g, c = f[ok], g[ok], torch.nan_to_num(c[ok])
+    order = torch.stack([g[:, EDGES.index((m, s, sm))] + g[:, EDGES.index((n, sm, smn))] - g[:, EDGES.index((n, s, sn))] - g[:, EDGES.index((m, sn, smn))] for m, n, s, sm, sn, smn in FACES], -1)
+    size = f.abs().amax(-1, keepdim=True).clamp(min=1)
+    return int(ok.sum()), max(float((v.abs() / size).max()) for v in (graphs.benefits_of_gains(g) - f, graphs.rebuild(c) - f, graphs.faces_of(c) - graphs.faces(f), order))
 
 
 def _label(row, ids, fits, supervision, reported, survival, facts, seed, drawn, left):
-    """Per query (gain [G, 12], effect [G, 8], inform [G, 12], tie, seconds [F], weight [G]) of one teacher, None without a finite gain"""
+    """([per query (gain [G, 12], effect [G, 8], inform [G, 12], tie, seconds [F], weight [G], loss [G, 8], scale [G]) of one teacher, None without a finite gain],
+    `identities` over all asks, {task: error of the integral behind the informativeness [edges]})"""
     y, n = supervision.batch(ids), len(ids)
     edges, valid = torch.from_numpy(row["edge_valid"]), torch.from_numpy(row["mask_valid"])
     asks = [(registry.task(a.task), None if a.horizon is None else torch.full((n,), float(a.horizon), dtype=torch.float64)) for a in reported]
@@ -331,11 +411,12 @@ def _label(row, ids, fits, supervision, reported, survival, facts, seed, drawn, 
         h = torch.cat([look[:, None], drawn_horizons(t, None, seed, ids, facts.ranges[t.name], drawn)], 1)  # when the tool is looked at next, and eight others
         seconds.append(h)
         asks += [(t, v) for v in h.T]
-    out = []
+    out, complete, gap, off = [], 0, 0.0, {}
     for t, h in asks:
         name = f"params/{t.name}"
-        if name not in row or t.name not in y or t.name not in facts.fits:
-            out.append(tuple(torch.full((n, w), torch.nan, dtype=torch.float64) for w in (12, MASKS, 12)) + (torch.zeros(n, 12, dtype=torch.bool), torch.ones(n, dtype=torch.float64)))
+        if name not in row or t.name not in y or t.name not in facts.fits or h is not None and t.name not in facts.references:
+            no = lambda *w: torch.full((n, *w), torch.nan, dtype=torch.float64)
+            out.append((no(12), no(MASKS), no(12), torch.zeros(n, 12, dtype=torch.bool), torch.ones(n, dtype=torch.float64), no(MASKS), no()))
             continue
         fit, p, target = fits[t.name], torch.from_numpy(row[name]), y[t.name]
         plus, minus = p[:, _AFTER], p[:, _BEFORE]
@@ -350,11 +431,16 @@ def _label(row, ids, fits, supervision, reported, survival, facts, seed, drawn, 
         f = graphs.benefit(l, scale[:, None])
         g = torch.where(edges, graphs.edges(f), torch.full((n, 12), torch.nan, dtype=torch.float64))
         c = _effects(f, valid, edges)
+        found, wrong = identities(f, g, c)
+        complete, gap = complete + found, max(gap, wrong)
+        if t.head == "student":  # the only divergence here that is a sum over points and not exact: the same with four times as many
+            at = torch.isfinite(g)
+            off[t.name] = (kl - scores.student_mixture_kl(plus, minus, 1024))[at].abs().numpy()
         same = (plus == minus).all(-1)  # the same forecast to the last bit: the source changed nothing that this teacher reads. A small gain is no tie
-        out.append((g, c, torch.where(torch.isfinite(g), kl, torch.nan), same & torch.isfinite(g), weight))
-    g, c, i, tie, w = (torch.stack([v[k] for v in out], 1).numpy() for k in range(5))
+        out.append((g, c, torch.where(torch.isfinite(g), kl, torch.nan), same & torch.isfinite(g), weight, l, scale))
+    g, c, i, tie, w, raw, r = (torch.stack([v[k] for v in out], 1).numpy() for k in range(7))
     f = torch.cat(seconds, 1).numpy() if seconds else np.zeros((n, 0))
-    return [(g[k], c[k], i[k], tie[k], f[k], w[k]) if np.isfinite(g[k]).any() else None for k in range(n)]
+    return [(g[k], c[k], i[k], tie[k], f[k], w[k], raw[k], r[k]) if np.isfinite(g[k]).any() else None for k in range(n)], (complete, gap), off
 
 
 def _effects(f, valid, edges):

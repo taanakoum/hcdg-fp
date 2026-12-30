@@ -129,7 +129,7 @@ def fit_subset(net, study, table, schedule, seed, replays, folder=None, device="
     def validate(epoch):
         """Loss of the forecasts from the chosen subsets, with no tolerance at all"""
         return outcome(made, judged, 0.0)[0]
-    r = optim.loop(made, optim.groups([(made, "new")], dict(schedule.rates)), step, validate if judged else None, schedule, max(1, -(-len(rows) // size)), seed, "subset loss", folder, stop_after=stop_after,
+    r = optim.loop(made, optim.groups([(made, "new")], dict(schedule.rates), literal=True), step, validate if judged else None, schedule, max(1, -(-len(rows) // size)), seed, "subset loss", folder, stop_after=stop_after,
                    about=dict(scope=study.train_scope.digest))
     if r is None:
         return None, None

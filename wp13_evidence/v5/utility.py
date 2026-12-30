@@ -10,6 +10,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from ..encoders import full
 from . import flows
 
 PARTS, LEAST, EPS = 5, 1e-3, 0.1  # components, least standard deviation, a loss of this many units of the reference counts as harm
@@ -190,14 +191,21 @@ class Utility(nn.Module):
                 if kind == "hurdle":
                     self.head.bias[-1] = -3.0
 
+    # nothing in here runs in half precision: a gain of some hundredths has to survive the last map
+
     def features(self, q, source, history, quality, times, context):
-        x = torch.cat([q, source, history, quality, times, self.context(context)], -1)
-        if x.shape[-1] != self.width:
-            raise ValueError(f"the utility network reads {self.width} numbers, not {x.shape[-1]}")
-        return self.trunk(x)
+        with torch.autocast(q.device.type, enabled=False):
+            x = torch.cat([*(full(v) for v in (q, source, history, quality, times)), self.context(full(context))], -1)
+            if x.shape[-1] != self.width:
+                raise ValueError(f"the utility network reads {self.width} numbers, not {x.shape[-1]}")
+            return self.trunk(x)
 
     def law(self, z, shift=None):
         """z [..., 128]; shift [..., WIDTH]: local correction of the raw parameters"""
+        with torch.autocast(z.device.type, enabled=False):
+            return self._law(full(z), shift)
+
+    def _law(self, z, shift):
         if self.kind == "flow":
             return FlowLaw(self.head(z, shift))
         y = self.head(z).double()
@@ -211,7 +219,8 @@ class Utility(nn.Module):
 
     def moments(self, z):
         """[..., 2]: log(1 + V) of the gain between teachers and log(1 + I), both nonnegative"""
-        return F.softplus(self.second(z).double())
+        with torch.autocast(z.device.type, enabled=False):
+            return F.softplus(self.second(full(z)).double())
 
 
 def nll(law, kind, gains, tie=None):

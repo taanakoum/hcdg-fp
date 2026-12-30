@@ -5,12 +5,14 @@
 The network reads c(T) from the nodes of view T alone, so an effect of two sources can never contain the third.
 """
 
+from functools import wraps
 from itertools import permutations
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
+from ..encoders import full
 from ..views import EDGES, FACES, MASKS, SOURCES, SUBSETS
 
 LOW, HIGH = -6.0, 4.0
@@ -84,6 +86,17 @@ def benefits_of_gains(g):
 
 
 # network
+
+def precise(forward):
+    """Runs outside mixed precision, as the utility networks of V3 do (B-024): what becomes a log probability or a small difference is not rounded to eight bits first"""
+    @wraps(forward)
+    def run(self, *args, **more):
+        kind = next(a.device.type for a in args if isinstance(a, torch.Tensor))
+        keep = lambda a: full(a) if isinstance(a, torch.Tensor) else a
+        with torch.autocast(kind, enabled=False):
+            return forward(self, *map(keep, args), **{k: keep(a) for k, a in more.items()})
+    return run
+
 
 class Layer(nn.Module):
     """One round of directed messages. Pair input [node i, node j, query, 20 time numbers, 4 bits] -> 256 -> eight strengths and eight messages of d / 8.
@@ -186,6 +199,7 @@ class Effects(nn.Module):
         self.member = nn.Sequential(nn.Linear(dim, 128), nn.GELU(), nn.Linear(128, 64))
         self.net = nn.Sequential(nn.LayerNorm(195 + 2 * dim), nn.Linear(195 + 2 * dim, 256), nn.GELU(), nn.Linear(256, 128), nn.GELU(), nn.Linear(128, 2))
 
+    @precise
     def forward(self, source, q, common):
         """source [Q, G, 8, 3, d] members under every view, q [Q, G, d], common [Q, d] -> (c [Q, G, 8], log variance [Q, G, 8])"""
         z = self.member(source[:, :, 1:])  # [Q, G, 7, 3, 64]
@@ -208,6 +222,7 @@ class Rank16(nn.Module):
         super().__init__()
         self.p, self.d, self.one, self.spread = nn.Linear(dim, rank, bias=False), nn.Linear(2 * dim, rank, bias=False), nn.Linear(2 * dim, 1), nn.Parameter(torch.zeros(7))
 
+    @precise
     def forward(self, source, q, common):
         p, d = self.p(source), self.d(torch.cat([q, common[:, None].expand_as(q)], -1))
         out = [torch.zeros_like(q[..., 0], dtype=torch.float64)]

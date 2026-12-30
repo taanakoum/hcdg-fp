@@ -75,8 +75,12 @@ def places(output, table, dataset, count):
 
 
 def utility_losses(model, output, batch, table, replay, weights, tally=None, squared=None):
-    """{part: loss} of the utility network against the labels of the frozen teachers"""
+    """{part: loss} of the utility network against the labels of the frozen teachers. The teachers may have read a source that this network does not get; what it
+    was worth to them is no label here."""
     gain, effect, inform, tie, censor = table.batch(batch.dataset, batch.query_ids, replay, batch.device)
+    there = batch.edge_valid[:, None]
+    gain, inform, tie = gain.masked_fill(~there, math.nan), inform.masked_fill(~there, math.nan), tie & there
+    effect = effect.masked_fill(~torch.stack([batch.edge_valid[:, [k for k, (_, _, after) in enumerate(graphs.EDGES) if not after & ~t]].all(-1) for t in range(8)], -1)[:, None], math.nan)
     if not bool(torch.isfinite(gain).any()):
         return {}
     at = places(output, table, batch.dataset, gain.shape[2]).to(batch.device)
@@ -125,10 +129,28 @@ _FACES = [((1 << m | 1 << n), s) for m, n, s, *_ in graphs.FACES]
 
 # regularization
 
-def balance(output):
-    """K times the squared distance of the mean weights from equal shares. Zero for one expert"""
-    p = torch.cat([torch.exp(d.log_weight).flatten(0, -2) for d in output.draws]).mean(0)
-    return len(p) * ((p - 1 / len(p)) ** 2).sum()
+class Balance:
+    """K times the squared distance between the mean weights of a whole update and equal shares. Zero for one expert.
+
+    The mean goes over all queries of the update, so an expert may serve one data set alone; only one that is hardly ever used costs something. The assets are
+    differentiated one after the other, and the square holds products of two assets. The later one of a pair carries the gradient of both, twice as large. The assets
+    come in random order (`mixed_up`), so the expected gradient is that of the square, and the values add up to it exactly.
+    """
+
+    def __init__(self, queries):
+        self.queries, self.past = queries, 0.0
+
+    def __call__(self, output):
+        p = torch.cat([torch.exp(d.log_weight).flatten(0, -2) for d in output.draws]).mean(0)
+        own = output.draws[0].log_weight.shape[0] / self.queries * (p - 1 / len(p))
+        value = len(p) * (own ** 2 + 2 * self.past * (2 * own - own.detach())).sum()
+        self.past = self.past + own.detach()
+        return value
+
+
+def mixed_up(draws, rng):
+    """The assets of an update in random order"""
+    return [draws[int(i)] for i in rng.permutation(len(draws))]
 
 
 def diversity(output):
@@ -143,10 +165,11 @@ def diversity(output):
     return total / len(output.draws)
 
 
-def latent_loss(output):
-    """Divergence of the domain code and, if there is one, of the stochastic evidence, in nats. The ramp is applied once, by `total`."""
+def latent_loss(output, evidence=True):
+    """Divergence of the domain code and, if there is one, of the stochastic evidence, in nats. The ramp is applied once, by `total`. evidence False: the code alone,
+    for an episode beside assets that have paid for the evidence already."""
     out = output.code.kl() if output.code is not None and output.code.count else torch.zeros((), dtype=torch.float64)
-    found = [d.evidence_kl for d in output.draws if d.evidence_kl is not None]
+    found = [d.evidence_kl for d in output.draws if evidence and d.evidence_kl is not None]
     if found:
         x = torch.stack(found)
         out = out + x.sum() / (x != 0).sum().clamp(min=1)

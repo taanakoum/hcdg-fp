@@ -5,6 +5,8 @@ local correction to the law of the gain. Without support the code comes from the
 import torch
 from torch import nn
 
+from .evidence_graph import precise
+
 SIZE = 32
 
 
@@ -25,9 +27,10 @@ class Code:
 
 
 class Domain(nn.Module):
-    def __init__(self, dim, context=24, router=True, graph=True):
-        """router, graph: does the network have one that reads the code? What nobody reads is not built"""
+    def __init__(self, dim, context=24, router=True, graph=True, settings=True):
+        """router, graph: does the network have one that reads the code? What nobody reads is not built. settings False: a control that knows no operating condition"""
         super().__init__()
+        self.settings = settings
         self.context = nn.Linear(context, 64)
         self.asset = nn.Sequential(nn.LayerNorm(dim + 64), nn.Linear(dim + 64, 256), nn.GELU(), nn.Linear(256, 128), nn.GELU())
         self.posterior = nn.Sequential(nn.Linear(128, 128), nn.GELU(), nn.Linear(128, 2 * SIZE))
@@ -41,14 +44,16 @@ class Domain(nn.Module):
     def prior(self):
         return Code(self.origin, torch.zeros_like(self.origin), 0)
 
+    @precise
     def infer(self, history, context):
         """history [A, d]: mean legal representation of every support asset, context [A, 24]. An empty support is the prior."""
         if not len(history):
             return self.prior()
-        x = self.asset(torch.cat([history, self.context(context)], -1)).mean(0)
+        x = self.asset(torch.cat([history, self.context(context if self.settings else torch.zeros_like(context))], -1)).mean(0)
         m, s = self.posterior(x).chunk(2, -1)
         return Code(m, s.clamp(-6, 2), len(history))
 
+    @precise
     def film(self, code):
         """(scale, shift) [d] after the normalization of the graph; the identity at the start"""
         a, b = self.hyper(code).chunk(2, -1)
@@ -65,6 +70,7 @@ class Local(nn.Module):
         nn.init.zeros_(self.net[-1].weight)
         nn.init.zeros_(self.net[-1].bias)
 
+    @precise
     def forward(self, z, code, count):
         if not count:
             return None

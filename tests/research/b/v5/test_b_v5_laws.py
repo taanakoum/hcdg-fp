@@ -402,3 +402,41 @@ def test_onset_combines_the_hazards_of_an_interval_before_time_multiplies_them()
     seen = targets.Target(torch.tensor([targets.INTERVAL]), nan, torch.zeros(1, dtype=D), span, span)
     none = targets.Target(torch.tensor([targets.CENSORED]), nan, span, torch.tensor([math.inf], dtype=D), span)
     assert torch.allclose(torch.exp(-f.loss(seen)) + torch.exp(-f.loss(none)), torch.ones(1, 1, dtype=D))
+
+
+def test_an_onset_that_is_known_to_the_second_has_a_density():
+    """Regression: a label with an exact time had no score and was dropped in silence. Integrated intensity minus log intensity is minus the log of the density:
+    together with the chance of no event it makes one, and it does not need the next inspection."""
+    t, law = registry.task("onset.synthetic"), hazard(crossed=False, shape=(1, 1))
+    f = tasks.Forecast(t, targets.TaskFit(), torch.log_softmax(torch.randn(1, 1, 3, dtype=D), -1), life=law)
+    one = lambda v: torch.tensor([float(v)], dtype=D)
+    seen = lambda at, span: f.loss(targets.Target(torch.tensor([targets.OBSERVED]), one(at), one(at), one(at), one(span)))
+    x = np.linspace(0.5, 119.5, 120)
+    density = sum(float(torch.exp(-seen(v, 120.0))) for v in x)
+    none = float(torch.exp(-f.loss(targets.Target(torch.tensor([targets.CENSORED]), one(math.nan), one(120), one(math.inf), one(120)))))
+    assert density + none == pytest.approx(1, abs=1e-5) and 0 < none < 1
+    assert torch.equal(seen(40, 120.0), seen(40, math.nan))
+    assert torch.allclose(seen(150, 120.0), f.loss(targets.Target(torch.tensor([targets.CENSORED]), one(math.nan), one(120), one(math.inf), one(120)))), "after the next look it is no event of this interval"
+
+
+@pytest.mark.parametrize("kind", utility.KINDS)
+def test_the_laws_of_gains_are_the_same_under_mixed_precision(kind):
+    """Regression: a fit on a card computes in half precision with eight binary digits, and the utility network did so up to its last map"""
+    net, x = utility.Utility(32, kind), [torch.randn(5, n) for n in (32, 32, 32, 16, 40, 24)]
+    y = torch.randn(5, dtype=D) * 0.1
+
+    def run():
+        z = net.features(*x)
+        law = net.law(z)
+        return z, law.log_prob(y), net.moments(z)
+    plain = run()
+    with torch.autocast("cpu", torch.bfloat16):
+        mixed = run()
+    assert all(torch.equal(a, b) for a, b in zip(plain, mixed)) and plain[0].dtype == torch.float32
+
+
+def test_the_hazard_is_the_same_under_mixed_precision():
+    net, h, at = lifetime.HazardNet(8), torch.randn(3, 8), torch.linspace(1, 3000, 50, dtype=D).expand(3, -1)
+    plain = net(h, at)
+    with torch.autocast("cpu", torch.bfloat16):
+        assert torch.equal(net(h, at), plain) and torch.equal(net(h.to(torch.bfloat16), at), net(h.to(torch.bfloat16).float(), at))

@@ -200,7 +200,7 @@ def fit_imputer(net, study, kind, schedule, seed, folder=None, device="cpu", siz
         g = torch.Generator(device=device).manual_seed(0)
         return float(torch.stack([of(judge, a, b, c, g).mean() for _ in range(4)]).mean())
     have = judge is not None and len(examples(judge)[0])
-    r = optim.loop(made, optim.groups([(made.net, "new")], dict(schedule.rates)), step, validate if have else None, schedule, max(1, -(-len(q) // size)), seed, f"impute {kind}", folder, stop_after=stop_after,
+    r = optim.loop(made, optim.groups([(made.net, "new")], dict(schedule.rates), literal=True), step, validate if have else None, schedule, max(1, -(-len(q) // size)), seed, f"impute {kind}", folder, stop_after=stop_after,
                    about=dict(scope=study.train_scope.digest))
     return (None, None) if r is None else (made, dict(epoch=r.epoch, validation=r.best, pairs=len(q), history=r.history))
 
@@ -316,7 +316,7 @@ def fit_life(net, study, schedule, seed, folder=None, device="cpu", size=256, st
     def validate(epoch):
         g = torch.Generator(device=device).manual_seed(0)
         return float(sum(torch.stack([made.loss(n, v[0], v[1], g).mean() for _ in range(8)]).mean() for n, v in judge.items()) / len(judge))
-    r = optim.loop(made, optim.groups([(made.net, "new")], dict(schedule.rates)), step, validate if judge else None, schedule, max(1, -(-max(len(v[1]) for v in data.values()) // size)), seed, "life matching", folder,
+    r = optim.loop(made, optim.groups([(made.net, "new")], dict(schedule.rates), literal=True), step, validate if judge else None, schedule, max(1, -(-max(len(v[1]) for v in data.values()) // size)), seed, "life matching", folder,
                    stop_after=stop_after, about=dict(scope=study.train_scope.digest))
     return (None, None) if r is None else (made, dict(epoch=r.epoch, validation=r.best, lives={n: len(v[1]) for n, v in data.items()}, history=r.history,
                                                        note="complete lives only: the law is that of assets whose end was seen, never the primary model for censored ones"))
