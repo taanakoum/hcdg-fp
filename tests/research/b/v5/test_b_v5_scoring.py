@@ -1,7 +1,11 @@
 """Scores of many forecasts at once: against the foundation's scorer, against single forecasts, and against other ways to compute the same numbers"""
 
+import csv
 import dataclasses
+import io
+import json
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,10 +14,11 @@ from scipy.integrate import quad
 from scipy.optimize import brentq
 from scipy.stats import t as student
 
-from wp13_evidence import common, evaluate, heads, registry, scores
+from wp13_evidence import common, evaluate, heads, history, registry, scores, targets
+from wp13_evidence import report as old
 from wp13_evidence.gains import third_order
 from wp13_evidence.targets import TaskFit
-from wp13_evidence.v5 import flows, scoring
+from wp13_evidence.v5 import flows, report, scoring, worth
 from wp13_evidence.views import EDGES, FACES
 
 D = torch.float64
@@ -203,7 +208,6 @@ def test_rounding_does_not_break_ties():
 
 
 def test_a_view_is_not_better_by_the_last_digit():
-    from wp13_evidence.v5 import report
     t = dict(asset=np.array(["a"] * 2), query=np.array(["1", "2"]), seed=np.array([17, 17]), loss=np.array([1.0, 1.0]), loss_view=np.array([[1.0, 1.0 - 2e-16] + [np.nan] * 5 + [1.0], [0.5] + [np.nan] * 6 + [1.0]]))
     r = report.regrets(t, {})
     assert r["fewer_sources_were_better"] == 0.5 and r["regret_against_hindsight"] == pytest.approx(0.25)
@@ -213,3 +217,243 @@ def test_assets_weigh_the_same_whatever_their_number_of_looks():
     a = np.array(["a"] * 9 + ["b"])
     assert scoring.by_asset(a, np.array([1.0] * 9 + [3.0])) == pytest.approx(2.0)
     assert scoring.by_asset(a, np.array([math.nan] * 9 + [3.0])) == pytest.approx(3.0) and scoring.by_asset(a, np.full(10, math.nan)) is None
+
+
+# several data sets, and more assets than a table of all sign patterns can hold
+
+BEARINGS = [f"cwru/b{i}" for i in range(10)] + [f"xjtu/b{i}" for i in range(15)]
+
+
+def result(task, arm, losses, scenario="natural", **more):
+    means = {k: {a: [float(v), 2] for a, v in per.items()} for k, per in dict(loss=losses, normalized=losses).items()}
+    return (task, arm, scenario), scoring.Scored([dict(means=means, queries=2 * len(losses), failed=0, seed=17, arm=arm, **more)])
+
+
+def test_a_task_with_25_assets_stays_in_its_family():
+    """Regression: with more than 20 assets the foundation gives no p. fault.bearing left the family, its hypothesis could never hold, and Holm became milder for the others"""
+    base = dict.fromkeys(BEARINGS, 1.0)
+    better = {a: 0.8 - 0.001 * i for i, a in enumerate(BEARINGS)}
+    tools = {f"nonastreda/T{i}": 1.0 for i in range(1, 11)}
+    results = dict([result("fault.bearing", "v5-free", base), result("fault.bearing", "v5", better), result("wear.nonastreda", "v5-free", tools), result("wear.nonastreda", "v5", {a: v - 0.1 for a, v in tools.items()})])
+    rows = {r["task"]: r for r in report.compared(report.same_cells(results, [("v5-free", "v5")]), {"fault.bearing", "wear.nonastreda"})}
+    assert rows["fault.bearing"]["assets"] == 25 and rows["fault.bearing"]["sign_flip"] < 1e-4 and rows["fault.bearing"]["holm"] == pytest.approx(2 * rows["fault.bearing"]["sign_flip"])
+    assert rows["wear.nonastreda"]["sign_flip"] == rows["wear.nonastreda"]["holm"] == 2 / 2 ** 10
+    assert {r["verdict"] for r in report.hypotheses([*rows.values()], [], []) if r["id"] == "V5-H1"} == {"holds"}
+    assert rows["wear.nonastreda"]["exploratory"] and not rows["fault.bearing"]["exploratory"]
+
+
+def test_random_signs_agree_with_all_signs():
+    d = np.random.default_rng(4).normal(0.3, 1.0, 18)
+    whole, padded = evaluate.sign_flip(d), np.concatenate([d, np.zeros(5)])  # five assets without a difference change no pattern of the others
+    drawn = evaluate.sign_flip(padded)
+    assert whole == common.metrics.sign_flip(d) and common.metrics.sign_flip(padded) is None
+    assert drawn == pytest.approx(whole, abs=4 * math.sqrt(whole / 100_000)) and drawn == evaluate.sign_flip(padded)
+    assert evaluate.sign_flip(np.ones(40)) == pytest.approx(1 / 100_001)  # never zero
+
+
+def test_a_data_set_does_not_weigh_more_because_it_has_more_assets():
+    """Regression: 15 bearings of XJTU-SY and 10 of CWRU were one mean"""
+    value = {a: 0.0 if a.startswith("cwru") else 1.0 for a in BEARINGS}
+    names, x = np.array(BEARINGS), np.array([*value.values()])
+    assert scoring.even(value) == scoring.by_asset(names, x) == 0.5
+    assert result("fault.bearing", "v5", value)[1].summary["loss"]["mean"] == 0.5
+    c = scoring.contest(value, dict.fromkeys(BEARINGS, 0.25))
+    assert c["improvement"] == pytest.approx(0.25) and c["without"]["xjtu/b3"] == pytest.approx(0.25) and c["interval"] == pytest.approx((0.25, 0.25))  # nothing varies inside a data set
+    results = dict([result("fault.bearing", "v5-free", dict.fromkeys(BEARINGS, 1.0)), result("fault.bearing", "v5", {a: 0.5 if a.startswith("cwru") else 1.1 for a in BEARINGS})])
+    rows = {r["dataset"]: r for r in report.domains(results, [("v5-free", "v5")])}
+    assert (rows["cwru"]["improvement"], rows["cwru"]["assets"], rows["cwru"]["worst"]) == (0.5, 10, False)
+    assert rows["xjtu"]["improvement"] == pytest.approx(-0.1) and rows["xjtu"]["worst"]
+    one = {a: v for a, v in value.items() if a.startswith("xjtu")}
+    noisy = {a: 0.1 * i for i, a in enumerate(one)}
+    assert scoring.contest(one, noisy) == evaluate.compare(one, noisy)  # one data set: the numbers of the foundation
+    assert scoring.interval(noisy) == old.interval(noisy)
+    assert report.exceedance(dict(asset=names, realized=x, positive=np.full(25, 0.9)))[0]["observed"] == 0.5 and worth.per_asset(names, x) == value
+
+
+def test_every_single_difference_and_what_a_scenario_costs():
+    tools = [f"nasa/c{i}" for i in range(4)]
+    of = lambda *v: dict(zip(tools, v))
+    results = dict([result("wear.nasa", "v5-free", of(1.0, 1.0, 1.0, 1.0)), result("wear.nasa", "v5", of(0.5, 0.9, 1.0, 1.4)), result("wear.nasa", "v5", of(0.7, 0.9, 1.0, 1.8), "history_without_01")])
+    rows = report.paired(report.same_cells(results, [("v5-free", "v5")]))
+    assert [r["improvement"] for r in rows] == pytest.approx([0.5, 0.1, 0.0, -0.4]) and [r["asset"] for r in rows] == tools
+    (cost,) = report.outages(results)
+    assert (cost["scenario"], cost["assets"], cost["worse"], cost["untouched"]) == ("history_without_01", 4, 2, 2) and cost["cost"] == pytest.approx(0.15)
+
+
+def test_two_arms_are_compared_under_the_seeds_that_both_have():
+    """Regression: the arms of the first tier have three seeds and the others one. The mean of three seeds against one seed held the noise between seeds, and a scenario
+    that changes nothing had a cost"""
+    def several(task, arm, by, scenario="natural"):
+        parts = [result(task, arm, dict(v), scenario)[1].parts[0] | dict(seed=s) for s, v in by.items()]
+        return (task, arm, scenario), scoring.Scored(parts)
+    v5 = {17: {"nasa/a": 1.0, "nasa/b": 2.0}, 43: {"nasa/a": 3.0, "nasa/b": 5.0}, 101: {"nasa/a": 7.0, "nasa/b": 9.0}}
+    results = dict([several("wear.nasa", "v5", v5), several("wear.nasa", "v5-gaussian", {17: {"nasa/a": 1.5, "nasa/b": 2.25}}), several("wear.nasa", "v5", {17: v5[17]}, "feed_without_2"),
+                    several("wear.nasa", "v5-free", {17: {"nasa/a": 2.0}, 43: {"nasa/a": 2.0, "nasa/b": 6.0}, 101: {"nasa/c": 1.0}})])
+    cells = report.same_cells(results, [("v5-gaussian", "v5"), ("v5-free", "v5")])
+    one, free = ([r for r in report.paired(cells) if r["control"] == c] for c in ("v5-gaussian", "v5-free"))
+    assert [r["improvement"] for r in one] == [0.5, 0.25]  # exactly the difference of seed 17
+    assert [(r["asset"], r["control_loss"], r["candidate_loss"]) for r in free] == [("nasa/a", 2.0, 2.0), ("nasa/b", 6.0, 5.0)]  # a under 17 and 43, b under 43
+    table = {r["control"]: r for r in report.compared(cells, {"wear.nasa"})}
+    assert table["v5-gaussian"]["seeds"] == 1 and table["v5-free"]["seeds"] == 1 and table["v5-free"]["not_compared"] == 1 and {r["seeds"] for r in report.domains(results, [("v5-gaussian", "v5")])} == {1}
+    (still,) = report.outages(results)
+    assert (still["cost"], still["untouched"], still["seeds"]) == (0.0, 2, 1)
+    assert results["wear.nasa", "v5", "natural"].summary["loss"]["per_asset"]["nasa/a"] == pytest.approx(11 / 3)  # the overview keeps every seed
+
+
+# what the outcomes can say
+
+def outcome(asset, query, status, value=None, lower=None, upper=None):
+    return SimpleNamespace(asset=SimpleNamespace(key=asset), query_id=f"{asset}/{query}", status=status, value=value, lower=lower, upper=upper)
+
+
+def test_the_status_of_every_outcome_is_counted():
+    outcomes = [outcome("nasa/a", 0, "interval", lower=700.0, upper=900.0), outcome("nasa/a", 1, "interval", lower=200.0, upper=400.0), outcome("nasa/a", 2, "unsupported"), outcome("nasa/b", 0, "right_censored", lower=350.0)]
+    found = scoring.support(registry.task("life.nasa"), {o.query_id: o for o in outcomes})
+    assert found["nasa/a"] == dict(interval=2, unsupported=1, known_300=1, happened_300=0, known_600=2, happened_600=1)
+    assert found["nasa/b"] == dict(right_censored=1, known_300=1, happened_300=0, known_600=0, happened_600=0)
+    (row,) = report.supported(dict([result("life.nasa", "v5", {"nasa/a": 1.0}, support=found, unit="cutting_s")]))
+    assert (row["dataset"], row["unit"], row["assets"], row["interval"], row["right_censored"], row["unsupported"], row["observed"], row["known_600"]) == ("nasa", "cutting_s", 2, 2, 1, 1, 0, 2)
+
+
+def test_weights_for_censoring_stand_beside_the_unweighted_score():
+    """Four training lives, two of which leave at 100 s: what is known later stands for twice itself. Worked out by hand."""
+    seen = targets.CODE["observed"]
+    training = [("t", targets.CENSORED, math.nan, 100.0, math.inf)] * 2 + [("t", seen, 400.0, 400.0, 400.0), ("t", seen, 500.0, 500.0, 500.0)]  # G = 1/2 from 100 s on
+    rows = [(None, None, o) for o in (outcome("nasa/a", 0, "observed", value=50.0), outcome("nasa/a", 1, "observed", value=900.0), outcome("nasa/a", 2, "right_censored", lower=120.0))]
+    table = {"asset": np.array(["nasa/a"] * 3), "failed": np.zeros(3, bool), "error/brier_300": np.array([0.04, 0.25, np.nan]), "error/happened_300": np.array([1.0, 0.0, np.nan])}
+    sums = lambda training: scoring.censoring(registry.task("life.nasa"), rows, table, training)
+    got = dict(zip(scoring.COUNTS, sums(training)["300"]["nasa/a"]))
+    assert (got["queries"], got["known"], got["happened"], got["weight"], got["largest"]) == (3, 2, 1, 1 + 2, 2)
+    assert got["brier"] == pytest.approx(0.29) and got["brier_weighted"] == pytest.approx(0.04 + 2 * 0.25) and got["log"] == pytest.approx(-math.log(0.8) - math.log(0.5))
+    (row,) = report.censored(dict([result("life.nasa", "v5", {"nasa/a": 1.0}, horizons=sums(training))]))
+    assert (row["known"], row["unknown"], row["happened"]) == (2, 1, 1) and row["brier"] == pytest.approx(0.145) and row["brier_weighted"] == pytest.approx(0.54 / 3)
+    assert dict(zip(scoring.COUNTS, sums([])["300"]["nasa/a"]))["weight"] == 2  # no training life: no weights, and nothing breaks
+
+
+def test_a_bracket_is_covered_surely_or_perhaps():
+    """Regression: a crossing between two inspections had no coverage at all, so all lives of NASA and the readings of nonastreda were silent about their intervals"""
+    t, fit = registry.task("life.nasa"), TaskFit(mean=0.0, sd=1.0, bins=20, reference=1.0)
+    s = dict(restricted_mean=600.0, tail=0.0, q05=100.0, q50=500.0, q95=1000.0, risk_300=0.2, risk_600=0.6)
+    of = lambda **o: evaluate.errors(t, fit, s, outcome("nasa/a", 0, "interval", **o))
+    inside, across, late = of(lower=400.0, upper=600.0), of(lower=900.0, upper=1300.0), of(lower=1100.0, upper=1300.0)
+    assert [(e["covered_surely"], e["covered_perhaps"], e["width"]) for e in (inside, across, late)] == [(1, 1, 900), (0, 1, 900), (0, 0, 900)]
+    assert (inside["before_q05"], inside["before_q50"], inside["before_q95"]) == (0, None, 1) and across["before_q95"] is None and late["before_q95"] == 0
+    assert (inside["foretold_300"], inside["happened_300"], inside["foretold_600"], inside["happened_600"]) == (0.2, 0.0, 0.6, 1.0)
+    late = evaluate.errors(t, fit, dict(s, q95=None), outcome("nasa/a", 0, "right_censored", lower=1300.0))
+    assert late["before_q95"] is None and late["before_q50"] == 0.0
+
+
+def test_calibration_judges_what_is_known():
+    t = {"asset": np.array(["d/a", "d/a", "d/b", "d/b"]), "error/before_q50": np.array([1.0, 0.0, 1.0, np.nan]), "error/foretold_300": np.array([0.25, 0.25, 0.21, np.nan]), "error/happened_300": np.array([1.0, 0.0, 0.0, np.nan])}
+    below, chance = report.calibration(t)
+    assert (below["measure"], below["predicted"], below["observed"], below["unknown"]) == ("below q50", 0.5, 0.75, 1)
+    assert (chance["group"], chance["queries"], chance["observed"]) == (2, 3, 0.25) and chance["predicted"] == pytest.approx(0.23)
+
+
+# views and stochastic evidence
+
+def test_every_view_has_a_loss_and_says_what_is_really_left():
+    """Two looks. In the second the third source changes nothing beside the first: what it said was derived from it"""
+    view = np.array([[4.0, 3.0] + [np.nan] * 6, [8.0, 6.0, np.nan, np.nan, 7.0, 6.0, np.nan, np.nan]])
+    gain, at = np.full((2, 12), np.nan), {(m, s): i for i, (m, s, _) in enumerate(EDGES)}
+    gain[0, at[0, 0]] = 1.0
+    gain[1, at[0, 0]], gain[1, at[2, 0]], gain[1, at[0, 4]] = 2.0, 1.0, 1.0  # adding source 2 after source 0 is no edge
+    rows = {r["sources"]: r for r in report.masks({"asset": np.array(["d/a", "d/b"]), "loss_view": view, "gain/0": gain})}
+    assert set(rows) == {"none", "0", "2", "0+2"} and (rows["none"]["loss"], rows["none"]["more_than_everything"], rows["none"]["queries"]) == (6.0, 1.5, 2)
+    assert rows["0+2"]["effective"] == "0:1" and rows["0"]["effective"] == "0:2" and (rows["2"]["queries"], rows["2"]["not_possible"]) == (1, 1)
+
+
+def test_a_posterior_that_says_nothing_new_has_collapsed():
+    t = {"asset": np.array(["d/a", "d/a", "d/b"]), "failed": np.zeros(3, bool), "fresh": np.array([1.0, 0.0, 1.0]), "nats": np.zeros((3, 64)), "spread": np.array([0.1, 9.0, 0.3])}
+    r = scoring.Scored([dict(seed=17, fold=2, arm="v5-latent", means={}, queries=3, failed=0, arrays=True)], [t])
+    (v,) = report.posterior(r)
+    assert (v["collapsed"], v["nats"], v["queries"], v["fold"]) == (1.0, 0.0, 2, 2) and v["spread"] == pytest.approx(0.2)
+    t["nats"][:, :16] = 0.5
+    (v,) = report.posterior(r)
+    assert v["collapsed"] == 0.75 and v["nats"] == pytest.approx(8.0)
+
+
+def test_groups_and_support_come_with_the_scores(forecasts, small):
+    sealed, world, _ = forecasts
+    found = scoring.score_seal(world, sealed, small.world.scope)
+    summary, t = found["wear.synthetic"]
+    a = small.world.scope.predict[0].key
+    assert set(summary["groups"]) == {a} and sum(v for k, v in summary["support"][a].items() if k != "unsupported") == summary["queries"]
+    r = scoring.Scored([dict(summary, groups={a: dict(device="one", setting="fast")}, seed=17, arm="v5")], [t])
+    rows = {(v["by"], v["group"]): v for v in report.subgroups(r, r.arrays())}
+    assert set(rows) == {("device", "one"), ("setting", "fast")} and rows["device", "one"]["loss"] == pytest.approx(r.summary["loss"]["mean"]) and rows["device", "one"]["gain_edges"] > 0
+    life = found["life.synthetic"][0]
+    for h, per in life["horizons"].items():
+        got = dict(zip(scoring.COUNTS, per[a]))
+        assert got["queries"] == life["queries"] and got["known"] == life["support"][a][f"known_{h}"] and got["brier"] / got["known"] == pytest.approx(life["means"][f"brier_{h}"][a][0])
+
+
+def test_without_any_recording_the_clock_speaks_and_no_finding_is_named(small, tmp_path):
+    """All sources out for the whole life: the loss of the clock and the refusals have numbers of their own"""
+    w = small.world
+    a = w.scope.predict[0]
+    i, variants = history.tested(w.cohort, a, "history_without_012")
+    f = evaluate.Frozen(small.net(stir=0.05).eval(), w.study, w.scope, 17, "model", "config", a, ("history_without_012", i, variants, {}))
+    row = common.manifests.RunRow("b", "predict", "config", common.contracts.plain(w.scope), 17, code="x")
+    sealed = common.artifacts.open_seal(common.seal(evaluate.forecast_asset(f, "history_without_012"), row, tmp_path / "seal"))
+    found = scoring.score_seal(type("W", (), dict(cohorts={"synthetic": w.cohort})), sealed, w.scope, gains=False)
+    for name, refuses in (("wear.synthetic", 0.0), ("damage.synthetic", 1.0)):
+        m = found[name][0]["means"]
+        assert m["clock_only"][a.key][0] == 1.0 and m["loss_clock_only"][a.key] == m["loss"][a.key] and m["abstained"][a.key][0] == refuses
+
+
+# reports of a campaign that has little
+
+def ledger(tmp_path, rows=(), transfer=None):
+    config = SimpleNamespace(digest="d" * 40, name="c", primary=["fault.bearing"], data=dict(datasets=["nasa", "cwru"]), fixture_run=False, arms=dict(transfer=transfer))
+    return config, SimpleNamespace(folder=tmp_path / "c", root=tmp_path, rows=list(rows), book=dict(code="x", arms=[dict(arm="v5")]))
+
+
+def test_a_target_that_only_transfers_still_has_a_report(tmp_path):
+    """Regression, seen on NASA to CWRU: every plain forecast is blocked for lack of a shared task, so the only scores are those after a transfer, and the report stopped"""
+    assets = [f"cwru/b{i}" for i in range(5)]
+    job = lambda i, stage, fit=(), predict=assets, **budget: SimpleNamespace(run_id=i, stage=stage, candidate=f"v5/{i}", seed=17, scope=dict(fold=0, fit=list(fit), predict=predict), output=f"c/{stage}/{i}", budget=budget)
+    rows = [job("p", "predict"), job("embed", "embed", predict=[*assets, "cwru/b8", "cwru/b9"], support=0)]
+    common.status(tmp_path / rows[0].output, "BLOCKED", run_id="p", reason="no_label_compatible_output: no output of ['wear.nasa'] exists for ['cwru']")
+    for i, way in enumerate(("adapter", "twin")):
+        rows.append(job(way, "adapt", ["cwru/b8", "cwru/b9"], way=way, draw=0, support=2))
+        common.status(tmp_path / rows[-1].output, "SUCCEEDED", run_id=way)
+        common.write(tmp_path / rows[-1].output / "support.json", json.dumps(dict(epoch=3, chosen=True, rank=None, support={"fault.bearing": 0.7}, tasks=["fault.bearing"], classes={"fault.bearing": dict(inner_race=1, cage=0)})))
+        scoring.save(tmp_path / "c/scores" / way, "fault.bearing", dict(means=dict(loss={a: [0.5 + 0.1 * i, 4] for a in assets}, correct={a: [0.25, 4] for a in assets}), queries=20, failed=0), None,
+                     arm=f"v5/{way}", seed=17, scenario="natural", fold=0, adapt=dict(way=way, draw=0, support=2, losses={"fault.bearing": 0.7 + 0.1 * i}))
+    rows.append(job("labels", "labels"))
+    common.status(tmp_path / rows[-1].output, "SUCCEEDED", run_id="labels")
+    log = dict(labelled=9, weighted=False, complete=4, identities=1e-12, integration={"life.nasa": dict(mean=1e-5, largest=2e-4)}, censoring={"life.nasa@300": dict(known=5, unknown=4, largest=3.0, assets=2, gain=0.1, gain_weighted=0.2)})
+    common.write(tmp_path / rows[-1].output / "table" / "CHECKPOINT.json", json.dumps(dict(about=dict(log=log))))
+    folder = report.write(*ledger(tmp_path, rows, dict(budgets=[0, 1, 2, 8], draws=2)))
+    read = lambda n: list(csv.DictReader(io.StringIO((folder / f"{n}.csv").read_text(encoding="utf-8"))))
+    moved = {r["way"]: r for r in read("transfer")}
+    assert set(moved) == {"adapter", "twin", "choice"} and float(moved["adapter"]["loss"]) == 0.5 and float(moved["adapter"]["correct"]) == 0.25 and read("overview") == []
+    assert [r["state"] for r in read("failures")] == ["no answer in the data"]
+    assert [(r["measure"], r["ask"], r["largest"], r["unknown"]) for r in read("labels")] == [("integration error", "life.nasa", "0.0002", ""), ("censoring", "life.nasa@300", "3", "4")]
+    held = read("supports")
+    assert [(r["way"], r["assets"], r["classes"]) for r in held if r["supported"] == "True"] == [(w, "cwru/b8 cwru/b9", "fault.bearing: inner_race 1, cage 0") for w in ("adapter", "twin")]
+    assert [(r["budget"], "too few" in r["assets"]) for r in held if r["supported"] == "False"] == [("8", True)]
+    said = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert said["unsupported_jobs"] == 1 and "fault" not in said["unsupported"]["cwru"] and "life" in said["unsupported"]["cwru"]
+    with pytest.raises(SystemExit, match="no scores"):
+        report.write(*ledger(tmp_path / "other"))
+
+
+def test_an_audit_with_problems_is_in_the_table_of_audits(tmp_path):
+    """Regression: an audit that finds something ends as a failed job, and the table left failed jobs out"""
+    row = SimpleNamespace(run_id="a", stage="audit", candidate="v5", seed=17, scope=dict(fold=0), output="c/audit/a", budget={})
+    common.status(tmp_path / row.output, "FAILED", run_id="a", reason="1 parts do not learn as intended")
+    common.write(tmp_path / row.output / "gradient_audit.json", json.dumps(dict(rows=40, problems=["gain: no gradient"], reproduced=True, absent=[])))
+    _, audits, _, failures, _ = report.jobs_tables(ledger(tmp_path, [row])[1])
+    assert (audits[0]["problems"], audits[0]["first"], audits[0]["status"]) == (1, "gain: no gradient", "FAILED") and failures[0]["run_id"] == "a"
+
+
+def test_a_law_of_gains_is_compared_asset_by_asset():
+    gains = [dict(arm=a, task="wear.nasa", horizon=0, source="all", log_score=v) for a, v in (("v5-gaussian", 2.0), ("v5", 1.5))]
+    per = {("gains", "wear.nasa", "v5-gaussian"): {17: dict(a=2.0, b=2.0, c=2.0)}, ("gains", "wear.nasa", "v5"): {17: dict(a=1.0, b=1.5, c=2.0), 43: dict(a=9.0, b=9.0, c=9.0)}}  # the control has one seed
+    r = next(r for r in report.hypotheses([], gains, [], per) if r["control"] == "v5-gaussian" and r["id"] == "V5-H3")
+    assert r["improvement"] == 0.5 and r["assets"] == 3 and r["seeds"] == 1 and r["low"] <= 0.5 <= r["high"] and r["verdict"] == "lower"
+    assert (r["control_value"], r["candidate_value"]) == (2.0, 1.5)
+    del per["gains", "wear.nasa", "v5"][17]
+    assert next(r for r in report.hypotheses([], gains, [], per) if r["control"] == "v5-gaussian")["verdict"] == "no seed in common"

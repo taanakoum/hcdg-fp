@@ -312,3 +312,19 @@ def test_a_target_without_a_shared_task_stops_no_label(facts):
     job = SimpleNamespace(world=SimpleNamespace(cohorts={"cwru": None, "nasa": None}))
     asks = jobs.Job.asks(job, SimpleNamespace(fits={"life.nasa": facts.fits["life.synthetic"]}))
     assert set(asks) == {"nasa"} and {a.task for a in asks["nasa"]} == {"life.nasa"}
+
+
+def test_the_support_of_every_class_is_counted_in_assets():
+    """Faults that can coexist: bits of what was found, and marks for what nobody judged. An asset outside the support set counts for nothing."""
+    from wp13_evidence import registry
+    fault, life = registry.task("fault.bearing"), registry.task("life.xjtu")
+    coded = lambda found, unjudged=0: float(found + (unjudged << len(fault.classes)))
+    rows = {fault.name: {f"q{i}": (a, None, v) for i, (a, v) in enumerate((("a", coded(1)), ("a", coded(3)), ("b", coded(1, unjudged=2)), ("c", coded(8))))}, life.name: {"q": ("a", None, 60.0)}}
+    s = SimpleNamespace(supervision=SimpleNamespace(tasks=(fault, life), rows=rows))
+    assert transfer.shown(s, {"a", "b"}) == {fault.name: dict(inner_race=2, outer_race=1, ball=0, cage=0)}  # a lifetime has no classes
+
+
+def test_a_budget_that_the_target_cannot_give_is_named():
+    held = [common.splits.asset(f"cwru/b{i}") for i in range(10)]
+    options = dict(budgets=[0, 1, 2, 4, 8], draws=10)
+    assert transfer.refused(options, held) == [] and transfer.refused(options, held[:5]) == [8]

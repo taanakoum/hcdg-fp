@@ -63,6 +63,19 @@ def test_one_pass_over_the_deletions_answers_for_every_task(small, told):
         assert (x["task"], x["where"]) == (y["task"], y["where"]) and x["informativeness"] == pytest.approx(y["informativeness"], rel=1e-9, abs=1e-15)
 
 
+def test_every_region_is_also_covered_by_another_part_of_the_recording(small):
+    """The control for artifacts of the mask runs through the same network, and gives another answer than the mask"""
+    a = small.world.scope.predict[0]
+    f = frozen(small, small.net(stir=0.05).eval(), a)
+    n = len(f.timeline.queries) - 1
+    e = next(e for e in f.timeline.sight(n).fresh if e.modality != "text")
+    rows = explanations.localize(f, n, e.event_id, "wear.synthetic", np.random.default_rng(3), 1)
+    masked, instead = ([r[k] for r in rows] for k in ("informativeness", "replaced"))
+    assert len(rows) > 2 and min(instead) > -1e-6  # a divergence, as exact as the integral behind it
+    assert max(instead) > 1e-6 and max(abs(x - y) for x, y in zip(masked, instead)) > 1e-6
+    assert f.study.cohorts["synthetic"] is small.world.cohort  # the recording itself is as it was
+
+
 def test_no_outcome_is_read(small, told, monkeypatch):
     net, a, before = told
 

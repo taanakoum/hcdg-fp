@@ -73,6 +73,14 @@ def test_two_tasks_can_want_opposite_things():
     assert same["rank"] == pytest.approx(1) and same["opposite"] == 0.0
 
 
+def test_a_task_of_two_data_sets_meets_the_tasks_of_each():
+    """Regression: the fault of a bearing belongs to two data sets, and its gains were never compared with those of the lifetime of the same bearing"""
+    rows = lambda assets, sign: [(a, f"{a}-{i}", 17, {(0, 0): sign * (1.0 + i), (1, 0): sign * (4.0 + i)}) for a in assets for i in range(3)]
+    found = worth.conflicts({("fault.bearing", "v5", "natural"): scored(rows(("cwru/a", "xjtu/b", "xjtu/c"), 1)), ("life.xjtu", "v5", "natural"): scored(rows(("xjtu/b", "xjtu/c"), -1))})
+    (r,) = found
+    assert (r["dataset"], r["task_a"], r["task_b"], r["assets"], r["opposite"]) == ("xjtu", "fault.bearing", "life.xjtu", 2, 1.0) and r["rank"] == pytest.approx(-1)
+
+
 def test_the_true_worth_of_a_source_stands_beside_the_learned_one():
     """Two units of loss are one normalized unit. The rows of a table that was normalized by zero are left out."""
     rows = [("a", f"a{i}", 17, {(0, 0): g, (0, 2): 0.0}) for i, g in enumerate((0.5, 1.0, 1.5))] + [("b", "b0", 17, {(0, 0): 9.0})]

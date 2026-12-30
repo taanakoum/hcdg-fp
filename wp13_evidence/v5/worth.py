@@ -1,4 +1,4 @@
-"""What a source was worth: descriptions of realized gains, on the arrays of `scoring`. Every asset has the same weight.
+"""What a source was worth: descriptions of realized gains, on the arrays of `scoring`. Every asset has the same weight inside its data set, and so has every data set.
 
     regimes     what a forecast believed that a source would bring, against what it brought: is it told too little or too much?
     ages        what the latest release is worth when it is some looks old, from the scenarios with silent stretches
@@ -12,9 +12,9 @@ from collections import defaultdict
 import numpy as np
 
 from .. import registry
-from ..report import interval
 from ..views import EDGES
 from . import scoring
+from .scoring import interval
 
 
 def per_asset(asset, value):
@@ -40,7 +40,7 @@ def regimes(t, **about):
         if not got:
             continue
         gap = interval({a: got[a] - said[a] for a in got})
-        row = dict(about, source=int(m), assets=len(got), utility=average([*got.values()]), believed=average([*said.values()]), gap=gap["improvement"], gap_low=gap["low"], gap_high=gap["high"])
+        row = dict(about, source=int(m), assets=len(got), utility=scoring.even(got), believed=scoring.even(said), gap=gap["improvement"], gap_low=gap["low"], gap_high=gap["high"])
         damped = per_asset(t["asset"], t[f"error/temper/{m}"]) if f"error/temper/{m}" in t else {}
         if damped:
             h = interval(damped)
@@ -71,14 +71,19 @@ def conflicts(results):
     row of a task with itself compares two seeds: agreement between tasks can only be read against that."""
     by, out = defaultdict(dict), []
     for (task, arm, scenario), r in results.items():
-        if scenario == "natural":
-            by[registry.task(task).dataset, arm][task] = r
+        t = registry.task(task)
+        for d in (t.dataset, *t.datasets) if scenario == "natural" else ():  # a task that several data sets share meets the other tasks of each of them
+            if d is not None:
+                by[d, arm][task] = r
     for (d, arm), tasks in sorted(by.items(), key=str):
         have = {}
         for name, r in sorted(tasks.items()):
             t = r.arrays()
-            if t is not None and "gain/0" in t:
-                have[name] = by_query(t)
+            if t is None or "gain/0" not in t:
+                continue
+            mine = np.array([scoring.dataset_of(a) in (d, "") for a in t["asset"].tolist()], bool)
+            if mine.any():
+                have[name] = by_query({k: t[k][mine] for k in ("query", "seed", "asset", "gain/0")})
         for a in have:
             for b in have:
                 if a > b:
@@ -106,7 +111,7 @@ def conflicts(results):
                         rho += found
                         opposite.append(float((u[at] * v[at] < 0).mean()))
                 if rho:
-                    out.append(dict(arm=arm, task_a=a, task_b=b, assets=len(rho), rank=average(rho), opposite=average(opposite)))
+                    out.append(dict(arm=arm, dataset=d, task_a=a, task_b=b, assets=len(rho), rank=average(rho), opposite=average(opposite)))
     return out
 
 

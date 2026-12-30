@@ -55,11 +55,14 @@ def agreement(records):
     is over assets. ranks: Spearman correlation between two seeds of the informativeness of a source over the queries of an asset, where there are three queries or more.
     """
     from scipy.stats import spearmanr
+
+    from .scoring import dataset_of
     of, course = defaultdict(lambda: defaultdict(dict)), defaultdict(lambda: defaultdict(dict))
     for r in records:
         if r["status"] == "supported" and "age" not in r:  # fresh recordings only
-            of[r["arm"], r["task"]][r["asset"], r["query_id"]].setdefault(r["seed"], {})["+".join(r["source"])] = r["informativeness"]
-            course[r["arm"], r["task"]][r["asset"], "+".join(r["source"])].setdefault(r["seed"], {})[r["query_id"]] = r["informativeness"]
+            key = r["arm"], r["task"], dataset_of(r["asset"])
+            of[key][r["asset"], r["query_id"]].setdefault(r["seed"], {})["+".join(r["source"])] = r["informativeness"]
+            course[key][r["asset"], "+".join(r["source"])].setdefault(r["seed"], {})[r["query_id"]] = r["informativeness"]
     out = []
     for key in sorted(of):
         same, ranks = defaultdict(list), defaultdict(list)
@@ -78,6 +81,6 @@ def agreement(records):
                         ranks[asset].append(float(spearmanr(x[:, 0], x[:, 1]).statistic))
         if same or ranks:
             m = {a: np.mean(v, 0) for a, v in same.items()}
-            out.append(dict(arm=key[0], task=key[1], assets=len({*same, *ranks}), same=float(np.mean([v[0] for v in m.values()])) if m else None, chance=float(np.mean([v[1] for v in m.values()])) if m else None,
+            out.append(dict(arm=key[0], task=key[1], dataset=key[2], assets=len({*same, *ranks}), same=float(np.mean([v[0] for v in m.values()])) if m else None, chance=float(np.mean([v[1] for v in m.values()])) if m else None,
                             **(interval({a: float(v[0] - v[1]) for a, v in m.items()}) if m else {}), ranks=float(np.mean([np.mean(v) for v in ranks.values()])) if ranks else None))
     return out

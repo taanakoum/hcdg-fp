@@ -49,6 +49,7 @@ WAYS = {
 }
 NAMES = ("zero", *WAYS, "embed")
 CHOICE = ("adapter", "twin")  # borrow or not
+READABLE = ("covered", "covered_surely", "covered_perhaps", "width", "absolute_error", "correct", "brier_300", "brier_600", "brier_1800", "brier_3600")  # scores that stand beside the loss
 MOST = 16  # queries per asset that judge an epoch
 
 
@@ -59,6 +60,29 @@ def plan(options, held, repeats=None):
         if d["supported"]:
             out += [(w, d["draw"], d["size"], tuple(d["assets"]), tuple(d["evaluation"])) for w in options["ways"] if w in WAYS]
     return [v for v in out if v[0] in options["ways"]]
+
+
+def refused(options, held):
+    """Budgets that the target cannot give"""
+    return sorted({d["size"] for d in adaptation.draws(list(held), 0, [b for b in options["budgets"] if b], options["draws"]) if not d["supported"]})
+
+
+def shown(study, assets):
+    """{task: {class: support assets that show it}} of the tasks with named classes. A class that nobody shows has no support: what is said about it is borrowed or guessed."""
+    from ..scores import findings
+    out = {}
+    for t in study.supervision.tasks:
+        if t.head not in ("categorical", "ordinal", "multilabel"):
+            continue
+        by = {c: set() for c in t.classes}
+        for a, _, value, *_ in study.supervision.rows[t.name].values():
+            if a not in assets:
+                continue
+            seen = [t.classes[int(value)]] if t.head != "multilabel" else [c for c, b, k in zip(t.classes, *(v.tolist() for v in findings(torch.tensor(float(value)), len(t.classes)))) if b and k]
+            for c in seen:
+                by[c].add(a)
+        out[t.name] = {c: len(v) for c, v in by.items()}
+    return out
 
 
 def study_on(job, scales, scope, validation=(), source=True):
@@ -196,7 +220,7 @@ def adapt(job, base, scales, way, support, evaluation, said):
     with torch.no_grad():
         code = Memory(net.eval(), s, job.device)(support) if way.code else None
     both = [k for k in losses[0] if k in losses[1]] if len(losses) == 2 else []
-    log = dict(epoch=fixed, chosen=bool(epochs), rank=rank, support={k: (losses[0][k] + losses[1][k]) / 2 for k in both}, tasks=sorted(net.fits), trained=result.timing["updates"])
+    log = dict(epoch=fixed, chosen=bool(epochs), rank=rank, support={k: (losses[0][k] + losses[1][k]) / 2 for k in both}, tasks=sorted(net.fits), trained=result.timing["updates"], classes=shown(s, set(support)))
     return net, s, code, log
 
 
@@ -250,7 +274,7 @@ def table(rows, against="twin"):
     Draws and seeds are averaged inside an asset first."""
     import numpy as np
 
-    from ..report import interval
+    from .scoring import interval
     rows = [*rows, *choices(rows)]
     cell, by = {}, {}
     for r in rows:
@@ -265,7 +289,13 @@ def table(rows, against="twin"):
         if both and way != against:
             row |= {f"regret_{k}" if k in ("low", "high") else k: v for k, v in interval(both).items() if k in ("low", "high")} | dict(regret=float(np.mean(list(both.values()))), worse=sum(v > 0 for v in both.values()), compared=len(both))
         took = [r["borrowed"] for r in rows if r["way"] == way == "choice" and (r["dataset"], r["task"], r["arm"], r["budget"]) == (d, t, arm, n)]
-        out.append(row | (dict(borrowed=float(np.mean(took))) if took else {}))
+        more = {}
+        for r in rows:
+            if (r["dataset"], r["task"], r["arm"], r["budget"], r["way"]) == (d, t, arm, n, way):
+                for name, values in (r.get("readable") or {}).items():
+                    for a, v in values.items():
+                        more.setdefault(name, {}).setdefault(a, []).append(v)
+        out.append(row | (dict(borrowed=float(np.mean(took))) if took else {}) | {name: float(np.mean([np.mean(v) for v in x.values()])) for name, x in more.items()})
     return out
 
 
