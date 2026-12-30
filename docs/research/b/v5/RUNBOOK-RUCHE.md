@@ -2,32 +2,35 @@
 
 For the person who starts the jobs. It goes from an empty account to the tables on the laptop, in the order in which things have to happen. Every command is run from the root of the clone.
 
-**State of this package.** Nothing has been submitted. The code was tested on a laptop CPU with tiny synthetic campaigns; no V5 network has been trained on a GPU or on real recordings. Therefore no run time is given here: section 5 measures it, section 6 turns it into hours, and only then is the campaign started. Every submission needs the owner's approval (`submit.sh` prints its commands and submits nothing without `--submit`).
+**State of this package.** Nothing has been submitted. The code was tested on a laptop CPU, part by part; no V5 network has been trained on a GPU, and none at its real size on real recordings. Therefore the first job is a rehearsal of everything (section 4), and no run time is given here: section 5 measures it, section 6 turns it into hours, and only then is the campaign started. Every submission needs the owner's approval (`submit.sh` prints its commands and submits nothing without `--submit`).
 
 ## 1. What will run
 
 | Campaign | File in `configs/research/b/v5/` | Question | Fits and forecasts |
 |---|---|---|---|
-| Profile | `profile.yaml` | seconds and memory of every kind of fit, how many fit on one GPU at once | 102 rows: 74 fits, 23 sets of forecasts |
-| **Main** | `full.yaml` | all registered arms and ablations, 10 folds, 3 seeds | 11,040 rows: 6,180 fits, 4,640 sets of forecasts |
-| Transfer | `transfer.yaml` | a whole data set is new; 0, 1, 2, 4 or 8 labelled assets of it | 6,299 rows: 6,195 fits, 6,100 sets of forecasts |
+| Rehearsal | `rehearsal.yaml`, `rehearsal-transfer.yaml` | does every arm and every stage run on the real recordings and a real GPU? Tiny networks, one update per fit; its numbers mean nothing | 538 rows: 294 fits, 160 sets of forecasts, 78 audits; transfer 43 rows: 33 fits, 27 sets of forecasts |
+| Profile | `profile.yaml` | seconds and memory of every kind of fit, how many fit on one GPU at once, depth of `v5-dense-flops` | 124 rows: 92 fits, 27 sets of forecasts |
+| **Main** | `full.yaml` | all registered arms and ablations on 10 folds: the primary questions with three seeds, the comparisons with one | 7,265 rows: 3,870 fits, 3,180 sets of forecasts |
+| Transfer | `transfer.yaml` | a whole data set is new; 0, 1, 2, 4 or 8 labelled assets of it | 6,299 rows: 6,195 fits, 6,085 sets of forecasts |
 | Held-out setting | `setting.yaml` | cutting or running conditions that were never seen | 1,339 rows: 945 fits, 345 sets of forecasts |
 | Held-out device | `device.yaml` | a camera position that was never seen (MATWI only) | 360 rows: 252 fits, 92 sets of forecasts |
-| Recovery | `synthetic-{task,redundant,xor,null}.yaml` | synthetic worlds in which the value of every source is known | 138 rows: 106 fits, 24 sets of forecasts each |
+| Optional, last: recovery | `synthetic-{task,redundant,xor,null}.yaml` | synthetic worlds in which the value of every source is known. They say nothing about a machine | 114 rows: 82 fits, 24 sets of forecasts each |
 
 A row of a list is one fit, one set of forecasts, or one small CPU step; in the transfer campaign a row adapts a network and forecasts with it, so it counts as both. Arms share every step that is identical for them, so the main list is much shorter than arms × stages × folds × seeds.
 
 **Waves of the main campaign.** Each wave is sealed and scored as a whole. The registered comparison is wave 0; no arm and no setting may change after its outcomes were opened.
 
-| Wave | Seeds | Arms | Rows |
+| Wave | Seeds | What | Rows |
 |---|---|---|---|
-| 0 | 17, 43, 101 | tier 1: `v5`, `v5-free`, `v5-plain`, `v5-dense`, `v5-large`, `v4`, `plain`, `v3`, `field`; also the ten robustness scenarios | 4,468 rows: 1,260 fits, 3,080 sets of forecasts |
-| 1 | 17 | tier 2: the comparisons that the specification asks for | 1,649 rows: 1,200 fits, 410 sets of forecasts |
-| 2 | 43, 101 | the same with the other seeds | 3,259 rows: 2,400 fits, 820 sets of forecasts |
-| 3 | 17, 43, 101 | tier 3: finer ablations | 1,603 rows: 1,260 fits, 330 sets of forecasts |
+| 0 | 17, 43, 101 | tier 1, the primary questions: `v5`, `v5-free`, `v5-plain`, `v5-dense`, `v5-large`, `v4`, `plain`, `v3`, `field`, on undisturbed recordings | 1,771 rows: 1,260 fits, 380 sets of forecasts |
+| 1 | 17 | the same networks under the 22 disturbances (no new fit), and tier 2: the comparisons that the specification asks for | 3,989 rows: 1,470 fits, 2,460 sets of forecasts |
+| 2 | 43, 101 | the eight controls of V5-H3 to V5-H7 again, so that every registered hypothesis has three seeds | 790 rows: 620 fits, 160 sets of forecasts |
+| 3 | 17 | tier 3, finer ablations, and tier 4, controls of pretraining, encoders and text | 1,444 rows: 1,080 fits, 340 sets of forecasts |
 | 4 | – | teachers without one data set, for the effect of the population on a gain | 61 rows: 60 fits |
 
-If the time does not suffice for everything, stop after a wave, never inside one. Waves 0 and 1 answer all registered hypotheses with one seed for the ablations.
+Wave 0 answers the primary hypothesis (V5-H1) and V5-H2 with three seeds. V5-H3 to V5-H7 need arms of wave 1 and are answered after wave 2, with three seeds. What the other parts contribute rests on seed 17; a comparison uses the seeds that both arms have. **Two more seeds** for these are optional: add the line `- {seeds: [43, 101], tiers: [2, 3]}` to `waves` in `arms.yaml` and write a new list; finished fits are found again. If the time does not suffice for everything, stop after a wave, never inside one.
+
+Two comparisons of the specification need a word. `v5-dense-flops` is as deep as it must be to need as many operations as V5; the profile counts that depth (section 5), and no farm starts wave 1 without it. An independent note as text source has no arm, because no data set has one.
 
 ## 2. Limits of the cluster that the jobs respect
 
@@ -82,22 +85,36 @@ Then on the login node, a comparison of every file:
 python -B -m scripts.research.b.pack_for_ruche --check $P14_STATE
 ```
 
-## 4. Checks and tokens
+## 4. Tokens, and the check that everything else waits for
 
 ```bash
 python3 -B jobs/research/b/v5/validate.py             # reads the job files, starts nothing
-sbatch jobs/research/b/v5/check.sbatch                # GPU against CPU, all V5 tests, a tiny campaign from the first fit to the report
 sbatch jobs/research/b/tokens.sbatch                  # native tokens of all recordings, once for all campaigns
+sbatch jobs/research/b/v5/check.sbatch                # after the tokens
 ```
 
-`check` has to end with `finished`. If it does not, nothing else is submitted. `tokens` can be submitted again after an interruption and goes on with the first missing file. Then:
+`tokens` can be submitted again after an interruption and goes on with the first missing file. `check` runs on one GPU, in this order:
+
+| Step | What has to be seen |
+|---|---|
+| `gpu` | the GPU computes in double precision what the CPU computes, and bf16 works. If not, nothing else runs |
+| `tests` | every test file of track B, on the CPU of the node |
+| `preflight` | encoders, recordings and tokens are there |
+| `rehearsal` | every arm and every stage, from the first pretraining to the audits, the seal, the scores and the tables: real recordings, real encoders through the cache, tiny networks, one update per fit, one of four folds |
+| `transfer` | the same for a data set that no network has seen (CWRU after NASA), with all ways and up to two labelled assets |
+
+It ends with a table of exit codes and with `PASSED` or `NOT PASSED`. Only a passed check leaves the mark `$P14_STATE/checks/<commit>`, and **no later job starts without the mark of its commit**. After any change of the code the check has to pass again; only `hardware.yaml` and `arms.yaml` in `configs/research/b/v5/` may change, because section 5 fills them in. What runs is always what was committed: a job stops if a tracked file differs.
+
+If the rehearsal fails, its log names every row that failed with its reason; nothing hides behind the first one. Logs are in `$P14_STATE/reports/check-<job>/`, those of single fits in `$P14_STATE/rehearsal/<commit>/b-v5-rehearsal/farm/logs/`. `no answer in the data` is no failure. Submitted again for the same commit, the check goes on where it stopped and tries what had failed once more. Look at the memory of the node as well: `sacct -j <job> --format=JobID,Elapsed,MaxRSS,ReqMem`. The jobs ask for 32 GB for all processes of a farm, and nobody has measured that yet.
+
+Then, for the campaign itself:
 
 ```bash
 C=configs/research/b/v5/full.yaml OUT=$P14_STATE/v5
 python -B -m wp13_evidence.run --config $C --stage preflight --out $OUT
 ```
 
-It ends with an empty list of `problems`, or says what is missing.
+It ends with an empty list of `problems`, or says what is missing. Before section 5 it names `v5-dense-flops` as `uncounted`; that is no problem yet.
 
 ## 5. Measure
 
@@ -105,15 +122,16 @@ It ends with an empty list of `problems`, or says what is missing.
 sbatch jobs/research/b/v5/profile.sbatch
 ```
 
-It runs the real networks on the real recordings for a few updates, one kind of fit after the other, and then 1, 2, 3, 4, 6 and 8 copies of one fit at the same time. This is done twice, without and with the NVIDIA Multi-Process Service (MPS). Two files result: `$OUT/b-v5-profile.json` and `$OUT/b-v5-profile-mps.json`. Read in both:
+It runs the real networks on the real recordings for a few updates, one kind of fit after the other, and then 1, 2, 3, 4, 6 and 8 copies of one fit at the same time. This is done twice, without and with the NVIDIA Multi-Process Service (MPS). Two files result: `$OUT/b-v5-profile.json` and `$OUT/b-v5-profile-mps.json`. If the four hours do not suffice, submit it again: what is finished is not repeated. Read in both:
 
-| Entry | Meaning | Goes to `configs/research/b/v5/hardware.yaml` |
+| Entry | Meaning | Goes to |
 |---|---|---|
 | `together` | updates per second of k fits at once, relative to one alone | – |
-| `workers` | the k with the largest value | `workers` |
-| `reserve_gb` | largest memory that was seen per size, plus a quarter | `reserve_gb` |
+| `workers` | the k with the largest value | `workers` in `configs/research/b/v5/hardware.yaml` |
+| `reserve_gb` | largest memory that was seen per size, plus a quarter | `reserve_gb` in the same file |
+| `flop_layers` | depth at which `v5-dense-flops` needs as many operations as V5 | `flop_layers` in `configs/research/b/v5/arms.yaml` |
 
-Take the file with the larger best value of `together`, and copy its two entries. `hardware.yaml` is outside the digest of the campaign except for `amp`, so this changes no result. Commit the change: the code of a list includes the package, not the configuration, but the record should show the values that were used.
+Take the file with the larger best value of `together`, and copy its entries; `flop_layers` is the same in both. These settings are outside the digest of the campaign, so they change no result. **Commit the change** (`git -c user.name=ruche -c user.email=ruche@localhost commit -am "Measured values"`): the jobs run only what was committed, and the mark of the check stays valid for these two files.
 
 ## 6. List and cost
 
@@ -126,7 +144,7 @@ for w in 0 1 2 3; do python -B -m wp13_evidence.run --config $C --stage cost --m
 
 `cost` gives hours alone on a GPU per stage and wave, and hours on the wall for the GPUs and workers of `hardware.yaml`. The lower number assumes that every fit stops as soon as its patience allows, the upper one that every fit uses all its epochs. A kind of fit that was never measured is listed as `NOT COUNTED`. `--wave w` includes the waves before it.
 
-**This is the moment to ask for approval**, with the printed hours. If wave 0 alone exceeds the budget, the order of cuts is: the robustness scenarios, then `v5-large`. The folds and seeds of the registered comparison stay.
+**This is the moment to ask for approval**, with the printed hours. If wave 0 alone exceeds the budget, `v5-large` can be left out first. The folds and seeds of the registered comparison stay.
 
 ## 7. Start
 
@@ -137,7 +155,7 @@ bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl --gpus 4 --rounds 2 --wave 
 
 Leave out `--mps` if the profile without it was better. `--rounds` is the number of 24 h arrays in a row: the hours of `cost` divided by 24, rounded up, plus one. A round that finds nothing to do ends after a minute. The last job of the chain seals, scores and writes the tables on `cpu_med`.
 
-After wave 0 has been reported, the same command with `--wave 1`, then `--wave 2`, then `--wave 3`. For wave 4 (teachers without one data set), leave `--wave` out.
+After wave 0 has been reported, the same command with `--wave 1`, then `--wave 2` and `--wave 3`. For wave 4 (teachers without one data set), leave `--wave` out.
 
 ### Why the GPUs stay busy
 
@@ -149,7 +167,7 @@ After wave 0 has been reported, the same command with `--wave 1`, then `--wave 2
 | Longest remaining chain first, wave before wave | no GPU waits at the end for one long chain |
 | Four farms share one list | claims are files; a farm that dies loses its claims after ten minutes |
 | Data and tokens on the disk of the node | no small random reads over the network |
-| Pretrained encoders run once | fits read their tokens; only the three arms `v5-native-…`, which train the end of these encoders, and the explanations read the recordings again |
+| Pretrained encoders run once | fits read their tokens; only the arms `v5-native-…`, which train the end of these encoders, `v5-multiscale`, `v5-patches` and `v5-words`, which read with another one, and the explanations read the recordings again |
 | Every state is saved | five minutes before the end of a job all running fits save themselves; the next round goes on from there |
 | Finished work is found by its identity | a longer list, another seed or another partition of the same campaign repeats nothing |
 | An idle farm ends | after 15 minutes without a fit that could start, the GPU is given back |
@@ -172,6 +190,8 @@ It shows the jobs, a table of all rows by wave and stage, the use of the GPUs in
 | `failed`, kind `code` | an error in the program; it is not tried again | read `$OUT/b-v5/farm/logs/<run>.log`, correct it, write a new list (finished fits keep their place only if the code digest is the same) |
 | `blocked` | stands on something that failed | repairs itself after the cause is gone |
 | `unsupported` | the data have no answer, for example no complete life for `life-matching` | nothing: the seal and the report name it with its reason |
+| the job ends at once with `NOT CHECKED` or `tracked files differ` | no passed check of this commit, or a change that was not committed | section 4; commit or undo |
+| the seal says `nothing is sealed: audit … found … leaks` | an arm learns from something that it must not see | stop. The forecasts of that arm are worth nothing; correct the code, check again. Other findings of an audit are named in the seal and the report and stop nothing |
 | GPU use below 60 % with all workers running | too few fits at once, or slow reading | look at the memory column; raise `workers` for the next round |
 
 To forget old failures after their cause was removed (files only, so the login node may do it), and then submit again as in section 7:
@@ -189,15 +209,17 @@ One fit alone, for example to look at it: `--stage train --row <number or run ID
 The same three steps, each with its own configuration. They share data, tokens and the measured profile; `cost` counts what it knows and names the rest.
 
 ```bash
-for n in synthetic-task synthetic-redundant synthetic-xor synthetic-null transfer setting device; do
+for n in transfer setting device; do
   python -B -m wp13_evidence.run --config configs/research/b/v5/$n.yaml --stage manifest --out $P14_STATE/v5-$n
   bash jobs/research/b/v5/submit.sh configs/research/b/v5/$n.yaml $P14_STATE/v5-$n/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P --mps
 done
 ```
 
-This only prints. Only one farm array can be queued at a time (`submit.sh` refuses a second one), because four GPUs are the limit of a user.
+This only prints. Wave 0 of these campaigns has seed 17, `--wave 1` the seeds 43 and 101. Only one farm array can be queued at a time (`submit.sh` refuses a second one), because four GPUs are the limit of a user.
 
-Suggested order: **recovery first** – if the method does not find a value that is known, the main campaign cannot be interpreted. It needs no recordings and is small. Then main wave 0, transfer, main wave 1, setting and device, the remaining waves.
+Suggested order: main wave 0, transfer, main waves 1 and 2, setting and device, main waves 3 and 4.
+
+**Optional, and last: recovery.** The four files `synthetic-*.yaml` go through the same steps (`for n in synthetic-task synthetic-redundant synthetic-xor synthetic-null`). They ask whether the method finds a value that is known, and help to read a result of the main campaign that surprises. They need no recordings and answer nothing about a machine.
 
 ## 10. Results back to the laptop
 
@@ -215,9 +237,9 @@ The tables are in `b-v5/report-…/`. Start with `summary.md`; then
 
 | Table | Content |
 |---|---|
-| `hypotheses.csv`, `comparisons.csv` | V5-H1 to H7; every arm against the one it was registered against, with interval, sign-flip test, Holm, and the influence of single assets |
-| `overview.csv`, `per_asset.csv` | losses and readable errors; T10 is marked as exploratory |
-| `robustness.csv`, `ages.csv` | outages, delays, noise, blur, silent sensors; worth of an old release |
+| `hypotheses.csv`, `comparisons.csv` | V5-H1 to H7; every arm against the one it was registered against, with interval, sign-flip test, Holm, and the influence of single assets. `seeds` is the number of seeds behind a comparison: only those that both arms have |
+| `overview.csv`, `per_asset.csv` | losses and readable errors; T10 is marked as exploratory. Means over every seed that an arm has: for a difference of two arms read `comparisons.csv` |
+| `robustness.csv`, `ages.csv` | outages of one and more sources, blocks of lost releases, delays, noise, blur, wrong clocks, silent sensors; worth of an old release |
 | `gains.csv`, `exceedance.csv`, `pairs.csv`, `sources.csv`, `regimes.csv`, `conflicts.csv` | how well a gain is foretold, by task, horizon and source; interactions; one observation for two tasks |
 | `routing.csv`, `access.csv`, `experts.csv` | regret against ordinary attention and against hindsight; selection of sources at equal access; use of the experts |
 | `transfer.csv`, `probes.csv`, `unknown.csv` | loss by budget and way, regret against learning from the support alone; frozen states; a fault class that nobody showed |

@@ -1,0 +1,13 @@
+# The whole campaign in small, on the real recordings: every arm, every stage, one of each kind of disturbance, from the first fit to the audits and the tables. Real encoders through the
+# cache, tiny networks, one update per fit, one fold, one seed. Its numbers mean nothing; that nothing fails is the result. The job check.sbatch runs it before anything else is submitted.
+version: v5
+name: b-v5-rehearsal
+fixture: true
+include: {arms: rehearsal/arms.yaml, folds: rehearsal/folds.yaml, losses: rehearsal/losses.yaml, hardware: rehearsal/hardware.yaml}
+data: {datasets: [nonastreda, matwi, nasa, xjtu, cwru]}
+encoders: {signal: mantis, image: dinov2, text: qwen3}
+model: {dropout: 0.1, slots: 4, inputs: full, shrink: {dim: 32, heads: 4, layers: 1, expansion: 64, draws: [1, 2]}}
+batch: {assets: 2, queries: 3}
+scenarios: [natural]
+robustness: [feed_without_0, history_without_012, block_0_3, delay_2_1, corrupt_0_noise10, corrupt_2_blur1, jitter_10, silent_3]
+primary: [life.nonastreda, wear.nonastreda, wear.matwi, damage.matwi, fault.bearing]

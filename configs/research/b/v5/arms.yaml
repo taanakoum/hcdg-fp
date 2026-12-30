@@ -1,5 +1,7 @@
 # What is compared. The networks behind the names are in wp13_evidence/v5/design.py; docs/research/b/v5/PLAN.md registers the hypotheses.
 # Arms share every step that is the same for them, so a longer list costs only the steps that are new.
+# Depth of v5-dense-flops: as many operations as V5. The stage profile counts it (`flop_layers` in its file). Until it stands here the arm is not in the list, and no farm starts its wave.
+flop_layers: null
 run:
   # first tier: the registered comparison. v5 comes first, so row 0 of a list is its pretraining
   - v5
@@ -13,12 +15,14 @@ run:
   - field
   # second tier: what the specification asks for
   - v5-shuffled
+  - v5-dense-flops
   - v5-one-teacher
   - v5-one-family
   - v5-shapley
   - v5-quality
   - v5-reliability
   - v5-silent
+  - v5-censored
   - v5-gaussian
   - v5-mse
   - v5-flow
@@ -42,6 +46,10 @@ run:
   - v5-nodomain
   - v5-release
   - v5-latent
+  - v5-nossl
+  - v5-clock
+  - v5-no-exposure
+  - v5-multiscale
   - v5-life-grid
   - v5-life-flow
   - subset-loss
@@ -65,12 +73,27 @@ run:
   - v5-cde
   - v5-literal-clock
   - v5-wear-flow
+  # fourth tier: controls of the pretraining, encoders and text, one exchanged at a time
+  - v5-ssl-apart
+  - v5-ssl-shuffled
+  - v5-ssl-source0
+  - v5-ssl-source1
+  - v5-ssl-source2
+  - v5-metadata
+  - v5-patches
+  - v5-words
+  - v5-text-none
+  - v5-text-settings
+  - v5-text-numbers
 # Every wave is sealed and scored as a whole. The registered comparison is the first one: no arm and no setting may change after its outcomes were opened.
+# The primary questions come first and with three seeds. Every named comparison follows with seed 17, the disturbances of the first tier (`robustness` in full.yaml) among them. The controls of
+# V5-H3 to V5-H7 then get their other two seeds, because a registered hypothesis is not answered with one. More seeds for the rest are one more line, {seeds: [43, 101], tiers: [2, 3]}: this
+# section is outside the digest, so a longer list finds the finished fits again.
 waves:
-  - {seeds: [17, 43, 101], tiers: [1]}
-  - {seeds: [17], tiers: [2]}
-  - {seeds: [43, 101], tiers: [2]}
-  - {seeds: [17, 43, 101], tiers: [3]}
+  - {seeds: [17, 43, 101], tiers: [1], robustness: false}
+  - {seeds: [17], tiers: [1, 2]}
+  - {seeds: [43, 101], tiers: [2], only: [v5-gaussian, v5-mse, v5-equal, v5-noeffects, v5-nograph, v5-nodomain, v5-life-grid, v5-life-flow]}
+  - {seeds: [17], tiers: [3, 4]}
 controls: [constant, elapsed]
 audit: true                          # gradients and use of every part of each arm, on the first fold and seed
 explain:                             # what the forecasts stood on, by deletion; every seed, because two seeds should name the same regions

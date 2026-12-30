@@ -17,6 +17,7 @@ export B_THREADS=4
 source jobs/research/b/v5/env.sh || exit 2
 set -euo pipefail
 echo "job $SLURM_JOB_ID on $(hostname), $(date), commit $(git rev-parse --short HEAD)"
+checked_or_stop
 run() { python -B -m wp13_evidence.run --config "$CONFIG" --stage "$1" --manifest "$LIST" "${@:2}"; }
 run status
 run seal

@@ -72,7 +72,7 @@ def test_a_broken_gradient_is_noticed(facts, fixture, monkeypatch):
 
 
 def test_a_leak_from_a_withheld_recording_is_a_failure(small, facts, fixture, monkeypatch):
-    net = stirred(facts, graph=0, domain=False, local=False)
+    net = stirred(facts, graph=0, decoder=2, domain=False, local=False)
     assert audit.concealed(net, fixture.batch, small.study)[0] == 0.0
     real = model.Model.encode
 
@@ -107,7 +107,7 @@ def test_a_forecast_that_is_lost_is_no_repetition():
 
 
 def test_the_table_of_intentions_names_real_parts(facts):
-    for more in (dict(), dict(routing="attention", experts=1, decoder=2), dict(signal="quality", local=False), dict(evidence=True), dict(faithful=False), dict(graph=0), dict(effects="rank16"), dict(weights="equal")):
+    for more in (dict(), dict(routing="attention", experts=1, decoder=2), dict(signal="quality", local=False), dict(evidence=True), dict(faithful=False), dict(graph=0, decoder=2), dict(effects="rank16"), dict(weights="equal")):
         net = stirred(facts, **more)
         names = [n for n, _ in net.named_parameters()]
         for loss, prefixes in audit.reach(net.config).items():
@@ -126,6 +126,51 @@ def test_no_arm_holds_a_number_that_no_loss_can_move(facts):
         c = net.config
         assert net.domain is None or (net.domain.enter is not None, net.domain.hyper is not None) == (c.chooses, bool(c.graph)), arm
     assert len(arms) > 30
+
+
+@pytest.mark.parametrize("inputs", ["clock", "metadata"])
+def test_a_control_of_the_inputs_is_silent_for_a_reason_that_was_tried(facts, fixture, inputs):
+    """What it withholds cannot teach. A tensor counts as silenced only if a twin that is told everything learns there; one that is broken in both stays a problem"""
+    cut = lambda name, loss, g: None if name.startswith("graph.layers") and loss == "gain" else g
+    rows, note = audit.audit(stirred(facts, inputs=inputs), fixture, tamper=cut if inputs == "clock" else None, perturb=False)
+    assert {(r["verdict"], r["loss"]) for r in note["problems"]} == ({("missing", "gain")} if inputs == "clock" else set())
+    assert any(r["module"].startswith("backbone.local") and "withholds" in (r["reason"] or "") for r in rows)
+
+
+def test_the_history_of_a_joint_arm_is_asked_as_it_is_trained(facts):
+    """Maps of low rank are there while the audit lasts, not at zero, and gone afterwards"""
+    net = stirred(facts)
+    before = {k: v.clone() for k, v in net.state_dict().items()}
+    with audit.tuned(net, "lora8"):
+        ups = [m.up for m in net.modules() if isinstance(m, audit.LoRA)]
+        assert ups and all(float(u.abs().max()) > 0 for u in ups)
+    after = net.state_dict()
+    assert after.keys() == before.keys() and all(torch.equal(v, before[k]) for k, v in after.items())
+
+
+def test_a_loss_that_was_never_computed_is_a_problem():
+    """Unless the data or the stage give a reason, a missing loss is a failure and not an empty line"""
+    f = dict(composite=dict(faces=True))
+    assert [audit.silent(k, True, True, f) for k in ("gain", "interaction", "ssl", "tasks")] == ["", "", "", ""]
+    assert audit.silent("gain", False, True, f) and audit.silent("ssl", True, False, f) and audit.silent("interaction", True, True, dict(composite=dict(faces=False)))
+    row = dict(module="gain", loss="gain", verdict="never computed", reason="")
+    assert audit.problems([row, dict(row, verdict="expected zero")]) == [row]
+
+
+def test_the_networks_of_v3_are_asked_too(small):
+    """The task losses train router and heads and never the utility. Labels of gains that are missing are no empty line but a failure"""
+    from b_small import SIZE
+
+    from wp13_evidence import optim
+    from wp13_evidence import train as plain
+    net = plain.plain(small.study, DIMS, optim.Schedule(epochs=1, steps=1), 17, size=SIZE)[0]
+    rows, note = audit.old(net, audit.Fixture.of(small.study, None), only=("router",))
+    assert note["problems"] == [] and {r["module"].split(".")[0] for r in rows if r["loss"] == "tasks" and r["verdict"] == "learns"} >= {"router", "heads"}
+    field = plain.arm(net, 17, "field")
+    size = {n: p.shape for n, p in field.named_parameters()}
+    leak = lambda name, loss, g: torch.ones(size[name]) if name.startswith("gain.") and loss == "tasks" else g
+    found = [{(r["verdict"], r["loss"]) for r in audit.old(field, audit.Fixture.of(small.study, None), only=("router",), tamper=t)[1]["problems"]} for t in (None, leak)]
+    assert found == [{("never computed", "gain")}, {("never computed", "gain"), ("leak", "tasks")}]
 
 
 @pytest.fixture(scope="module")

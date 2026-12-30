@@ -36,7 +36,7 @@ MAIN = dict(
     output="${P14_STATE}/runs",
 )
 OTHER = dict(
-    arms=dict(run=[], waves=[dict(seeds=list(SEEDS), tiers=[1, 2, 3])], controls=["constant", "elapsed"], audit=True, transfer=None, explain=None),  # transfer: `TRANSFER`, for folds that hold out a whole group. explain: `explain.OPTIONS`
+    arms=dict(run=[], flop_layers=None, waves=[dict(seeds=list(SEEDS), tiers=[1, 2, 3])], controls=["constant", "elapsed"], audit=True, transfer=None, explain=None),  # run: names, or `all` of design.ARMS. flop_layers: depth of `v5-dense-flops`, counted by the stage profile. transfer: `TRANSFER`, for folds that hold out a whole group. explain: `explain.OPTIONS`
     folds=dict(role="outer", by="asset", folds=10, only=None, held=2, validation=1, strict=True, domains="dataset",
                teachers=dict(design="triples", parts=10, groups=None, held=2, seeds=list(SEEDS), concat=1, replays=[0, 1, 2, -1], domains=True)),
     losses=dict(weights=dict(WEIGHTS), epochs=dict(EPOCHS, teacher=40, top=200), patience=8, steps=None, fixed=None, rates=dict(RATES), drawn=8, censoring=False, grid={k: list(v) for k, v in GRID.items()},
@@ -67,6 +67,8 @@ class Config:
             raise ValueError(f"unknown parts {sorted(strange)}")
         for k in PARTS:
             given = dict(parts.get(k) or {})
+            if k == "arms" and given.get("run") == "all":
+                given["run"] = list(design.ARMS)
             more, shown = (given.pop("transfer", None), given.pop("explain", None)) if k == "arms" else (None, None)
             self.raw[k] = _checked(OTHER[k], given, k)
             if more is not None:
@@ -88,9 +90,12 @@ class Config:
         a, f, l, h = (r[k] for k in PARTS)
         bad += [f"unknown arm {n}" for n in a["run"] if n not in design.ARMS] + ([] if a["run"] else ["arms.run is empty"])
         bad += [f"{n} needs the arm {design.ARMS[n].after}" for n in a["run"] if n in design.ARMS and design.ARMS[n].after and design.ARMS[n].after not in a["run"]]
+        if a["flop_layers"] is not None and (not isinstance(a["flop_layers"], int) or a["flop_layers"] < 1):
+            bad.append("arms.flop_layers is the number that the stage profile counted, or null")
         for w in a["waves"]:
-            if set(w) != {"seeds", "tiers"} or not w["seeds"] or not w["tiers"]:
-                bad.append(f"a wave has seeds and tiers, not {w}")
+            if set(w) - {"robustness", "only"} != {"seeds", "tiers"} or not w["seeds"] or not w["tiers"] or not isinstance(w.get("robustness", True), bool):
+                bad.append(f"a wave has seeds and tiers, and `robustness: false` if the disturbances of the first tier come later; not {w}")
+            bad += [f"a wave names {n}, which is not among its tiers" for n in w.get("only", ()) if n not in design.ARMS or design.ARMS[n].tier not in w.get("tiers", ())]
         bad += [f"unknown control {n}" for n in a["controls"] if n not in ("constant", "elapsed")]
         bad += [f"unknown scenario {v}" for v in r["scenarios"] + r["robustness"] if not TESTED.fullmatch(v)]
         if "natural" not in r["scenarios"]:
@@ -101,7 +106,7 @@ class Config:
             from .transfer import CHOICE, NAMES
             t, ways = a["transfer"], a["transfer"]["ways"]
             bad += [f"unknown way to use a support {w}" for w in ways if w not in NAMES] + [f"transfer needs the arm {n}" for n in t["arms"] if n not in a["run"] or design.ARMS[n].legacy or design.ARMS[n].after]
-            bad += [f"{n} reads recordings through encoders of its own; a transfer works on the cached tokens" for n in t["arms"] if n in design.ARMS and "native" in design.ARMS[n].model]
+            bad += [f"{n} reads recordings through encoders of its own; a transfer works on the cached tokens" for n in t["arms"] if n in design.ARMS and ("native" in design.ARMS[n].model or design.ARMS[n].readers)]
             if f["by"] == "asset":
                 bad.append("a transfer needs folds that hold out a whole data set, device or setting")
             if set(ways) & set(CHOICE) and not set(CHOICE) <= set(ways):
@@ -189,7 +194,7 @@ class Config:
             transfer = transfer and dict(transfer, arms=[n for n in transfer["arms"] if n in names], budgets=[0, 1, 2], draws=1, epochs=2, steps=1)
         shown = r["arms"]["explain"]
         shown = shown and dict(shown, arms=[n for n in shown["arms"] if n in names], queries=2, older=1, regions=1, random=4)
-        return Config(main, dict(arms=dict(r["arms"], run=names, waves=[dict(seeds=SEEDS[:1], tiers=[1, 2, 3])], transfer=transfer, explain=shown),
+        return Config(main, dict(arms=dict(r["arms"], run=names, waves=[dict(seeds=SEEDS[:1], tiers=[1, 2, 3, 4])], flop_layers=2, transfer=transfer, explain=shown),
                                  folds=dict(r["folds"], role="development", only=[0], validation=1, domains="device", teachers=teachers, **folds),
                                  losses=dict(r["losses"], epochs=e, steps=1, fixed=None, drawn=2, grid=dict(beta=[0.0, 1.0], lam=[0.25], tau=[1.0])),
                                  hardware=dict(r["hardware"], amp=amp, workers=1)))

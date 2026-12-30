@@ -2,8 +2,9 @@
 
 `profile` runs a short campaign of the real networks on the real recordings, one fit at a time: every kind of fit makes a few updates and says how long an update,
 a validation and the rest take, how many updates one pass over the data has, and how much memory was used. Then several copies of one fit run at once, for the
-question how many of them a GPU serves best. `estimate` applies the numbers to a list. How many epochs a fit needs is not known before it has run: there is a
-lower bound (the patience runs out at once) and an upper one (all epochs), and as soon as fits of a kind have finished, their median replaces both.
+question how many of them a GPU serves best. It also counts how deep the dense control has to be to need as many operations as V5. `estimate` applies the numbers to a
+list. How many epochs a fit needs is not known before it has run: there is a lower bound (the patience runs out at once) and an upper one (all epochs), and as soon
+as fits of a kind have finished, their median replaces both.
 """
 
 import dataclasses
@@ -178,9 +179,41 @@ def profile(config, l, a, supervise):
             if out["raw"].get("1"):
                 out["together"] = {k: v / out["raw"]["1"] for k, v in out["raw"].items()}
                 out["workers"] = int(max(out["together"], key=out["together"].get))
+    out["operations"] = matched(config, l, world, a.device or "cpu")
+    out["flop_layers"] = out["operations"]["layers"]
     common.write(path, json.dumps(out, indent=1) + "\n")
-    print(json.dumps(dict(profile=str(path), kinds=len(kinds), reserve_gb=out["reserve_gb"], together=out["together"], workers=out.get("workers")), indent=1))
+    print(json.dumps(dict(profile=str(path), flop_layers=out["flop_layers"], kinds=len(kinds), reserve_gb=out["reserve_gb"], together=out["together"], workers=out.get("workers")), indent=1))
     return out
+
+
+def matched(config, l, world, device="cpu"):
+    """How deep a plain transformer has to be to need as many operations as V5, counted in the forward pass of a training update (two views, as many draws as training has) on the last queries of
+    one training asset per data set. What the encoders cost is the same for both and stays out. The cost is a straight line in the draws and in the layers, so two points of each are enough."""
+    import torch
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+    from torch.utils.flop_counter import FlopCounterMode
+
+    from . import design, jobs, train
+    from . import model as models
+    row = next(r for r in l.rows if r.stage == "joint" and l.about[r.run_id]["size"] == "base")
+    job = jobs.Job(config, l.rows, row, world, device)
+    s = job.study()
+    facts, base = train.facts_of(s, job.readers), config.base(jobs.dims(world), jobs.native(world))
+    packs = [s.pack(s.reveals(a, list(range(len(s.timeline(a).queries)))[-config.batch["queries"]:])).to(device) for a in {a.dataset: a for a in reversed(s.training)}.values()]
+
+    def count(arm, draws=1, **more):
+        c = config.sized({**design.NEUTRAL, **base, **design.ARMS[arm].model}) | more
+        net, total = models.build_model(dict(c, arm=arm), facts, encoders=facts.features, seed=1).to(device).eval().requires_grad_(False), 0
+        for b in packs:
+            with torch.no_grad(), sdpa_kernel(SDPBackend.MATH):  # the other kernels do not say what they compute
+                local = net.backbone.local(b)
+                with FlopCounterMode(display=False) as n:
+                    net(b, torch.arange(2, device=device).expand(len(b), -1), local=local, draws=draws)
+            total += n.get_total_flops()
+        return total
+    one, two, draws = count("v5"), count("v5", 2), design.NEUTRAL["draws"][0]
+    whole, first, second = one + (draws - 1) * (two - one), count("v5-plain", layers=1), count("v5-plain", layers=2)
+    return dict(v5=whole, one_layer=first, each_more=second - first, layers=max(1, round(1 + (whole - first) / (second - first))))
 
 
 def together(config, l, world, probe, numbers, gigabytes, a):

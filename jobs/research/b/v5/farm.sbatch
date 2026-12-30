@@ -20,6 +20,7 @@ cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/b/v5/env.sh || exit 2
 set -uo pipefail
 echo "job ${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID:-0} on $(hostname), $(date), commit $(git rev-parse --short HEAD)"
+checked_or_stop
 gpu_or_stop
 near
 [ "$USE_MPS" = 1 ] && mps

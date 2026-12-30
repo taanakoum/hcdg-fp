@@ -15,6 +15,7 @@ cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/b/v5/env.sh || exit 2
 set -uo pipefail
 echo "job $SLURM_JOB_ID on $(hostname), $(date), commit $(git rev-parse --short HEAD)"
+checked_or_stop
 gpu_or_stop
 near
 go() { python -B -m wp13_evidence.run --config configs/research/b/v5/profile.yaml --stage profile --out "$V5_OUT" --device cuda --require-cuda --threads 1 --hours 3.5; }

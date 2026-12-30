@@ -1,0 +1,11 @@
+run: [v5]
+waves: [{seeds: [17], tiers: [1]}]
+controls: [constant, elapsed]
+audit: false
+transfer:
+  arms: [v5]
+  ways: [zero, shared, code, adapter, lora8, lora16, lora, final, full, local, twin, embed]
+  budgets: [0, 1, 2]
+  draws: 1
+  epochs: 2
+  steps: 1

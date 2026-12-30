@@ -1,0 +1,9 @@
+# Four parts instead of ten: a fold has two populations of teachers instead of eight
+role: development
+by: asset
+folds: 4
+only: [0]
+validation: 1
+strict: true
+domains: dataset
+teachers: {design: triples, parts: 4, seeds: [17], concat: 1, replays: [0, 1], domains: true}

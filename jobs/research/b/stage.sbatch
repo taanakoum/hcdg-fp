@@ -20,6 +20,7 @@ export B_THREADS=2
 source jobs/research/b/env.sh || exit 2
 set -uo pipefail
 echo "job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID} on $(hostname), $(date), stage $STAGE, commit $(git rev-parse --short HEAD)"
+checked_or_stop
 gpu_or_stop
 pids=()
 for w in $(seq 0 $((WORKERS - 1))); do

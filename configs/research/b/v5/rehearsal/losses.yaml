@@ -1,0 +1,6 @@
+# The registered objective, one update per stage
+weights: {tasks: 1.0, gain: 0.5, interaction: 0.125, reconstruction: 0.1, info: 0.1, variance: 0.1, ssl: 0.2, episode: 0.2, latent: 0.001, balance: 0.01, diversity: 0.001}
+epochs: {ssl: 1, task: 1, utility: 1, route: 1, domain: 1, joint: 1, teacher: 1, top: 1}
+steps: 1
+drawn: 2
+grid: {beta: [0.0, 1.0], lam: [0.25], tau: [1.0]}

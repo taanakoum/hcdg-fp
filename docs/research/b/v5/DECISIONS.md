@@ -86,3 +86,26 @@ Numbers B5-001... belong to this version. Decisions of V3 and the evidence field
 - **B5-041.** The gradient audit excuses the weight of the operating conditions where no condition is known, and the horizon of the router where no lifetime is forecast. Both are checked against the batches that the loss really saw.
   CWRU has neither.
 - **B5-042.** On a GPU the fixture runs in the precision of the campaign. A farm that shares a GPU names it by its UUID, because the sharing service numbers the GPUs of a job anew.
+
+## After the audit against the plan, demand by demand (30 and 31 December 2026)
+
+Four audits compared every demand of the plan with the code. Many parts were built smaller than demanded or were not connected, and the tests had not shown it. What was simply repaired is in the history; here is what had to be decided.
+
+- **B5-043. Replaces B5-009.** A teacher that had seen the validation assets of a fold could label for that fold, against the plan ("all processes including selection exclude the held-out asset"). Fits were stopped, and the router of `v4` was chosen, on assets
+  whose outcomes had reached the student through its labels. The outer test was not touched. Now the validation part of a fold is the partner of its test part (0-1, 2-3, ...), for every seed and arm, and the thirty populations leave out four of ten parts: two whole
+  pairs (10), or one pair and two parts of other pairs (20). Every label still rests on exactly two populations that saw neither the test, the validation nor the labelled part, and the number of fits is the same. The price: teachers learn from six parts instead of seven.
+- **B5-044.** Comparisons that the inherited plan names and V5 takes over are arms: no pretraining, source-specific pretraining, trained patches instead of Mantis and of DINOv2, hashed words instead of Qwen3, three text cases, controls that see only clocks, only metadata
+  or no exposure, labels weighted for censoring, and a dense transformer of equal computation. Most run with one seed. "Independent note" is no arm: no data set here has one.
+- **B5-045.** Weight decay follows the plan by the letter in V5: everything decays except biases and normalizations. V3 also leaves out embeddings and stays as it is.
+- **B5-046.** B5-001 has a second reason, which weighs more: sixteen points per 60 s cannot integrate a hazard that reads waves with a period of 6 s (up to 1.7 % error in a cell). The plan asks for both; `v5-literal-clock` has the waves as written and eight parts per cell.
+- **B5-047.** Arms without a graph (`v5-plain`, `v5-dense`, single tasks) have two decoder blocks, not three: the plan gives the blocks in between to the memory of the graph, and there is none. `v5-dense` makes up for it, since it has as many parameters as `v5`.
+- **B5-048.** Lifetimes of XJTU-SY keep bins of 1800 s and risks at 1800 and 3600 s in the tables of V3. The plan asks for 60 s for the historical comparison, which is the cutting tools; these bearings run for hours. The hazard of V5 is continuous.
+- **B5-049.** A forecast of V3 on MATWI and CWRU now names why it has no lifetime. Forecasts and losses are the same, but new seals of these two data sets have another digest; no V3 network had been trained on recordings of machines before.
+  In NASA a recording is unusable as a whole when one of its channels leaves the range of the recorder (2 of 162). Judging each channel alone was tried and taken back: it freed one sound channel, which is far weaker than in every other recording and plainly broken too.
+- **B5-050.** The strength of the local correction in the arm `field` is learned over episodes on the source data sets, as Amendment 1 says. Its features come from the fitted network, which has seen those assets, so the strength may come out too weak; the default strength is
+  reported beside it. New fits for this alone were not worth their price.
+- **B5-051.** Evidence comes from the recordings of the real tools on the cluster. On the laptop only module tests run. The first job on the cluster is a rehearsal: all test suites, then every arm and stage with tiny networks on real recordings and a real GPU; no later job
+  starts without it. Campaigns in synthetic worlds stay registered and come last.
+- **B5-052.** Fewer fits than registered at first, on the owner's request of 30 December: 4,490 in the main campaign instead of 6,180. Wave 0 (three seeds) answers V5-H1 and V5-H2. The controls of V5-H3 to V5-H7 have three seeds as well (waves 1 and 2).
+  All other named comparisons have seed 17 only, although the plan speaks of three seeds; a report names the number of seeds beside each comparison, and two more seeds are one line in `arms.yaml`. No arm that the plan names was left out.
+- **B5-053.** After a passed check on the cluster only `hardware.yaml` and `arms.yaml` may change, because the profile fills in the workers and the depth of `v5-dense-flops`. Every other change of the code needs a new check.

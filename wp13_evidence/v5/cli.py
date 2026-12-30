@@ -7,7 +7,8 @@
     python -m wp13_evidence.run --config configs/research/b/v5/full.yaml --stage audit --manifest <state>/v5/jobs.jsonl --row 0
 
 prepare     data sets in the form of this package                    cache     native tokens of the pretrained encoders
-preflight   what is here and what is missing                         fixture   a tiny synthetic campaign from the first fit to the report
+preflight   what is here and what is missing                         fixture   a tiny synthetic campaign from the first fit to the report; with rehearsal.yaml the same
+                                                                               on the real recordings, with every arm
 manifest    the list of all fits                                     status    where a campaign stands
 train       one fit of the list                                      farm      as many fits as this GPU can hold, until nothing is left
 labels, predict, seal, score, between   one row of that kind; without --row all that are ready                  audit     gradients and use of every part of a finished fit
@@ -31,7 +32,7 @@ from . import farm
 
 FITS = farm.RESUMED
 OPTIONS = {
-    "prepare": (), "cache": ("device", "require_cuda", "threads"), "preflight": ("out", "device", "require_cuda", "threads"), "fixture": ("out", "device", "require_cuda", "threads", "arms", "workers"),
+    "prepare": (), "cache": ("device", "require_cuda", "threads"), "preflight": ("out", "device", "require_cuda", "threads"), "fixture": ("out", "device", "require_cuda", "threads", "arms", "workers", "retry"),
     "manifest": ("out",), "train": ("manifest", "row", "device", "require_cuda", "threads", "stop_after"), "labels": ("manifest", "row", "threads"),
     "predict": ("manifest", "row", "device", "require_cuda", "threads"), "audit": ("manifest", "row", "device", "require_cuda", "threads"), "seal": ("manifest", "row"), "score": ("manifest", "row", "threads", "workers"), "between": ("manifest", "row", "threads"),
     "farm": ("manifest", "device", "require_cuda", "threads", "workers", "hours", "wave", "tier", "profile", "retry"), "status": ("manifest", "retry"), "cost": ("manifest", "profile", "wave", "tier"),
@@ -58,7 +59,7 @@ def parser():
     p.add_argument("--tier", type=int, help="only fits up to this tier")
     p.add_argument("--profile", help="file written by the stage profile")
     p.add_argument("--retry", action="store_true", default=None, help="forget earlier failures: their reason was removed")
-    p.add_argument("--arms", help="fixture: names separated by commas, instead of the first tier")
+    p.add_argument("--arms", help="fixture: names separated by commas, instead of the first tier; a rehearsal has its own list")
     return p
 
 
@@ -133,7 +134,8 @@ def preflight(config, a):
         found["assets"] = {d: len(c.assets) for d, c in world.cohorts.items()}
         problems += tokens_missing(config, world)
         if not problems:
-            rows = jobs.plan(config, world, found["code"]).rows
+            plan = jobs.plan(config, world, found["code"])
+            rows, found["uncounted"] = plan.rows, plan.book["uncounted"]
             found["fits"] = {s: sum(r.stage == s for r in rows) for s in dict.fromkeys(r.stage for r in rows)}
     found["problems"] = problems
     common.write(out / config.name / "preflight.json", json.dumps(found, indent=1) + "\n")
@@ -178,7 +180,7 @@ def manifest(config, a, quiet=False):
     common.write(out / config.name / f"splits-{config.digest[:8]}.json", json.dumps(common.splits.split_manifest(list(scopes.values()), records, [common.contracts.plain(l) for c in world.cohorts.values() for l in c.links])) + "\n")
     count = {s: sum(r.stage == s for r in plan.rows) for s in dict.fromkeys(r.stage for r in plan.rows)}
     if not quiet:
-        print(json.dumps(dict(manifest=str(path), rows=len(plan.rows), by_stage=count, code=code, config=config.digest), indent=1))
+        print(json.dumps(dict(manifest=str(path), rows=len(plan.rows), by_stage=count, uncounted=plan.book["uncounted"], code=code, config=config.digest), indent=1))
     return path
 
 
@@ -241,7 +243,7 @@ def runner(config, rows, world, device, threads=1, require=False):
 def one(config, a):
     """One row in this process"""
     from . import jobs
-    stages = dict(train=FITS, labels=("labels",), predict=("predict",), seal=("seal",), score=("score",), between=("between",), audit=("audit", "ssl", *jobs.STEPS))[a.stage]
+    stages = dict(train=FITS, labels=("labels",), predict=("predict",), seal=("seal",), score=("score",), between=("between",), audit=("audit", "ssl", *jobs.STEPS, "gain", "top"))[a.stage]
     l = List(config, a.manifest)
     world = jobs.world_of(config)
     if a.row is None:  # all lists of forecasts, or all scores
@@ -306,6 +308,9 @@ def work(config, a):
     from . import cost as costs
     from . import jobs
     l = List(config, a.manifest)
+    early = [n for n, wave in l.book.get("uncounted", {}).items() if a.wave is None or wave <= a.wave]
+    if early:
+        raise SystemExit(f"{early} are not in this list: nobody has counted their depth. Copy `flop_layers` of the profile into arms.yaml and write a new list; finished fits are found again")
     if a.retry:
         print(f"{farm.Board(l.folder / 'farm').forgive()} failures forgotten")
     os.environ.setdefault("PYTORCH_NVML_BASED_CUDA_CHECK", "1")
@@ -358,23 +363,41 @@ def report(config, a):
 
 
 def fixture(config, a):
-    """The same campaign with tiny synthetic assets, tiny networks and single updates, from the first fit to the report. Its numbers mean nothing. On a GPU it has the precision of the campaign."""
+    """The same campaign with tiny networks and single updates, from the first fit to the report. Its numbers mean nothing. On a GPU it has the precision of the campaign. A configuration that is a
+    fixture itself (the rehearsal) runs as it stands, on its own data; any other one gets tiny synthetic assets. What fails does not stop the rest: all reasons are said at the end, and then
+    the command fails. Called again with the same folder it goes on."""
     from . import jobs
-    small = config.fixture(a.arms.split(",") if a.arms else None, config.hardware["amp"] if (a.device or "cpu").startswith("cuda") else "off")
+    if config.fixture_run and a.arms:
+        raise SystemExit("this configuration names its arms itself")
+    small = config if config.fixture_run else config.fixture(a.arms.split(",") if a.arms else None, config.hardware["amp"] if (a.device or "cpu").startswith("cuda") else "off")
     out_of(small, a)
     l = List(small, manifest(small, argparse.Namespace(out=a.out)))
+    if a.retry:
+        print(f"{farm.Board(l.folder / 'farm', 'again').forgive()} failures forgotten")
     world = jobs.world_of(small)
     options = argparse.Namespace(device=a.device, threads=a.threads, require_cuda=a.require_cuda, hours=24.0)
     s, result = supervise(small, l, l.rows, world, options, a.workers or 1)
-    table, reasons, _ = farm.status(l.rows, l.about, s.board, l.root)
-    if reasons:
-        raise SystemExit(f"the fixture failed: {json.dumps(reasons, indent=1)}")
-    for stage in farm.APART:
+    _, reasons, no_answer = farm.status(l.rows, l.about, s.board, l.root)
+    for i, why in no_answer.items():
+        print(f"no answer in the data, {i}: {why[:300]}")
+    open_ = [i for i, k in farm.states(l.rows, s.board, l.root).items() if k in ("ready", "waiting", "running")]
+    if open_:
+        raise SystemExit(f"{len(open_)} rows are not finished: the time is over. The same command goes on. Failed so far: {json.dumps(reasons, indent=1)}")
+    for stage in farm.APART:  # also after a failure: a seal names what is missing, and the tables have to bear it
         for r in l.rows:
             if r.stage == stage:
-                jobs.Job(small, l.rows, r, world, "cpu").run()
+                try:
+                    jobs.Job(small, l.rows, r, world, "cpu").run()
+                except Exception as e:
+                    reasons[r.run_id] = f"{stage}: {type(e).__name__}: {e}"
     from . import report as tables
-    print(tables.write(small, l))
+    try:
+        print(tables.write(small, l))
+    except Exception as e:
+        reasons["report"] = f"{type(e).__name__}: {e}"
+    if reasons:
+        raise SystemExit(f"{len(reasons)} rows failed: {json.dumps(reasons, indent=1)}")
+    print(f"all {len(l.rows)} rows are finished, {len(no_answer)} of them without an answer in the data")
     return result
 
 

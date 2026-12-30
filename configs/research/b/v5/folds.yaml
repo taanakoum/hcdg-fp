@@ -1,9 +1,9 @@
-# Who is held out from whom. One set of teachers serves all folds: each leaves out three of ten parts, every pair of parts exactly twice, so a fold takes the
-# nine populations that miss its own part, and every training asset has two of them.
+# Who is held out from whom. A fold tests on part t and selects on its partner (0 and 1, 2 and 3, ...). One set of teachers serves all folds: each leaves out four
+# of ten parts, and a fold takes the eight populations that miss both of its parts. Every training asset has two of them.
 role: development                    # the outer tools were opened by earlier work: nothing here is an untouched test
 by: asset
 folds: 10
-validation: 1                        # part of each training population that stops fits and picks settings
+validation: 1                        # 1: the partner of the test part judges, for every seed and arm; 0: nobody does. The teachers draw one asset of each data set
 strict: true
 domains: dataset                     # what an episode holds out
 teachers: {design: triples, parts: 10, seeds: [17, 43, 101], concat: 1, replays: [0, 1, 2, -1], domains: true}

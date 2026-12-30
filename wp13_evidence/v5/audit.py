@@ -3,24 +3,33 @@
 Every loss of the composite objective is differentiated alone against every tensor. A table (`reach`) states beforehand which parts a loss has to move. A tensor
 that should learn and gets nothing is a failure, unless a rule with a written reason excuses it; so is a gradient into frozen or withheld information.
 Then one real update is made and undone, every part is disturbed and restored, and a fresh process has to repeat the forecast of the saved weights.
+
+`audit` asks a V5 network, `old` one of the three networks of V3 that are compared with it, `top` a small network that stands on a finished one.
 """
 
+import contextlib
 import dataclasses
 import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import torch
+from torch.optim.optimizer import register_optimizer_step_post_hook, register_optimizer_step_pre_hook
 
 from .. import common, optim, pretrain, registry
+from .. import train as plain
+from ..adaptation import LoRA
 from ..encoders import MultiScale
-from ..study import Sampler
+from ..model import subset
+from ..study import Sampler, supervised_loss
+from ..targets import CENSORED
 from ..views import MASKS
-from . import model as models, objectives, train
+from . import comparators, model as models, objectives, tops, train, tuning
 
 COLUMNS = ("stage", "seed", "fold", "step", "fixture", "module", "part", "loss", "intended", "parameters", "optimizer", "finite", "gradient", "relative_update", "decay_update", "output_perturbation", "reason", "verdict")
-BAD = ("missing", "leak", "not finite", "not in the optimizer", "not updated", "frozen but moved", "no effect")
+BAD = ("missing", "leak", "not finite", "not in the optimizer", "not updated", "frozen but moved", "no effect", "never computed")
 LOSSES = ("tasks", "gain", "interaction", "reconstruction", "info", "variance", "ssl", "episode", "latent", "balance", "diversity")
 UTILITY = ("utility.context", "utility.trunk", "lift")
 
@@ -146,8 +155,8 @@ def seen_in(packs, net, supervision):
         unreadable |= not bool(read.all())
         if bool((b.ev_source >= 0).any()):
             most = max(most, int(torch.bincount(b.ev_source[b.ev_source >= 0]).max()))
-    latest = net.config.latest
-    return dict(tasks=tasks, maps=maps, hidden=hidden, numbers=numbers, unreadable=unreadable, kinds={k for b in packs for k, n in b.counts.items() if n}, pooled=latest is not None and most > latest,
+    latest = getattr(net.config, "latest", None)  # a network of V3 has no such limit
+    return dict(tasks=tasks, faces=any(bool(b.face_valid.any()) for b in packs), maps=maps, hidden=hidden, numbers=numbers, unreadable=unreadable, kinds={k for b in packs for k, n in b.counts.items() if n}, pooled=latest is not None and most > latest,
                 recorded=any(bool(b.ev_context.any()) for b in packs), queried=any(bool(b.q_context.any()) for b in packs),
                 lifetimes=any(registry.task(t).head == "survival" for t in tasks))
 
@@ -170,9 +179,16 @@ class Fixture:
 
     @classmethod
     def of(cls, study, table=None, replays=(0,), seed=17, assets=3, queries=4, groups=None):
-        source = study.eligible(study.training) if table is None else train.labelled(study, study.training, table, replays[:1]) or study.eligible(study.training)
+        asked = table
+        if table is not None and not hasattr(table, "known"):  # the labels of V3 are asked in another way
+            of = plain.gain_known(table, table.asks)
+            asked = SimpleNamespace(known=lambda name, query, replay: of(registry.task(name), query, replay))
+        source = study.eligible(study.training) if table is None else train.labelled(study, study.training, asked, replays[:1]) or study.eligible(study.training)
         rng = common.manifests.stream(seed, what="gradient audit")
         draws = Sampler(source, min(assets, len(source)), queries).draw(rng)
+        sets = sorted({a.dataset for a in source})
+        if len(sets) > 1:  # one asset of each, or some heads and encoders would have nothing to learn from
+            draws = [d for name in sets for d in Sampler({a: q for a, q in source.items() if a.dataset == name}, 1, queries).draw(rng)]
         own = [a for a in study.training if a.dataset == draws[0][0].dataset and a != draws[0][0]][:2]
         batch = study.pack(study.reveals(draws[0][0], sorted(draws[0][1])[-2:]))
         held = study.validation[0] if study.validation else None
@@ -252,9 +268,9 @@ def distance(a, b):
 
 # hard checks
 
-def concealed(net, batch, study, device="cpu"):
+def concealed(net, batch, study, device="cpu", paths=None):
     """Gradient of what is said under every view with respect to every recording that this view does not show. It has to be exactly zero, not small.
-    All paths are open for this check, also those that training cuts: a leak through a detached path would be a leak all the same.
+    All paths are open for this check, also those that training cuts (`paths`: the settings that open them): a leak through a detached path would be a leak all the same.
 
     Returns (largest gradient into a concealed recording, smallest total gradient into a visible one, views that were looked at)."""
     b, config = batch.to(device), net.config
@@ -264,7 +280,7 @@ def concealed(net, batch, study, device="cpu"):
     local = net.backbone.local(b)
     tokens, quality = local.tokens.detach().requires_grad_(True), b.ev_quality.detach().clone().requires_grad_(True)
     b = dataclasses.replace(b, ev_quality=quality)
-    net.config = dataclasses.replace(config, faithful=False, inputs_grad=True)
+    net.config = dataclasses.replace(config, **(paths or dict(faithful=False, inputs_grad=True)))
     for s in range(MASKS):
         if not bool(b.mask_valid[0, s]):
             continue
@@ -294,20 +310,71 @@ def _number(study, batch, i):
 
 # the audit
 
-def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=None, frozen=(), weights=None, schedule=None, perturb=True, tamper=None, only=None):
+@contextlib.contextmanager
+def tuned(net, how, seed=17):
+    """The history as the joint step of an arm trains it. Maps of low rank are put in as they are in the middle of a fit: at zero the first of each pair gets nothing. They are taken out again."""
+    tuning.prepare(net, how, seed=seed)
+    found, g = [v for v in tuning.maps(net) if isinstance(v[2], LoRA)], torch.Generator().manual_seed(seed)
+    with torch.no_grad():
+        for *_, m in found:
+            m.up += 0.01 * torch.randn(m.up.shape, generator=g).to(m.up)
+    try:
+        yield
+    finally:
+        for parent, key, m in found:
+            setattr(parent, key, m.base)
+
+
+def _ask(net, loss, value, learn, names, want, why, base, part_of, member, tamper=None):
+    """(rows, {tensor: gradient}): one loss alone against every tensor. why(name): the reason if a tensor that it should move may get nothing"""
+    g = torch.autograd.grad(value, [p for _, p in learn], retain_graph=True, allow_unused=True)
+    got, rows = {n: v for (n, _), v in zip(learn, g)}, []
+    if tamper is not None:
+        got = {n: tamper(n, loss, v) for n, v in got.items()}
+    for n, p in names:
+        v = got.get(n)
+        size = 0.0 if v is None else float(v.double().norm())
+        finite = 1.0 if v is None else float(torch.isfinite(v).double().mean())
+        meant, reason, verdict = p.requires_grad and _within(n, want), "", "learns"
+        if finite < 1:
+            verdict = "not finite"
+        elif meant and size == 0:
+            reason = why(n) or ""
+            verdict = "expected zero" if reason else "missing"
+        elif not meant and size > 0:
+            verdict = "leak"
+        elif not meant:
+            verdict, reason = "expected zero", "frozen in this stage" if not p.requires_grad else f"{loss} does not reach this part by design"
+        rows.append(dict(base, module=n, part=part_of[id(p)], loss=loss, intended=meant, parameters=p.numel(), optimizer=id(p) in member, finite=finite, gradient=size, reason=reason, verdict=verdict))
+    return rows, got
+
+
+def silent(loss, labelled, pretext, facts):
+    """Why a loss of the objective may not exist for this network and these batches, or an empty string"""
+    if loss in ("gain", "interaction", "reconstruction", "info", "variance") and not labelled:
+        return "this step has no labels of gains"
+    if loss in ("interaction", "reconstruction") and not (facts["composite"] or {}).get("faces"):
+        return "no query of this update has two sources"
+    if loss == "ssl" and not pretext:
+        return "this step has no pretext losses"
+    return ""
+
+
+def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=None, frozen=(), weights=None, schedule=None, perturb=True, tamper=None, only=None, tune="full"):
     """Rows of the audit table; the network is left exactly as it was.
 
-    frozen: parts that the stage does not train. tamper(name, loss, gradient) -> gradient: only for the test that breaks a gradient on purpose. only: names of the pieces to disturb."""
+    frozen: parts that the stage does not train. tune: how much of the history it trains (inside `tuned`). tamper(name, loss, gradient) -> gradient: only for the test that breaks a gradient on
+    purpose. only: names of the pieces to disturb."""
     weights = weights or objectives.WEIGHTS
     before, config, mode, flags = {k: v.detach().clone() for k, v in net.state_dict().items()}, net.config, net.training, {k: p.requires_grad for k, p in net.named_parameters()}
     net.eval()
     net.config = quiet(net)
     parts = [n for n in ("backbone", *train.NEW) if n not in frozen]
-    trained = train.freeze(net, parts)
+    trained = train.freeze(net, parts, tune)
     if pretext is not None:
         pretext.eval()
         pretext.backbone = net.backbone
-    groups = optim.groups(trained)
+    groups = optim.groups(trained, literal=True)  # as `train.run`
     member = {id(p) for g in groups for p in g["params"]}
     names = [(n, p) for n, p in net.named_parameters()]
     learn = [(n, p) for n, p in names if p.requires_grad]
@@ -318,28 +385,15 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
     for loss in LOSSES:
         if loss not in found:
             continue
-        g = torch.autograd.grad(found[loss], [p for _, p in learn], retain_graph=True, allow_unused=True)
-        got = {n: v for (n, _), v in zip(learn, g)}
-        if tamper is not None:
-            got = {n: tamper(n, loss, v) for n, v in got.items()}
-        for n, p in names:
-            v = got.get(n)
-            size = 0.0 if v is None else float(v.double().norm())
-            finite = 1.0 if v is None else float(torch.isfinite(v).double().mean())
-            meant, reason, verdict = p.requires_grad and _within(n, want.get(loss, ())), "", "learns"
-            if finite < 1:
-                verdict = "not finite"
-            elif meant and size == 0:
-                reason = excuse(net, n, loss, facts) or ""
-                verdict = "expected zero" if reason else "missing"
-            elif not meant and size > 0:
-                verdict = "leak"
-            elif not meant:
-                verdict, reason = "expected zero", "frozen in this stage" if not p.requires_grad else f"{loss} does not reach this part by design"
-            rows.append(dict(base, module=n, part=part_of[id(p)], loss=loss, intended=meant, parameters=p.numel(), optimizer=id(p) in member, finite=finite, gradient=size, reason=reason, verdict=verdict))
+        more, got = _ask(net, loss, found[loss], learn, names, want.get(loss, ()), lambda n: excuse(net, n, loss, facts), base, part_of, member, tamper)
+        rows += more
+        for n, v in got.items():
             if v is not None and weights.get(loss):
                 total[n] = weights[loss] * v if total[n] is None else total[n] + weights[loss] * v
     absent = [k for k in want if k not in found]
+    for loss in absent:  # a loss that was never computed says nothing about the parts that it should move
+        reason = silent(loss, fixture.table is not None, pretext is not None, facts)
+        rows.append(dict(base, module=loss, part="", loss=loss, intended=not reason, parameters=0, optimizer=False, finite=1.0, gradient=0.0, reason=reason, verdict="expected zero" if reason else "never computed"))
     del found
     rows += _update(net, names, total, groups, member, part_of, base, schedule)
     _restore(net, before)
@@ -353,8 +407,27 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
     net.train(mode)
     for k, p in net.named_parameters():
         p.requires_grad_(flags[k])
+    if config.inputs != "full" and problems(rows):
+        rows = _withheld(net, rows, lambda twin: audit(twin, fixture, stage, fold, step, device, pretext, frozen, weights, schedule, perturb, tamper, only, tune)[0], device)
+        if pretext is not None:
+            pretext.backbone = net.backbone
     rows = [{c: r.get(c) for c in COLUMNS} for r in rows]
     return rows, dict(absent=absent, facts={p: None if f is None else {k: sorted(v) if isinstance(v, set) else v for k, v in f.items()} for p, f in facts.items()}, problems=problems(rows))
+
+
+def _withheld(net, rows, again, device):
+    """A control of the inputs leaves tensors without anything to read. Whether that is the reason is not claimed but tried: a twin with the same weights is told everything, and what learns there from
+    the same loss (or changes the forecast there) is silent here because of the control. What is silent in both stays a problem. The twin gets a little noise, because behind a part that never
+    learned some maps are still zero and would pass nothing on."""
+    how = net.config.inputs
+    twin, g = models.Model(dataclasses.replace(net.config, inputs="full"), net.facts), torch.Generator().manual_seed(0)
+    twin.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
+    with torch.no_grad():
+        for p in twin.parameters():
+            p += 0.01 * torch.randn(p.shape, generator=g)
+    fine = {(r["fixture"], r["module"], r["loss"]) for r in again(twin.to(device)) if r["verdict"] == "learns"}
+    return [dict(r, verdict="expected zero", reason=f"the control `{how}` withholds what it reads; without the control it learns") if r["verdict"] in ("missing", "no effect") and (r["fixture"], r["module"], r["loss"]) in fine
+            else r for r in rows]
 
 
 def _restore(net, before):
@@ -406,13 +479,13 @@ def pieces(net):
     return out
 
 
-def _disturb(net, fixture, base, part_of, device, size=0.05, only=None):
-    """Noise on one piece after the other. A piece that changes no forecast is dormant, whatever its gradient says."""
+def _disturb(net, fixture, base, part_of, device, size=0.05, only=None, says=None):
+    """Noise on one piece after the other. A piece that changes no forecast is dormant, whatever its gradient says. says(batch): the forecast, where it is not that of a V5 network"""
     rows, g = [], torch.Generator().manual_seed(fixture.seed)
     for name, batch in (("training", fixture.batch), ("held out", fixture.held)):
         if batch is None:
             continue
-        say = lambda: forecast(net, batch, fixture.study, fixture.support, fixture.seed, device)
+        say = lambda: forecast(net, batch, fixture.study, fixture.support, fixture.seed, device) if says is None else says(batch)
         start = say()
         noise = distance(start, say())
         if noise > limit(device):
@@ -443,11 +516,12 @@ class _NONE:
 def _reads(net, batch):
     """Why a piece cannot change the forecast of this batch, or an empty string"""
     kinds, f = {k for k, n in batch.counts.items() if n}, seen_in([(batch, False)], net, _NONE)
-    survives = any(registry.task(t).head == "survival" and registry.task(t).covers(batch.dataset) for t in net.names)
+    names = tuple(net.fits)
+    survives = any(registry.task(t).head == "survival" and registry.task(t).covers(batch.dataset) for t in names)
 
     def why(piece):
         if piece.startswith("heads."):
-            task = next((t for t in net.names if piece.endswith(t.replace(".", "_"))), None)
+            task = next((t for t in names if piece.endswith(tuple(t.replace(".", "_") + v for v in ("", "_bin", "_crossed", "_tail")))), None)
             return "" if task is None or registry.task(task).covers(batch.dataset) else f"{task} does not exist on this data set"
         for k in registry.KINDS:
             if piece.startswith("backbone.local") and piece.endswith(k) and k not in kinds:
@@ -460,6 +534,171 @@ def _reads(net, batch):
             return "no lifetime is forecast on this data set"
         return unknown(piece, f) or ""
     return why
+
+
+# networks of V3
+
+def old(net, fixture, fold="", device="cpu", tamper=None, only=None):
+    """The same questions to `plain`, `v3` or `field`. Their history is frozen; the labels of the gains train the utility network and nothing else, the task losses train router and heads and
+    must not reach the utility."""
+    before, config, mode, flags = {k: v.detach().clone() for k, v in net.state_dict().items()}, net.config, net.training, {k: p.requires_grad for k, p in net.named_parameters()}
+    net.eval()
+    parts = [(net.router, "new"), (net.heads, "new"), *((m, "new") for m in net.utility())]
+    plain.freeze(net, [m for m, _ in parts])
+    groups, names = optim.groups(parts), list(net.named_parameters())
+    member, learn, part_of = {id(p) for g in groups for p in g["params"]}, [(n, p) for n, p in names if p.requires_grad], {id(p): n.split(".")[0] for n, p in names}
+    base, study, table = dict(stage="gain", seed=fixture.seed, fold=fold, step=0, fixture="training"), Recorder(fixture.study), fixture.table
+    s, draws, rng, found = study.supervision, fixture.draws, common.manifests.stream(fixture.seed, what="gradient audit", part="views"), {}
+    known = None if table is None else plain.gain_known(table, table.asks)
+    w, g = plain._weights(study, draws), None if table is None else plain._weights(study, draws, lambda t, q: known(t, q, 0))
+    for a, numbers in draws:
+        b = study.pack(study.reveals(a, numbers))
+        views = subset(rng, b)
+        b = b.to(device)
+        y = net(b, views)
+        for k, v in dict(tasks=supervised_loss(net, y, b, s, w), gain=None if table is None else plain.gain_loss(net, y, b, table, 0, g)).items():
+            if v is not None and v.requires_grad:
+                found[k] = v if k not in found else found[k] + v
+    f = seen_in(study.packs, net, s)
+    want = dict(tasks=("router", "heads")) | (dict(gain=("gain", "pair") if config.utility == "v3" else ("gain",)) if config.utility in ("v3", "field") else {})
+
+    def beyond(task):
+        """Does a life of this update end, or go on, after the last bin?"""
+        end = net.fits[task].bins * registry.task(task).width
+        return any((r[3] if r[1] == CENSORED else r[4]) > end for r in (s.rows[task].get(q) for b, _ in study.packs for q in b.query_ids) if r is not None)
+
+    def why(n):
+        if n.startswith("heads."):
+            task = next((t for t in net.fits if t.replace(".", "_") in n), None)
+            if task not in f["tasks"]:
+                return f"no labelled query of {task} in this update"
+            return "no life of this update reaches the time after the last bin" if "_tail." in n and not (net.fits[task].tail_events and beyond(task)) else None
+        if n.startswith("pair.") and not f["faces"]:
+            return "no query of this update has two sources"
+        if n.startswith("gain.horizon.") and not f["lifetimes"]:
+            return "no lifetime in this update"
+        return "no operating condition is known in these batches" if n == "gain.settings.weight" and not f["queried"] else None
+    rows, total = [], {n: None for n, _ in learn}
+    for loss, parts_ in want.items():
+        if loss not in found:
+            rows.append(dict(base, module=loss, part="", loss=loss, intended=True, parameters=0, optimizer=False, finite=1.0, gradient=0.0, reason="", verdict="never computed"))
+            continue
+        more, got = _ask(net, loss, found[loss], learn, names, parts_, why, base, part_of, member, tamper)
+        rows += more
+        total |= {n: v if total[n] is None else total[n] + v for n, v in got.items() if v is not None}
+    del found
+    rows += _update(net, names, total, groups, member, part_of, base, None)
+    _restore(net, before)
+
+    def says(batch):
+        with torch.no_grad():
+            y = net(batch.to(device), torch.arange(MASKS).expand(len(batch), -1))
+            out = {k: torch.where(batch.mask_valid.to(device)[..., None], v, torch.zeros_like(v)).double().cpu() for k, v in y.params.items()}
+            return out | ({} if y.predicted is None else {f"said of the {k}": v.double().cpu() for k, v in vars(y.predicted).items() if v is not None and k != "features"})
+    rows += _disturb(net, fixture, base, part_of, device, only=only, says=says)
+    _restore(net, before)
+    worst, least, looked = concealed(net, fixture.batch, fixture.study, device, dict(modifier_grad=True, inputs_grad=True))
+    rows.append(dict(base, module="withheld recordings", part="", loss="forecast", intended=False, parameters=0, optimizer=False, finite=1.0, gradient=worst,
+                     reason=f"{looked} views; the weakest visible recording has {least:.2e}", verdict="leak" if worst != 0 else "expected zero"))
+    net.train(mode)
+    for k, p in net.named_parameters():
+        p.requires_grad_(flags[k])
+    rows = [{c: r.get(c) for c in COLUMNS} for r in rows]
+    return rows, dict(absent=[k for k in want if all(r["loss"] != k or r["verdict"] == "never computed" for r in rows)], facts=dict(composite={k: sorted(v) if isinstance(v, set) else v for k, v in f.items()}), problems=problems(rows))
+
+
+# small networks on a finished one
+
+@contextlib.contextmanager
+def watched():
+    """Everything that any optimizer does while this lasts: {id of a tensor: what it got and how far it moved, the largest of all steps}"""
+    seen, held = {}, {}
+
+    def before(opt, *_):
+        for g in opt.param_groups:
+            for p in g["params"]:
+                r, v = seen.setdefault(id(p), dict(gradient=0.0, finite=1.0, learned=0.0, moved=0.0, size=0.0, decay=0.0)), p.grad
+                held[id(p)] = p.detach().double().clone()
+                if v is not None:
+                    r["gradient"], r["finite"] = common.largest([r["gradient"], v.double().norm()]), min(r["finite"], float(torch.isfinite(v).double().mean()))
+
+    def after(opt, *_):
+        for g in opt.param_groups:
+            for p in g["params"]:
+                r, x = seen[id(p)], held.pop(id(p))
+                shrink, moved = -g["lr"] * g["weight_decay"] * x if p.grad is not None else torch.zeros_like(x), p.detach().double() - x
+                r |= dict(learned=max(r["learned"], float((moved - shrink).norm())), moved=max(r["moved"], float(moved.abs().max())), size=float(x.norm()), decay=max(r["decay"], float(shrink.norm())))
+    hooks = [register_optimizer_step_pre_hook(before), register_optimizer_step_post_hook(after)]
+    try:
+        yield seen
+    finally:
+        for h in hooks:
+            h.remove()
+
+
+def top(name, made, net, fixture, job, fold="", steps=3):
+    """`subset-loss`, `impute-...`, `life-matching`. The fit itself is repeated from a fresh start for a few updates, with a look at every step of its optimizer (its last map starts at zero, so the
+    first update cannot reach the rest). Then the finished network is disturbed, and what it does not see is changed."""
+    device, before = job.device, {k: v.detach().clone() for k, v in net.state_dict().items()}
+    schedule = dataclasses.replace(job.config.schedule("top"), epochs=1, steps=steps, fixed=1, clip=float("inf"))
+    with watched() as seen:
+        fresh, _ = tops.fit(name, net, fixture.study, fixture.table, SimpleNamespace(config=SimpleNamespace(schedule=lambda stage: schedule, replays=job.config.replays), step_folder=lambda: None, device=device,
+                                                                                    stop_after=None, row=job.row))
+    base, rows = dict(stage="top", seed=fixture.seed, fold=fold, step=steps - 1, fixture="training"), []
+    for n, p in fresh.named_parameters():
+        r = seen.get(id(p), dict(gradient=0.0, finite=1.0, learned=0.0, moved=0.0, size=0.0, decay=0.0))
+        verdict = "not in the optimizer" if id(p) not in seen else "not finite" if r["finite"] < 1 else "missing" if r["gradient"] == 0 else "not updated" if r["learned"] == 0 else "learns"
+        rows.append(dict(base, module=n, part=name, loss="own", intended=True, parameters=p.numel(), optimizer=id(p) in seen, finite=r["finite"], gradient=r["gradient"],
+                         relative_update=r["learned"] / max(r["size"], 1e-12), decay_update=r["decay"] / max(r["size"], 1e-12), verdict=verdict, reason=f"the largest of {steps} updates, before clipping"))
+    now = net.state_dict()
+    for n, p in net.named_parameters():
+        moved, touched = not torch.equal(now[n], before[n]), p.grad is not None or id(p) in seen
+        rows.append(dict(base, module=n, part="below", loss="own", intended=False, parameters=p.numel(), optimizer=id(p) in seen, finite=1.0, gradient=float(p.grad.double().norm()) if p.grad is not None else 0.0,
+                         reason="the network below is finished", verdict="frozen but moved" if moved else "leak" if touched else "expected zero"))
+    say = tops.MADE[name][1](net, made)
+
+    def says(batch):
+        with torch.no_grad():
+            b = batch.to(device)
+            y = say(b, torch.arange(MASKS, device=device).expand(len(b), -1))
+            out = {k: torch.where(b.mask_valid[..., None], v, torch.zeros_like(v)).double().cpu() for k, v in y.params.items()}
+            if name == "subset-loss":  # it speaks through a choice, which small changes do not turn
+                out["said of the subsets"] = made(comparators._state(net, b)[1], [a.task for a in net.plan(b.dataset).asks[:net.plan(b.dataset).count]]).double().cpu()
+        return out
+    before = {k: v.detach().clone() for k, v in made.state_dict().items()}
+    of = SimpleNamespace(named_parameters=made.named_parameters, backbone=net.backbone, config=net.config, fits=net.fits)
+    rows += _disturb(of, fixture, base, {id(p): name for p in made.parameters()}, device, says=says)
+    _restore(made, before)
+    worst, looked = blind(net, fixture.batch, fixture.study, says, device)
+    rows.append(dict(base, module="withheld recordings", part="", loss="forecast", intended=False, parameters=0, optimizer=False, finite=1.0, gradient=None, output_perturbation=worst,
+                     reason=f"{looked} views, each with other contents of the recordings that it does not show", verdict="leak" if worst > limit(device) else "expected zero"))
+    rows = [{c: r.get(c) for c in COLUMNS} for r in rows]
+    return rows, dict(absent=[], facts={}, problems=problems(rows))
+
+
+def blind(net, batch, study, says, device="cpu"):
+    """(largest change of what is said under a view when the recordings that it does not show get other contents, number of views). For networks that choose or draw, where a gradient would not see
+    everything."""
+    last, worst, looked = len(batch) - 1, 0.0, 0
+    b = study.pack(study.reveals(_asset(study, batch.assets[last]), [_number(study, batch, last)]))
+    start, there = says(b), b.f_event[0] >= 0
+    for s in range(MASKS):
+        hidden = b.f_event[0][there & ~b.f_member[0, s]]
+        if not bool(b.mask_valid[0, s]) or not len(hidden):
+            continue
+
+        def other(module, args, local):
+            tokens = local.tokens.clone()
+            tokens[hidden.to(tokens.device)] += 1.0
+            return dataclasses.replace(local, tokens=tokens)
+        hook = net.backbone.local.register_forward_hook(other)
+        try:
+            now = says(b)
+        finally:
+            hook.remove()
+        worst = common.largest([worst, *((now[k][0, s] - v[0, s]).abs().max() for k, v in start.items() if not k.startswith("said"))])
+        looked += 1
+    return worst, looked
 
 
 def problems(rows):
@@ -486,13 +725,16 @@ def write(folder, rows, note):
 
 # a fresh process
 
-def reproduce(net, study, batch, folder, about, encoders=None):
-    """Save, start a new interpreter, load strictly, forecast the same batch. True if every number is identical; on a GPU, which promises less, within NOISE."""
+def reproduce(net, study, batch, folder, about, encoders=None, above=None):
+    """Save, start a new interpreter, load strictly, forecast the same batch. True if every number is identical; on a GPU, which promises less, within NOISE. above: (name, small network that
+    stands on it)"""
     folder = Path(folder)
-    digest = train.save_model(folder / "model", net, study, about)
+    v5 = isinstance(net, models.Model)
+    digest = (train if v5 else plain).save_model(folder / "model", net, study, about)
     with torch.no_grad():
-        y = net.eval()(batch)
-    blob = dict(batch=batch, encoders=net.facts.features if encoders is None else encoders, arm=net.config.arm, threads=torch.get_num_threads(), device=str(batch.device), said={k: v.cpu() for k, v in y.params.items()})
+        y = (net.eval() if above is None else tops.MADE[above[0]][1](net, above[1]))(batch)
+    small = None if above is None else (above[0], above[1].options, {k: v.cpu() for k, v in above[1].state_dict().items()})
+    blob = dict(batch=batch, v5=v5, above=small, encoders=encoders if encoders is not None or not v5 else net.facts.features, arm=net.config.arm if v5 else None, threads=torch.get_num_threads(), device=str(batch.device), said={k: v.cpu() for k, v in y.params.items()})
     torch.save(blob, folder / "fixture.pt")
     run = subprocess.run([sys.executable, "-B", "-m", "wp13_evidence.v5.audit", str(folder)], capture_output=True, text=True, cwd=Path(__file__).resolve().parents[2])
     if run.returncode:
@@ -515,7 +757,12 @@ def _again(folder):
     folder = Path(folder)
     blob = torch.load(folder / "fixture.pt", weights_only=False)  # written by the parent process a moment ago
     torch.set_num_threads(blob["threads"])
-    net, *_ = train.load_model(folder / "model", encoders=blob["encoders"], arms=(blob["arm"],), device=blob["device"])
+    net, *_ = train.load_model(folder / "model", encoders=blob["encoders"], arms=(blob["arm"],), device=blob["device"]) if blob["v5"] else plain.load_model(folder / "model", device=blob["device"])
+    if blob["above"] is not None:
+        name, options, state = blob["above"]
+        made = tops.MADE[name][0](**options)
+        made.load_state_dict(state)
+        net = tops.MADE[name][1](net, made.to(blob["device"]))
     with torch.no_grad():
         y = net(blob["batch"]).params
     if set(y) != set(blob["said"]):

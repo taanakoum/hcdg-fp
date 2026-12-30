@@ -16,7 +16,10 @@ done
 [ -f "$CONFIG" ] && [ -f "$LIST" ] || { echo "configuration or list not found" >&2; exit 2; }
 [ "$GPUS" -ge 1 ] && [ "$GPUS" -le "$MOST" ] || { echo "Ruche gives a user at most four A100 or eight V100" >&2; exit 2; }
 [ "$GO" = 0 ] || python3 -B jobs/research/b/v5/validate.py || exit 2
-if [ "$GO" = 1 ] && squeue -h -u "$(id -un)" -o %j | grep -q '^p14-b-v5-farm'; then echo "a farm is queued already" >&2; exit 2; fi
+if [ "$GO" = 1 ]; then  # the whole answer first: `grep -q` in a pipe ends early, and with pipefail that looked like "nothing found"
+    queued=$(squeue -h -u "$(id -un)" -o %j) || { echo "squeue does not answer, so nobody knows whether a farm is queued: nothing was submitted" >&2; exit 2; }
+    if grep -q '^p14-b-v5-farm' <<< "$queued"; then echo "a farm is queued already" >&2; exit 2; fi
+fi
 last=""
 run() {
     if [ "$GO" = 1 ]; then last=$("$@"); last=${last%%;*}; echo "job $last: ${*: -6}"; else printf '%q ' "$@"; echo; last=JOB; fi  # quoted, so that a line can be copied; JOB: number of the job before

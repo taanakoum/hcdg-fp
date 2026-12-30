@@ -32,6 +32,7 @@ from .. import common, controls, evaluate, explanations, history, optim, pretrai
 from .. import jobs as old
 from .. import train as plain
 from ..config import ARMS as OLD_ARMS
+from ..encoders import Reader
 from ..study import Study
 from . import design, explain, model as models, native as encoders, scoring, teachers, train, transfer
 from .config import Config
@@ -44,17 +45,20 @@ STEPS = ("task", "utility", "warm", "route", "domain", "joint")
 
 # splits
 
-def triples(parts):
-    """Blocks of three parts in which every pair of parts occurs exactly twice. So for any held-out part every other part is left out by two teachers that
-    did not see the held-out one either, and one set of teachers serves all folds."""
+def blocks(parts):
+    """Parts that a population of teachers leaves out. A fold tests on part t and selects on its partner t ^ 1, so a teacher may label for it only if it missed
+    both. Among ten parts every other part is then left out by exactly two such populations, and one set of teachers serves all folds. Four parts are for fixtures:
+    one population."""
     if parts == 4:
-        out = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
-    elif parts == 10:  # nine points on a circle and one beside it; the last block has an orbit of three
-        turn = lambda block, k: tuple(sorted(v if v == 9 else (v + k) % 9 for v in block))
-        out = [turn(b, k) for b in ((9, 0, 4), (0, 1, 2), (0, 2, 6)) for k in range(9)] + [turn((0, 3, 6), k) for k in range(3)]
-    else:
+        return [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
+    if parts != 10:
         raise ValueError(f"no design for {parts} parts")
-    return sorted(out)
+    pairs, out = [(2 * i, 2 * i + 1) for i in range(5)], []
+    for i, p in enumerate(pairs):
+        out += [(*p, *q) for q in pairs[i + 1:]]
+        o = [pairs[(i + n) % 5] for n in range(1, 5)]
+        out += [(*p, o[k][0], o[(k + 1) % 4][1]) for k in range(4)]
+    return sorted(tuple(sorted(b)) for b in out)
 
 
 def parts_of(assets, n):
@@ -67,14 +71,30 @@ def parts_of(assets, n):
     return out
 
 
+def validation_of(config, assets, scope, seed):
+    """Assets of a scope that judge and never train. A fold by asset takes the partner of its test part, the same one for every seed and arm: the teachers of the fold
+    have missed it as well. A data set that has no such part (fewer than ten assets), or fewer than two assets beside it, trains with all it has and is not judged
+    in this fold. Other scopes, also those of the teachers themselves, draw their assets once per scope as V3 does."""
+    t = config.folds["teachers"]
+    if t["design"] == "nested" or scope.role == "nested" or scope.fold is None:
+        return old.validation_of(config, scope, seed)
+    of, by = parts_of(assets, t["parts"]), {}
+    for a in scope.fit if config.folds["validation"] else ():
+        by.setdefault(a.dataset, []).append(a)
+    return tuple(a for v in by.values() if sum(of[a] != scope.fold ^ 1 for a in v) > 1 for a in v if of[a] == scope.fold ^ 1)
+
+
 def populations(config, assets, scope):
-    """[(number, FitScope)] of the teachers that may label the training assets of a scope. With triples the same scopes come out for every fold."""
+    """[(number, FitScope)] of the teachers that may label the training assets of a scope. None of them knows an asset that the scope tests or selects on. With
+    blocks the same scopes come out for every fold; nested ones are made for the training assets of one scope, and say what they think of its validation assets too."""
     t = config.folds["teachers"]
     if t["design"] == "nested":
-        return list(enumerate(teacher.folds(scope, t["held"], t["groups"])))
+        v = validation_of(config, assets, scope, 0)
+        rest = common.splits.FitScope(scope.role, tuple(a for a in scope.fit if a not in v), scope.predict, scope.sealed, scope.fold)
+        return [(k, common.splits.FitScope("nested", s.fit, tuple(a for a in scope.fit if a in s.predict or a in v), s.sealed, s.fold)) for k, s in enumerate(teacher.folds(rest, t["held"], t["groups"]))]
     of, out = parts_of(assets, t["parts"]), []
-    for k, block in enumerate(triples(t["parts"])):
-        if scope is None or scope.fold in block:
+    for k, block in enumerate(blocks(t["parts"])):
+        if scope is None or scope.fold in block and scope.fold ^ 1 in block:
             out.append((k, common.splits.FitScope("nested", tuple(a for a in assets if of[a] not in block), tuple(a for a in assets if of[a] in block), (), k)))
     return out
 
@@ -93,6 +113,10 @@ def native(world):
 def dims(world):
     d = {k: r.spec.dim for k, r in world.readers.items()}
     return dict(d, signal=(world.config.model["shrink"] or {}).get("dim", 256)) if native(world) else d
+
+
+def specs(world):
+    return registry.encoder_registry(old.ROOT / world.config.encoders["registry"])
 
 
 # the list
@@ -134,15 +158,15 @@ class Plan:
 
 def plan(config, world, code):
     """All fits in an order in which each comes after what it needs. The first wave that asks for a fit owns it."""
-    say, rows, about, arms, kept, places = common.contracts.plain, {}, {}, [], {}, {}
+    say, rows, about, arms, kept, places, uncounted = common.contracts.plain, {}, {}, [], {}, {}, {}
     assets, base, wave, tier = world.assets, config.base(dims(world), native(world)), 0, 0
-    inputs = {k: r.spec.digest for k, r in world.readers.items()}
+    inputs, others = {k: r.spec.digest for k, r in world.readers.items()}, specs(world)
     f, t = config.folds, config.folds["teachers"]
 
-    def add(stage, scope, seed, needs=(), candidate="", scenario="natural", size=BASE, **budget):
+    def add(stage, scope, seed, needs=(), candidate="", scenario="natural", size=BASE, reads=inputs, **budget):
         if scope not in places:
             places[scope] = say(scope)
-        row = Row("b-v5", stage, config.digest, places[scope], int(seed), scenario, candidate, budget, inputs, tuple(r.run_id for r in needs), code)
+        row = Row("b-v5", stage, config.digest, places[scope], int(seed), scenario, candidate, budget, reads, tuple(r.run_id for r in needs), code)
         if row.run_id not in rows:
             rows[row.run_id] = Row.of(dataclasses.replace(row, output=f"{config.name}/{stage}/{row.run_id}"), row.run_id)
             about[row.run_id] = dict(wave=wave, tier=tier, size=size)
@@ -166,24 +190,26 @@ def plan(config, world, code):
         return out
 
     def here(more):
-        """In a fixture the only task of an arm is the synthetic one of the same type"""
-        if "tasks" in more and config.fixture_run:
+        """On synthetic assets the only task of an arm is the synthetic one of the same type"""
+        if "tasks" in more and config.data["datasets"] == ["synthetic"]:
             more = dict(more, tasks=[t.name for t in registry.TASKS if t.covers("synthetic") and t.type in {registry.task(n).type for n in more["tasks"]}])
         return more
 
     groups = None if f["by"] == "asset" else old.group_of(world, f["by"])
     folds = old.scopes(config, assets, groups)
     for wave, w in enumerate(config.arms["waves"]):
-        seals, checks = [], []
         for tier in sorted(w["tiers"]):
-            names = [n for n in config.arms["run"] if design.ARMS[n].tier == tier]
+            names = [n for n in config.arms["run"] if design.ARMS[n].tier == tier and n in w.get("only", config.arms["run"])]
+            for n in [n for n in names if design.ARMS[n].matched and not config.arms["flop_layers"]]:  # said in the book, and no farm starts the wave without it
+                uncounted.setdefault(n, wave), names.remove(n)
             for scope in folds:
                 for seed in w["seeds"]:
                     last = {}
                     for name in names:
                         a = design.ARMS[name]
-                        size = LARGE if a.model.get("dim", 0) >= 512 or "native" in a.model else SMALL if a.legacy or a.model.get("dim", 384) <= 256 else BASE
-                        steps = []
+                        size = LARGE if a.model.get("dim", 0) >= 512 or a.matched and (config.arms["flop_layers"] or 0) > 17 or "native" in a.model or "signal" in a.readers else SMALL if a.legacy or a.model.get("dim", 384) <= 256 else BASE
+                        text = dict(text=a.text) if a.text else {}
+                        steps, reads = [], dict(inputs, **{k: others[n].digest for k, (n, _) in a.readers.items()})
                         if a.legacy:
                             network = add("train", scope, seed, pretrained(scope, seed), size=SMALL)
                             network = add("gain", scope, seed, (network, *(taught(scope) if a.legacy != "plain" else ())), a.legacy, size=SMALL)
@@ -195,25 +221,29 @@ def plan(config, world, code):
                             steps = [*under["steps"], network.run_id]
                         else:
                             network = None
-                            for s in design.chain(name, base, config.losses["weights"]):
+                            for s in design.chain(name, base, config.losses["weights"], config.arms["flop_layers"]):
                                 needs = () if network is None else (network,)
-                                needs += (add("labels", scope, seed, taught(scope), size="cpu"),) if s.labels else ()
-                                network = add(s.stage, scope, seed, needs, size=size, model=say(config.sized(s.model)), labels=s.labels, weights=s.weights, **here(s.more))
+                                needs += (add("labels", scope, seed, taught(scope), size="cpu", **(dict(censoring=True) if a.censoring else {})),) if s.labels else ()
+                                network = add(s.stage, scope, seed, needs, size=size, reads=reads, model=say(config.sized(s.model)), labels=s.labels, weights=s.weights, **here(s.more))
                                 steps.append(network.run_id)
-                        scenarios = [*config.scenarios, *(config.robustness if tier == 1 else ())]
+                        scenarios = [*config.scenarios, *(v for v in config.robustness if v in a.scenarios or tier == 1 and w.get("robustness", True))]
                         few = dict(draws=4) if config.fixture_run else {}  # the number of draws is all that costs there
                         kinds = {name: {}, **{v: dict(o, **{k: n for k, n in few.items() if k in o}) for v, (of, o) in design.VARIANTS.items() if of == name}}
                         found = {}
                         for label, options in kinds.items():
                             for scenario in scenarios if label == name else ["natural"]:
-                                found[f"{label}/{scenario}"] = add("predict", scope, seed, (network,), label, scenario, size=size, **options)
-                        seals += found.values()
-                        if config.arms["audit"] and not a.legacy and not a.after and scope is folds[0] and seed == w["seeds"][0]:
-                            checks.append(add("audit", scope, seed, (network, *([rows[i] for i in network.depends_on if rows[i].stage == "labels"])), name, size=size))
+                                found[f"{label}/{scenario}"] = add("predict", scope, seed, (network,), label, scenario, size=size, reads=reads, **options, **text)
+                        if config.arms["audit"] and scope is folds[0] and seed == w["seeds"][0]:  # every arm, also those of V3 and the small networks on a finished one
+                            add("audit", scope, seed, (network, *([rows[i] for i in network.depends_on if rows[i].stage == "labels"])), name, size=size, reads=reads, **text)
                         if config.arms["explain"] and name in config.arms["explain"]["arms"]:
-                            checks.append(add("explain", scope, seed, (network,), name, size=size, **{k: v for k, v in config.arms["explain"].items() if k != "arms"}))
-                        last[name] = dict(arm=name, fold=scope.fold, seed=seed, steps=steps, predict={k: r.run_id for k, r in found.items()}, wave=wave, tier=tier)
-                        arms.append(last[name])
+                            add("explain", scope, seed, (network,), name, size=size, reads=reads, **{k: v for k, v in config.arms["explain"].items() if k != "arms"})
+                        said = {k: r.run_id for k, r in found.items()}
+                        before = next((r for r in arms if (r["arm"], r["fold"], r["seed"]) == (name, scope.fold, seed)), None)
+                        if before is None:
+                            arms.append(dict(arm=name, fold=scope.fold, seed=seed, steps=steps, predict=said, wave=wave, tier=tier))
+                        else:  # an earlier wave has fitted it: only the forecasts are new
+                            before["predict"] |= said
+                        last[name] = before or arms[-1]
             if config.arms["transfer"]:
                 o = config.arms["transfer"]
                 for r in [r for r in arms if r["wave"] == wave and r["tier"] == tier and r["arm"] in o["arms"]]:
@@ -225,8 +255,9 @@ def plan(config, world, code):
                             more = dict(budgets=o["budgets"], draws=o["draws"]) if way == "embed" else dict(epochs=o["epochs"], steps=o["steps"])
                             add("embed" if way == "embed" else "adapt", target, r["seed"], (network,), f"{r['arm']}/{way}", size=about[network.run_id]["size"], way=way, draw=draw, support=size, **more)
         for scope in folds:
-            seals += [add("predict", scope, 0, (), c, size="cpu") for c in config.arms["controls"]]
-        done = [r for r in rows.values() if r.stage in SEALED]  # every wave scores all that is sealed by then, so that its tables compare all arms
+            for c in config.arms["controls"]:
+                add("predict", scope, 0, (), c, size="cpu")
+        done = [r for r in rows.values() if r.stage in SEALED or r.stage == "audit"]  # every wave scores all that is sealed by then, so that its tables compare all arms; a leak stops the seal
         everywhere = common.splits.FitScope("development", folds[0].fit, folds[0].predict, (), folds[0].fold)
         index = add("seal", everywhere, 0, done, f"wave {wave}", size="cpu")
         add("score", everywhere, 0, (index,), f"wave {wave}", size="cpu")
@@ -240,7 +271,21 @@ def plan(config, world, code):
         ordinary = [r for r in rows.values() if r.stage == "teacher" and r.budget["family"] == "attention" and not r.budget.get("without")]
         last = [r for r in rows.values() if r.stage == "score"][-1]  # it reads the outcomes of all assets, so every comparison comes before it
         add("between", everyone, 0, (last, *ordinary, *without), size="cpu")
-    return Plan(list(rows.values()), dict(arms=arms, about=about, name=config.name, digest=config.digest, code=code, waves=[dict(w) for w in config.arms["waves"]]))
+    return Plan(list(rows.values()), dict(arms=arms, uncounted=uncounted, about=about, name=config.name, digest=config.digest, code=code, waves=[dict(w) for w in config.arms["waves"]]))
+
+
+# what an arm is not told
+
+class Muted:
+    """A text encoder that says that there is a clause, but not what it says. numbers: these stay readable, with their units"""
+
+    def __init__(self, reader, numbers):
+        self.reader, self.spec, self.raw, self.numbers = reader, reader.spec, reader.raw, numbers
+
+    def read(self, payload, variant="clean", hidden=None):
+        n = self.reader.read(payload, variant, hidden)
+        gone = {} if self.numbers or n.numbers is None else dict(numbers=np.zeros_like(n.numbers), numbers_valid=np.zeros_like(n.numbers_valid))
+        return dataclasses.replace(n, values=np.zeros_like(n.values), valid=np.zeros_like(n.valid), hidden=np.zeros_like(n.hidden), **gone)
 
 
 # one fit
@@ -279,9 +324,11 @@ class Job(old.Job):
 
     def study(self, scope=None, fitted=None, validation=None, native="frozen"):
         """native: how the network that reads this study treats its pretrained encoders"""
-        c, scope = self.config, scope or self.scope
-        v = old.validation_of(c, scope, self.row.seed) if validation is None else validation
-        return Study(self.world.cohorts, scope, encoders.readers(self.world.readers, native), self.row.budget.get("tasks") or c.tasks, v, fitted, c.data["derived"])
+        c, scope, text, readers = self.config, scope or self.scope, self.row.budget.get("text"), encoders.readers(self.readers, native)
+        v = validation_of(c, self.world.assets, scope, self.row.seed) if validation is None else validation
+        if text in ("settings", "numbers"):
+            readers = dict(readers, text=Muted(readers["text"], text == "numbers"))
+        return Study(self.world.cohorts, scope, readers, self.row.budget.get("tasks") or c.tasks, v, fitted, "none" if text == "none" else c.data["derived"])
 
     def run(self):
         """A question that the data cannot answer is no failure of the code: it is written down as BLOCKED, with the reason"""
@@ -291,12 +338,26 @@ class Job(old.Job):
             common.status(self.folder, "BLOCKED", run_id=self.row.run_id, stage=self.row.stage, reason=str(e), device=self.device)
             return common.manifests.get_status(self.folder)
 
+    @cached_property
+    def readers(self):
+        """The encoders that this row names. One that an arm exchanges works without the cache, whose files hold the tokens of the registered encoder."""
+        found = dict(self.world.readers)
+        for k, d in self.row.inputs.items():
+            if d != found[k].spec.digest:
+                found[k] = Reader(next(s for s in specs(self.world).values() if s.digest == d))
+        return found
+
     @property
     def digests(self):
-        return {k: r.spec.digest for k, r in self.world.readers.items()}
+        return {k: r.spec.digest for k, r in self.readers.items()}
 
     def step_folder(self):
         return self.folder / "work" / self.row.stage
+
+    def terms(self, row):
+        """The pretext tasks of a pretraining, as `pretrain` wants them"""
+        b = row.budget
+        return dict(terms=tuple(b.get("terms", self.config.losses["terms"])), apart=b.get("apart", False), sources=tuple(b["sources"]) if "sources" in b else None, shuffled=b.get("shuffled", False))
 
     # history encoders
 
@@ -306,8 +367,7 @@ class Job(old.Job):
     def run_ssl(self):
         s, c = self.study(), self.config
         net = train.new_history(models.Config(arm=design.SHARED, **dict(self.row.budget["model"])), self.row.seed)
-        l = c.losses
-        found, result, support = pretrain.fit(s, net, c.schedule("ssl"), self.row.seed, self.step_folder(), tuple(l["terms"]), device=self.device, stop_after=self.stop_after, patterns=l["patterns"], **c.batch)
+        found, result, support = pretrain.fit(s, net, c.schedule("ssl"), self.row.seed, self.step_folder(), device=self.device, stop_after=self.stop_after, patterns=c.losses["patterns"], literal=True, **self.terms(self.row), **c.batch)
         if result is None:
             return None
         blobs = {"weights.pt": plain.dump({f"backbone.{k}": v.cpu() for k, v in found.backbone.state_dict().items()}), "pretext.pt": plain.dump(old._cpu(found.state_dict()))}
@@ -338,7 +398,7 @@ class Job(old.Job):
 
     def shards(self):
         """What the teachers of this row said about the training assets of its scope, checked asset by asset"""
-        return teachers.legal([teacher.read_shard(p / "shard") for p in self.needs("teacher")], self.scope)
+        return teachers.legal([teacher.read_shard(p / "shard") for p in self.needs("teacher")], self.scope, validation_of(self.config, self.world.assets, self.scope, self.row.seed))
 
     def asks(self, facts):
         """{data set: what its queries are asked}. A held-out data set may share no task with the training assets; no teacher says anything about it"""
@@ -348,7 +408,8 @@ class Job(old.Job):
         """Only here do the sealed forecasts of the teachers meet the outcomes of the training assets"""
         s = self.study()
         facts = train.facts_of(s, self.world.readers)
-        t = teachers.join(self.shards(), s.supervision, self.asks(facts), facts, self.row.seed, self.scope.digest, self.config.losses["drawn"], self.config.losses["censoring"])
+        t = teachers.join(self.shards(), s.supervision, self.asks(facts), facts, self.row.seed, self.scope.digest, self.config.losses["drawn"], self.row.budget.get("censoring", self.config.losses["censoring"]), s.training,
+                          1 if self.config.fixture_run or self.config.folds["teachers"]["held"] == 1 and self.config.folds["teachers"]["design"] == "nested" else 2)  # the profile asks for one
         d = common.checkpoint(self.folder / "table", {"table.pkl": pickle.dumps(t, protocol=5)}, self.about(scope=self.scope.digest, log=plain._plain(t.log)))
         self.write("disagreement.json", t.spread())
         return dict(table=d, **{k: v for k, v in t.log.items() if isinstance(v, int)})
@@ -372,9 +433,7 @@ class Job(old.Job):
         blobs, *_ = common.artifacts.load_checkpoint(found[0] / "table", dict(scope=self.scope.digest))
         t = pickle.loads(blobs["table.pkl"])  # written by `run_labels`; its digest was checked a line above
         if kind == "one":
-            first = min((r.teachers for r in t.rows.values()), key=len)
-            first = min(s for f, s, _ in first if f == "attention") if first else 0
-            return t.only(lambda family, seed, part: family == "attention" and seed == first)
+            return t.single()
         if kind == "family":
             return t.only(lambda family, seed, part: family == "attention")
         return dict(teachers=lambda: t, shuffled=lambda: t.shuffled(self.row.seed), shapley=t.shapley)[kind]()
@@ -382,13 +441,15 @@ class Job(old.Job):
     # steps of a V5 arm
 
     def before(self):
-        """(tensors, about) of the step that this one goes on from"""
+        """(tensors, about) of the step that this one goes on from; nothing for the first step of an arm without pretraining"""
         for i in self.row.depends_on:
             r = self.rows[i]
             if r.stage in ("ssl", *STEPS):
                 self.needs(r.stage)
                 blobs, about, _ = common.artifacts.load_checkpoint(self.root / r.output / "checkpoint", dict(scope=self.scope.digest))
                 return plain.undump(blobs["weights.pt"]), about
+        if self.row.stage == "task":
+            return {}, dict(trained=[], steps=[], scope=self.scope.digest)
         raise RuntimeError(f"row {self.row.run_id} has no step before it")
 
     def network(self, s):
@@ -398,7 +459,7 @@ class Job(old.Job):
         if c["routing"] == "attention" and "route" in about["steps"]:  # V4 picked its router on the validation assets; the later steps keep it
             c |= {k: about["model"][k] for k in ("beta", "lam", "tau")}
         how = c.get("native", "frozen")
-        net = models.build_model(dict(c, native="frozen"), train.facts_of(s, self.world.readers), encoders=self.digests, seed=self.row.seed)
+        net = models.build_model(dict(c, native="frozen"), train.facts_of(s, self.readers), encoders=self.digests, seed=self.row.seed)
         report = carry(net, state, about["trained"], self.scope.digest, about["scope"])
         if how != "frozen":  # every step before had them frozen
             encoders.attach(net, how, self.row.seed)
@@ -411,13 +472,14 @@ class Job(old.Job):
         weights = dict(dict.fromkeys(train.objectives.WEIGHTS, 0.0), tasks=1.0, **{k: v for k, v in b["weights"].items() if k != "tasks"}) | dict(tasks=b["weights"].get("tasks", 1.0))
         more, log = dict(folder=self.step_folder(), device=self.device, weights=weights, stop_after=self.stop_after, **c.batch), {}
         t = self.table(b["labels"]) if b["labels"] else None
-        replays, groups = tuple(c.replays), self.domains()
+        replays, groups, scratch = tuple(c.replays), self.domains(), "backbone" not in before["trained"]  # without pretraining the history learns here
         if stage in ("task", "warm"):
+            more |= dict(scratch=True) if scratch else {}
             result, support = getattr(train, stage)(net, s, c.schedule(stage), seed, mix=c.mix, **more)
         elif stage == "utility":
             result, support = train.utility(net, s, t, c.schedule(stage), seed, replays, **more)
         elif stage == "route":
-            log["router"] = self.pick(net, s)
+            log["router"] = self.pick(net, s, weights)
             result, support = train.route(net, s, c.schedule(stage), seed, mix=c.mix, **more)
         elif stage == "domain":
             result, support = train.domain(net, s, c.schedule(stage), seed, groups, t, replays, **more)
@@ -425,7 +487,7 @@ class Job(old.Job):
             result, support = train.joint(net, s, t, c.schedule(stage), seed, replays, groups=groups, pretext=self.pretext(net) if b.get("tune") != "frozen" else None, tune=b.get("tune", "full"), **more)
         if result is None:
             return None
-        learned = {k for k in net.groups() if k in train.LEARNS[stage]} | set(before["trained"])
+        learned = {k for k in net.groups() if k in train.LEARNS[stage]} | set(before["trained"]) | ({"backbone"} if scratch else set())
         d = train.save_model(self.folder / "checkpoint", net, s, self.about(trained=sorted(learned), steps=[*before.get("steps", []), stage], labels=b["labels"], weights=b["weights"]))
         if t is not None:
             self.write("means.json", {k: np.where(np.isfinite(v), v, 0.0).tolist() for k, v in t.means().items()})
@@ -434,11 +496,12 @@ class Job(old.Job):
 
     run_task = run_utility = run_warm = run_route = run_domain = run_joint = _step
 
-    def pick(self, net, s):
+    def pick(self, net, s, weights):
         """The choice of V4 is written down, so that a job that goes on keeps it"""
         done = self.step_folder() / "router.json"
         if not done.exists():
-            found = train.pick_modifier(net, s, self.device, self.config.losses["grid"])
+            c = self.config
+            found = train.pick_modifier(net, s, self.device, c.losses["grid"], schedule=c.schedule("route"), seed=self.row.seed, folder=self.step_folder() / "router", mix=c.mix, weights=weights, **c.batch)
             common.write(done, json.dumps(plain._plain(found)) + "\n")
         found = json.loads(done.read_text(encoding="utf-8"))
         net.config = dataclasses.replace(net.config, beta=found["beta"], lam=found["lam"], tau=found["tau"])
@@ -451,13 +514,13 @@ class Job(old.Job):
 
     def pretext(self, net):
         """Heads of the pretext tasks as pretraining left them, for the share of these losses in the joint step"""
-        if not self.config.losses["weights"]["ssl"]:
-            return None
         row = self.row
         while row.stage != "ssl":
+            if row.stage == "joint" and not row.budget["weights"]["ssl"]:
+                return None
             row = next(self.rows[i] for i in row.depends_on if self.rows[i].stage in ("ssl", *STEPS))
         blobs, *_ = common.artifacts.load_checkpoint(self.root / row.output / "checkpoint", dict(scope=self.scope.digest))
-        found = pretrain.Pretext(train.new_history(net.config, self.row.seed), terms=tuple(self.config.losses["terms"]))
+        found = pretrain.Pretext(train.new_history(net.config, self.row.seed), **self.terms(row))
         found.load_state_dict(plain.undump(blobs["pretext.pt"]))
         return found.to(self.device)
 
@@ -605,13 +668,32 @@ class Job(old.Job):
     def run_audit(self):
         """The finished network under the microscope: which loss reaches which tensor, what every part does to a forecast, and whether a new process repeats it"""
         from . import audit
-        net, s, about, _, _ = self.load()
-        kind = about.get("labels")
-        fixture = audit.Fixture.of(s, self.table(kind) if kind else None, groups=self.domains())
-        rows, said = audit.audit(net, fixture, stage=about["steps"][-1], fold=str(self.scope.fold), device=self.device)
-        note = dict(said, arm=self.row.candidate, seed=self.row.seed, scope=self.scope.digest, about=about["run_id"])
+        r, seed, above, where = self.rows[self.row.depends_on[0]], self.row.seed, None, dict(fold=str(self.scope.fold), device=self.device)
+        under = Job(self.config, self.rows.values(), r, self.world, self.device)
+        if r.stage == "gain":  # an arm of V3, with the labels of V3
+            net, scales, about, _ = plain.load_model(self.needs("gain")[0] / "checkpoint", dict(scope=self.scope.digest), self.device)
+            s = self.study(fitted=scales)
+            rows, said = audit.old(net, audit.Fixture.of(s, None if r.candidate == "plain" else under._old().table(net, s), groups=self.domains()), **where)
+        elif r.stage == "top":
+            from . import tops
+            self.needs("top")
+            net, s, about, *_ = under.load()
+            found = tops.load(r.candidate, under, net, s)[0]
+            above = r.candidate, next(m for m in vars(found).values() if isinstance(m, tops.MADE[r.candidate][0]))
+            rows, said = audit.top(*above, net, audit.Fixture.of(s, under.table(), groups=self.domains()), under, fold=where["fold"])
+        else:
+            net, s, about, *_ = self.load()
+            last, tune, kind, pretext = about["steps"][-1], r.budget.get("tune", "full"), about.get("labels"), None
+            if last == "joint" and tune != "frozen":
+                pretext = self.pretext(net)
+                if pretext is not None:
+                    encoders.follow(pretext.teacher, net)
+            still = () if last == "joint" else [n for n in ("backbone", *train.NEW) if n not in train.LEARNS[last]]
+            with audit.tuned(net, tune, seed):
+                rows, said = audit.audit(net, audit.Fixture.of(s, self.table(kind) if kind else None, groups=self.domains()), stage=last, pretext=pretext, frozen=still, tune=tune, **where)
+        note = dict(said, arm=self.row.candidate, seed=seed, scope=self.scope.digest, about=about["run_id"])
         a = s.training[0]
-        same, told = audit.reproduce(net, s, s.pack(s.reveals(a, [0, len(s.timeline(a).queries) - 1])).to(self.device), self.folder / "again", self.about(), self.digests)
+        same, told = audit.reproduce(net, s, s.pack(s.reveals(a, [0, len(s.timeline(a).queries) - 1])).to(self.device), self.folder / "again", self.about(), None if r.stage == "gain" else self.digests, above)
         bad = said["problems"]
         audit.write(self.folder, rows, dict(note, reproduced=same, told=told))
         if bad or not same:
@@ -627,9 +709,9 @@ class Job(old.Job):
             return Job(self.config, self.rows.values(), row, self.world, self.device).run_audit()
         blobs, about, _ = common.artifacts.load_checkpoint(self.folder / "checkpoint", dict(scope=self.scope.digest))
         s = self.study()
-        net = models.build_model(dict(design.NEUTRAL, **r.budget["model"], arm=design.SHARED), train.facts_of(s, self.world.readers), encoders=self.digests, seed=r.seed)
+        net = models.build_model(dict(design.NEUTRAL, **r.budget["model"], arm=design.SHARED), train.facts_of(s, self.readers), encoders=self.digests, seed=r.seed)
         carry(net, plain.undump(blobs["weights.pt"]), about["trained"], self.scope.digest, about["scope"])
-        heads = pretrain.Pretext(train.new_history(net.config, r.seed), terms=tuple(self.config.losses["terms"]))
+        heads = pretrain.Pretext(train.new_history(net.config, r.seed), **self.terms(r))
         heads.load_state_dict(plain.undump(blobs["pretext.pt"]))
         rows, said = audit.audit(net.to(self.device), audit.Fixture.of(s, None, groups=self.domains()), stage="ssl", fold=str(self.scope.fold), device=self.device, pretext=heads.to(self.device), frozen=train.NEW,
                                  only=[p for p in audit.pieces(net) if p.startswith("backbone.")])
@@ -640,22 +722,31 @@ class Job(old.Job):
         return dict(rows=len(rows), problems=0)
 
     def run_seal(self):
-        """The list of all forecasts of a wave with their digests, written before any outcome is opened. What failed for good is named; what may still come is waited for."""
+        """The list of all forecasts of a wave with their digests, written before any outcome is opened. What failed for good is named; what may still come is waited for.
+        Nothing is sealed while an audit says that something learns from what it must not see: that is no failed job, but a wrong comparison."""
         from . import farm
         board = farm.Board(self.root / self.config.name / "farm", "seal")
-        state, seals, missing = farm.states(list(self.rows.values()), board, self.root), [], []
+        state, seals, missing, audits = farm.states(list(self.rows.values()), board, self.root), [], [], []
         for i in self.row.depends_on:
             r = self.rows[i]
-            if state[i] == "done":
+            if r.stage == "audit" and state[i] in ("done", "failed", "blocked", "unsupported"):
+                said = self.root / r.output / "gradient_audit.json"
+                bad = json.loads(said.read_text(encoding="utf-8"))["problems"] if said.exists() else []
+                leaks = [f"{r.candidate}, {p['stage']}: {p['module']} gets something from {p['loss']}" for p in bad if p["verdict"] == "leak"]
+                if leaks:
+                    raise common.contracts.ContractError([f"nothing is sealed: audit {i} found {len(leaks)} leaks", *leaks[:5]])
+                if state[i] != "done":
+                    audits.append(dict(run_id=i, arm=r.candidate, state=state[i], problems=len(bad), reason=farm.why(board, i) if (board.folder / "failed" / i).exists() else "it stands on a fit that has no result"))
+            elif state[i] == "done":
                 folder = self.root / r.output
                 seals.append(dict(run_id=i, path=r.output, digest=common.artifacts.load_checkpoint(folder / "checkpoint")[2] if r.stage == "embed" else common.artifacts.open_seal(folder / "seal").digest))
             elif state[i] in ("failed", "blocked", "unsupported"):
                 own = (board.folder / "failed" / i).exists()
                 missing.append(dict(run_id=i, arm=r.candidate, seed=r.seed, fold=r.scope["fold"], scenario=r.scenario, state=state[i], reason=farm.why(board, i) if own else "it stands on a fit that has no result"))
             else:
-                raise RuntimeError(f"forecast {i} is {state[i]}: a wave is sealed when all of its forecasts are there or cannot come any more")
-        self.write("index.json", dict(seals=seals, digest=common.contracts.digest(seals), missing=missing))
-        return dict(seals=len(seals), missing=len(missing))
+                raise RuntimeError(f"{'audit' if r.stage == 'audit' else 'forecast'} {i} is {state[i]}: a wave is sealed when all of its forecasts and audits are there or cannot come any more")
+        self.write("index.json", dict(seals=seals, digest=common.contracts.digest(seals), missing=missing, audits=audits))
+        return dict(seals=len(seals), missing=len(missing), failed_audits=len(audits))
 
     def run_score(self):
         """Outcomes meet the forecasts of the list, once per seal. A later wave links the tables of an earlier one instead of opening the outcomes again."""

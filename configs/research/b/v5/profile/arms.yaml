@@ -1,5 +1,5 @@
-run: [v5, v5-plain, v5-dense, v5-large, v4, plain, v3, v5-flow, v5-latent, v5-life-flow, v5-life-grid, v5-exact-graph, v5-one-expert, v5-cde, v5-native-final, v5-native-lora16, subset-loss, impute-diffusion, impute-matching]
-waves: [{seeds: [17], tiers: [1, 2, 3]}]
+run: [v5, v5-plain, v5-dense, v5-large, v4, plain, v3, v5-flow, v5-latent, v5-life-flow, v5-life-grid, v5-exact-graph, v5-one-expert, v5-cde, v5-native-final, v5-native-lora16, v5-multiscale, v5-patches, v5-words, subset-loss, impute-diffusion, impute-matching]
+waves: [{seeds: [17], tiers: [1, 2, 3, 4]}]
 controls: [constant]
 audit: false
 explain: {arms: [v5, v5-plain], queries: 4, older: 2, regions: 1, random: 32}

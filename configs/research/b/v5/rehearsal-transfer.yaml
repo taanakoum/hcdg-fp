@@ -1,0 +1,12 @@
+# The transfer campaign in small, on real recordings: CWRU is new, NASA is known. The two share no task, so some ways have no answer; that is said and is no failure.
+version: v5
+name: b-v5-rehearsal-transfer
+fixture: true
+include: {arms: rehearsal/arms-transfer.yaml, folds: rehearsal/folds-transfer.yaml, losses: rehearsal/losses.yaml, hardware: rehearsal/hardware.yaml}
+data: {datasets: [cwru, nasa]}
+encoders: {signal: mantis, image: dinov2, text: qwen3}
+model: {dropout: 0.1, slots: 4, inputs: full, shrink: {dim: 32, heads: 4, layers: 1, expansion: 64, draws: [1, 2]}}
+batch: {assets: 2, queries: 3}
+scenarios: [natural]
+robustness: []
+primary: [fault.bearing]

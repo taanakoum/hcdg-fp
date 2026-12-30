@@ -97,7 +97,7 @@ def test_the_job_files_respect_the_cluster():
 
 
 @pytest.mark.parametrize("old,new,why", [("--time=", "--time=9-", "more than the 24 h"), ("--job-name=p14-b-", "--job-name=other-", "has to begin with"), ("--export=NONE", "--export=ALL", "--export has to be NONE"),
-                                         ("#!/bin/bash", "#!/bin/sh", "first line"), ("\n", "\r\n", "Windows line ends"), ("gpu_or_stop", "true", "does not test the GPU"), ("--cpus-per-task=", "--cpus-per-task=9", "cores, gpua100 allows"),
+                                         ("#!/bin/bash", "#!/bin/sh", "first line"), ("\n", "\r\n", "Windows line ends"), ("\ngpu_or_stop", "\ntrue", "does not test the GPU"), ("\nchecked_or_stop", "\ntrue", "without a passed check"), ("--cpus-per-task=", "--cpus-per-task=9", "cores, gpua100 allows"),
                                          ("set -uo pipefail", "set -uo pipefail\nscancel 1", "never stops another"), ("--partition=gpua100", "--partition=gpua1000", "unknown partition")])
 def test_a_wrong_job_file_is_named_with_its_reason(tmp_path, old, new, why):
     text = (JOBS / "farm.sbatch").read_bytes().decode("utf-8")
@@ -129,6 +129,91 @@ def test_without_the_word_nothing_is_submitted(tmp_path):
     assert r.returncode == 0 and not (trap / "called").exists() and "nothing was submitted" in lines[-1]
     assert [("--array=0-3" in v, "afterany" in v) for v in lines[:-1]] == [(True, False), (True, True), (False, True)]
     assert say("--gpus 5").returncode == 2 and "at most four A100" in say("--gpus 5").stderr and say("--speed 1").returncode == 2
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+@pytest.mark.parametrize("script,farm", [("v5/submit.sh", "p14-b-v5-farm"), ("submit.sh", "p14-b-train")])
+def test_a_second_farm_is_never_submitted(tmp_path, script, farm):
+    """Regression: `squeue | grep -q` under pipefail fails if grep has found its line and leaves while squeue still writes. That meant `no farm is queued`, and so did a scheduler that did not answer."""
+    trap = tmp_path / "bin"
+    trap.mkdir()
+    (tmp_path / "jobs.jsonl").write_text("", encoding="utf-8")
+    write = lambda name, text: (trap / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8", newline="\n")
+    write("sbatch", 'touch "$(dirname "$0")/called"; echo 1')
+    write("python3", "exit 0")
+    say = lambda: subprocess.run(["bash", "-c", f'PATH="$(cd "$0" && pwd):$PATH" bash jobs/research/b/{script} configs/research/b/v5/full.yaml "$1" --submit', trap.as_posix(), (tmp_path / "jobs.jsonl").as_posix()], cwd=ROOT, capture_output=True, text=True)
+    write("squeue", f"echo {farm}; for i in {{1..20000}}; do echo another-job-$i || exit 1; done")
+    r = say()
+    assert r.returncode == 2 and "queued already" in r.stderr and not (trap / "called").exists()
+    write("squeue", "exit 1")
+    r = say()
+    assert r.returncode == 2 and "does not answer" in r.stderr and not (trap / "called").exists()
+    write("squeue", "echo somebody-elses-job")
+    assert say().returncode == 0 and (trap / "called").exists()
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+def test_the_data_come_to_the_node_without_what_no_loader_opens(tmp_path):
+    """Regression: the archive has no folder `common`, so copying failed every time and all farms read thousands of small files over the network"""
+    state, disk = tmp_path / "state", tmp_path / "disk"
+    for name in ("data", "cache/tokens", "extracted", "windows", "raw"):
+        (state / name).mkdir(parents=True)
+        (state / name / "x").write_text(name, encoding="utf-8")
+    disk.mkdir()
+    script = r"""S=$(cd "$0" && pwd); NODE_DISK=$(cd "$1" && pwd); export P14_STATE=$S P14_EXTRACTED=$S/extracted P14_WINDOWS=$S/windows P14_COMMON_CACHE=$S/common HCDG_RAW=$S/raw SLURM_JOB_ID=1
+eval "$(sed -n '/^near() {/,/^}/p' jobs/research/b/v5/env.sh)"; near; echo "$P14_STATE $P14_WINDOWS"; cat "$P14_STATE/data/x" "$P14_STATE/cache/tokens/x" "$P14_EXTRACTED/x" "$P14_WINDOWS/x" "$HCDG_RAW/x"
+"""
+    r = subprocess.run(["bash", "-c", script, state.as_posix(), disk.as_posix()], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0 and "GB copied to" in r.stdout and r.stdout.splitlines()[1].count("/p14-b") == 2 and r.stdout.endswith("datacache/tokensextractedwindowsraw"), (r.stdout, r.stderr)
+
+
+def shell(script, *paths, **more):
+    """Runs a piece of bash with the functions of the two environment files, but without what they load"""
+    take = "for f in unchanged checked_or_stop; do eval \"$(sed -n \"/^$f() {/,/^}/p\" jobs/research/b/env.sh)\"; done; "
+    return subprocess.run(["bash", "-c", take + script, *(p.as_posix() for p in paths)], cwd=ROOT, capture_output=True, text=True, **more)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="no bash or git here")
+def test_no_job_starts_without_a_passed_check_of_its_code(tmp_path):
+    """A mark holds for its commit and for later ones that differ only in what the profile fills in"""
+    repo, state = tmp_path / "repo", tmp_path / "state"
+    (state / "checks").mkdir(parents=True)
+    names = ("wp13_evidence/model.py", "configs/research/b/v5/hardware.yaml", "configs/research/b/v5/arms.yaml", "configs/research/b/v5/losses.yaml")
+    for n in names:
+        (repo / n).parent.mkdir(parents=True, exist_ok=True)
+        (repo / n).write_text("a\n", encoding="utf-8", newline="\n")
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "core.autocrlf=false", *a], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+    commit = lambda: (git("add", "-A"), git("commit", "-q", "-m", "x"), git("rev-parse", "HEAD"))[-1]
+    ask = lambda: shell('P14_STATE=$(cd "$1" && pwd); cd "$0"; checked_or_stop; echo started', repo, state)
+    git("init", "-q")
+    first = commit()
+    r = ask()
+    assert r.returncode == 4 and "NOT CHECKED" in r.stderr and "started" not in r.stdout
+    (state / "checks" / first).write_text("job 1", encoding="utf-8")
+    assert "started" in ask().stdout
+    (repo / names[0]).write_text("b\n", encoding="utf-8", newline="\n")
+    r = ask()
+    assert r.returncode == 4 and "differ from the commit" in r.stderr  # what runs is what was committed
+    git("checkout", "-q", "--", ".")
+    for changed, fine in ((names[1:3], True), (names[3:], False)):
+        for n in changed:
+            (repo / n).write_text("b\n", encoding="utf-8", newline="\n")
+        commit()
+        assert ("started" in ask().stdout) == fine, changed
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+def test_the_check_marks_a_commit_only_if_every_step_has_passed(tmp_path):
+    """The end of check.sbatch with made-up exit codes: all steps ran and gave 0, one failed, the GPU failed and nothing else ran"""
+    text = (JOBS / "check.sbatch").read_text(encoding="utf-8")
+    end = text[text.index("echo; bad=0"):]
+    for names, codes, passed in (("gpu tests preflight rehearsal transfer", "0 0 0 0 0", True), ("gpu tests preflight rehearsal transfer", "0 0 0 1 0", False), ("gpu", "0", False), ("gpu", "1", False)):
+        for n in names.split():
+            (tmp_path / f"{n}.log").write_text("tests/a.py: exit 0\nwhy", encoding="utf-8")
+        (tmp_path / "abc").unlink(missing_ok=True)
+        r = shell(f'LOG=$(cd "$0" && pwd); MARKS=$LOG commit=abc SLURM_JOB_ID=1 names=({names}) codes=({codes})\n{end}', tmp_path)
+        assert (r.returncode == 0, (tmp_path / "abc").exists(), "NOT PASSED" not in r.stdout) == (passed,) * 3, r
+    assert [n in text for n in ("scripts.research.b.gpu_check", "xargs", "rehearsal fixture", "rehearsal-transfer fixture")] == [True] * 4
 
 
 # time and failures

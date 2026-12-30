@@ -51,9 +51,17 @@ class Card(torch.Tensor):
 
     __array__ = numpy
 
+    def __reduce_ex__(self, protocol):
+        return again, (self.held.detach(),)
+
     @classmethod
     def __torch_dispatch__(cls, func, types, args=(), kwargs=None):
         return compute(func, args, kwargs or {})
+
+
+def again(held):
+    """A saved tensor remembers its device"""
+    return Card(held)
 
 
 class Pretend(TorchDispatchMode):
@@ -159,6 +167,24 @@ def gradient(outputs, inputs, *args, allow_unused=None, **kwargs):
         return tuple(torch.full_like(v, 1e-3) for v in ([inputs] if one else inputs))
 
 
+def fresh(self, data, *, dtype=None, device=None, requires_grad=False):
+    """`x.new_tensor` lies where x lies. Its own code looks for the device in a place that a pretended tensor cannot fill."""
+    return torch.tensor(data, dtype=dtype or self.dtype, device=device or self.device, requires_grad=requires_grad)
+
+
+LOAD = torch.load
+
+
+def load(f, map_location=None, **more):
+    """What was saved on a card comes back to it, unless `map_location` names one place for everything"""
+    with torch.serialization.safe_globals([again]):
+        found = LOAD(f, map_location="cpu", **more)
+    if map_location is None:
+        return found
+    there = torch.device(map_location).type == "cuda"
+    return tree_map(lambda v: v if not isinstance(v, torch.Tensor) or isinstance(v, Card) == there else Card(v) if there else v.held, found)
+
+
 @contextlib.contextmanager
 def card(bf16=True):
     """`cuda` is there, for as long as this lasts"""
@@ -173,7 +199,8 @@ def card(bf16=True):
     torch._C._set_only_lift_cpu_tensors(True)  # `torch.tensor(..., device=...)` is made on the CPU and then moved where we can see it
     torch.__future__.set_overwrite_module_params_on_conversion(True)  # `net.to` makes new parameters: the old objects cannot become another type
     try:
-        with mock.patch.multiple(torch.cuda, **more), mock.patch.object(torch.Tensor, "backward", backward), mock.patch.object(torch.autograd, "grad", gradient), Pretend():
+        with mock.patch.multiple(torch.cuda, **more), mock.patch.object(torch.Tensor, "backward", backward), mock.patch.object(torch.autograd, "grad", gradient), mock.patch.object(torch.Tensor, "new_tensor", fresh), \
+                mock.patch.object(torch, "load", load), Pretend():
             yield SEEN
     finally:
         torch._C._set_only_lift_cpu_tensors(lifted)

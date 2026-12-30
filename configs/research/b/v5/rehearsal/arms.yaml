@@ -1,0 +1,6 @@
+run: all                             # of design.ARMS, so that no arm of the campaign can be forgotten here
+flop_layers: 2                       # any number: the networks have one layer
+waves: [{seeds: [17], tiers: [1, 2, 3, 4]}]
+controls: [constant, elapsed]
+audit: true
+explain: {arms: [v5], queries: 1, older: 1, regions: 1, random: 4}

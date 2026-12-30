@@ -1,0 +1,8 @@
+role: development
+by: dataset
+folds: null
+only: [0]                            # cwru, the first in the order of the names
+validation: 1
+strict: true
+domains: dataset
+teachers: {design: nested, groups: 2, held: 1, seeds: [17], concat: 1, replays: [0, 1], domains: false}

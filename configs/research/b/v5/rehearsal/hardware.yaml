@@ -1,0 +1,12 @@
+# As the campaign, but tiny networks need less memory. A fit that needs more is tried again with twice as much.
+amp: bf16
+partition: gpua100
+gpus: 1
+cpus: 8
+hours: 24
+workers: 8
+memory_gb: 38
+reserve_gb: {small: 2.5, base: 4.0, large: 12.0}
+save_every: 300
+checkpointing: false
+cpu_partition: cpu_med

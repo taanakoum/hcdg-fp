@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 # Ruche, partition guide of the mesocentre: longest time in hours, GPUs per user, cores per GPU
 LIMITS = {"gpu_test": (1, 1, 10), "gpu": (24, 8, 10), "gpua100": (24, 4, 8), "cpu_short": (1, 0, 40), "cpu_med": (4, 0, 40), "cpu_long": (168, 0, 40), "cpu_prod": (6, 0, 40)}
 NEEDED = {"nodes": "1", "ntasks": "1", "export": "NONE", "propagate": "NONE"}
+BEFORE = ("gpu_check.sbatch", "tokens.sbatch", "check.sbatch")  # what comes before the check, and the check itself
 FORBIDDEN = (("conda init", "the environment is loaded with `module load` and `source activate`"), ("pip install", "nothing is installed by a job"), ("scancel", "a job never stops another one"), ("rm -rf", "a job deletes nothing"),
              ("activate p14\n", "the environment p14 belongs to another part of the project"), ("wp12_research", "the other track is not started from here"))
 
@@ -59,6 +60,8 @@ def job(path):
     bad += [f"{word.strip()!r}: {why}" for word, why in FORBIDDEN if word in text]
     if wanted and "gpu_or_stop" not in text:
         bad.append("does not test the GPU before it works")
+    if path.name not in BEFORE and not re.search(r"^checked_or_stop$", text, re.M):
+        bad.append("starts without a passed check of this commit")
     return bad
 
 

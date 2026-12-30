@@ -30,3 +30,18 @@ gpu_or_stop() {
     python -B -c "import torch; x = torch.randn(512, 512, device='cuda'); assert torch.isfinite(x @ x.T).all(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))" \
         || { echo "BAD GPU NODE: $(hostname)" >&2; exit 3; }
 }
+
+# Tracked files as they were committed: a mark names a commit, and what runs has to be that commit. The submodule is compared by its commit alone.
+unchanged() {
+    git diff --quiet --ignore-submodules=dirty HEAD -- || { echo "tracked files differ from the commit: commit or undo that first" >&2; return 1; }
+}
+# Nothing runs before v5/check.sbatch has passed with this code. The two files that the profile fills in may have changed since then; they are no part of the identity of a fit.
+checked_or_stop() {
+    local mark
+    unchanged || exit 4
+    for mark in "$P14_STATE"/checks/*; do
+        [ -f "$mark" ] || continue
+        if git diff --quiet --ignore-submodules=dirty "$(basename "$mark")" HEAD -- . ':(exclude)configs/research/b/v5/arms.yaml' ':(exclude)configs/research/b/v5/hardware.yaml' 2>/dev/null; then echo "checked: $(cat "$mark")"; return 0; fi
+    done
+    echo "NOT CHECKED: no passed jobs/research/b/v5/check.sbatch for commit $(git rev-parse --short HEAD)" >&2; exit 4
+}

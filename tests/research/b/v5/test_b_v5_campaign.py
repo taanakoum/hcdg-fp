@@ -4,7 +4,6 @@ import dataclasses
 import json
 import time
 from collections import Counter
-from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -43,18 +42,71 @@ def test_every_campaign_file_is_complete_and_shares_the_tokens():
         assert c.data["datasets"] == ["synthetic"] or all(set(c.variants(k)) <= set(tokens.variants(k)) for k in ("signal", "image", "text")), path.name
         assert c.fixture().fixture_run and c.primary and c.losses["weights"] == objectives.WEIGHTS
     assert len(set(names.values())) == len(names) >= 9
-    assert set(names) == {"full", "profile", "transfer", "setting", "device", "synthetic-task", "synthetic-redundant", "synthetic-xor", "synthetic-null"}
+    assert set(names) == {"full", "profile", "transfer", "setting", "device", "synthetic-task", "synthetic-redundant", "synthetic-xor", "synthetic-null", "rehearsal", "rehearsal-transfer"}
     v100 = yaml.safe_load((FILES / "hardware-v100.yaml").read_text(encoding="utf-8"))
     f = config.load(FILES / "full.yaml")
     other = config.Config({k: v for k, v in f.raw.items() if k not in config.PARTS}, dict({k: f.raw[k] for k in config.PARTS}, hardware=v100))
     assert other.digest != f.digest  # another precision is another campaign
 
 
+def test_the_rehearsal_is_the_whole_campaign_in_small(tiny):
+    """What check.sbatch runs on the cluster: the recordings, encoders, precision and objective of the campaign, every arm, one of each kind of disturbance"""
+    c, whole = config.load(FILES / "rehearsal.yaml"), config.load(FILES / "full.yaml")
+    assert c.fixture_run and set(c.arms["run"]) == set(design.ARMS) == set(whole.arms["run"]) and {t for w in c.arms["waves"] for t in w["tiers"]} == {a.tier for a in design.ARMS.values()}
+    assert (c.data, c.encoders, c.losses["weights"], c.hardware["amp"], c.primary) == (whole.data, whole.encoders, whole.losses["weights"], whole.hardware["amp"], whole.primary)
+    kinds = lambda v: {"_".join(s.split("_")[:2]) if s.startswith("corrupt") else s.split("_")[0] for s in v}
+    assert kinds(c.robustness) == kinds(whole.robustness) and c.arms["audit"] and c.arms["explain"] and c.folds["teachers"]["domains"]
+    plan = jobs.plan(c, tiny[1], "code:x")  # on a small world, for the shape of the list
+    of, rows = {a["arm"]: a for a in plan.book["arms"]}, {r.run_id: r for r in plan.rows}
+    assert rows[of["single-life-nonastreda"]["steps"][-1]].budget["tasks"] == ["life.nonastreda"]  # no synthetic stand-in on real recordings
+    assert {r.stage for r in plan.rows} == {"pretrain", "ssl", "teacher", "labels", *jobs.STEPS, "train", "gain", "top", "predict", "audit", "explain", "seal", "score"}  # `between` needs several data sets
+    small, moved = config.load(FILES / "rehearsal-transfer.yaml"), config.load(FILES / "transfer.yaml")
+    assert small.fixture_run and small.arms["transfer"]["ways"] == moved.arms["transfer"]["ways"] and small.folds["by"] == moved.folds["by"] == "dataset"
+
+
+def test_the_rehearsal_says_every_reason_and_fails(tiny, tmp_path, monkeypatch, capsys):
+    """A failed row does not hide the ones after it: the seal, the scores and the tables are tried as well, and the command ends with all reasons"""
+    c, world, plan = tiny
+    rows = [r for r in plan.rows if r.stage in ("ssl", "seal", "score")]
+    tried, states = [], ["ready"]
+
+    class Job:
+        def __init__(self, config, rows, row, *_):
+            self.row = row
+
+        def run(self):
+            tried.append(self.row.stage)
+            if self.row.stage == "seal":
+                raise RuntimeError("a leak")
+    monkeypatch.setattr(cli, "manifest", lambda *a, **k: "jobs.jsonl")
+    monkeypatch.setattr(cli, "List", lambda *a: SimpleNamespace(rows=rows, about={}, root=tmp_path, folder=tmp_path))
+    monkeypatch.setattr(cli, "supervise", lambda *a: (SimpleNamespace(board=None), dict(done=1)))
+    monkeypatch.setattr(cli.farm, "status", lambda *a: ({}, dict(x="no gradient"), {}))
+    monkeypatch.setattr(cli.farm, "states", lambda *a: {rows[0].run_id: states[0]})
+    monkeypatch.setattr(jobs, "world_of", lambda *a: world)
+    monkeypatch.setattr(jobs, "Job", Job)
+    monkeypatch.setattr(report, "write", lambda *a: tried.append("report"))
+    rehearsal = config.load(FILES / "rehearsal.yaml")
+    a = SimpleNamespace(arms=None, device="cpu", out=str(tmp_path), retry=None, threads=1, require_cuda=None, workers=1)
+    with pytest.raises(SystemExit, match="not finished"):
+        cli.fixture(rehearsal, a)
+    assert not tried
+    states[0] = "failed"
+    with pytest.raises(SystemExit) as e:
+        cli.fixture(rehearsal, a)
+    assert tried == ["seal", "score", "report"] and "no gradient" in str(e.value) and "a leak" in str(e.value) and str(e.value).startswith("2 rows failed")
+    with pytest.raises(SystemExit, match="names its arms itself"):
+        cli.fixture(rehearsal, SimpleNamespace(arms="v5"))
+
+
 def test_the_files_say_what_was_registered():
     c = config.load(FILES / "full.yaml")
     assert c.losses["weights"] == objectives.WEIGHTS and c.losses["rates"] == optim.RATES and {k: c.losses["epochs"][k] for k in train.EPOCHS} == train.EPOCHS
     assert {k: tuple(v) for k, v in c.losses["grid"].items()} == train.GRID and c.losses["patience"] == 8
-    assert set(c.arms["run"]) == set(design.ARMS) and c.arms["waves"][0] == dict(seeds=[17, 43, 101], tiers=[1])
+    assert set(c.arms["run"]) == set(design.ARMS) and c.arms["waves"][0] == dict(seeds=[17, 43, 101], tiers=[1], robustness=False)
+    assert {(s, t) for w in c.arms["waves"][1:] if "only" not in w for s in w["seeds"] for t in w["tiers"]} == {(17, 1), (17, 2), (17, 3), (17, 4)}
+    seeds = {n: {s for w in c.arms["waves"] if a.tier in w["tiers"] and n in w.get("only", [n]) for s in w["seeds"]} for n, a in design.ARMS.items()}
+    assert all(seeds[n] == {17, 43, 101} for _, sides, _ in report.HYPOTHESES.values() for pair in sides for n in pair)  # no registered hypothesis rests on one seed
     assert c.folds["folds"] == 10 and c.folds["teachers"]["parts"] == 10 and c.primary == ["life.nonastreda", "wear.nonastreda", "wear.matwi", "damage.matwi", "fault.bearing"]
     p = config.load(FILES / "profile.yaml")
     assert p.losses["weights"] == objectives.WEIGHTS and p.digest != c.digest and p.name != c.name
@@ -87,30 +139,38 @@ def test_a_longer_list_or_another_machine_finds_the_finished_fits(tiny):
 
 # list
 
-def test_every_pair_of_parts_is_left_out_by_two_teachers():
-    for n, blocks in ((4, 4), (10, 30)):
-        t = jobs.triples(n)
-        pairs = Counter(p for b in t for p in combinations(b, 2))
-        assert len(t) == blocks and all(len(set(b)) == 3 for b in t) and len(pairs) == n * (n - 1) // 2 and set(pairs.values()) == {2}
+def test_the_teachers_of_a_fold_miss_the_part_that_judges_it():
+    """A fold tests on part t and selects on its partner. Every other part is missed by two of the populations that miss both, so every training asset has labels"""
+    blocks = jobs.blocks(10)
+    assert len(blocks) == len(set(blocks)) == 30 and all(len(set(b)) == 4 for b in blocks) and set(Counter(p for b in blocks for p in b).values()) == {12}
+    for t in range(10):
+        own = [b for b in blocks if t in b and t ^ 1 in b]
+        assert len(own) == 8 and Counter(p for b in own for p in b if p not in (t, t ^ 1)) == dict.fromkeys(set(range(10)) - {t, t ^ 1}, 2)
+    assert all(Counter(p for b in jobs.blocks(4) if t in b and t ^ 1 in b for p in b if p not in (t, t ^ 1)) == dict.fromkeys(set(range(4)) - {t, t ^ 1}, 1) for t in range(4))
     with pytest.raises(ValueError):
-        jobs.triples(7)
+        jobs.blocks(7)
 
 
 def test_no_teacher_knows_what_its_fold_holds_out(tiny):
     c, world, plan = tiny
     rows, folds = {r.run_id: r for r in plan.rows}, jobs.old.scopes(c, world.assets, None)
     labels = [r for r in plan.rows if r.stage == "labels"]
-    assert labels and len(labels) == len({json.dumps(r.scope, sort_keys=True) for r in labels}) * len(c.arms["waves"][0]["seeds"])
+    for weighted in ({}, dict(censoring=True)):  # one table of each kind per scope and seed
+        own = [r for r in labels if r.budget == weighted]
+        assert own and len(own) == len({json.dumps(r.scope, sort_keys=True) for r in own}) * len(c.arms["waves"][0]["seeds"])
     for r in labels:
         scope = jobs.old.to_scope(r.scope)
-        out, told = {a.key for a in scope.predict}, Counter()
+        judges = {a.key for a in jobs.validation_of(c, world.assets, scope, r.seed)}
+        out, told = {a.key for a in scope.predict} | judges, Counter()
         for i in r.depends_on:
             t = jobs.old.to_scope(rows[i].scope)
             assert not out & {a.key for a in t.fit}
             for i2 in rows[i].depends_on:  # nor does the pretraining under a teacher
                 assert not (out | {a.key for a in t.predict}) & {a.key for a in jobs.old.to_scope(rows[i2].scope).fit}
             told.update({a.key for a in t.predict} & {a.key for a in scope.fit})
-        assert set(told) == {a.key for a in scope.fit} and set(told.values()) == {2 * 2}  # two populations, two families
+        train = {k: n for k, n in told.items() if k not in judges}
+        assert judges and set(train) == {a.key for a in scope.fit} - judges and set(train.values()) == {2}  # one population in a fixture, two families
+        assert {told[k] for k in judges & {a.key for a in scope.fit}} == {len(r.depends_on)}  # every teacher speaks about the assets that judge, and nobody learns from that
     assert folds
 
 
@@ -130,8 +190,123 @@ def test_the_list_is_ordered_shared_and_complete(tiny):
     assert [rows[i].stage for i in v5["steps"]] == ["ssl", "task", "utility", "route", "domain", "joint"] and set(v5["predict"]) >= {"v5/natural", "v5-code/natural", "v5-draws64/natural"}
     assert plan.rows[0].stage == "ssl"
     seal = next(r for r in plan.rows if r.stage == "seal")
-    assert set(seal.depends_on) == {r.run_id for r in plan.rows if r.stage == "predict"}
+    audits = [r for r in plan.rows if r.stage == "audit"]
+    assert set(seal.depends_on) == {r.run_id for r in plan.rows if r.stage == "predict"} | {r.run_id for r in audits}
+    assert Counter(r.candidate for r in audits) == Counter(c.arms["run"])  # every arm, also those of V3 and the small networks on a finished one
     assert next(r for r in plan.rows if r.stage == "score").depends_on == (seal.run_id,)
+
+
+def test_nothing_is_sealed_while_an_audit_says_leak(tiny, tmp_path):
+    """Regression: the audits ran beside the campaign, and a wave was sealed and scored whatever they had found"""
+    from wp13_evidence.v5 import farm
+    whole = config.load(FILES / "full.yaml")
+    small = whole.fixture(["v5-plain"])
+    small.values["output"] = str(tmp_path)
+    plan = jobs.plan(small, tiny[1], "code:x")
+    seal, audit = (next(r for r in plan.rows if r.stage == k) for k in ("seal", "audit"))
+    board = farm.Board(tmp_path / small.name / "farm", "test")
+    for r in plan.rows:
+        if r.stage == "predict":
+            board.fail(r.run_id, "code", "no forecast")
+    job = jobs.Job(small, plan.rows, seal, tiny[1])
+    with pytest.raises(RuntimeError, match="audit .* is waiting"):
+        job.run_seal()
+    said = tmp_path / audit.output / "gradient_audit.json"
+    problem = dict(module="utility.head.weight", loss="tasks", stage="joint", verdict="leak")
+    common.write(said, json.dumps(dict(problems=[problem])))
+    board.fail(audit.run_id, "code", "FloatingPointError: 1 parts do not learn as intended")
+    with pytest.raises(common.contracts.ContractError, match="1 leaks"):
+        job.run_seal()
+    assert not (job.folder / "index.json").exists()
+    common.write(said, json.dumps(dict(problems=[dict(problem, verdict="no effect")])))  # any other finding is named and stops nobody
+    assert job.run_seal()["failed_audits"] == 1
+    index = json.loads((job.folder / "index.json").read_text(encoding="utf-8"))
+    assert [(a["arm"], a["state"], a["problems"]) for a in index["audits"]] == [("v5-plain", "failed", 1)] and len(index["missing"]) == sum(r.stage == "predict" for r in plan.rows)
+
+
+# what single arms change
+
+def chains(*names):
+    c = config.load(FILES / "full.yaml")
+    base = c.base(dict(signal=256, image=384, text=1024), None)
+    return [design.chain(n, base, c.losses["weights"]) for n in names]
+
+
+def test_sparse_routing_comes_after_dense_routing():
+    v5, *sparse = chains("v5", "v5-top2", "v5-top2-hard")
+    for a, way in zip(sparse, ("top2", "top2-hard")):
+        assert a[:-1] == v5[:-1] and [s.stage for s in a] == list(design.STAGES) and a[-1].model["weights"] == way
+
+
+def test_an_arm_without_pretraining_never_sees_a_pretext_task(tiny):
+    v5, bare, apart = chains("v5", "v5-nossl", "v5-ssl-apart")
+    assert [s.stage for s in bare] == list(design.STAGES[1:]) and bare[-1].weights["ssl"] == 0 and v5[-1].weights["ssl"] == 0.2
+    assert apart[0].more == dict(terms=["mask"], apart=True) and apart[0].model == v5[0].model and apart[-1].weights["ssl"] == 0.2
+    c, world, plan = tiny
+    rows, of = {r.run_id: r for r in plan.rows}, {a["arm"]: a for a in plan.book["arms"]}
+    first = rows[of["v5-nossl"]["steps"][0]]
+    assert first.stage == "task" and first.depends_on == () and jobs.Job(c, plan.rows, first, world).before() == ({}, dict(trained=[], steps=[], scope=jobs.old.to_scope(first.scope).digest))
+    job = jobs.Job(c, plan.rows, rows[of["v5-nossl"]["steps"][-1]], world)
+    assert job.pretext(None) is None
+    assert not set(of["v5-ssl-apart"]["steps"]) & set(of["v5"]["steps"])
+    terms = {n: job.terms(rows[of[n]["steps"][0]]) for n in ("v5", "v5-ssl-apart", "v5-ssl-shuffled", "v5-ssl-source0", "v5-ssl-source1", "v5-ssl-source2")}
+    assert terms["v5"] == dict(terms=("mask", "retrieval", "next"), apart=False, sources=None, shuffled=False) and terms["v5-ssl-apart"] == dict(terms=("mask",), apart=True, sources=None, shuffled=False)
+    assert terms["v5-ssl-shuffled"] == dict(terms["v5"], shuffled=True) and all(terms[f"v5-ssl-source{k}"]["sources"] == (k,) for k in range(3))
+    assert len({of[n]["steps"][0] for n in terms}) == len(terms)  # six pretrainings
+
+
+def test_an_arm_with_another_encoder_reads_with_it_and_its_teachers_do_not(tiny):
+    """The files of the token cache do not say which encoder made them, so an exchanged encoder must never ask them"""
+    c, plain, _ = tiny
+    world, specs = jobs.world_of(c), jobs.specs(plain)
+    world._readers = {k: jobs.Reader(specs[n], cache=object()) for k, n in dict(signal="mantis", image="dinov2", text="qwen3").items()}
+    plan = jobs.plan(c, world, "code:x")
+    rows, of = {r.run_id: r for r in plan.rows}, {a["arm"]: a for a in plan.book["arms"]}
+    for arm, kind, name in (("v5-multiscale", "signal", "multiscale"), ("v5-patches", "image", "patches"), ("v5-words", "text", "words")):
+        own = [rows[i] for i in (*of[arm]["steps"], *of[arm]["predict"].values())] + [r for r in plan.rows if r.stage == "audit" and r.candidate == arm]
+        assert not {r.run_id for r in own} & set(of["v5"]["steps"]) and design.ARMS[arm].readers[kind] == (name, specs[name].dim)
+        for r in own:
+            job = jobs.Job(c, plan.rows, r, world)
+            assert job.readers[kind].spec.name == name and job.readers[kind].cache is None and job.digests == r.inputs
+            assert all(job.readers[k] is world.readers[k] for k in world.readers if k != kind)
+            assert "model" not in r.budget or r.budget["model"]["dims"] == {**jobs.dims(world), kind: specs[name].dim} and (r.budget["model"]["native_signal"] == "multiscale") == (kind == "signal")
+        labels = [i for i in rows[of[arm]["steps"][2]].depends_on if rows[i].stage == "labels"]
+        assert labels == [i for i in rows[of["v5"]["steps"][2]].depends_on if rows[i].stage == "labels"] and rows[labels[0]].inputs == {k: r.spec.digest for k, r in world.readers.items()}
+
+
+def test_an_arm_that_is_told_less_of_a_clause(tiny):
+    """Clauses stand in for a lost feed, so the arms are looked at where one was lost, in their list as well as here"""
+    from wp13_evidence import history
+    c, world, _ = tiny
+    c = config.load(FILES / "full.yaml").fixture(["v5", "v5-text-none", "v5-text-settings", "v5-text-numbers"])
+    c.values["robustness"] = ["silent_2", *design.LOST]
+    plan = jobs.plan(c, world, "code:x")
+    rows, of, seen = {r.run_id: r for r in plan.rows}, {a["arm"]: a for a in plan.book["arms"]}, {}
+    for arm, a in of.items():
+        assert {k.split("/")[1] for k in a["predict"]} >= {"natural", *design.LOST} and ("silent_2" in str(a["predict"])) == (arm == "v5")
+        for i in (a["steps"][0], a["steps"][-1], a["predict"][f"{arm}/{design.LOST[0]}"]):
+            s = jobs.Job(c, plan.rows, rows[i], world).study()
+            asset = s.training[0]
+            j, variants = history.tested(world.cohorts[asset.dataset], asset, design.LOST[0])
+            b = s.pack(s.reveals(asset, None, (design.LOST[0], j, variants, {})))
+            text = [g for g in b.items if g.kind == "text"]
+            now = (b.counts["text"] > 0, any(bool(g.valid.any()) for g in text), any(bool(g.numbers_valid.any()) for g in text), any(float(g.values.abs().sum()) > 0 for g in text), int(b.mask_valid.sum()))
+            assert seen.setdefault(arm, now) == now
+    assert seen["v5"][:4] == (True, True, True, True) and seen["v5-text-numbers"] == (True, False, True, False, seen["v5"][4]) and seen["v5-text-settings"] == (True, False, False, False, seen["v5"][4])
+    assert seen["v5-text-none"][:4] == (False, False, False, False) and seen["v5-text-none"][4] < seen["v5"][4]  # a source that was there only as a clause is gone
+
+
+def test_the_disturbances_wait_for_the_primary_answer(tiny):
+    """Wave 0 holds the registered comparison alone; the scenarios of the same networks come with the comparisons, without a new fit"""
+    c, world, _ = tiny
+    parts = {k: c.raw[k] for k in config.PARTS}
+    c = config.Config({k: v for k, v in c.raw.items() if k not in config.PARTS}, dict(parts, arms=dict(parts["arms"], run=["v5-plain", "v5-dense"], explain=None, waves=[dict(seeds=[17, 43], tiers=[1], robustness=False), dict(seeds=[17], tiers=[1])])))
+    plan = jobs.plan(c, world, "code:x")
+    late = [r for r in plan.rows if plan.book["about"][r.run_id]["wave"] == 1 and r.stage not in ("seal", "score")]
+    assert {(r.stage, r.scenario, r.seed) for r in late} == {("predict", "silent_2", 17)} and len(late) == 2 and len(plan.book["arms"]) == 4
+    assert {k for a in plan.book["arms"] if a["seed"] == 17 for k in a["predict"]} >= {"v5-plain/natural", "v5-plain/silent_2"}
+    seals = [r for r in plan.rows if r.stage == "seal"]
+    assert not {r.run_id for r in late} & set(seals[0].depends_on) and {r.run_id for r in late} <= set(seals[1].depends_on)
 
 
 def test_ids_of_a_list_are_those_of_the_foundation(tiny, tmp_path):
@@ -177,6 +352,37 @@ def test_nothing_that_was_learned_gets_lost(tiny):
         jobs.carry(build(3), state, ["backbone"], "s", "another scope")
     with pytest.raises(model.Refused, match="another shape"):
         jobs.carry(build(3, experts=3), dict(a.state_dict()), ["router"], "s", "s")
+
+
+def test_the_other_matched_transformer_is_counted_and_never_guessed(tiny):
+    """The dense control of equal operations: its depth comes from a count on real packs. Without the number a list says so, and no farm starts the wave"""
+    c, world, plan = tiny
+    whole = config.load(FILES / "full.yaml")
+    assert whole.arms["flop_layers"] is None
+    base = whole.base(dict(signal=256, image=384, text=1024), None)
+    with pytest.raises(ValueError, match="flop_layers"):
+        design.chain("v5-dense-flops", base)
+    assert all(s.model["layers"] == 23 for s in design.chain("v5-dense-flops", base, layers=23)) and design.chain("v5-dense-flops", base, layers=17)[-1].model == design.chain("v5-dense", base)[-1].model
+    about = dict(plan.book["about"], **{r.run_id: dict(size="base") for r in plan.rows if r.stage == "joint"})
+    n = cost.matched(c, SimpleNamespace(rows=plan.rows, about=about), world)
+    got = n["one_layer"] + (n["layers"] - 1) * n["each_more"]
+    assert n["v5"] > n["one_layer"] > 0 and n["each_more"] > 0 and abs(got - n["v5"]) <= n["each_more"] / 2
+
+
+def test_a_farm_does_not_start_a_wave_without_the_counted_arm(tiny, tmp_path, monkeypatch):
+    c, world, _ = tiny
+    parts = {k: c.raw[k] for k in config.PARTS}
+    c = config.Config({k: v for k, v in c.raw.items() if k not in config.PARTS}, dict(parts, arms=dict(parts["arms"], run=["v5-plain", "v5-dense-flops"], flop_layers=None, explain=None, waves=[dict(seeds=[17], tiers=[1]), dict(seeds=[17], tiers=[2])])))
+    plan = jobs.plan(c, world, "code:x")
+    assert plan.book["uncounted"] == {"v5-dense-flops": 1} and {a["arm"] for a in plan.book["arms"]} == {"v5-plain"}
+    monkeypatch.setattr(run, "code_digest", lambda: "code:x")
+    monkeypatch.setattr(cli, "supervise", lambda *a: (None, dict(done=1)))
+    a = SimpleNamespace(manifest=plan.write(tmp_path, "jobs"), wave=0, tier=None, retry=None, profile=None, workers=1)
+    assert cli.work(c, a) == dict(done=1)
+    for wave in (1, None):
+        a.wave = wave
+        with pytest.raises(SystemExit, match="flop_layers"):
+            cli.work(c, a)
 
 
 def test_the_matched_transformer_has_as_many_parameters_as_v5():
@@ -426,7 +632,7 @@ def test_the_runbook_names_only_what_exists():
     """Files, stages and options of the commands in the runbook for the cluster"""
     import re
     text = (ROOT / "docs/research/b/v5/RUNBOOK-RUCHE.md").read_text(encoding="utf-8")
-    assert "@@" not in text
+    assert "@@" not in text and not re.search(r"--(?:config|out|manifest|profile) +(?:--|\n)|`/(?:checks|reports|rehearsal)|OUT=/", text)  # a variable that got lost
     for path in set(re.findall(r"(?<![\w/$])((?:configs|jobs|scripts|envs|docs)/[\w./-]+\.(?:yaml|sh|sbatch|py|ps1|txt|md))", text)):
         assert (ROOT / path).exists(), path
     for stage, rest in re.findall(r"wp13_evidence\.run --config \S+ --stage (\w+)([^\n`]*)", text):

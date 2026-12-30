@@ -5,7 +5,8 @@
 set -euo pipefail
 CONFIG=$1 LIST=$2 GO=${3:-}
 [ -f "$CONFIG" ] && [ -f "$LIST" ] || { echo "configuration or job list not found" >&2; exit 2; }
-if squeue -h -u "${USER:-$(id -un)}" -o %j 2>/dev/null | grep -q '^p14-b-'; then echo "p14-b jobs are queued already; wait for them" >&2; exit 2; fi
+queued=$(squeue -h -u "${USER:-$(id -un)}" -o %j 2>/dev/null) || [ "$GO" != "--submit" ] || { echo "squeue does not answer: nothing was submitted" >&2; exit 2; }
+if grep -q '^p14-b-' <<< "$queued"; then echo "p14-b jobs are queued already; wait for them" >&2; exit 2; fi
 count() { grep -c "\"stage\": *\"$1\"" "$LIST" || true; }
 last=""
 run() {  # name, command
