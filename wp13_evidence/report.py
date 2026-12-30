@@ -56,7 +56,7 @@ def comparisons(results, pairs, primary, seed=0):
 
 
 def overview(results):
-    """One row per task, arm and scenario with every readable error"""
+    """One row per task, arm and scenario with every readable error. A task that several data sets share has one more row for each of them (`dataset`): their assets are not one sample."""
     rows = []
     for (task, arm, scenario), r in results.items():
         row = dict(task=task, arm=arm, scenario=scenario, queries=r["queries"], failed=r["failed"])
@@ -64,6 +64,12 @@ def overview(results):
             row[k] = v["mean"]
         row["assets"] = r["summary"]["loss"]["assets"] if "loss" in r["summary"] else 0
         rows.append(row)
+        sets = {k: defaultdict(list) for k in r["summary"]}
+        for k, v in r["summary"].items():
+            for a, x in v["per_asset"].items():
+                sets[k][a.split("/")[0]].append(x)
+        for d in sorted(sets.get("loss", ())) if len(sets.get("loss", ())) > 1 else ():
+            rows.append(dict(task=task, arm=arm, scenario=scenario, dataset=d, assets=len(sets["loss"][d]), **{k: None if None in v[d] else float(np.mean(v[d])) for k, v in sets.items() if v[d]}))
     return rows
 
 
@@ -175,6 +181,22 @@ def ages(results):
     return out
 
 
+def local_utility(rows):
+    """Error of the predicted gains on the target assets per data set, budget, way of borrowing and strength of the local correction, draws and seeds averaged inside an asset first.
+    `against_shared`: what the correction saves against the shared field alone. The learned strength comes from a field that has seen the source assets, and may be too weak."""
+    cell, about = defaultdict(lambda: defaultdict(list)), {}
+    for r in rows:
+        if r["status"] == "scored":
+            about.setdefault((r["dataset"], r["strength"]), []).append((r["value"], r["target_seen"]))
+            for way, per in (*r["errors"].items(), ("chosen", r["errors"][r["chosen"]])):
+                for a, v in per.items():
+                    cell[r["dataset"], r["budget"], r["strength"], way][a].append(v)
+    mean = {k: float(np.mean([np.mean(v) for v in per.values()])) for k, per in cell.items()}
+    out = [dict(dataset=d, budget=n, strength=s, value=float(np.mean([v for v, _ in about[d, s]])), way=way, assets=len(cell[d, n, s, way]), error=v, against_shared=mean[d, n, s, "shared"] - v,
+                target_seen=any(seen for _, seen in about[d, s])) for (d, n, s, way), v in sorted(mean.items())]
+    return out + [dict(dataset=r["dataset"], budget=r.get("budget"), reason=r["reason"]) for r in rows if r["status"] != "scored"]
+
+
 def rejections(rows):
     """Recall of a fault class that was never shown, at the realized false rejection of known ones; mean over draws and seeds"""
     by = defaultdict(list)
@@ -282,6 +304,18 @@ def statuses(rows, root):
     return dict(jobs={k: dict(v) for k, v in out.items()}, seconds=dict(seconds), failures=failures)
 
 
+def pretraining(rows, root):
+    """What every pretraining ended with, the registered one (no `control`) beside the controls: clocks, settings or contents alone, permuted pairs, one source. A control answers an easier or
+    a poorer question, so its losses are read term by term against the registered ones; whether pretraining helps a forecast is a question for the arms."""
+    out = []
+    for r in rows:
+        if r.stage == "pretrain" and common.manifests.get_status(Path(root) / r.output)["status"] == "SUCCEEDED":
+            h = json.loads((Path(root) / r.output / "history.json").read_text(encoding="utf-8"))
+            out.append(dict(control=r.candidate, fold=r.scope["fold"], seed=r.seed, epoch=h["result"]["epoch"], validation=h["result"]["best"], **{k: v["mean"] for k, v in h["support"].items()},
+                            **{f"support/{k}": v["support"] for k, v in h["support"].items()}))
+    return out
+
+
 def write(config, rows, root, destination):
     """All tables of a campaign into one folder: overview, comparisons, per asset, utilities, failures"""
     destination = Path(destination)
@@ -297,6 +331,7 @@ def write(config, rows, root, destination):
     put("regimes.csv", table(regimes(results)))
     put("ages.csv", table(ages(results)))
     put("conflicts.csv", table(conflicts(results)))
+    put("pretraining.csv", table(pretraining(rows, root)))
     put("utility.json", json.dumps(utilities(results), indent=1, default=_plain) + "\n")
     put("comparisons.json", json.dumps(c, indent=1) + "\n")
     s = statuses(rows, root)

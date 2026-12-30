@@ -488,6 +488,23 @@ def episodes(adapter, data, domain, seed, steps=200, budgets=(1, 2, 4), rate=0.0
     return out
 
 
+def learned(data, source, target, domain, seed, **more):
+    """(a LocalAdapter, how it was made). Its strength is learned over episodes on the assets of `source` alone; an asset of the target never takes part, nor do its labels. Without a
+    source domain of two assets the default strength stays, and the record says why.
+
+    The field below is the one of the campaign: it was fitted on the source assets too. What it leaves over there is smaller than on a new asset, so the correction may look less useful
+    than it is and come out too weak (a large strength of the ridge). A field without the episode's assets would need new fits. The default strength is therefore reported beside it.
+    """
+    from .gains import LocalAdapter
+    adapter, mine = LocalAdapter(), {a: data[a] for a in source if a in data and a not in set(target)}
+    try:
+        course = episodes(adapter, mine, domain, seed, **more)
+    except common.contracts.Unsupported as e:
+        return LocalAdapter(), dict(learned=False, reason=e.code)
+    mean = lambda v: float(np.mean(v)) if v else None
+    return adapter, dict(learned=True, source=len(mine), source_domains=len({domain[a] for a in mine}), episodes=len(course), first=mean(course[:20]), last=mean(course[-20:]), seen_by_the_field=True)
+
+
 def utility_transfer(adapter, data, assets, seed, budgets=BUDGETS, repeats=DRAWS):
     """Error of the utility on evaluation assets for every budget and way of borrowing, and what the automatic choice would have taken"""
     out = []

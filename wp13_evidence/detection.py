@@ -18,7 +18,7 @@ import numpy as np
 import torch
 
 from . import common, evaluate, pretrain, registry, scores, train
-from .targets import CENSORED, INTERVAL
+from .targets import CENSORED, INTERVAL, OBSERVED
 
 BUDGET = 0.1  # false alarms per cutting hour
 
@@ -88,6 +88,8 @@ def looks(study, asset):
 
 def _bracket(row):
     """Bracket of a scoped training label (asset, code, value, lower, upper)"""
+    if row is not None and row[1] == OBSERVED and row[2] > 0:
+        return row[2], row[2]
     return None if row is None or row[1] not in (INTERVAL, CENSORED) else (row[3], math.inf if row[1] == CENSORED else row[4])
 
 

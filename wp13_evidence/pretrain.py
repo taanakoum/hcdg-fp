@@ -22,10 +22,13 @@ WEIGHTS = dict(mask=1.0, retrieval=0.5, next=0.5)
 class Pretext(nn.Module):
     """Heads of the three tasks around a Backbone. They are thrown away after pretraining."""
 
-    def __init__(self, backbone, dropout=0.1, terms=("mask", "retrieval", "next")):
+    def __init__(self, backbone, dropout=0.1, terms=("mask", "retrieval", "next"), apart=False, sources=None, shuffled=False):
+        """apart: every history that is read holds the recordings of one source group only (control: each source for itself). sources: only these source groups are read.
+        shuffled: the pairs are permuted. All three are kept, so that a control stays one wherever its pretext losses are used again."""
         super().__init__()
         d = backbone.dim
-        self.backbone, self.terms = backbone, tuple(terms)
+        self.backbone, self.terms, self.apart = backbone, tuple(terms), apart
+        self.sources, self.shuffled = None if sources is None else tuple(sources), shuffled
         self.teacher = copy.deepcopy(backbone.local).requires_grad_(False)
         self.asks = nn.Parameter(torch.randn(len(KINDS), d) * 0.02)
         self.decode, self.out = CrossBlock(d, backbone.heads, 4 * d, dropout), nn.Linear(d, d)
@@ -172,9 +175,13 @@ def pairs(batch, study, hardest=32):
 
 def pretext_loss(net, study, draws, rng, tally, device="cpu", sources=None, shuffled=False, patterns=4):
     """The three pretext losses of one update; None if nothing can be asked. draws [(asset, query numbers)]: one row per asset, its history up to the latest of them"""
+    sources, shuffled = net.sources if sources is None else sources, shuffled or net.shuffled
     reveals = [study.reveals(a, [max(q)])[0] for a, q in draws]
     if sources is not None:
         reveals = [only(r, sources) for r in reveals]
+    if net.apart:
+        there = [sorted({e.source for e in r.sight.events} - {None}) for r in reveals]
+        reveals = [only(r, {s[int(rng.integers(len(s)))]} if s else set()) for r, s in zip(reveals, there)]
     variant = f"hide{1 + int(rng.integers(patterns))}"
     clean, hidden = study.pack(reveals).to(device), study.pack(reveals, variant_of=lambda e: variant).to(device)
     if not clean.event_ids[0]:  # nothing has arrived for any of these assets
@@ -192,19 +199,21 @@ def pretext_loss(net, study, draws, rng, tally, device="cpu", sources=None, shuf
     return sum(WEIGHTS[k] * l for k, (l, *_) in out.items()) if out else None
 
 
-def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval", "next"), shuffled=False, sources=None, device="cpu", assets=4, queries=8, stop_after=None, patterns=4):
+def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval", "next"), shuffled=False, sources=None, device="cpu", assets=4, queries=8, stop_after=None, patterns=4, apart=False, literal=False):
     """Pretrain on every training asset of the study, without a label. Returns (Pretext, optim.Result, support).
 
     patterns: how many of the prepared hiding patterns per recording are used. shuffled: control whose pairs are permuted. sources: only these source groups are read (single-source control).
+    apart: every source learns for itself, one drawn per history (`Pretext`); together with terms=("mask",) nothing passes from one source to another.
+    literal: only biases and normalization are spared by the weight decay (`optim.groups`).
     """
     from . import common, optim
     from .study import Sampler, Tally
-    net = Pretext(backbone, terms=terms).to(device)
+    net = Pretext(backbone, terms=terms, apart=apart, sources=sources, shuffled=shuffled).to(device)
     everything = {a: list(range(len(study.timeline(a).queries))) for a in study.training}
     sampler, tally = Sampler(everything, assets, queries), Tally()
 
     def run(draws, rng, tally):
-        return pretext_loss(net, study, draws, rng, tally, device, sources, shuffled, patterns)
+        return pretext_loss(net, study, draws, rng, tally, device, patterns=patterns)
 
     def step(epoch, i, rng):
         yield run(sampler.draw(rng), rng, tally)
@@ -221,10 +230,10 @@ def fit(study, backbone, schedule, seed, folder=None, terms=("mask", "retrieval"
             value = run(draws, rng, part)
         return None if value is None else float(value)
 
-    parameters = optim.groups([(m, "new") for m in (net.backbone, net.decode, net.out, net.next, net.which, net.project)] + [(net, "new")], dict(schedule.rates))
+    parameters = optim.groups([(m, "new") for m in (net.backbone, net.decode, net.out, net.next, net.which, net.project)] + [(net, "new")], dict(schedule.rates), literal=literal)
     # queries, router and heads are not here: a backbone checkpoint knows no task
     result = optim.loop(net, parameters, step, validate, schedule, sampler.steps, seed, "pretrain", folder, after=net.average, trained=[m for m in net.children() if m is not net.teacher],
-                        about=dict(scope=study.train_scope.digest, terms=list(terms), shuffled=shuffled, sources=sources, patterns=patterns), stop_after=stop_after)
+                        about=dict(scope=study.train_scope.digest, terms=list(terms), shuffled=shuffled, sources=sources, patterns=patterns, **{k: True for k, on in dict(apart=apart, literal=literal).items() if on}), stop_after=stop_after)
     return net, result, tally.record()
 
 

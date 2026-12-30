@@ -16,7 +16,6 @@ from .calibration import apply as correct
 from .calibration import tempered, whole_view
 from .heads import _ordinal, divergence, law, losses, wear_law
 from .model import FULL
-from .registry import QUERY_TYPES
 from .targets import CODE, NONE, Target, TaskFit
 from .views import EDGES, FACES, MASKS
 
@@ -100,7 +99,7 @@ class Frozen:
             support += [common.contracts.TaskSupport(f"{k}/{name}", False, "beyond_the_supported_range") for name, v in value.items() if v is None]
             support.append(common.contracts.TaskSupport(k, True))
         have = {registry.task(k).type for k in self.model.fits if registry.task(k).covers(dataset)}
-        support += [common.contracts.TaskSupport(t, False, registry.reason(dataset, t)) for t in QUERY_TYPES[:7] if t not in have]
+        support += [common.contracts.TaskSupport(t, False, why) for t, why in registry.unsupported(dataset, have).items()]
         support.append(common.contracts.TaskSupport("evidence", not nothing, "insufficient_evidence" if nothing else None))
         return common.contracts.Prediction(q.query_id, q.asset, q.order, q.exposure, q.unit, self.digest, self.config_digest, self.scope.digest, self.seed, prefix.intervention, point,
                                            tuple(support), prefix.lineage, q.clock_quality, arrays, {k: v for k, v in info.items() if v is not None and k not in ("groups", "read")})
@@ -190,6 +189,8 @@ def _measure(task, items, gains):
         out["chosen"] = take(f"chosen/{name}")[:, 0]
     if f"experts/{name}" in first:
         out["expert"] = take(f"experts/{name}")
+    if "latent/nats" in first:  # stochastic evidence: what its posterior knows beyond the prior, and how far the expected gain moves between its samples
+        out |= dict(nats=take("latent/nats"), spread=take("latent/spread")[:, 0], fresh=np.array([float(a["valid"][1:].any()) for a, _ in items]))
     for i, (a, _) in enumerate(items):
         found[i] |= tempering(task, fit, x[i], y.at(slice(i, i + 1)), a)
     asks, u = first.get(f"ask/{name}", np.array([0.0])), {k: take(f"u/{name}/{k}") for k in (*PREDICTED, "constant", "cdf", "interaction")}
@@ -240,8 +241,10 @@ def _row(blocks, i):
     """One forecast of the blocks as {name: number}. A view that cannot occur is None; a gain that does not exist has no name."""
     out, none = {}, lambda v: None if math.isnan(v) else float(v)
     for k, v in blocks.items():
-        if k in ("loss", "normalized", "chosen"):
+        if k in ("loss", "normalized", "chosen", "spread", "fresh"):
             out[k] = float(v[i])
+        elif k == "nats":
+            out["nats/sum"] = float(v[i].sum())
         elif k == "loss_view":
             out |= {f"loss_view{s}": none(x) for s, x in enumerate(v[i])}
         elif k == "age":
@@ -267,27 +270,36 @@ def metric_of(task, gains=True):
 def errors(task, fit, s, o):
     """What an engineer would ask for: error in the unit of the task, coverage with width, risks at the reported horizons. s: `summary` of the forecast"""
     if task.head == "survival":
-        out = {}
+        out, lower, upper = {}, o.value if o.lower is None else o.lower, o.value if o.status == "observed" else math.inf if o.upper is None else o.upper
         for h in task.horizons:
-            y = scores.horizon_status(o.status, o.value if o.lower is None else o.lower, o.upper, h)
+            y = scores.horizon_status(o.status, lower, o.upper, h)
             out[f"brier_{h:g}"] = None if y is None else (s[f"risk_{h:g}"] - y) ** 2
+            out |= {f"foretold_{h:g}": None if y is None else s[f"risk_{h:g}"], f"happened_{h:g}": None if y is None else float(y)}
+        for level in ("q05", "q50", "q95"):  # is the event before the quantile? None where the bracket does not tell; a quantile beyond the grid is later than all that is known
+            q = math.inf if s[level] is None else s[level]
+            out[f"before_{level}"] = 1.0 if upper <= q and math.isfinite(upper) else 0.0 if lower >= q else None
+        if o.status == "interval":  # at best and at worst: a bracket may lie partly inside the interval
+            lo, hi = s["q05"] or 0, math.inf if s["q95"] is None else s["q95"]
+            out |= dict(covered_surely=float(lo <= lower and upper <= hi), covered_perhaps=float(lo <= upper and lower <= hi), width=min(hi, fit.bins * task.width) - lo, open_interval=float(s["q95"] is None))
         if o.status == "observed":
             out |= dict(absolute_error=abs(s["restricted_mean"] - o.value), signed_error=s["restricted_mean"] - o.value)
             lo, hi = s["q05"], s["q95"] if s["q95"] is not None else fit.bins * task.width
             out |= dict(covered=float((lo or 0) <= o.value and (s["q95"] is None or o.value <= hi)), width=hi - (lo or 0), open_interval=float(s["q95"] is None))
         return dict(out, tail=s["tail"])
     if task.head == "student":
-        return dict(absolute_error=abs(s["mean"] - o.value), signed_error=s["mean"] - o.value, covered=float(s["q05"] <= o.value <= s["q95"]), width=s["q95"] - s["q05"])
+        return dict(absolute_error=abs(s["mean"] - o.value), signed_error=s["mean"] - o.value, covered=float(s["q05"] <= o.value <= s["q95"]), width=s["q95"] - s["q05"],
+                    **{f"before_{level}": float(o.value <= s[level]) for level in ("q05", "q50", "q95")})
     if task.head in ("ordinal", "categorical"):
         q = np.array(list(s.values()))
-        return dict(correct=float(int(q.argmax()) == int(o.value)), probability=float(q[int(o.value)]))
+        return dict(correct=float(int(q.argmax()) == int(o.value)), probability=float(q[int(o.value)]), confidence=float(q.max()))
     if task.head == "multilabel":
         bits, annotated = (v.tolist() for v in scores.findings(torch.tensor(float(o.value)), len(task.classes)))
         q = list(s.values())
-        return {f"loss_{c}": -math.log(max(v if b else 1 - v, 1e-300)) if a else None for c, v, b, a in zip(task.classes, q, bits, annotated)} | dict(
+        return {f"loss_{c}": -math.log(max(v if b else 1 - v, 1e-300)) if a else None for c, v, b, a in zip(task.classes, q, bits, annotated)} | {
+            k: x if a else None for c, v, b, a in zip(task.classes, q, bits, annotated) for k, x in ((f"foretold_{c}", v), (f"happened_{c}", float(b)))} | dict(
             correct=float(all((v > 0.5) == bool(b) for v, b, a in zip(q, bits, annotated) if a)))
     if task.head == "status":
-        return dict(brier=(s["p_abnormal"] - o.value) ** 2)
+        return dict(brier=(s["p_abnormal"] - o.value) ** 2, foretold_abnormal=s["p_abnormal"], happened_abnormal=float(o.value))
     return {}
 
 
@@ -341,6 +353,8 @@ def score_task(seal, store, task, gains=True):
 
 def bracket(outcome):
     """(lower, upper) of an onset outcome in seconds from its look, upper = inf if it was never seen. None without a verified state."""
+    if outcome is not None and outcome.status == "observed" and outcome.value > 0:  # known to the second
+        return float(outcome.value), float(outcome.value)
     if outcome is None or outcome.status not in ("interval", "right_censored"):
         return None
     return float(outcome.lower), math.inf if outcome.status == "right_censored" else float(outcome.upper)
@@ -378,6 +392,9 @@ def onset_scores(sealed, outcomes, task, dataset_seconds=1.0):
                 continue
             z = torch.tensor([sealed.arrays(p)[f"p/{task.name}"][0, 0] for p in ps[e["start"]:e["end"] - 1]], dtype=torch.float64)
             A = scores.onset_log_survival(z, t.diff())
+            if e["lower"] == e["upper"] <= float(t[-1]):
+                found.append(float(scores.onset_exact(z, t.diff(), e["lower"] - float(t[0]))))
+                continue
             lower, upper = int((t <= e["lower"] + 1e-6).sum()) - 1, int((t < e["upper"] - 1e-6).sum())
             found.append(float(scores.onset_nll(A, "interval", lower, upper) if upper < len(t) else scores.onset_nll(A, "right", lower)))
         if found:
@@ -483,7 +500,21 @@ def compare(control, candidate, seed=0):
     a, b = take(control), take(candidate)
     if any(v is None for v in (*a.values(), *b.values())):
         raise common.contracts.ContractError(["a failed forecast has no loss; compare the failures first"])
-    return dataclasses.asdict(common.metrics.paired(a, b, seed))
+    out = dataclasses.asdict(common.metrics.paired(a, b, seed))
+    if out["sign_flip_p"] is None:  # the foundation counts all patterns, which ends at 20 assets; a task that leaves the family there makes Holm too mild for the others
+        out["sign_flip_p"] = sign_flip(np.array([*out["per_asset"].values()], float), seed)
+    return out
+
+
+def sign_flip(d, seed=0, draws=100_000):
+    """Two-sided p of the sum of d under exchangeable signs. Up to 20 assets every pattern is counted, as in the foundation. Above that random patterns, and the one that
+    happened counts as one of them: (1 + hits) / (1 + draws), so the test keeps its level."""
+    if len(d) <= 20:
+        return common.metrics.sign_flip(d)
+    rng, hits, limit = np.random.default_rng(seed), 0, abs(d.sum()) - 1e-12 * np.abs(d).sum()
+    for i in range(0, draws, 10_000):
+        hits += int((np.abs((1 - 2 * rng.integers(0, 2, (min(10_000, draws - i), len(d)))) @ d) >= limit).sum())
+    return (1 + hits) / (1 + draws)
 
 
 def merge(scored):

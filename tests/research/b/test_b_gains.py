@@ -232,3 +232,35 @@ def test_shuffled_labels_keep_their_values_and_lose_their_queries():
     s = t.shuffled(17)
     a, b = (np.stack([v.gain[:, 0] for v in x.rows.values()]) for x in (t, s))
     assert not np.array_equal(a, b) and np.allclose(np.sort(a, 0), np.sort(b, 0))
+
+
+def test_the_strength_of_the_local_part_is_learned_from_the_source_alone():
+    """Regression: the episodes existed and nothing called them, so the default strength was used everywhere"""
+    from wp13_evidence import adaptation, common
+    torch.manual_seed(0)
+    field, a = gains.EvidenceField(32).eval(), [common.splits.asset(f"x/{k}") for k in "abcdef"]
+    source, target, domain = a[:4], a[4:], {k: ("x", "one" if i < 4 else "two") for i, k in enumerate(a)}
+    with torch.no_grad():
+        c = torch.randn(3, 64) * 0.2
+        p = {k: field(evidence(seed=i)) for i, k in enumerate(a)}
+        local = {k: (v, gains.LocalAdapter().apply(v, c).gain.double()) for k, v in p.items()}  # a local part that all assets share
+        noise = {k: (v, v.gain.double() + torch.randn(v.gain.shape, dtype=D)) for k, v in p.items()}  # nothing that an asset could tell about another
+    teach = lambda data, who=a: adaptation.learned(data, who, target, domain, 17, steps=20)
+    (one, how), (other, _) = teach(local), teach(noise)
+    assert how["learned"] and (how["source"], how["episodes"], how["seen_by_the_field"]) == (4, 20, True)  # the target was offered and did not take part
+    start = float(gains.LocalAdapter().log_strength)
+    assert float(one.log_strength) < start < float(other.log_strength)  # trusted where it helps, held back where it is noise
+    two, _ = teach({k: (v, g if k in source else -50 * g) for k, (v, g) in local.items()})
+    assert torch.equal(one.log_strength, two.log_strength)
+    stay, why = teach(local, [a[0], *target])
+    assert float(stay.log_strength) == start and why == dict(learned=False, reason="no_domain_with_two_assets")
+
+
+def test_the_learned_strength_stands_beside_the_default_one():
+    from wp13_evidence import report
+    row = lambda name, value, draw, both: dict(dataset="matwi", budget=1, draw=draw, status="scored", strength=name, value=value, target_seen=False, chosen="both",
+                                               errors=dict(shared=dict(a=1.0, b=2.0), both=dict(zip("ab", both))))
+    rows = report.local_utility([row("default", 2.7, 0, (0.8, 1.8)), row("default", 2.7, 1, (0.6, 2.0)), row("learned", 0.5, 0, (0.5, 1.5)), dict(dataset="cwru", status="unsupported", reason="fewer")])
+    got = {(r["strength"], r["way"]): r for r in rows if r.get("way")}
+    assert got["default", "both"]["error"] == pytest.approx(1.3) and got["default", "both"]["against_shared"] == pytest.approx(0.2) == pytest.approx(got["default", "chosen"]["against_shared"])
+    assert got["learned", "both"]["against_shared"] == 0.5 and got["learned", "shared"]["value"] == 0.5 and rows[-1] == dict(dataset="cwru", budget=None, reason="fewer")

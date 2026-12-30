@@ -29,7 +29,7 @@ def rows(name, c):
             tasks.append(dict(dataset=name, asset=a.key, task=t.name, primary=t.primary, endpoint=t.kind, definition=t.definition, queries=len(ends[a]), labelled=sum(v for k, v in kinds.items() if k != "unsupported"),
                               observed=kinds["observed"], interval=kinds["interval"], right_censored=kinds["right_censored"], unsupported=kinds["unsupported"],
                               classes=len(values) if t.classes else None, evidence=t.evidence, device=c.device.get(a)))
-        for q in registry.QUERY_TYPES[:7]:
+        for q in registry.QUERY_TYPES[:8]:
             if q not in {t.type for t in registry.tasks_of(name)}:
                 tasks.append(dict(dataset=name, asset=a.key, task=q, primary=False, queries=len(ends[a]), labelled=0, evidence=registry.reason(name, q)))
         counts = Counter((r.acquisition.modality, r.acquisition.view) for r in c.by_asset[a] if r.acquisition.view != "clock")

@@ -212,6 +212,16 @@ def onset_nll(A, status, lower=None, upper=None, entry=0):
     raise ValueError(f"unknown onset status {status!r}")
 
 
+def onset_exact(z, seconds, at):
+    """One episode whose onset is known, `at` seconds after its first look: integrated intensity minus the logarithm of the intensity per second. z, seconds [J]"""
+    ends = torch.cumsum(seconds.double(), 0)
+    j = int((ends < at - 1e-9).sum())
+    if not 0 < at <= float(ends[-1]) + 1e-6:
+        raise ValueError(f"the onset at {at} s lies outside the looks")
+    start, rate = ends[j] - seconds[j].double(), F.softplus(z[j].double()) / 60
+    return -onset_log_survival(z, seconds)[j] + rate * (at - start) - torch.log(rate)
+
+
 # remaining life
 
 @dataclass(frozen=True)

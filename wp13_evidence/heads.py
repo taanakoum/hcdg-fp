@@ -102,7 +102,12 @@ def losses(task, fit, p, target, horizon=None):
         # the next look decides: abnormal by then, still normal, or unknown when the label brackets a longer time. Rows are picked before anything is
         # computed, because an unknown time to the next look would turn the gradient of every row into NaN
         yes = (target.code == INTERVAL) & (target.upper <= target.span + 1e-6)
-        no = known & ~yes & (target.lower >= target.span - 1e-6)
+        exact = (target.code == OBSERVED) & (target.value > 0) & (target.value <= target.span + 1e-6)  # known to the second: integrated intensity minus log intensity
+        no = known & ~yes & ~exact & (target.lower >= target.span - 1e-6)
+        i = exact.nonzero()[:, 0]
+        if len(i):
+            rate = torch.nn.functional.softplus(p[i][..., 0].double()) / 60
+            out = out.index_copy(0, i, rate * target.value[i][:, None] - torch.log(rate))
         for rows, happened in ((yes, True), (no, False)):
             i = rows.nonzero()[:, 0]
             if len(i):

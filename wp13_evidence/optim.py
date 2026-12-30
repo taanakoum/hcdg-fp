@@ -41,15 +41,17 @@ class Schedule:
     amp: str = "off"  # or bf16
 
 
-def groups(modules, rates=None):
-    """[(module, name of the rate)] -> AdamW groups without decay on biases, normalization and single vectors. A parameter enters once."""
+def groups(modules, rates=None, literal=False):
+    """[(module, name of the rate)] -> AdamW groups without decay on biases, normalization, embeddings and single vectors. A parameter enters once.
+    literal: V5 spares biases and normalization only, as its plan says; the cutpoints of a grade are biases too."""
     rates, out, seen = dict(RATES | dict(rates or {})), [], set()
     for module, kind in modules:
-        plain = {id(p) for m in module.modules() if isinstance(m, (nn.LayerNorm, nn.Embedding)) for p in m.parameters(recurse=False)}
+        plain = {id(p) for m in module.modules() if isinstance(m, nn.LayerNorm if literal else (nn.LayerNorm, nn.Embedding)) for p in m.parameters(recurse=False)}
+        plain |= {id(p) for n, p in module.named_parameters() if literal and n.split(".")[-1].endswith(("bias", "cut"))}
         new = [p for p in module.parameters() if p.requires_grad and id(p) not in seen]
         seen |= {id(p) for p in new}
         for decay in (True, False):
-            own = [p for p in new if (p.dim() > 1 and id(p) not in plain) == decay]
+            own = [p for p in new if ((literal or p.dim() > 1) and id(p) not in plain) == decay]
             if own:
                 out.append(dict(params=own, lr=rates[kind], initial_lr=rates[kind], weight_decay=DECAY if decay else 0.0, name=f"{kind}{'' if decay else ' without decay'}"))
     if not out:

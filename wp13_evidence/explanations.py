@@ -4,6 +4,7 @@ A record states what the model does with and without a recording. It names no ca
 belongs to a later table that needs outcomes.
 """
 
+import dataclasses
 import json
 import math
 
@@ -120,7 +121,7 @@ def trust(gain, inform, sd, lam=0.0):
 # localization: which part of a recording matters
 
 def regions(payload, rng, size=0.125):
-    """Candidate deletions of one native encoder: a span of a signal, a block of an image or one sentence of a clause; all of equal size within a kind"""
+    """Candidate deletions of one native encoder, all of equal size: a span of a signal or a block of an image. A clause is one record of its own, so taking it out is the deletion of that record."""
     if payload.kind == "signal":
         w = len(payload.starts)
         n, out = max(1, round(size * w)), []
@@ -157,14 +158,34 @@ def matched(payload, hidden, rng, draws=RANDOM):
     return out
 
 
+def covered(payload, hidden):
+    """The recording with the region covered by another part of itself; None if no other part can stand in. A mean or a mask token is something that no recording shows, and a forecast may
+    react to that alone. Content from elsewhere in the same recording is plausible: what still changes the forecast is what the region held."""
+    x = np.asarray(payload.values)
+    if payload.kind == "signal":
+        if (hidden & np.roll(hidden, len(hidden) // 2, 0)).any():
+            return None
+        h = np.repeat(hidden, x.shape[2] // Mantis.GROUPS, 1)[:, None, :]
+        return dataclasses.replace(payload, values=np.where(h, np.roll(x, len(x) // 2, 0), x))
+    side, gone = payload.valid.shape, hidden & payload.valid
+    n = x.shape[1] // side[0]
+    for r, c in sorted(np.ndindex(side), key=lambda k: -min(k[0], side[0] - k[0]) - min(k[1], side[1] - k[1])):  # the farthest place first
+        if not (gone & ~np.roll(payload.valid & ~hidden, (r, c), (0, 1))).any():
+            h = np.repeat(np.repeat(gone, n, 0), n, 1)[None]
+            return dataclasses.replace(payload, values=np.where(h, np.roll(x, (r * n, c * n), (1, 2)), x))
+    return None
+
+
 def localize(frozen, number, event_id, names, rng, draws=RANDOM):
     """Deletes one region at a time before the encoder reads the recording, and compares each change with random deletions of equal size.
     names: a task or several; a deletion is read once and answers for all of them.
 
     Returns regions with the informativeness of what they hold (KL of the full forecast from the one without) and the share of random deletions that
-    moved it as much. A region is uncertain if that share exceeds 0.05.
+    moved it as much. A region is uncertain if that share exceeds 0.05. `replaced`: the same divergence when the region shows another part of the recording instead (`covered`): a
+    region that matters only while it is masked is an artifact of the mask.
     """
     from . import views
+    from .packing import pack
     names, model = (names,) if isinstance(names, str) else tuple(names), frozen.model
     reveal = views.reveal(frozen.timeline, number)
     event = next(e for e in reveal.sight.events if e.event_id == event_id)
@@ -173,25 +194,31 @@ def localize(frozen, number, event_id, names, rng, draws=RANDOM):
     if not found:
         return []
     with common.labels.inference(), torch.no_grad():
-        def run(hiddens):
+        s, d = frozen.study, event_id.split("/")[0]
+
+        def run(hiddens, payloads=None):
             out = {n: [] for n in names}
-            for h in hiddens:  # one packed batch per deletion: the same event cannot have two contents in one batch
-                b = frozen.study.pack([reveal], hidden=None if h is None else {event_id: h}).to(frozen.device)
+            for i, h in enumerate(hiddens):  # one packed batch per deletion: the same event cannot have two contents in one batch
+                cohorts = s.cohorts if payloads is None else {**s.cohorts, d: dataclasses.replace(s.cohorts[d], payloads=s.cohorts[d].payloads.with_changes({event_id: payloads[i]}))}
+                b = pack([reveal], cohorts, s.readers, s.fitted, hidden=None if h is None else {event_id: h}).to(frozen.device)
                 params = model(b, torch.tensor([[FULL]])).params
                 for n in names:
                     out[n].append(params[n][0].double().cpu())
             return {n: torch.cat(v) for n, v in out.items()}
         base, single = run([None]), run([h for _, h in found])
         random = run(matched(payload, found[0][1], rng, draws))
+        swaps = [(i, h, p) for i, (_, h) in enumerate(found) for p in [covered(payload, h)] if p is not None]
+        swapped = run([np.zeros_like(h) for _, h, _ in swaps], [p for *_, p in swaps]) if swaps else None  # nothing is hidden: the encoder reads the changed recording
     out = []
     for n in names:
         task, fit, full = registry.task(n), model.fits[n], base[n]
         kl = lambda p: divergence(task, fit, full.expand(len(p), -1), p, span=60.0).numpy()
         noise, rows = kl(random[n]), []
         by_chance = expected_largest(noise, len(found))
-        for (where, _), v, p in zip(found, kl(single[n]), single[n]):
+        instead = dict(zip([i for i, *_ in swaps], kl(swapped[n]).tolist())) if swaps else {}
+        for i, ((where, _), v, p) in enumerate(zip(found, kl(single[n]), single[n])):
             share = float((1 + (noise >= v).sum()) / (1 + len(noise)))
-            rows.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, random=by_chance, uncertain=share > 0.05,
+            rows.append(dict(event_id=event_id, modality=event.modality, kind=KIND[event.modality], where=where, informativeness=float(v), random_share=share, random=by_chance, uncertain=share > 0.05, replaced=instead.get(i),
                              change=_change(_number(task, fit, full[0]), _number(task, fit, p)), task=n))
         out += sorted(rows, key=lambda r: -r["informativeness"])
     return out
@@ -206,26 +233,29 @@ def expected_largest(noise, k):
 
 def deletion_test(rows):
     """Do the regions named first matter more than random ones? Every recording is compared with the best of as many random deletions as it has regions,
-    because the first of several is large by chance alone. Recordings are averaged within an asset.
+    because the first of several is large by chance alone. Recordings are averaged within an asset, and data sets are never put together.
 
-    -> [dict(arm, task, modality, assets, top, random, improvement, low, high, better, uncertain, stable)]. stable: Spearman correlation of the ranking between seeds
+    -> [dict(arm, task, dataset, modality, assets, top, random, improvement, low, high, better, uncertain, stable, replaced)]. stable: Spearman correlation of the ranking between
+    seeds. replaced: what is left of `top` when the first region shows another part of the recording instead of a mask
     """
     from scipy.stats import spearmanr
     from .report import interval
     by, places = {}, {}
     for r in rows:
-        by.setdefault((r["arm"], r["task"], r["modality"]), {}).setdefault((r["asset"], r["event_id"], r["seed"]), []).append(r)
+        by.setdefault((r["arm"], r["task"], r["asset"].split("/")[0] if "/" in r["asset"] else "", r["modality"]), {}).setdefault((r["asset"], r["event_id"], r["seed"]), []).append(r)
     out = []
-    for (arm, task, modality), events in sorted(by.items()):
-        assets, seeds = {}, {}
+    for (arm, task, dataset, modality), events in sorted(by.items()):
+        assets, seeds, shown = {}, {}, {}
         for (a, e, seed), v in events.items():
-            top = max(r["informativeness"] for r in v)
-            assets.setdefault(a, []).append((top, v[0]["random"], float(np.mean([r["uncertain"] for r in v]))))
+            first = max(v, key=lambda r: r["informativeness"])
+            if first.get("replaced") is not None:
+                shown.setdefault(a, []).append(first["replaced"])
+            assets.setdefault(a, []).append((first["informativeness"], v[0]["random"], float(np.mean([r["uncertain"] for r in v]))))
             seeds.setdefault((a, e), []).append([r["informativeness"] for r in sorted(v, key=lambda r: json.dumps(r["where"], sort_keys=True))])
         m = {a: np.mean(v, 0) for a, v in assets.items()}
         rho = [spearmanr(x, y).statistic for v in seeds.values() for i, x in enumerate(v) for y in v[i + 1:] if len(x) > 2 and len(x) == len(y) and np.std(x) > 0 and np.std(y) > 0]
-        out.append(dict(arm=arm, task=task, modality=modality, assets=len(m), top=float(np.mean([v[0] for v in m.values()])), random=float(np.mean([v[1] for v in m.values()])),
-                        **interval({a: float(v[0] - v[1]) for a, v in m.items()}), uncertain=float(np.mean([v[2] for v in m.values()])), stable=float(np.mean(rho)) if rho else None))
+        out.append(dict(arm=arm, task=task, dataset=dataset, modality=modality, assets=len(m), top=float(np.mean([v[0] for v in m.values()])), random=float(np.mean([v[1] for v in m.values()])),
+                        **interval({a: float(v[0] - v[1]) for a, v in m.items()}), uncertain=float(np.mean([v[2] for v in m.values()])), stable=float(np.mean(rho)) if rho else None, replaced=float(np.mean([np.mean(v) for v in shown.values()])) if shown else None))
     return out
 
 

@@ -71,8 +71,8 @@ class Timeline:
 
     def __init__(self, cohort, asset, intervention=None, derived="proxy", variants=None):
         """derived: `proxy` lets a clause speak only for a recording whose feed was lost; `all` adds clauses as later views of known
-        recordings (text ablation). variants: {event ID: payload variant}"""
-        if derived not in ("proxy", "all"):
+        recordings (text ablation); `none` knows no clause, not even in place of a lost feed. variants: {event ID: payload variant}"""
+        if derived not in ("proxy", "all", "none"):
             raise ValueError(f"unknown use of derived views {derived!r}")
         self.cohort, self.asset, self.derived, self.variants = cohort, asset, derived, variants or {}
         self.records, self.links = cohort.by_asset[asset], cohort.links_of.get(asset, [])
@@ -80,6 +80,7 @@ class Timeline:
         self.queries = common.queries(self.records)
         self.ends = [q.order for q in self.queries]
         self._late = dict(self.intervention.late)
+        self._jitter = int(self.intervention.name[7:]) / 100 if self.intervention.name.startswith("jitter_") else 0.0  # a wrong clock changes no table, only what it says
         self._sights, self._whole = {}, None
 
     def _group(self, record):
@@ -100,8 +101,24 @@ class Timeline:
         if r.event_id in self._late:
             delivered = None
         sources = {registry.source_of(self.cohort.dataset, m)} if m != "text" else {registry.source_of(self.cohort.dataset, self._modality(e)) for e in a.roots}
-        return Event(r.event_id, m, group, next(iter(sources)) if len(sources) == 1 else None, a.origin.end * f, (a.origin.end - a.origin.start) * f, _exposure(self.queries[group])[0],
-                     (_seconds(a.acquired_at, a.wall_unit), delivered), tuple(sorted(a.roots)), a.quality.known, self.variants.get(r.event_id, "clean"))
+        released, acquired = _exposure(self.queries[group])[0], _seconds(a.acquired_at, a.wall_unit)
+        end = self._stamp(a.origin.end * f, released, a.roots or (r.event_id,))
+        if self._jitter and acquired is not None and a.origin.unit in registry.SECONDS:  # the same wrong clock wrote both
+            acquired = min(acquired + end - a.origin.end * f, acquired if delivered is None else max(delivered, acquired))
+        return Event(r.event_id, m, group, next(iter(sources)) if len(sources) == 1 else None, end, (a.origin.end - a.origin.start) * f, released,
+                     (acquired, delivered), tuple(sorted(a.roots)), a.quality.known, self.variants.get(r.event_id, "clean"))
+
+    def _stamp(self, exposure, released, roots):
+        """When a recording says that it was made. With a clock that is off by up to a share of the usual distance between two queries, the same for everything that
+        was derived from one recording. No stamp lies after the release: that would be seen at once."""
+        if not self._jitter:
+            return exposure
+        if not hasattr(self, "_step"):
+            at = [_exposure(q)[0] for q in self.queries]
+            gaps = sorted(b - a for a, b in zip(at, at[1:]) if b > a)
+            self._step = gaps[len(gaps) // 2] if gaps else 0.0
+        off = float(common.manifests.stream(0, what="clock jitter", recording=min(roots)).uniform(-1, 1)) * self._jitter * self._step
+        return min(max(exposure + off, 0.0), max(released, exposure))
 
     def _modality(self, event_id):
         if not hasattr(self, "_names"):
@@ -109,7 +126,7 @@ class Timeline:
         return self._names[event_id]
 
     def _sight(self, prefix, number):
-        records = list(prefix.active)
+        records = [r for r in prefix.active if self.derived != "none" or modality(r) != "text"]
         if self.derived == "all":
             known = {r.event_id for r in records}
             records += [r for r in prefix.records if r.acquisition.view == "clause" and r.event_id not in known and self.cohort.registry.refusal(r) is None]
@@ -155,7 +172,7 @@ class _Cut:
 
 # scenarios of the training mix and of the robustness tables
 
-TESTED = re.compile(r"natural|(history|feed)_without_[012]|delay_[012]_[1-9]|corrupt_[012]_(noise(10|20)|blur[13])|silent_[1-9]")  # names that `tested` knows
+TESTED = re.compile(r"natural|(history|feed)_without_(0?1?2?)(?<!_)|block_(0?1?2?)(?<!_)_[1-9]|delay_[012]_[1-9]|corrupt_[012]_(noise(10|20)|blur[13])|silent_[1-9]|jitter_[1-9][0-9]?")  # names that `tested` knows
 SCENARIOS = dict(natural=0.50, deletion=0.20, block=0.15, delay=0.10, corruption=0.05)
 
 
@@ -221,16 +238,23 @@ def streams(name):
 
 
 def tested(cohort, asset, name):
-    """A named scenario for evaluation: natural, history_without_<source>, feed_without_<source>, delay_<source>_<n>, corrupt_<source>_<variant>, or silent_<n>:
-    after every release group n groups are missing."""
+    """A named scenario for evaluation: natural, history_without_<sources>, feed_without_<sources>, delay_<source>_<n>, corrupt_<source>_<variant>, silent_<n>: after
+    every release group n groups are missing, block_<sources>_<n>: n groups with and n groups without the sources, one after the other, or jitter_<n>: the stamps of the
+    recordings are off by up to n % of the usual distance between two queries. <sources>: one digit or several (01, 02, 12, 012): an outage at the same time."""
     I, records = common.replay.Intervention, cohort.by_asset[asset]
     if name == "natural":
         return I(), {}
     if streams(name):
         n = int(name.split("_")[1])
         return silence(cohort, asset, lambda g: g % (n + 1) != 0, name), {}
+    if name.startswith("jitter"):
+        return I(name), {}
     kind, s, *rest = name.replace("history_without", "history").replace("feed_without", "feed").split("_")
-    mine = frozenset(r.event_id for r in records if r.acquisition.view == "raw" and registry.source_of(cohort.dataset, r.acquisition.modality) == int(s))
+    mine = frozenset(r.event_id for r in records if r.acquisition.view == "raw" and str(registry.source_of(cohort.dataset, r.acquisition.modality)) in s)
+    if kind == "block":
+        n, ends = int(rest[0]), [q.order for q in common.queries(records)]
+        at = {r.event_id: _first(r.release.order, ends) for r in records if r.event_id in mine}
+        return I(name, never=frozenset(e for e, g in at.items() if g is not None and g // n % 2)), {}
     if kind == "history":
         return I(name, never=mine), {}
     if kind == "feed":

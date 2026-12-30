@@ -188,4 +188,4 @@ def describe(study):
     s = study.supervision
     return dict(scope=study.scope.digest, training=[a.key for a in study.training], validation=[a.key for a in study.validation], tasks={
         n: dict(queries=f.queries, assets=f.assets, reference=f.reference, bins=f.bins, horizon_reference={str(h): v for h, v in f.horizon_reference.items()})
-        for n, f in s.fits.items()}, unsupported={d: {t: registry.reason(d, t) for t in registry.QUERY_TYPES[:7] if t not in eligible_types(d, s)} for d in study.cohorts})
+        for n, f in s.fits.items()}, unsupported={d: registry.unsupported(d, eligible_types(d, s)) for d in study.cohorts})

@@ -227,3 +227,60 @@ def test_an_unusable_channel_reaches_neither_the_values_nor_the_quality(tmp_path
     assert (s["some"].values[:, 0] == x[0][:, 0]).all() and not s["some"].values[:, 1].any() and not s["none"].values.any() and (s["all"].values == x[0]).all()
     assert (s["some"].quality[1:] == alone[0][1:]).all() and (s["some"].known == alone[1]).all() and s["some"].quality[0] == 0.5
     assert s["none"].quality[0] == 0 and s["none"].known.sum() == 1 and s["all"].quality[1] == 1
+
+
+def test_outages_at_the_same_time_and_in_blocks(world):
+    """`_01`: neither source has ever recorded. A block: n groups with the source, n without, and nothing else is touched"""
+    c, a = world.cohort, world.cohort.assets[1]
+    raw = [r for r in c.by_asset[a] if r.acquisition.view == "raw"]
+    of = lambda r: history.registry.source_of(c.dataset, r.acquisition.modality)
+    for name, gone in (("history_without_01", {0, 1}), ("history_without_12", {1, 2}), ("history_without_012", {0, 1, 2}), ("history_without_2", {2})):
+        assert history.TESTED.fullmatch(name)
+        i, _ = history.tested(c, a, name)
+        assert i.never == {r.event_id for r in raw if of(r) in gone} and not i.lost and i.name == name
+    i, _ = history.tested(c, a, "feed_without_02")
+    assert i.lost == {r.event_id for r in raw if of(r) in (0, 2)} and not i.never
+    whole, broken = history.Timeline(c, a), history.Timeline(c, a, history.tested(c, a, "block_0_2")[0])
+    n = len(whole.queries) - 1
+    left = {e.event_id for e in broken.sight(n).events}
+    for e in whole.sight(n).events:
+        assert (e.event_id in left) == (e.source != 0 or e.group // 2 % 2 == 0), e
+    empty = history.Timeline(c, a, history.tested(c, a, "history_without_012")[0])
+    assert not empty.sight(n).events
+    for name in ("history_without_", "history_without_21", "history_without_3", "block_0", "block__2", "block_0_0", "jitter_0", "jitter_100"):
+        assert not history.TESTED.fullmatch(name), name
+
+
+def test_a_wrong_clock_changes_stamps_and_nothing_else(world):
+    c, a = world.cohort, world.cohort.assets[1]
+    assert history.TESTED.fullmatch("jitter_50")
+    i, variants = history.tested(c, a, "jitter_50")
+    right, wrong = history.Timeline(c, a), history.Timeline(c, a, i, variants=variants)
+    n = len(right.queries) - 1
+    at = [q.exposure * history.registry.SECONDS[q.unit] for q in right.queries]
+    step = np.median(np.diff(at))
+    x, y = ({e.event_id: e for e in t.sight(n).events} for t in (right, wrong))
+    assert x.keys() == y.keys() and not variants
+    moved = [y[k].exposure - x[k].exposure for k in x]
+    assert max(abs(v) for v in moved) <= 0.5 * step + 1e-9 and sum(v != 0 for v in moved) > len(moved) / 4
+    for k in x:
+        assert dataclasses.replace(y[k], exposure=x[k].exposure, wall=x[k].wall) == x[k] and y[k].exposure <= y[k].released + 1e-9
+    again = {e.event_id: e.exposure for e in history.Timeline(c, a, i).sight(n).events}
+    assert again == {k: e.exposure for k, e in y.items()}  # the same error in every process
+    assert [q.exposure for q in wrong.queries] == [q.exposure for q in right.queries]
+
+
+def test_a_timeline_without_text_has_no_stand_in_for_a_lost_feed(world):
+    c, a = world.cohort, world.cohort.assets[2]
+    i, _ = history.tested(c, a, "feed_without_0")
+    said, silent = history.Timeline(c, a, i), history.Timeline(c, a, i, derived="none")
+    n = len(said.queries) - 1
+    assert any(e.modality == "text" for e in said.sight(n).events)
+    assert silent.sight(n).events == tuple(e for e in said.sight(n).events if e.modality != "text") == silent.exact(n).events
+    for k in range(n + 1):
+        r = views.reveal(silent, k)
+        assert not r.present & 1 and all(e.source != 0 for e in r.fresh)
+    whole = history.Timeline(c, a), history.Timeline(c, a, derived="none")
+    assert whole[0].sight(n).events == whole[1].sight(n).events or any(e.modality == "text" for e in whole[0].sight(n).events)
+    with pytest.raises(ValueError, match="derived"):
+        history.Timeline(c, a, derived="some")

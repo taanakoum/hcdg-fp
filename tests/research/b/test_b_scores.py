@@ -1,6 +1,8 @@
 """Numbers: likelihoods, survival arithmetic, divergences and the reference checks of the task file."""
 
+import json
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -9,7 +11,7 @@ from scipy import integrate
 from scipy.special import expit, logsumexp
 from scipy.stats import t as student
 
-from wp13_evidence import heads, registry, scores, targets, views
+from wp13_evidence import common, heads, registry, report, scores, targets, views
 
 D = torch.float64
 
@@ -133,7 +135,56 @@ def test_onset_looks_multiply_to_the_episode():
     assert torch.isfinite(heads.losses(t, fit, z, targets.Target(torch.zeros(5, dtype=torch.int64), *(torch.full((5,), math.nan, dtype=D),) * 4))).sum() == 0
 
 
+def test_an_onset_known_to_the_second_is_scored_by_its_density():
+    """Looks add up to the episode; the density is the limit of ever shorter brackets; and with the chance of no onset at all it integrates to one"""
+    t, fit = registry.task("onset.synthetic"), targets.TaskFit()
+    when = np.array([0., 100, 150, 400, 460])
+    z, at, k = torch.randn(4, generator=torch.Generator().manual_seed(3), dtype=D), 230.0, [0, 1, 2]
+    v = torch.from_numpy(at - when[k])
+    y = targets.Target(torch.full((3,), targets.OBSERVED), v, v, v, torch.from_numpy(np.diff(when)[k]))
+    gaps = torch.from_numpy(np.diff(when))
+    whole = float(scores.onset_exact(z, gaps, at))
+    assert float(heads.losses(t, fit, z[:3, None, None], y).sum()) == pytest.approx(whole, rel=1e-10)
+    rate = lambda s: float(torch.nn.functional.softplus(z[int(np.searchsorted(when[1:], s))])) / 60
+    log_s = lambda s: -sum(float(torch.nn.functional.softplus(z[j])) / 60 * (min(s, when[j + 1]) - when[j]) for j in range(4) if s > when[j])
+    assert whole == pytest.approx(-log_s(at) - math.log(rate(at)), rel=1e-12)
+    grid = np.linspace(0, 460, 46001)[1:] - 0.005
+    assert sum(math.exp(-float(scores.onset_exact(z, gaps, s))) for s in grid[::50]) * 0.5 == pytest.approx(1 - math.exp(log_s(460.0)), rel=5e-3)
+    with pytest.raises(ValueError, match="outside"):
+        scores.onset_exact(z, gaps, 461.0)
+
+
 def test_log_weights_do_not_underflow():
     w = np.array([-1000., -1001., -1002.])
     p = torch.softmax(torch.from_numpy(w), 0).numpy()
     assert p == pytest.approx(np.exp(w - logsumexp(w))) and p.sum() == pytest.approx(1)
+
+
+def test_every_question_without_an_answer_has_its_reason():
+    """Regression: the list ended before the lifetime, so no forecast on MATWI or CWRU said why it has none. The synthetic cohort has a lifetime and hid it."""
+    types = lambda d: {t.type for t in registry.tasks_of(d)}
+    assert registry.unsupported("matwi", types("matwi"))["life"] == "no_cutting_seconds_published" and registry.unsupported("cwru", types("cwru"))["life"] == "not_run_to_failure"
+    for d in registry.SOURCES:
+        assert set(registry.unsupported(d, types(d))) | types(d) == {"status", "onset", "wear", "grade", "damage", "fault", "crossed", "life"}
+    # where a lifetime exists the list is what it was, and with it the digest of a sealed forecast
+    before = lambda d: [(t, registry.reason(d, t)) for t in registry.QUERY_TYPES[:7] if t not in types(d)]
+    assert all(list(registry.unsupported(d, types(d)).items()) == before(d) for d in ("synthetic", "nonastreda", "nasa", "xjtu")) and before("synthetic") == [("crossed", "no_label_on_this_data_set")]
+
+
+def test_controls_of_pretraining_are_in_the_report(tmp_path):
+    """Regression: seven controls were trained in every fold and no table read them"""
+    rows = [SimpleNamespace(stage=s, candidate=c, scope=dict(fold=2), seed=17, output=f"{s}/{c or 'registered'}") for s, c in (("pretrain", ""), ("pretrain", "timestamps"), ("pretrain", "shuffled"), ("train", ""))]
+    for i, r in enumerate(rows[:2]):
+        common.write(tmp_path / r.output / "history.json", json.dumps(dict(result=dict(epoch=4, best=1.0 + i), support=dict(mask=dict(sum=3.0, weight=2.0, support=7, mean=1.5)))))
+        common.status(tmp_path / r.output, "SUCCEEDED", run_id=str(i))
+    found = report.pretraining(rows, tmp_path)
+    assert [(r["control"], r["validation"], r["mask"], r["support/mask"]) for r in found] == [("", 1.0, 1.5, 7), ("timestamps", 2.0, 1.5, 7)]  # the third one was not finished
+
+
+def test_a_task_of_two_data_sets_has_a_row_for_each():
+    """Regression: 15 bearings of one data set and 10 of another were one mean"""
+    of = lambda per: dict(loss=dict(per_asset=per, assets=len(per), mean=float(np.mean([*per.values()]))))
+    rows = report.overview({("fault.bearing", "v3", "natural"): dict(queries=4, failed=0, summary=of({"cwru/a": 1.0, "xjtu/a": 2.0, "xjtu/b": 4.0})),
+                            ("life.xjtu", "v3", "natural"): dict(queries=2, failed=0, summary=of({"xjtu/a": 2.0}))})
+    assert [(r["task"], r.get("dataset"), r["loss"], r["assets"]) for r in rows] == [("fault.bearing", None, pytest.approx(7 / 3), 3), ("fault.bearing", "cwru", 1.0, 1), ("fault.bearing", "xjtu", 3.0, 2),
+                                                                                    ("life.xjtu", None, 2.0, 1)]

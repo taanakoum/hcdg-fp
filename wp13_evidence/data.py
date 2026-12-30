@@ -52,7 +52,7 @@ class Store:
 
     def with_changes(self, changes):
         """A store in which some payloads were replaced; the original is untouched."""
-        return Store({**self._p, **changes}) if isinstance(self._p, dict) else _Changed(self, changes)
+        return Store({**self._p, **changes}) if isinstance(getattr(self, "_p", None), dict) else _Changed(self, changes)  # prepared files are not held in memory
 
 
 class _Changed(Store):
@@ -381,6 +381,13 @@ def _matwi_crops():
     return {f"set{k}": tuple(int(v) for v in r["crop"].split(",")) for k, r in _matwi_sets().items()}
 
 
+def _usable(x, frames, limit=10.5):
+    """[bool] per channel of one recording [sample, channel] and its windows [W, channel, sample]. The channels share one recorder: where one leaves its +-10 V the whole recording is broken
+    (in NASA's case12/P1 the third channel stays in range and is more than ten times weaker than in any other intact run). A channel that never moves says nothing about the others."""
+    broken = np.abs(x).max() > limit
+    return [bool(not broken and np.ptp(frames[:, c]) > 0) for c in range(x.shape[1])]
+
+
 def prepare_nasa(folder):
     """250 Hz recordings stay at 250 Hz: 16 windows of 512 samples over the cut."""
     from wp11_fleet import signals
@@ -391,13 +398,12 @@ def prepare_nasa(folder):
     for i, ref in enumerate(refs):
         r = runs[int(ref.split("#")[1])]
         x = np.concatenate([r[c].astype(float) for c in ("smcAC", "vib_table", "AE_table")], axis=1)
-        broken = np.abs(x).max() > 10.5  # outside the +-10 V recorder
         cut = np.flatnonzero(signals.cutting(x[:, :1], 250.0))
         lo, hi = cut[0] * 250, (cut[-1] + 1) * 250
         s = np.linspace(lo, max(hi - SAMPLES, lo), WINDOWS).astype(int)
         frames[i] = np.stack([np.pad(x[j:j + SAMPLES].T, ((0, 0), (0, SAMPLES - len(x[j:j + SAMPLES])))) for j in s])
         starts.append((s - lo) / 250.0)
-        good.append([not broken and bool(np.ptp(c) > 0) for c in frames[i].transpose(1, 0, 2).reshape(3, -1)])
+        good.append(_usable(x, frames[i]))
     if not np.isfinite(frames).all():
         raise ValueError("a NASA recording is not finite")
     names, items = dict(current=(0, "current"), vibration=(1, "vibration_level"), sound=(2, "sound_level")), {}

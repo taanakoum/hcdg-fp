@@ -216,6 +216,30 @@ def test_pretraining_uses_no_label_and_hides_what_it_asks_for(world):
     assert not net.teacher.training and not any(p.requires_grad for p in net.teacher.parameters())
 
 
+def test_every_source_can_learn_for_itself(world, monkeypatch):
+    """apart: a history that is read holds the recordings of one source group; every group has its turn, and without the switch nothing changes"""
+    s, read, pack = world.study, [], study.Study.pack
+    monkeypatch.setattr(study.Study, "pack", lambda self, reveals, **more: read.append([{e.source for e in r.sight.events} for r in reveals]) or pack(self, reveals, **more))
+    draws = [(a, [5]) for a in world.cohort.assets[:3]]
+    whole, apart = (pretrain.Pretext(backbone(world), terms=("mask",), apart=v) for v in (False, True))
+    for k in range(6):
+        assert float(pretrain.pretext_loss(apart, s, draws, np.random.default_rng(k), study.Tally()).detach()) > 0
+    assert all(len(v) == 1 for b in read for v in b) and set().union(*(v for b in read for v in b)) == {0, 1, 2} and read[::2] == read[1::2]  # hidden and clean alike
+    read.clear()
+    rng, same = np.random.default_rng(3), np.random.default_rng(3)
+    pretrain.pretext_loss(whole, s, draws, rng, study.Tally())
+    assert all(len(v) > 1 for b in read for v in b)
+    same.integers(4), [same.random() for _ in {r for a, _ in draws for e in s.reveals(a, [5])[0].sight.events for r in e.roots}]
+    assert rng.random() == same.random()  # the other fits draw what they always drew
+    # a control stays one in the joint step, which knows only the heads
+    read.clear()
+    one, permuted, given = pretrain.Pretext(backbone(world), terms=("mask",), sources=[0]), pretrain.Pretext(backbone(world), terms=("retrieval",), shuffled=True), []
+    permuted.retrieval = lambda pairs, local, shuffle=None: given.append(shuffle)
+    for net in (one, permuted):
+        pretrain.pretext_loss(net, s, draws, np.random.default_rng(0), study.Tally())
+    assert [set().union(*b) for b in read[:2]] == [{0}, {0}] and set().union(*read[2]) == {0, 1, 2} and given[0] is not None
+
+
 def test_hidden_content_cannot_reach_the_prediction_of_itself(world):
     """Changing only what is hidden changes the target, never the network's answer"""
     s = world.study
@@ -500,6 +524,7 @@ def test_no_evidence_gives_an_abstention_with_a_clock_forecast(world, fitted_pla
     i = common.replay.Intervention("nothing", never=everything)
     p, q = evaluate.forecast_asset(evaluate.Frozen(fitted_plain, world.study, world.scope, 17, "m", "c", a, ("nothing", i, {}, {})), numbers=[3, 5])
     reasons = {s.task: s.reason for s in p.support if not s.supported}
+    assert "life" not in reasons and reasons["crossed"] == "no_label_on_this_data_set"  # this cohort has a lifetime: the list, and with it the digest of its seals, is what it was
     assert reasons["evidence"] == "insufficient_evidence" and p.point["damage.synthetic"] is None and p.point["wear.synthetic/mean"] is not None
     assert p.point["wear.synthetic/mean"] != q.point["wear.synthetic/mean"]  # the clock still counts
 

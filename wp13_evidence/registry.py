@@ -126,6 +126,11 @@ def reason(dataset, type_):
     return UNSUPPORTED.get((dataset, type_), "no_label_on_this_data_set")
 
 
+def unsupported(dataset, have):
+    """{type of task: why this data set cannot answer it}, for every type that is not in `have`. A risk and a bin are parts of a lifetime, not questions of their own."""
+    return {t: reason(dataset, t) for t in QUERY_TYPES if t not in have and t not in ("risk", "bin")}
+
+
 def source_of(dataset, modality):
     """Index of the source group of a modality, or None. Text belongs to the group of its recording, not to one of its own."""
     for i, g in enumerate(SOURCES[dataset]):

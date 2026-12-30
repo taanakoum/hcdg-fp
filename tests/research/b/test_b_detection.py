@@ -118,6 +118,25 @@ def test_regions_without_an_effect_do_not_look_important():
     assert r["top"] - plain > 1
 
 
+def test_a_region_is_covered_by_another_part_of_the_same_recording():
+    """The control for artifacts of the mask: nothing is changed outside the region, and what appears inside was really recorded somewhere else"""
+    from wp13_evidence import data
+    rng = np.random.default_rng(0)
+    x = data.Payload("signal", rng.normal(size=(16, 2, 512)), rate=1000.0, starts=np.arange(16.0), channels=("fx", "fy"))
+    h = np.zeros((16, 8), bool)
+    h[2:4] = True
+    y = explanations.covered(x, h).values
+    assert (y[2:4] == x.values[10:12]).all() and (np.delete(y, [2, 3], 0) == np.delete(x.values, [2, 3], 0)).all() and explanations.covered(x, np.ones((16, 8), bool)) is None
+    valid = np.zeros((16, 16), bool)
+    valid[:, 4:12] = True  # a letterboxed photo
+    p, h = data.Payload("image", rng.integers(256, size=(3, 224, 224), dtype=np.uint8), valid=valid), np.zeros((16, 16), bool)
+    h[0:6, 2:8] = True  # partly padding, which stays padding
+    z, gone = explanations.covered(p, h).values, np.repeat(np.repeat(h & valid, 14, 0), 14, 1)
+    assert z.dtype == np.uint8 and (z[:, ~gone] == p.values[:, ~gone]).all() and (z[:, gone] != p.values[:, gone]).mean() > 0.9
+    shown = {p.values[:, 14 * r:14 * r + 14, 14 * c:14 * c + 14].tobytes() for r, c in np.argwhere(valid & ~h)}
+    assert all(z[:, 14 * r:14 * r + 14, 14 * c:14 * c + 14].tobytes() in shown for r, c in np.argwhere(h & valid))
+
+
 def _scored(gains, asset="a", seed=1):
     """Scores of queries whose value of a view is a known function"""
     from wp13_evidence.views import EDGES, FACES
@@ -234,3 +253,26 @@ def test_damping_helps_exactly_when_the_forecaster_trusts_a_source_too_much():
     results = {(t.name, "x", "natural"): dict(rows=[dict(asset=f"a{y}", query_id="q", seed=1, scores=r) for y, r in enumerate(rows)])}
     r = report.regimes(results)[0]
     assert r["gap"] == pytest.approx(r["utility"] - r["believed"]) and r["gap"] < 0 and r["tempering"] > 0
+
+
+def test_a_changed_recording_stands_before_the_prepared_files():
+    """The payloads of machines are read from disk one by one; replacing one of them must neither load nor change the others"""
+    from wp13_evidence import data
+
+    class OnDisk(data.Prepared):
+        def __init__(self):
+            self.rows = {"a": 1, "b": 2}
+
+        def __getitem__(self, e):
+            return self.rows[e]
+    store = OnDisk()
+    changed = store.with_changes({"a": 5})
+    assert (changed["a"], changed["b"], store["a"]) == (5, 2, 1) and "b" in changed and "c" not in changed
+
+
+def test_deletions_of_two_data_sets_are_two_rows():
+    """A bearing of one test rig says nothing about the recordings of another; `replaced` belongs to the region that is named first"""
+    row = lambda asset, w, v, instead: dict(arm="v5", task="fault.bearing", modality="vibration", asset=asset, event_id=f"{asset}/e", seed=17, where=dict(windows=[w, w + 1]), informativeness=v, random=0.5, uncertain=False, replaced=instead)
+    rows = [row(f"{d}/{k}", w, v + s, i) for d, s in (("cwru", 0.0), ("xjtu", 2.0)) for k in "ab" for w, v, i in ((0, 1.0, 0.25), (1, 0.5, None))]
+    cwru, xjtu = explanations.deletion_test(rows)
+    assert [(r["dataset"], r["assets"], r["top"], r["improvement"], r["replaced"]) for r in (cwru, xjtu)] == [("cwru", 2, 1.0, 0.5, 0.25), ("xjtu", 2, 3.0, 2.5, 0.25)]

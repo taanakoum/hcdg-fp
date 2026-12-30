@@ -78,3 +78,16 @@ def test_the_cache_returns_what_the_encoder_computed(reader, tmp_path):
     found, now = again.get(encoders.content_digest(p), "hide1"), r.read(p, "hide1")
     assert np.allclose(found.values, now.values, atol=2e-2) and all((getattr(found, k) == getattr(now, k)).all() for k in ("valid", "hidden", "channel"))
     assert again.get(encoders.content_digest(p), "clean") is None and len(again.index) == 2  # a recording that repeats is stored once
+
+
+def test_a_recorder_that_failed_breaks_the_recording_and_a_dead_channel_only_itself():
+    """On made-up numbers in the form of NASA. The channels share one recorder; judging each alone let a plainly broken sound channel into training"""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(2000, 3))
+    frames = np.stack([x[i:i + 512].T for i in (0, 700, 1400)])
+    assert data._usable(x, frames) == [True, True, True]
+    still = frames.copy()
+    still[:, 0] = 3.0  # a dead channel
+    assert data._usable(x, still) == [False, True, True]
+    x[1950, 2] = 1e34  # outside every window, and still a recorder that failed
+    assert data._usable(x, frames) == [False, False, False]

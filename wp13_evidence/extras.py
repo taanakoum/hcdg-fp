@@ -183,6 +183,7 @@ def transfer(config, rows, world, args):
     if not args.shard:
         local = utility_transfer(config, rows, world, args)
         common.write(base / "utility.jsonl", "".join(json.dumps(r) + "\n" for r in local))
+        common.write(base / "utility.csv", tables.table(tables.local_utility(local)))
     print(json.dumps(dict(few_shot=len(out), folds=len(todo), folder=str(base))))
     return base
 
@@ -210,21 +211,27 @@ def _transfer(config, rows, row, world, args):
 
 
 def utility_transfer(config, rows, world, args):
-    """Does a little local evidence help to predict what a source is worth on a new asset? Labels: the student's own paired losses are not needed; the
-    teachers' gains of the training assets fit the strength of the adapter, the target's gains come from the sealed teacher of its fold."""
+    """Does a little local evidence help to predict what a source is worth on a new asset? Labels: the teachers' cross-fitted gains; the student's own paired losses are not needed.
+
+    One data set at a time is the target: its validation assets, or all of its assets where fewer than two of them validate (`target_seen`: the field was then fitted on them). The strength of
+    the correction is learned over episodes on the training assets that are no target (`adaptation.learned`, with its limits) and reported beside the default strength.
+    """
     out = []
     for row in _finished(config, rows, "gain"):
         if row.candidate != "field":
             continue
         model, s, job, _ = load(config, rows, row, world, args.device)
-        table = job.table(model, s)
-        fitted_on, judges = list(s.training), list(s.validation)
-        data = adaptation.utility_data(model, s, table, judges or fitted_on, row.seed, (0,), args.device)
-        domains = {a: world.cohorts[a.dataset].device.get(a, a.dataset) for a in data}
-        if len(data) < 2:
-            out.append(dict(fold=row.scope["fold"], seed=row.seed, status="unsupported", reason="fewer_than_two_assets_outside_the_field"))
-            continue
-        adapter = gains.LocalAdapter()
-        for r in adaptation.utility_transfer(adapter, data, sorted(data, key=lambda a: a.key), row.seed, config.transfer["budgets"], config.transfer["draws"]):
-            out.append(dict(r, fold=row.scope["fold"], seed=row.seed, domains=sorted(set(domains.values()))))
+        data = adaptation.utility_data(model, s, job.table(model, s), [*s.validation, *s.training], row.seed, (0,), args.device)
+        data = {a: v for a, v in data.items() if bool(torch.isfinite(v[1]).any())}  # an asset without a gain can neither teach nor judge
+        domain = {a: (a.dataset, world.cohorts[a.dataset].device.get(a, "")) for a in data}
+        for d in sorted({a.dataset for a in data}):
+            judges, everyone = ([a for a in v if a in data and a.dataset == d] for v in (s.validation, s.scope.fit))
+            target, about = sorted(judges if len(judges) > 1 else everyone, key=lambda a: a.key), dict(dataset=d, fold=row.scope["fold"], seed=row.seed)
+            if len(target) < 2:
+                out.append(dict(about, status="unsupported", reason="fewer_than_two_assets_with_a_gain"))
+                continue
+            adapter, how = adaptation.learned(data, s.training, target, domain, row.seed)
+            for name, a in (("default", gains.LocalAdapter()), *([("learned", adapter)] if how["learned"] else [])):
+                about |= dict(strength=name, value=float(a.log_strength.detach().exp()), target_seen=len(judges) < 2, episodes=how)
+                out += [dict(r, **about) for r in adaptation.utility_transfer(a, data, target, row.seed, config.transfer["budgets"], config.transfer["draws"])]
     return out
