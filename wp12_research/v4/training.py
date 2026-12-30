@@ -358,7 +358,7 @@ class Trainer:
         x = x.detach()
         with torch.no_grad():
             u = rollout(dyn, x, ctx, s0, [d], noise.at(use="short"))
-        coarse = self.model.long_step(dyn, x, ctx, torch.full((len(marks), 1), d, dtype=torch.float64, device=self.device), noise.at(use="coarse"))
+        coarse = self.model.long_step(dyn, x, ctx, torch.full((len(marks), 1), d, dtype=torch.float64, device=self.device), noise.at(use="coarse"), s0)
         return O.discrepancy(coarse, (u.end.W[..., 0], u.end.z, u.end.m), (90.0, 110.0, 130.0), dyn.scales)
 
     # the proposal
@@ -553,6 +553,8 @@ class Trainer:
         for epoch in range(first, last + 1):
             if len(held) and len(watch) <= epoch:
                 watch.append(look())
+                if not math.isfinite(watch[-1]["energy"]):
+                    raise NumericsError(f"{stage}: nonfinite held-out score at epoch {epoch}")
                 if watch[-1]["energy"] < best:
                     best, kept = watch[-1]["energy"], (epoch, {k: v.detach().cpu().clone() for k, v in self.whole.state_dict().items()})
                 if epoch - kept[0] >= s["patience"]:
@@ -568,6 +570,8 @@ class Trainer:
             self.log(f"{stage} epoch {epoch + 1}: {history[-1] if history else None}{' held out ' + str(round(watch[-1]['energy'], 4)) if watch else ''}")
             if part is not None:
                 part.keep(lambda e=epoch + 1: dict(model=self.whole.state_dict(), optimizer=opt.state_dict(), epoch=e, history=history, watch=watch, reference=reference, kept=kept, best=best, skipped=self.skipped))
+        if last and not history:
+            raise NumericsError(f"{stage}: no finite optimizer update completed")
         if kept is not None:
             self.whole.load_state_dict(kept[1])
         self.whole.requires_grad_(False)

@@ -46,6 +46,32 @@ def test_readings_with_content_keep_it():
     assert np.mean(r) > 0.9
 
 
+def test_registered_reader_exports_exclude_each_tools_grade_from_all_fitted_steps(tmp_path):
+    from p14_common.labels import LabelRegistry
+    from wp12_research import fixture, run, train
+
+    cohort, scope, store, _, _ = fixture.setting(tools=5)
+    held = scope.fit[0]
+    settings = run.settings(run.read_config("configs/research/a/fixture.yaml"))
+    settings["reader"].update(kind="neural", strict_exports=True, epochs=1, pretrain_epochs=1, stop=False)
+    assert run.settings(run.read_config("configs/research/a/registered.yaml"))["reader"]["strict_exports"]
+
+    def exported(changed):
+        def load(kind, definition):
+            rows = cohort.load(kind, definition)
+            return tuple(replace(v, value=v.value + 11) if changed and v.asset == held and kind == "raw_wear" else v for v in rows)
+        got = train.fit(scope, settings, 17, train.Stages(tmp_path / str(changed), "fixture"), "synthetic", store,
+                        LabelRegistry(load), cohort.records, cohort.links, log=lambda m: None, until="reader").data
+        return got.fitted_reader
+
+    before, after = exported(False), exported(True)
+    for name in ("z", "sd", "vector"):
+        np.testing.assert_equal(before[name][held.key], after[name][held.key])
+    assert np.isfinite(before["z"][held.key]).any()
+    assert any(held.key in group["held"] for group in before["report"]["isolated_exports"])
+    assert all(set(g["held"]).isdisjoint(g["fit"]) for g in before["report"]["isolated_exports"])
+
+
 def best_constant(rows, use, base):
     """The constant rate in um that the change loss of the neural heads likes best."""
     c, sp, wd, _ = readers.scales(rows, use)

@@ -139,7 +139,7 @@ def whole_probe(trainer, T, picked):
         damage, change = model.branches(hi, torch.full(hi.shape[:2], 60.0, dtype=torch.float64, device=hi.device), torch.full(hi.shape[:2], 1.0, dtype=torch.float64, device=hi.device))
         out |= dict(damage=damage, change=change, next=model.branches.guess(tl.h_minus), fill=model.branches.fill(hi), match=torch.cat([m(hi) for m in model.branches.match], -1))
         if model.long_step is not None:
-            out["long"] = model.long_step(model.dynamics, x, ctx, torch.full((len(x.W), 1), 0.4, dtype=torch.float64, device=hi.device), Noise(7, hi.device, stage="v4-audit-long"))[0]
+            out["long"] = model.long_step(model.dynamics, x, ctx, torch.full((len(x.W), 1), 0.4, dtype=torch.float64, device=hi.device), Noise(7, hi.device, stage="v4-audit-long"), tl.s[:, -1:])[0]
         if model.critic is not None:
             out["critic"] = model.critic(model.dynamics.features(x, ctx))
     return out
@@ -206,7 +206,7 @@ def compared(before, whole, optimizer, lines, reached, allowed, updated=True):
     return dict(frozen_moved=[n for v in moved.values() for n, d, m in v if d > 0 and not m], only_decayed=sorted(decayed), silent=sorted(n for n, v in reached.items() if v == 0), member=on, not_allowed=sorted(on - allowed), updated=updated)
 
 
-def step(trainer, stage, seed, train):
+def step(trainer, stage, seed, train, number=0):
     """One update of a stage from the present parameters on the tools `train`. Returns (lines, facts)."""
     plan, trainer.stage, whole, allowed = PLANS.get(stage), stage, trainer.whole, designed(trainer)
     trainer.train = list(train)
@@ -214,11 +214,54 @@ def step(trainer, stage, seed, train):
     before, lines, reached = {n: p.detach().clone() for n, p in whole.named_parameters()}, [], {}
 
     def watch(parts, total):
-        got, norms = gradients(parts | dict(total=total) if total is not None else dict(transfer=parts), whole, optimizer, stage, dict(seed=seed, step=0), allowed, lambda n, m: reason(n, m, trainer.arm))
+        got, norms = gradients(parts | dict(total=total) if total is not None else dict(transfer=parts), whole, optimizer, stage, dict(seed=seed, step=number), allowed, lambda n, m: reason(n, m, trainer.arm))
         lines.extend(got)
         reached.update({n: reached.get(n, 0.0) + v for n, v in norms.items()})
-    done = trainer.update(stage, plan, optimizer, 0, 0, trainer.s["stages"][stage]["epochs"], trainer.train, {}, watch)
+    done = trainer.update(stage, plan, optimizer, number, 0, trainer.s["stages"][stage]["epochs"], trainer.train, {}, watch)
     return lines, compared(before, whole, optimizer, lines, reached, allowed, done is not None)
+
+
+def audited_step(trainer, stage, seed, start, base, look):
+    """Check individual batches against fixed weights. All observed numerical or forbidden gradients are retained."""
+    rows, findings, member, seen = [], {}, set(), {}
+    silent, decay, change = None, set(), {}
+    reader = getattr(trainer, "objective", None)
+    old_settings = reader.s if reader is not None else None
+    try:
+        for index in range(5 if reader is not None else 1):
+            trainer.whole.load_state_dict(start)
+            if index:
+                # Cover sparse numeric clauses at more landmarks with the ordinary gradient path.
+                reader.s = dict(old_settings, live=max(old_settings["live"], 32))
+            batch, facts = step(trainer, stage, seed, trainer.train, index)
+            effect = distance(base, look())
+            if not index:
+                change = effect
+            member |= facts["member"]
+            silent = set(facts["silent"]) if silent is None else silent.intersection(facts["silent"])
+            decay.update(facts["only_decayed"])
+            for key, failures in judged(batch, facts).items():
+                if key != "zero_without_reason":
+                    findings.setdefault(key, set()).update(failures)
+            for row in batch:
+                pair = (row["module"], row["loss"])
+                if row["gradient_norm"] > 0:
+                    seen.setdefault(pair, index)
+                rows.append(dict(row, output_change_of_step=max(effect.values())))
+            absent = {(r["module"], r["loss"]) for r in rows if r["trainable"] and r["gradient_norm"] == 0 and r["reason"] is None} - seen.keys()
+            if not absent:
+                break
+    finally:
+        if reader is not None:
+            reader.s = old_settings
+    for row in rows:
+        key = (row["module"], row["loss"])
+        if row["gradient_norm"] == 0 and row["reason"] is None and key in seen:
+            row["reason"] = f"zero on this batch, positive gradient measured on step {seen[key]}"
+    findings["zero_without_reason"] = {f"{m} under {loss}" for m, loss in absent}
+    result = {k: sorted(v) for k, v in findings.items()}
+    detail = dict(result, losses=sorted({r["loss"] for r in rows}), change=change, silent_tensors=sorted(silent), only_decayed=sorted(decay))
+    return rows, member, result, detail
 
 
 def judged(got, facts):
@@ -399,14 +442,12 @@ def examine(trainer, about, where, log, stages, disturb=None, problems=(), whole
     if not same(base, look()):
         report["problems"].append("the same random numbers do not give the same forecast twice")
     for stage in stages:
-        trainer.whole.load_state_dict(start)
-        got, facts = step(trainer, stage, seed, trainer.train)
-        change = distance(base, look())
-        lines += [dict(r, output_change_of_step=max(change.values())) for r in got]
-        found, member = judged(got, facts), member | facts["member"]
-        report["stages"][stage] = dict(found, losses=sorted({r["loss"] for r in got}), change=change, silent_tensors=facts["silent"], only_decayed=facts["only_decayed"])
+        got, members, found, detail = audited_step(trainer, stage, seed, start, base, look)
+        lines.extend(got)
+        member |= members
+        report["stages"][stage] = detail
         report["problems"] += [f"{stage}: {k.replace('_', ' ')}: {v}" for k, v in found.items() if v]
-        log(f"{stage}: {len(got)} lines, problems {[k for k, v in found.items() if v]}, tensors without any gradient {facts['silent']}")
+        log(f"{stage}: {len(got)} lines, problems {[k for k, v in found.items() if v]}, tensors without any gradient {detail['silent_tensors']}")
     trainer.whole.load_state_dict(start)
     never = {}
     for n in sorted(allowed - member) if whole else ():

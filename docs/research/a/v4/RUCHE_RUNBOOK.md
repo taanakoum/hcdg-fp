@@ -8,7 +8,7 @@ From the laptop to result tables you can open. One package goes up, one command 
 
 Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powershell` are typed **on the laptop**.
 
-**State on 28 December 2026: rehearsed on the laptop with a stand-in for Slurm, never run on Ruche.** Hours are not guessed here: the fourth job measures them.
+**Local rehearsal, 29 December 2026.** The offline installer and submission dry run were exercised on the laptop. The Ruche pilot measures throughput and memory on the selected partition.
 
 ---
 
@@ -18,11 +18,10 @@ Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powers
 |---|---|
 | Question | Does the recorded history of a tool improve the forecast of its next 200, 400 and 800 s of wear, and of its remaining life? |
 | Data | Nonastreda, ten tools; force, tool, chip and workpiece photos, and sentences made from them |
-| Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the sealed forecasts of step 16 |
-| Rows | V4: 282 upstream, 3,680 first tier, 4,660 second tier. V3.1: 1,968 |
-| Splits | each tool is forecast by a model fitted on eight others; the outer test tool of the split stays sealed |
+| Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
+| Rows | V4: 1,152 upstream, 14,850 first tier, 18,960 second tier. V3.1: 7,858 |
+| Splits | 40 registered historical inner fold/tool pairs; eight training tools per pair and a sealed outer tool |
 | Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
-| Cost to your Claude limit | none: the jobs are ordinary programs |
 
 ### The path at a glance
 
@@ -68,18 +67,18 @@ laptop       scp the archive ─> verify ─> open v4/report/v4.md
 
 ## 2. Laptop: the package
 
-It exists already in `D:\Project14\p14-parallel\handoff-a\ruche`. After a change of the code, commit and make it again; data and weights are not packed twice:
+It exists already in `D:\Project14\p14-parallel\handoff-a\ruche-repair`. After a change of the code, commit and make it again; data and weights are not packed twice:
 
 ```powershell
-cd D:\Project14\p14-parallel\repo-a
-$py = "D:\Project14\hcdg-fp\.venv\Scripts\python.exe"
+cd D:\Project14\p14-parallel\repo-a-ruche-repair
+$py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 git status --short                          # must print nothing
-& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche
+& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche-repair
 ```
 
 | File | Holds |
 |---|---|
-| `p14-a.bundle` | the code, branch `step-20-a-neural-generative` with its history |
+| `p14-a.bundle` | the code, branch `repair/a-v4-ruche-plan` with its history |
 | `hmm-model.bundle` | the read-only submodule at `af87d7f`, so no GitHub key is needed on Ruche |
 | `nonastreda.tar` | raw recordings and wear readings (1.3 GB) |
 | `weights.tar` | Mantis-8M, DINOv2-small, Qwen3-Embedding-0.6B (1.3 GB) |
@@ -93,7 +92,7 @@ Define both variables in every new PowerShell window:
 $RucheLogin = "your-ruche-login"
 $Ruche = "$RucheLogin@ruche.mesocentre.universite-paris-saclay.fr"
 ssh $Ruche "mkdir -p /workdir/$RucheLogin/p14-a/package"
-scp D:\Project14\p14-parallel\handoff-a\ruche\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
+scp D:\Project14\p14-parallel\handoff-a\ruche-repair\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
 ssh $Ruche
 ```
 
@@ -250,7 +249,7 @@ tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memo
 | `weights_missing`, `weights_differ` | incomplete or other weights | `bash install.sh` again |
 | `Disk quota exceeded` | `$WORKDIR` is full | `ruche-quota`; ask before deleting anything |
 
-New code: make the package again (section 2), copy `p14-a.bundle`, `SHA256SUMS` and `install.sh`, run `bash install.sh --no-environment`, then `submit.sh --submit all`.
+After a code change, make the package again (section 2), transfer the updated checksum file and every changed file listed in it, then run `bash install.sh --no-environment`, then `submit.sh --submit all`.
 Stages whose own code did not change are found again and not computed twice.
 
 A job sent by hand always gets `--output="$P14_STATE/logs/%x-%j.out"`. Without it Slurm writes its log into the checkout, and the next job stops there.
@@ -265,8 +264,8 @@ mkdir from-ruche -Force | Out-Null
 scp "${Ruche}:/workdir/$RucheLogin/p14-a/state/v4/packed/p14-a-v4-*.tar.gz*" from-ruche\
 dir from-ruche                                                    # note the name of the newest archive
 
-cd D:\Project14\p14-parallel\repo-a
-$py = "D:\Project14\hcdg-fp\.venv\Scripts\python.exe"
+cd D:\Project14\p14-parallel\repo-a-ruche-repair
+$py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 $name = "p14-a-v4-..."                                            # without .tar.gz
 & $py -B -m scripts.research.a.pack_results --verify "..\state-a\from-ruche\$name.tar.gz" --unpack "..\state-a\from-ruche\$name"
 ```

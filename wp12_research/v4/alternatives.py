@@ -91,7 +91,7 @@ class Trajectory(nn.Module):
         return (torch.log(rate).float() - self.mean) / self.sd
 
     def rates(self, x):
-        return torch.exp((self.mean + self.sd * x).double().clamp(-5, 9))
+        return torch.exp(self.mean.double() + self.sd.double() * x.double())
 
     def wear(self, W, x, offsets):
         """Wear at offsets [K] ks: the positive rates are integrated first, reading errors are added by the caller afterwards."""
@@ -138,7 +138,15 @@ class Diffusion(Trajectory):
     def loss(self, x, c, noise):
         t = (noise.uniform((len(x),)) * self.TIMES).long().clamp_max(self.TIMES - 1) + 1
         e, a = noise.normal(x.shape).to(x.dtype), self.keep[t][:, None].to(x.dtype)
-        return ((self.net(torch.sqrt(a) * x + torch.sqrt(1 - a) * e, t / self.TIMES, c) - e) ** 2).mean()
+        noisy = torch.sqrt(a) * x + torch.sqrt(1 - a) * e
+        predicted, _ = self.denoise(noisy, t / self.TIMES, c, a)
+        return ((predicted - e) ** 2).mean()
+
+    def denoise(self, noisy, time, condition, keep):
+        """Orthogonal parametrization of noise and clean log rates; train on noise MSE."""
+        velocity = self.net(noisy, time, condition)
+        signal, noise = torch.sqrt(keep), torch.sqrt(1 - keep)
+        return noise * noisy + signal * velocity, signal * noisy - noise * velocity
 
     def sample(self, c, noise, steps=100):
         """Ancestral sampling over `steps` of the hundred noise levels."""
@@ -146,8 +154,7 @@ class Diffusion(Trajectory):
         levels = torch.linspace(self.TIMES, 0, steps + 1).round().long().tolist()
         for t, u in zip(levels, levels[1:]):
             a, b = self.keep[t], self.keep[u]
-            e = self.net(x, torch.full((len(c),), t / self.TIMES, device=c.device), c).double()
-            clean = ((x.double() - torch.sqrt(1 - a) * e) / torch.sqrt(a)).clamp(-6, 6)  # six spreads of any log rate seen
+            _, clean = self.denoise(x.double(), torch.full((len(c),), t / self.TIMES, device=c.device), c, a)
             step = 1 - a / b
             mean = (torch.sqrt(b) * step * clean + torch.sqrt(a / b) * (1 - b) * x.double()) / (1 - a)
             x = (mean + (torch.sqrt((1 - b) / (1 - a) * step) * noise.normal(x.shape) if u else 0)).to(c.dtype)

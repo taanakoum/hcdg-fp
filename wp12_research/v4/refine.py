@@ -66,10 +66,10 @@ def solve(dyn, x, ctx, s, w, cells, group, h, noise, bounds):
         xi = w["xi"][cut].sum(0) / math.sqrt(group)
         step = dyn.step(x, ctx, here, torch.full_like(here, d), noise.at(unused=a), Choice(k, xi))
         if law == "gamma":
-            shape = (heads.rate * h / heads.kappa).numpy()
+            shape = (heads.scalar_rate * h / heads.kappa).numpy()
             dW = heads.kappa * torch.as_tensor(sum(gammaincinv(shape, u.numpy()) for u in w["gamma"][cut]))
         else:
-            p, dW = w["jump"], heads.rate * d
+            p, dW = w["jump"], heads.scalar_rate * d
             if dyn.design.jumps:
                 if float(heads.intensity.max()) > bounds[0]:
                     raise NumericsError("the intensity exceeds the declared bound of the study")

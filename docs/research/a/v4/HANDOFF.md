@@ -1,6 +1,6 @@
 # Hand-over of track A: V4 with V3.1 as its control
 
-**State on 27 December 2026: code complete, tested on made-up tools, no real run.** Rewritten when the runs are finished.
+**Ruche repair branch, 29 December 2026.** The 40-rotation development campaign is prepared. Local verification and outstanding cluster measurements are recorded in [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md).
 
 ## What it is
 
@@ -9,7 +9,7 @@
 | Base | `84d27d49522115567f1bcd8944e8901c12624db5` |
 | Foundation, frozen | `def7d333f0213a8a073ee45fcebb5b33e7119052`, `step-17-foundation`, contract `p14-common/1.0`, bundle SHA-256 `0e412fb0...` in `handoff-a/foundation-ready` |
 | V3.1 (control) | `step-18-a-progression` at `1a66a5f5795c8f88e138d4d23b9977f4a18fc01a` |
-| V4 | `step-20-a-neural-generative`; `git log -1` names the tip. On GitHub with the two branches above; not merged into `main` |
+| V4 | `repair/a-v4-ruche-plan` from audited `741767c`. The offline handoff pins the packaged commit. |
 | Paths of track A | `wp12_research/`, `configs/research/a/`, `tests/research/a/`, `scripts/research/a/`, `docs/research/a/`, `envs/research/a/`, `jobs/research/a/`, `docs/hcdg/progress/step-18.md`, `step-20.md` |
 | Status for programs | [status.json](status.json), [../status.json](../status.json), [ARMS.csv](ARMS.csv) |
 
@@ -28,7 +28,7 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 ## Tests
 
-In a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
+Historical checks, before the repair branch. In a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
 
 | Command | Result |
 |---|---|
@@ -49,9 +49,9 @@ The check of protected files names 12 files of the submodule: they have other li
 | | |
 |---|---|
 | Registered on Ruche | none; the scripts wait for the owner's approval |
-| Rows prepared | V4: 282 upstream, 3,680 first tier, 4,660 second tier. V3.1: 1,968 |
+| Rows prepared | V4: 1,152 upstream, 14,850 first tier, 18,960 second tier. V3.1: 7,858 |
 | Failed or stopped | V3.1 pretraining on the laptop, stopped on purpose: fits run on Ruche only. Its lists are replaced |
-| Package for Ruche | `handoff-a/ruche`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit all` |
+| Package for Ruche | `handoff-a/ruche-repair`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit all` |
 | Go on after a stop | send `submit.sh more` again: finished rows are skipped, interrupted ones continue |
 
 ## What is missing

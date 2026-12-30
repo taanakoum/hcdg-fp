@@ -18,8 +18,8 @@ class Made:
     def __init__(self, root):
         self.root, self.rows = root, []
 
-    def add(self, arm, tool, seed, scores, scenario="natural", protocol="path", name="energy", away=(), v4=True, status="SUCCEEDED"):
-        r = manifests.RunRow("a", "forecast", "c", dict(role="development", fit=[["x", "x/A"]], predict=[["x", f"x/{tool}"]], sealed=[], fold=0), seed, scenario, arm, inputs=dict(upstream="u") if v4 else {}, code="0" * 40)
+    def add(self, arm, tool, seed, scores, scenario="natural", protocol="path", name="energy", away=(), v4=True, status="SUCCEEDED", fold=0):
+        r = manifests.RunRow("a", "forecast", "c", dict(role="development", fit=[["x", "x/A"]], predict=[["x", f"x/{tool}"]], sealed=[], fold=fold), seed, scenario, arm, inputs=dict(upstream="u") if v4 else {}, code="0" * 40)
         where = run.folder(r)
         if not any(x.run_id == r.run_id for x in self.rows):
             self.rows.append(r)
@@ -40,6 +40,17 @@ class Made:
 def made(tmp_path, monkeypatch):
     monkeypatch.setenv("P14_STATE", str(tmp_path))
     return Made(tmp_path)
+
+
+def test_repeated_rotations_pair_by_fold_and_keep_one_vote_per_tool(made):
+    for tool in TOOLS:
+        made.add("control", tool, 17, {"same_query": 6})
+        made.add("candidate", tool, 17, {"same_query": 4})
+    made.add("control", TOOLS[0], 17, {"same_query": 10}, fold=1)
+    made.add("candidate", TOOLS[0], 17, {"same_query": 2}, fold=1)
+    c = scoring.contrast(made.book(), "control", "candidate", "natural", "path", "energy", (17,))
+    assert c["queries"] == 6 and c["tools"] == 5
+    assert c["improvement"] == pytest.approx((5 + 2 * 4) / 5)
 
 
 def test_tools_count_equally(made):
@@ -81,7 +92,10 @@ def test_a_failed_job_is_a_failure_and_a_missing_one_is_named(made):
     r = made.add("candidate", "S5", 17, dict(q0=1.0), status="FAILED")
     for f in (run.folder(r) / "scores").iterdir():
         f.unlink()
-    c = scoring.contrast(made.book("again"), "control", "candidate", "natural", "path", "energy", (17,))
+    book = made.book("again")
+    strict, _, failures = scoring.means(book, "candidate", "natural", "path", "energy", book.seeds("candidate", "natural"))
+    assert failures == 1 and strict["S5"] is None
+    c = scoring.contrast(book, "control", "candidate", "natural", "path", "energy", (17,))
     assert c["improvement"] is None and c["undefined"] == ["S5"] and c["failed_jobs"] == [["candidate", 17, "S5"]] and c["answered_only"]["improvement"] == 1.0
 
 
@@ -144,6 +158,14 @@ def test_a_circumstance_is_compared_on_the_same_questions_and_names_what_was_lef
     assert line["path energy"]["loss"] is None and line["path energy"]["undefined"] == list(TOOLS) and line["path energy"]["answered_only"]["loss"] == pytest.approx(0.5) and line["path energy"]["answered_only"]["worse"] == 5 and line["failed"] == 5 and line["forecasts"] == 10 and line["feeds"] == ["signal"]
 
 
+def test_step16_keeps_both_original_endpoints():
+    ref = scoring.historical_reference()
+    assert ref["wear16"]["models"]["own speed"]["mae"] == pytest.approx(17.6, abs=0.1)
+    assert ref["lifetime"]["models"]["own speed"]["mae"] == pytest.approx(370.72, abs=0.01)
+    assert ref["wear16"]["unit"] == "um" and ref["lifetime"]["unit"] == "cutting_s"
+    assert len(ref["lifetime"]["models"]["one speed"]["per_tool"]) == 10
+
+
 def test_v31_rows_enter_as_the_arms_v31_and_v32(made):
     for t in TOOLS:
         made.add("a43", t, 17, dict(q0=1.0))
@@ -151,6 +173,26 @@ def test_v31_rows_enter_as_the_arms_v31_and_v32(made):
         made.add("no_memory", t, 17, dict(q0=2.0), v4=False)
     book = made.book()
     assert book.arms() == ["a43", "v31"] and scoring.contrast(book, "v31", "a43", "natural", "path", "energy", (17,))["improvement"] == 1.0
+
+
+def test_partial_real_manifests_cannot_mark_an_arm_empirically_evaluated(made, monkeypatch):
+    from types import SimpleNamespace
+    from dataclasses import replace
+    cfg = config.read(V4)
+    cfg.full["seeds"] = [17]
+    monkeypatch.setattr(run, "splits", lambda c: [SimpleNamespace(fold=f, predict=[SimpleNamespace(name="x/S1")]) for f in (0, 1)])
+
+    def add(fold):
+        forecast = made.add("a43", "S1", 17, dict(q0=1.0), fold=fold)
+        audit = replace(forecast, stage="audit")
+        made.rows.append(audit)
+        manifests.set_status(run.folder(audit), "SUCCEEDED")
+
+    add(0)
+    state = lambda file, n: next(v["state"] for v in scoring.matrix(made.book(file), cfg, {"a43": {"audits": n, "passed": n}}) if v["arm"] == "a43")
+    assert state("one", 1) == "IMPLEMENTED"
+    add(1)
+    assert state("both", 2) == "EMPIRICALLY_EVALUATED"
 
 
 def test_the_report_is_written_with_most_arms_missing_and_says_that_it_is_synthetic(made):
@@ -173,7 +215,7 @@ def test_the_report_is_written_with_most_arms_missing_and_says_that_it_is_synthe
     body = json.loads((made.root / "report/v4.json").read_text(encoding="utf-8"))
     state = {m["arm"]: m["state"] for m in body["matrix"]}
     assert page.index("## Known truth") < page.index("Gradient audits: 0 of 0") < page.index("## The main arm against")  # nothing about a tool is read before it
-    assert "**SYNTHETIC" in page and "NumericsError: made up" in page and state["a43"] == "FIXTURE_PASSED" and state["a42"] == "FAILED" and state["diffusion"] == "PLANNED"
+    assert "**SYNTHETIC" in page and "NumericsError: made up" in page and state["a43"] == "IMPLEMENTED" and state["a42"] == "FAILED" and state["diffusion"] == "PLANNED"
     assert len(state) == len(c.arms["arms"]) and body["main_family"][0]["control"] == "a41" and body["main_family"][0]["improvement"] == pytest.approx(0.5)
     # the support counts, by hand: a reading within a quarter of the horizon
     t = body["support"]["per_tool"]

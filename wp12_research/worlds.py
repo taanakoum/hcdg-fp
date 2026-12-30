@@ -20,7 +20,7 @@ from p14_common.contracts import Acquisition, Asset, Interval, Link, Outcome, Qu
 from p14_common.manifests import stream
 from p14_common.synthetic import DATASET, FS, LIMIT, REGISTRY, Cohort, photo
 
-VERSION = 2  # raised when the code changes a cohort or a result
+VERSION = 3  # raised when the code changes a cohort or a result
 KAPPA, BASE, STEP = 0.1, 50.0, 0.005  # dispersion [1/ks], usual speed [um/ks], integration step [ks]
 EARLY = 1.0  # ks
 SLOW = 0.6  # ks, both relaxation times of the hidden past
@@ -41,6 +41,7 @@ class World:
     passes: int = 30
     noise: float = 4.0  # um, of a wear reading
     # sudden wear and what may be taken for it (V4, II.4). Their random numbers are streams of their own, so a world without them stays what it was
+    smooth: bool = False  # integrate the continuous speed exactly on each grid cell in the fast-smooth control
     jumps: float = 0.0  # per ks: a compound Poisson process beside the smooth wear
     jump: tuple = (10.0, 8.0)  # um, smallest jump and mean of what comes on top of it
     spikes: float = 0.0  # share of the passes at which the wear reading, and apart from it the photo, is far off
@@ -80,15 +81,25 @@ def course(rng, w, u, s, extra=None):
     n = int(np.ceil(s[-1] / STEP)) + 1
     keep, shock = np.exp(-STEP / SLOW), rng.normal(size=n)
     W, load, past, out = 15.0 + rng.normal(0, 2), 0.0, 0.0, []
+    jumps_at_left = 0.0
     for k in range(n):
-        log_speed = np.log(BASE) + u + w.accelerate * (min(W, 160.0) - 60) / 100 + w.history * np.tanh(1.4 * past)
-        if extra is not None:
-            log_speed = log_speed + np.log(extra[2][min(k, len(extra[2]) - 1)])
+        log_speed = np.log(BASE) + u + w.accelerate * (min(W + jumps_at_left, 160.0) - 60) / 100 + w.history * np.tanh(1.4 * past)
+        factor = 1.0 if extra is None else extra[2][k]
         out.append((k * STEP, W, log_speed, load, past))
-        W += rng.gamma(STEP / KAPPA, KAPPA * np.exp(log_speed)) + (0.0 if extra is None else extra[0].get(k, 0.0))
+        speed = np.exp(log_speed)
+        W += factor * (STEP * speed if w.smooth else rng.gamma(STEP / KAPPA, KAPPA * speed))
+        if extra is not None:
+            jumps_at_left += extra[0].get(k, 0.0)
         load, past = keep * load + np.sqrt(1 - keep ** 2) * shock[k], past + (1 - keep) * (load - past)
     grid = np.array(out)
-    return [np.interp(s, grid[:, 0], grid[:, j]) for j in range(1, 5)]
+    wear, log_speed, load, past = [np.interp(s, grid[:, 0], grid[:, j]) for j in range(1, 5)]
+    if extra is not None:
+        for at, amount in extra[1]:
+            wear += np.where(s >= at, amount, 0.0)
+        factors = extra[2][np.searchsorted(grid[:, 0], s, side="right") - 1]
+        with np.errstate(divide="ignore"):
+            log_speed += np.log(factors)
+    return wear, log_speed, load, past
 
 
 def signal(rng, wear, speed, load, samples=512):
@@ -98,7 +109,7 @@ def signal(rng, wear, speed, load, samples=512):
     return np.round(np.array([g * ((5 + 0.05 * wear) * wave(20) + 0.15 * speed * wave(60) + 3 * np.exp(0.5 * load) * wave(120)) + rng.normal(0, 0.3, samples) for g in (1.0, 0.7, 0.4)]), 6)
 
 
-def build(w, seed, tools=10, asked=8):
+def build(w, seed, tools=10, asked=8, truth_horizons=()):
     """The cohort of a world. The last `asked` tools are the ones to forecast."""
     records, links, payloads, grades, crossing, changes, truth, withdrawn = [], [], {}, [], [], {h: [] for h in (200, 400, 800)}, {}, 0
     for i in range(tools + asked):
@@ -108,7 +119,11 @@ def build(w, seed, tools=10, asked=8):
         end = np.round(np.cumsum(np.where(np.arange(w.passes) % 5 == 3, 60.0, 100.0) + np.round(rng.uniform(-5, 5, w.passes), 3)), 3)
         own = stream(seed, world=w.name, tool=i, part="sudden")
         extra = sudden(own, w, end[-1] / 1000) if w.jumps or w.spells else None
-        wear, log_speed, load, past = course(rng, w, u, end / 1000, extra)
+        query_times = np.unique(np.concatenate([end + h for h in (0, *truth_horizons)]))
+        query_times = query_times[query_times <= end[-1]]
+        path = course(rng, w, u, query_times / 1000, extra)
+        places = np.searchsorted(query_times, end)
+        wear, log_speed, load, past = (v[places] for v in path)
         off = lambda: (own.random(w.passes) < w.spikes) * own.choice([-1.0, 1.0], w.passes) * w.spike * own.uniform(0.8, 1.2, w.passes) if w.spikes else np.zeros(w.passes)
         off_grade, off_photo = off(), off()
         n = w.passes
@@ -117,8 +132,12 @@ def build(w, seed, tools=10, asked=8):
             n, withdrawn = max(int(np.flatnonzero(wear >= w.retire)[0]) + 1, 5), withdrawn + 1
         came = rng.random(n) < 1 / (1 + np.exp(-(1.5 + w.lost * (wear[:n] - 60) / 100))) if w.lost else np.ones(n, bool)
         grade, camera = np.round(wear + rng.normal(0, w.noise, len(wear)) + off_grade, 2), w.camera if i % 2 else 0.0
-        truth[name] = dict(u=float(u), wear=wear[:n].tolist(), log_speed=log_speed[:n].tolist(), load=load[:n].tolist(), past=past[:n].tolist(), exposure=end[:n].tolist(), camera=camera, withdrawn=bool(out),
+        truth[name] = dict(u=float(u), wear=wear[:n].tolist(), log_speed=[float(v) if np.isfinite(v) else None for v in log_speed[:n]], speed=np.exp(log_speed[:n]).tolist(), load=load[:n].tolist(), past=past[:n].tolist(), exposure=end[:n].tolist(), camera=camera, withdrawn=bool(out),
                            jumps=[(1000 * t, v) for t, v in (extra[1] if extra else ()) if 1000 * t <= end[n - 1]], spikes=np.flatnonzero(off_grade[:n] + off_photo[:n]).tolist())
+
+        if truth_horizons:
+            supported = query_times <= end[n - 1]
+            truth[name].update(path_times=query_times[supported].tolist(), path_wear=path[0][supported].tolist())
 
         def add(event, modality, view, k, order, tie, origin, payload=None, roots=None, **more):
             e = f"{name}/{event}"

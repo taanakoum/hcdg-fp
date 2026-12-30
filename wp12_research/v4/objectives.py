@@ -16,6 +16,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .. import matches
+from ..memory import Residual
 from ..conditional_innovations import log_t, submatrix_cholesky
 from ..path_scores import energy as energy_score
 from ..path_scores import graded_changes
@@ -255,25 +256,26 @@ class LongStep(nn.Module):
     """One step over a whole duration in place of many: the coarse network of II.6, with an optimiser of its own and with fine targets that carry
     no gradient. It moves W, z, m and leaves e; its increment of the wear is positive."""
 
-    def __init__(self, hidden=256):
+    def __init__(self):
         super().__init__()
         self.size = 1 + Z + M
-        self.net = mlp(B + 1 + 16, hidden, hidden, 2 + 2 * (Z + M))
+        self.net = nn.Sequential(nn.Linear(B + 2 + 16, 128), *(Residual(128) for _ in range(4)), nn.Linear(128, 1 + 2 * (Z + M)))
 
-    def forward(self, dyn, x, ctx, d, noise):
+    def forward(self, dyn, x, ctx, d, noise, start):
         """(W', z', m') [N, P, ...] after d [N, 1] ks. No time, no change: every part is a multiple of d or of its root."""
         h = dyn.heads(x, ctx)
         w, (N, P) = dyn.dtype, x.shape
         n = noise.normal((N, P, 16)).to(w)
-        out = self.net(torch.cat([h.b, torch.log(d.clamp_min(1e-4)).to(w)[:, None].expand(N, P, 1), n], -1))
-        a, s, dz = out[..., 0].double(), out[..., 1].double(), out[..., 2:]
-        mean = dyn.speed(h) * d
-        g = noise.normal((N, P))
-        dW = mean * torch.exp(torch.tanh(a) + (0.1 + F.softplus(s)) * g)
+        clocks = torch.cat([start.reshape(N, 1), d.reshape(N, 1)], -1).to(w)
+        out = self.net(torch.cat([h.b, clocks[:, None].expand(N, P, 2), n], -1))
+        dz = out[..., 1:]
+        dW = dyn.speed(h) * d * F.softplus(out[..., 0].double())
         root = torch.sqrt(d).to(w)[:, None]
         free = noise.normal((N, P, Z + M)).to(w)
         dz = 3 * torch.tanh(dz[..., :Z + M]) * d.to(w)[:, None] + root * F.softplus(dz[..., Z + M:]) * free * 0.3
-        return x.W[..., 0] + dW, x.z + dz[..., :Z], x.m + dz[..., Z:]
+        still = d == 0
+        return (torch.where(still, x.W[..., 0], x.W[..., 0] + dW), torch.where(still[..., None], x.z, x.z + dz[..., :Z]),
+                torch.where(still[..., None], x.m, x.m + dz[..., Z:]))
 
 
 def standardised(W, z, m, scales):

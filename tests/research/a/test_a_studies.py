@@ -36,6 +36,25 @@ def test_a_tool_without_every_seed_or_with_a_missing_score_is_left_out():
     assert studies.contrast(cells(0.1, tools=2), ("level_only", "natural", "path"), ("full", "natural", "path"), "energy", (17, 43)) is None
 
 
+def test_legacy_reports_average_repeated_folds_and_reject_a_missing_rotation(tmp_path, monkeypatch):
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    rows = []
+    for fold in (1, 2):
+        scope = dict(role="development", fit=[["x", "x/A"]], predict=[["x", "x/T1"]], sealed=[], fold=fold)
+        r = manifests.RunRow("a", "forecast", "cfg", scope, 17, "natural", "full", code="0" * 40)
+        rows.append(r)
+        where = run.folder(r)
+        manifests.set_status(where, "SUCCEEDED")
+        manifests.write_atomic(where / "scores/natural-path.json", json.dumps(dict(summary=dict(energy=dict(mean=float(fold))), queries=3, failed=0)))
+    path = tmp_path / "jobs.jsonl"
+    manifests.write_rows(path, rows)
+    def cell():
+        return studies.collect([path])[0]["full", "natural", "path"]
+    assert cell()[17]["T1"]["folds"] == [1, 2] and studies.averaged(cell(), [17], "energy") == {"T1": 1.5}
+    (run.folder(rows[1]) / "scores/natural-path.json").unlink()
+    assert cell()[17]["T1"]["incomplete"] and studies.averaged(cell(), [17], "energy") == {}
+
+
 def test_earlier_models_are_compared_on_the_same_tools(tmp_path):
     data = {("full", "natural", "registered"): {s: {f"T{t}": dict(absolute_error=300.0 + t, log_score=3.0, interval_score=10.0) for t in range(1, 6)} for s in (17, 43)}}
     old = {"step 9": {f"T{t}": dict(absolute_error=400.0 + t, log_score=3.5, interval_score=12.0) for t in range(2, 9)},

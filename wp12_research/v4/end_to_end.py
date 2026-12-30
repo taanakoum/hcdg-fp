@@ -2,7 +2,7 @@
 
     1. the main arm up to its proposal
     2. encoders: low-rank maps in the last two blocks of the signal and photo encoders and the heads of the reader are trained together with the
-       whole model under L_A (stage `joint`, learning rate 3e-5), then the native blocks themselves (stage `final`, 1e-5)
+       whole model under L_A (new neural blocks 1e-4, low-rank adapters 3e-5), then the native blocks themselves (stage `final`, 1e-5)
     3. every stage of V4 once more on what the tuned reader now says
 
 Gradients. Future wear, event, residual, rank and alignment go through the released readings into heads and encoders. The density of the readings does
@@ -73,7 +73,7 @@ class EndTrainer(training.Trainer):
                 low = n.endswith((".up", ".down"))
                 p.requires_grad_(low or self.native)
                 (maps if low else native).append(p)
-        rows = [([p for p in self.encoder.parameters() if p.requires_grad] + maps, s["lr_adapter"]), (native if self.native else [], s["lr_native"])]
+        rows = [([p for p in self.encoder.parameters() if p.requires_grad], lr), (maps, s["lr_adapter"]), (native if self.native else [], s["lr_native"])]
         return out + [dict(params=p, lr=v, top=v, weight_decay=s["weight_decay"]) for p, v in rows if p]
 
     def packaged(self):
@@ -121,6 +121,12 @@ class Copies:
             return [], []
         own = [int(v) for v in parts[int(k)]]
         stop = [int(v) for v in parts[(int(k) + 1) % len(parts)]] if kind == "inner" else own if kind == "watched" else []
+        if kind == "inner":
+            # Leave enough source tools for cross-fitted damage estimates inside this copy.
+            capacity = sum(map(len, parts)) - len(own) - 4
+            if capacity < 1:
+                raise ContractError("inner stopping needs four fit tools plus separate monitor and prediction tools")
+            stop = stop[:capacity]
         return sorted({*own, *stop}), stop
 
     def one(self, name):
@@ -187,24 +193,29 @@ class Copies:
         rd, names = data.fitted_reader, self.names(len(data.assets), self.s["adapters"]["groups"])
         rows, _, _, baseline, damage = prepared(data, data.reader_settings)
         raw, report = np.full((len(rows.ids), 4), np.nan), []
+        z, sd = np.full_like(raw, np.nan), np.full_like(raw, np.nan)
+        vec = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32)
+        place = {event: i for i, event in enumerate(rows.ids)}
         for k, g in enumerate(self.parts):
             t, held = self.ready(f"applied-{k}"), np.flatnonzero(np.isin(rows.tool, g))
             if list(t.objective.rows.ids) != list(rows.ids):
                 raise ContractError("the copies count the readings in another order")
             raw[held] = readers.predict(t.encoder, t.objective.batches, t.objective.losses, held)[0]
+            z[held], sd[held] = t.objective.cal(rows.src[held], raw[held], data.sources)
+            for index in g:
+                events = data.events[index]
+                vectors = t.objective.data.fitted_reader["vector"][events.asset]
+                for i, event in enumerate(events.ids):
+                    if event in place:
+                        vec[place[event]] = vectors[i]
             report.append(dict(held=[int(v) for v in g], watched=self.one(f"watched-{k}")["epochs"], stopped_by=self.without(f"inner-{k}", self.parts)[1], used=self.one(f"applied-{k}")["epochs"]))
         t = self.ready("all")
         trained = sum(p.numel() for v in t.tails.values() for p in v.parameters())
         for m in (t.encoder, *t.tails.values()):
             m.to("cpu")
         reader = t.packaged()
-        vec, place = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32), {e: i for i, e in enumerate(rows.ids)}
-        for e in data.events:
-            for i, n in enumerate(e.ids):
-                if n in place:
-                    vec[place[n]] = rd["vector"][e.asset][i]
         return exported(data, rows, raw, vec, reader, baseline, dict(epochs=rd["report"]["epochs"], damage_error_um=damage,
-                                                                     joint=dict(mode="end_to_end", copies=report, epochs=self.one("all")["epochs"], native_parameters=trained)))
+                                                                     joint=dict(mode="end_to_end", copies=report, epochs=self.one("all")["epochs"], native_parameters=trained)), calibrated=(z, sd))
 
 
 def median(found):

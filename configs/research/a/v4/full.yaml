@@ -4,7 +4,7 @@ schema: p14-a/4
 version: "4"
 name: a43
 dataset: nonastreda
-upstream: ../full.yaml      # the V3.1 configuration: data, reading error, relaxation, readers. V4 starts where they end
+upstream: ../registered.yaml      # the V3.1 configuration: data, reading error, relaxation, readers. V4 starts where they end
 files: {arms: arms.yaml, folds: folds.yaml, losses: losses.yaml, hardware: hardware.yaml}
 scenarios: [natural, anchored]
 seeds: [17, 43, 101]

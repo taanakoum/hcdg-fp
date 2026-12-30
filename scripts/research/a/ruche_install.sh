@@ -8,7 +8,7 @@
 set -euo pipefail
 trap 'c=$?; [ $c = 0 ] || echo "STOPPED with code $c. Repair what is named above and start the installer again." >&2' EXIT
 [ -n "${WORKDIR:-}" ] || export WORKDIR="/workdir/$USER"
-package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=step-20-a-neural-generative
+package=$(cd "$(dirname "$0")" && pwd) home="$WORKDIR/p14-a" branch=repair/a-v4-ruche-plan
 site="${P14_SITE:-$HOME/p14-a-site.sh}"
 step() { echo; echo "== $*"; }
 fail() { echo "NOT READY: $*" >&2; exit 2; }

@@ -13,10 +13,10 @@ that turns out better; such an arm is reported as what it is.
 
 ## Data and their limits
 
-Ten Nonastreda tools that have been scored many times. Each is forecast once by a model fitted on eight others; the outer test tool of the split stays sealed.
+Ten Nonastreda tools that have been scored many times. The original development protocol forecast each once. Before Ruche execution the campaign was expanded to the 40 registered inner fold/tool pairs in data/folds.json. Each fit uses eight other tools and seals the outer test tool. Repeated predictions are paired by fold and query and aggregated within tool before inference. The 90-pair inner protocol is available for historical reconstructions.
 Everything found here is exploratory, whatever its p-value. Only new tools can confirm it. T10 is shown on its own and with every main result without it; nothing is chosen on it.
 
-The number of queries with support is counted again from the times of the readings (tolerance: the smaller of a quarter of the horizon and 75 s) and
+The number of queries with support is counted again from the times of the readings (tolerance: the smaller of a fifth of the horizon and 75 s) and
 printed at the top of the report.
 
 ## Hypotheses

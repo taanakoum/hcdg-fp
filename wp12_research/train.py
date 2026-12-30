@@ -46,7 +46,7 @@ from .survival import EDGES, EndpointBridge, at_floor, crossings, grid_paths, in
 
 SCHEMA = dict(
     data=dict(dataset="nonastreda", limit=110.0),
-    reader=dict(kind="neural", groups=2, pretrain_epochs=60, stop=True, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
+    reader=dict(kind="neural", strict_exports=False, groups=2, pretrain_epochs=60, stop=True, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
                 rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, match_error=0.0, corruption=0.05, sources=None, pairs=True, words=True, encoder="frozen", features="tokens", device="cpu"),
     process=dict(kind="neural", clock=1.0, dispersion="rate", relaxation=1.0, profile=(0.25, 0.5, 1.0, 2.0, 4.0), profile_steps=40, error=0.0, max_step=0.05, steps=80, lr=1e-2, particles=48, nodes=9, individual=True, block_offsets=False,
                  offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80),
@@ -63,7 +63,7 @@ VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=4, law=7, fo
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
-LATER = dict(reader=dict(pairs=True, words=True, encoder="frozen", features="tokens", stop=False, match_error=0.0), process=dict(profile=(), profile_steps=40, error=0.0, offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80), law=dict(bias="family", recall=True, foreign=0.0), forecast=dict(worst=0.0, stop=False), proposal=dict(gamma=False),
+LATER = dict(reader=dict(strict_exports=False, pairs=True, words=True, encoder="frozen", features="tokens", stop=False, match_error=0.0), process=dict(profile=(), profile_steps=40, error=0.0, offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80), law=dict(bias="family", recall=True, foreign=0.0), forecast=dict(worst=0.0, stop=False), proposal=dict(gamma=False),
              filter=dict(evidence=1.0))
 FORMER = dict(data=dict(horizons="nominal", blocks=False), law=dict(shared_bias=True))  # settings that are gone, with the only value they ever had
 
@@ -1076,20 +1076,46 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
                       settings=Settings(**f), seed=seed, config_digest=digest(c), name=kind)
         parts.digest, parts.path_scale = model_digest(parts, [d_dyn, f]), scale
         return Fitted(parts, report, data, kind=kind)
-    placed = [] if data.offsets is None else [d_dyn]  # the readers of all processes with one reading error are the same; not so with offsets
-    rd, d_reader = stage("reader", [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma, *placed, *([getattr(store, "keys", None)] if {"encoder", "features"} & set(c["reader"]) else [])], lambda: fit_reader(data, config["reader"], seed))
+    strict = config["reader"]["strict_exports"]
+    applied_only = until == "applied_reader"
+    placed = [d_dyn, c["process"]] if strict else [] if data.offsets is None else [d_dyn]
+    key = [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma, *placed,
+           *([getattr(store, "keys", None)] if {"encoder", "features"} & set(c["reader"]) else [])]
+    def make_reader():
+        # A three-tool inner fit still tunes its ridge by leaving whole tools out:
+        # two fit the calibration predictors, and each can validate the other's penalty.
+        min_tools = 2 if applied_only and len(scope.fit) == 3 else 3
+        rd = fit_reader(data, config["reader"], seed, min_tools)
+        if strict and not applied_only:
+            def applied(own):
+                return fit(own, config, seed, stages, dataset, store, labels, records, links, log, until="applied_reader")
+            isolated_readings(data, rd, config["reader"]["groups"], applied)
+        return rd
+    rd, d_reader = stage("reader", key + (["applied-only"] if applied_only else []), make_reader)
     report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs")}
+    if "isolated_exports" in rd["report"]:
+        report["reader_fit"]["isolated_exports"] = rd["report"]["isolated_exports"]
     data.fitted_reader, data.reader_digest = rd, d_reader
-    if until == "reader":
+    if until == "reader" or applied_only:
         return Fitted(None, report, data)
     read = lambda: [Proxies(rd["z"][e.asset], rd["sd"][e.asset], rd["vector"][e.asset]) for e in data.events]
     prox = read()
     if config["joint"]["mode"] != "off":  # tune the encoders under the law that was fitted on top of them, then fit the law again on what they say now
         from . import joint
         first, _ = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
-        rd, d_reader = stage("joint", [first.digest, d_reader, seed, c["joint"], joint.trunk_digest(data)], lambda: joint.fit(data, prox, first, rd, config["reader"], config["joint"], seed))
-        report["joint_fit"] = {k: rd["report"][k] for k in ("level_error_um", "joint")}
+        def make_joint():
+            tuned = joint.fit(data, prox, first, rd, config["reader"], config["joint"], seed)
+            if strict and until != "applied_joint":
+                def applied(own):
+                    return fit(own, config, seed, stages, dataset, store, labels, records, links, log, until="applied_joint")
+                isolated_readings(data, tuned, config["reader"]["groups"], applied, min_fit=4)
+            return tuned
+        key = [first.digest, d_reader, seed, c["joint"], joint.trunk_digest(data)]
+        rd, d_reader = stage("joint", key + (["applied-only"] if until == "applied_joint" else []), make_joint)
+        report["joint_fit"] = {k: rd["report"][k] for k in ("level_error_um", "joint", "isolated_exports") if k in rd["report"]}
         data.fitted_reader, data.reader_digest, prox = rd, d_reader, read()
+        if until == "applied_joint":
+            return Fitted(None, report, data)
     grown = ESCALATED[0]
     parts, more = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
     out = Fitted(parts, report | more | dict(larger_jitter=ESCALATED[0] - grown), data, kind=kind)
@@ -1102,15 +1128,45 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     return out
 
 
-def prepared(data, s):
+def isolated_readings(data, rd, size, applied, min_fit=3):
+    """Export each fit tool through a finished predictor whose entire fit excludes its group."""
+    if len(data.assets) <= min_fit:
+        raise ContractError(f"isolated feature exports need more than {min_fit} training tools")
+    ancestry, errors = [], {}
+    for held in groups_of(len(data.assets), min(size, len(data.assets) - min_fit)):
+        scope = replace(data.scope, role="nested", fit=tuple(a for i, a in enumerate(data.assets) if i not in held),
+                        predict=tuple(data.assets[i] for i in held), sealed=(*data.scope.predict, *data.scope.sealed))
+        own = applied(scope).data
+        reader, cal = own.fitted_reader["reader"], own.fitted_reader["calibrator"]
+        if isinstance(reader, readers.NeuralReader):
+            reader.scaler = own.scaler
+        for t in held:
+            event = data.events[t]
+            raw, vec = reader(event, {i: data.store[i] for i in event.ids})
+            z, sd = cal(event.src, raw, data.sources)
+            rd["z"][event.asset] = without_offsets(z, event, own.offsets, data.sources)
+            rd["sd"][event.asset], rd["vector"][event.asset] = sd, vec
+            grade = data.grades[t][np.searchsorted(event.passes, event.at)]
+            for k in np.unique(event.src):
+                valid = (event.src == k) & np.isfinite(grade) & np.isfinite(z[:, 0])
+                if valid.any():
+                    errors.setdefault(data.sources.names[k], []).append(np.abs(z[valid, 0] - grade[valid]).mean())
+        ancestry.append(dict(held=[a.key for a in scope.predict], fit=[a.key for a in scope.fit], reader=own.reader_digest))
+    rd["report"].update(isolated_exports=ancestry, level_error_um={k: round(float(np.mean(v)), 3) for k, v in errors.items()})
+
+
+def prepared(data, s, min_tools=3):
     """(rows with residual changes, ridge inputs, parts, baseline, out-of-tool damage error). Ridge supplies the damage behind the change baseline."""
     rows, sources = data.rows(), data.sources
     store = readers.Seen(data.store, s["words"], "described" if s["encoder"] == "compact" else s["features"]) if (s["words"], s["encoder"], s["features"]) != (True, "frozen", "tokens") else data.store
     if s["sources"]:
         rows = rows.take(np.isin(rows.src, [sources.index(n) for n in s["sources"]]))
-    parts = groups_of(len(data.assets), s["groups"])
+    n = len(data.assets)
+    if n <= min_tools:
+        raise ContractError(f"cross-fitted reader needs more than {min_tools} training tools")
+    parts = groups_of(n, min(s["groups"], n - min_tools))
     X = {int(k): (i, np.stack([readers.flat(store[rows.ids[j]]) for j in i])) for k in np.unique(rows.src) for i in [np.flatnonzero(rows.src == k)]}
-    raw, _ = readers.crossfit(rows, X, parts, sources.names)
+    raw, _ = readers.crossfit(rows, X, parts, sources.names, min_tools)
     est = readers.damage_estimate(rows, raw)
     one = np.unique(rows.tool * 100000 + rows.position, return_index=True)[1]
     baseline = ChangeBaseline().fit(est[one], rows.s[one], rows.gap[one], rows.change[one], rows.tool[one])
@@ -1118,15 +1174,15 @@ def prepared(data, s):
     return rows, X, parts, baseline, round(float(np.nanmean(np.abs(est - rows.level)[one])), 3)
 
 
-def fit_reader(data, s, seed):
+def fit_reader(data, s, seed, min_tools=3):
     if s["encoder"] not in ("frozen", "compact") or s["features"] not in ("tokens", "described") or (s["kind"] == "neural" and s["features"] != "tokens") or (s["kind"] == "ridge" and s["encoder"] != "frozen"):
         raise ContractError(f"no reader for {s['kind']}, {s['encoder']}, {s['features']}")
-    rows, X, parts, baseline, damage = prepared(data, s)
+    rows, X, parts, baseline, damage = prepared(data, s, min_tools)
     shown = (s["words"], "raw" if s["encoder"] == "compact" else s["features"])
     store = data.store if shown == (True, "tokens") else readers.Seen(data.store, *shown)
     sources, vec, report = data.sources, np.zeros((len(rows.ids), 0), np.float32), {}
     if s["kind"] == "ridge":
-        raw, reader = readers.crossfit(rows, X, parts, sources.names)
+        raw, reader = readers.crossfit(rows, X, parts, sources.names, min_tools)
         reader.shown = shown
     elif s["kind"] == "neural":
         names = {f.name for f in dataclasses.fields(readers.NeuralSettings)}
@@ -1139,11 +1195,11 @@ def fit_reader(data, s, seed):
     return exported(data, rows, raw, vec, reader, baseline, report | dict(damage_error_um=damage))
 
 
-def exported(data, rows, raw, vec, reader, baseline, report):
+def exported(data, rows, raw, vec, reader, baseline, report, calibrated=None):
     """Calibration on out-of-tool readings, and the readings of every training tool by its events."""
     sources = data.sources
     cal = Calibrator().fit(rows.src, rows.tool, raw, rows.level, rows.residual, sources)
-    z, sd = cal(rows.src, raw, sources)
+    z, sd = cal(rows.src, raw, sources) if calibrated is None else calibrated
     out = {k: {} for k in ("z", "sd", "vector")}
     place = {e: i for i, e in enumerate(rows.ids)}
     for e in data.events:

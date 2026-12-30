@@ -91,6 +91,15 @@ def test_the_joint_stage_gives_a_tuned_reader_and_a_law_fitted_again(started):
     assert not any(p.failed for p in forecasts(world, m))
 
 
+def test_registered_joint_exports_are_from_complete_disjoint_fits(started):
+    (cohort, scope, store, labels, _, stages), settings, _, _ = started
+    strict = tr.configure(settings, dict(reader=dict(strict_exports=True, epochs=1), joint=dict(steps=1, every=1)))
+    fitted = tr.fit(scope, strict, 17, stages, "synthetic", store, labels, cohort.records, cohort.links, log=lambda _: None)
+    folds = fitted.report["joint_fit"]["isolated_exports"]
+    assert {v for group in folds for v in group["held"]} == {a.key for a in scope.fit}
+    assert all(set(g["fit"]).isdisjoint(g["held"]) and g["reader"] for g in folds)
+
+
 def test_a_stage_that_is_off_changes_no_identity():
     c = tr.configure()
     assert "joint" not in tr.identity(c) and tr.identity(tr.configure(dict(joint=dict(mode="off", rank=16)))) == tr.identity(c)

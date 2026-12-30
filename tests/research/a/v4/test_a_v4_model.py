@@ -11,6 +11,9 @@ from wp12_research.v4 import model as md
 
 def test_the_factory_refuses_what_is_incomplete_or_foreign(small):
     s, fit = small.config.arm("a43"), small.up.registry(small.store)
+    import numpy as np
+    expected = np.median([np.quantile(v[v > 0], 0.9) for v in small.up.data.grades])
+    assert fit.scales.wear == pytest.approx(expected)
     build = lambda s=s, fit=fit, features=small.up.data.reader_digest, scope=small.scope.digest: md.build_model(s, fit, features, scope)
     assert build().count()["dynamics"]["trainable"] > 0
     for bad, says in ((dict(s=None), "version"), (dict(s=dict(s, version="3.1")), "version"), (dict(s={k: v for k, v in s.items() if k != "posterior"}), "posterior"), (dict(fit=None), "training tools"),

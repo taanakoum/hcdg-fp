@@ -16,12 +16,15 @@ Where the specification leaves a choice, contradicts itself or cannot be met as 
 | D7 (II.2) | V3.2 is V3.1 with `memory_kind: bridge` | one change against V3.1, in the code of V3.1 |
 | D8 (II.4) | Jumps are part of the main arm on real tools, but their number and size there are a sensitivity analysis. Recovery of jumps is claimed only on made-up tools | "Estimate real jump parameters only where the measurement design supports that claim" |
 
+The Ruche registry scales wear by the median across fit tools of their 90th percentile of positive measured wear. Both the measurements and the tool weights come from the current fit scope.
+
 ## Training
 
 | | Choice | Reason |
 |---|---|---|
 | D9 (II.6) | An epoch is 8 updates, each with 4 tools and 4 landmarks per tool | the specification gives epochs but not their size; a stage then meets every landmark of eight tools several times |
-| D10 (II.6) | The few numbers with a unit (start wear, slopes, widths of the readings) learn at 3e-3, networks at 1e-4 | Adam moves a number by about its learning rate per update; at 1e-4 a start wear in µm would hardly leave its first value in all updates together |
+| D10 (superseded before the Ruche campaign) | The few numbers with a unit (start wear, slopes, widths of the readings) learn at 3e-3, networks at 1e-4 | Adam moves a number by about its learning rate per update; at 1e-4 a start wear in µm would hardly leave its first value in all updates together |
+| D10 revision (II.6) | Physical scalars and new networks both use 1e-4. Adapter and native rates retain their registered values. | Apply the specified base rate to all new parameters for the campaign. |
 | D11 (II.6) | Every loss term is divided by the size it has at the start of its stage | the coefficients of II.6 then mean what they say |
 | D12 (II.6) | Two training tools choose the number of epochs in a round of its own, where they are left out of physical process, reader, scales and training. Then the arm is fitted on all eight for that number. No epoch at all is an allowed answer | found by an external audit: before, the two tools were still inside the readers |
 | D13 (II.6) | The passage of the limit is bracketed by the wear readings alone: below while a reading is clearly below, above from the first one that stays clearly above (90% quantile of the reading error). Open brackets count as censored. V3.1's imputed passage is the arm `imputed_event` | a target made by the older model would teach V4 to agree with it |

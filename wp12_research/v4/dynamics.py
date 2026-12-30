@@ -57,10 +57,15 @@ class Heads:
     spread: torch.Tensor  # [N, P, 64, 8] or [64, 8]
     memory: torch.Tensor
     memory_spread: torch.Tensor | None
-    rate: torch.Tensor  # [N, P] um per ks
+    rate: torch.Tensor  # [N, P, 1] um per ks
     kappa: torch.Tensor | None = None
     raw: torch.Tensor | None = None  # numbers of the spline of A4.2, or of the jump sizes
     intensity: torch.Tensor | None = None  # per ks
+
+    @property
+    def scalar_rate(self):
+        """One scalar per particle for elementwise increment and density calculations."""
+        return self.rate[..., 0]
 
 
 @dataclass
@@ -132,7 +137,7 @@ class Dynamics(nn.Module):
 
     def rate_of(self, b, k):
         raw = self.rate(b) if self.design.rate == "shared" else self.rate(b, k)
-        return self.scales.rate * (F.softplus(raw[..., 0].double()) + 1e-6)
+        return self.scales.rate * (F.softplus(raw.double()) + 1e-6)
 
     def heads(self, x, ctx, d=None):
         b, g = self.features(x, ctx), self.design.bound
@@ -147,9 +152,9 @@ class Dynamics(nn.Module):
             out.kappa = self.scales.kappa * (F.softplus(self.kappa(b)[..., 0].double()) + 1e-6)
         elif self.design.law == "jumps":
             out.raw = self.increment(b) if self.design.jumps else None
-            out.intensity = F.softplus(self.intensity(b)[..., 0].double()) if self.design.jumps else torch.zeros_like(out.rate)
+            out.intensity = F.softplus(self.intensity(b)[..., 0].double()) if self.design.jumps else torch.zeros_like(out.scalar_rate)
         else:
-            out.raw = self.cell_numbers(b, out.rate, self.design.mesh if d is None else d)
+            out.raw = self.cell_numbers(b, out.scalar_rate, self.design.mesh if d is None else d)
         return out
 
     def cell_numbers(self, b, rate, d):
@@ -159,10 +164,10 @@ class Dynamics(nn.Module):
     def speed(self, h, nodes=32):
         """Expected wear per ks from the present state, jumps included."""
         if self.design.law == "gamma":
-            return h.rate
+            return h.scalar_rate
         if self.design.law == "flow":
             return self.scales.rate * expected_softplus(h.raw, nodes)
-        return h.rate if not self.design.jumps else h.rate + h.intensity * self.scales.jump * expected_softplus(h.raw, nodes)
+        return h.scalar_rate if not self.design.jumps else h.scalar_rate + h.intensity * self.scales.jump * expected_softplus(h.raw, nodes)
 
     def generator_matrix(self, x, ctx):
         """Q [N, P, 4, 4] per ks in double precision: every row from its own regime embedding, everything else at the present state."""
@@ -221,10 +226,10 @@ class Dynamics(nn.Module):
             m = m + root * (h.memory_spread @ xi[..., NOISE:, None])[..., 0]
         y = x
         if self.design.law == "gamma":
-            inc = gamma_step(h.rate, h.kappa, d, noise.at(what="increment"), choice.tilt)
+            inc = gamma_step(h.scalar_rate, h.kappa, d, noise.at(what="increment"), choice.tilt)
             W = x.W + inc.dW[..., None]
         elif self.design.law == "jumps":
-            inc = jump_step(h.rate, h.intensity, h.raw, self.scales.jump, d, noise.at(what="increment"), choice.tilt, self.design.jumps)
+            inc = jump_step(h.scalar_rate, h.intensity, h.raw, self.scales.jump, d, noise.at(what="increment"), choice.tilt, self.design.jumps)
             W = x.W + inc.dW[..., None]
         else:
             y, inc = self.begin_cell(x, h, s[:, 0], noise, choice.tilt)
@@ -245,7 +250,7 @@ class Dynamics(nn.Module):
         past, now, never = x.W[..., 0] >= limit, step.x.W[..., 0] >= limit, torch.full(x.shape, math.inf, dtype=torch.float64, device=x.W.device)
         zero = torch.zeros_like(never)
         if self.design.law == "jumps":
-            t = first_passage(x.W[..., 0], step.heads.rate, d, step.dW, limit)
+            t = first_passage(x.W[..., 0], step.heads.scalar_rate, d, step.dW, limit)
             t = torch.where(now & torch.isinf(t), d, torch.where(now, t, never))  # the last bit of a sum may differ between the two ways
         elif self.design.law == "flow":
             c = step.x.cell

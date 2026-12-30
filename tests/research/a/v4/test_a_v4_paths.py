@@ -46,6 +46,16 @@ def test_wear_and_first_passage_tell_the_same_story(law):
                 assert torch.allclose(low, share[:, i])
 
 
+def test_regime_dwell_includes_censored_exposure_and_counts_grid_exits():
+    d, x, ctx, s = begin("gamma", N=1, M=64)
+    dwell = torch.zeros(4, 2, dtype=D)
+    with torch.no_grad():
+        u = rollout(d, x, ctx, s, [0.05], Noise(3), dwell=dwell)
+    assert dwell[:, 0].sum() == pytest.approx(64 * 0.05)
+    assert dwell[0, 1] == (u.end.k != x.k).sum()
+    assert not dwell[1:].any()
+
+
 def test_a_walk_that_ends_with_the_last_passage_finds_the_same_passages():
     d, x, ctx, s = begin("jumps", level=100.0)
     with torch.no_grad():

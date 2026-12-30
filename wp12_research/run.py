@@ -119,6 +119,8 @@ def development_splits():
 
 def splits(config):
     name = config["splits"]
+    if name in ("registered_inner", "inner") and config["dataset"] == "nonastreda":
+        return adapters.scopes(name)
     if name == "development" and config["dataset"] == "nonastreda":
         return development_splits()
     if name == "fixture":
@@ -414,7 +416,7 @@ def prepare_lists(args, config):
         raise ContractError("commit first: a job list names the code that will run")
     names, extra = beside(args.config)
     where = Path(args.out) if args.out else state() / "jobs" / code["commit"][:8]
-    manifests.write_atomic(where / "splits.json", json.dumps(split_manifest(splits(config), w.records, "one development split per tool, fixed before scoring"), indent=1) + "\n")
+    manifests.write_atomic(where / "splits.json", json.dumps(split_manifest(splits(config), w.records, config["splits"]), indent=1) + "\n")
     for name, rows in job_lists(config, names, extra, w.store().digest, code["commit"]).items():
         manifests.write_rows(where / f"{name}.jsonl", rows)
         print(name, len(rows), where / f"{name}.jsonl")

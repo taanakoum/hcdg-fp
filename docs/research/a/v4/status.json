@@ -1,10 +1,9 @@
 {
  "schema": "p14-a-status/1",
  "counts": {
-  "FIXTURE_PASSED": 50,
+  "FIXTURE_PASSED": 51,
   "GPU_CHECKED": 1,
-  "BLOCKED": 2,
-  "PLANNED": 1
+  "BLOCKED": 2
  },
  "requirements": {
   "V4-01": {
@@ -308,9 +307,9 @@
    "blocker": "needs the owner's approval of the job files"
   },
   "V4-51": {
-   "status": "PLANNED",
+   "status": "FIXTURE_PASSED",
    "experiment": "",
-   "evidence": "",
+   "evidence": "Isolated clone passed offline package installation and 13-row synthetic A4.3 fixture; Linux environment and Slurm remain unverified",
    "blocker": ""
   },
   "V4-52": {

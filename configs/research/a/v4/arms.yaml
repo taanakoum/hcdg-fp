@@ -9,7 +9,7 @@ arms:
   a41: {version: "4", change: {model: {law: gamma}}, against: a43, group: primary, says: "A4.1, neural Gamma"}
   a42: {version: "4", change: {model: {law: flow}}, against: a43, group: primary, says: "A4.2, positive conditional flow on the declared mesh"}
   # earlier models
-  step16: {version: "16", change: {}, against: null, group: reference, says: "sealed forecasts of step 16, read and scored, never refitted"}
+  step16: {version: "16", change: {}, against: null, group: reference, says: "published 40-rotation Step 16 lifetime and 16-pass wear scores read from frozen reports"}
   v31: {version: "3.1", change: {}, against: step16, group: primary, says: "the complete V3.1 model under its own configuration"}
   v32: {version: "3.2", change: {process: {memory: 32, memory_kind: bridge}}, against: v31, group: primary, says: "V3.1 with the generative memory of the bridge"}
   # one part taken away
