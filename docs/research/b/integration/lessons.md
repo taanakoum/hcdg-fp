@@ -33,3 +33,7 @@
 22. **An audit from the plan to the code sees only what the plan names.** A least value of a tenth stood in the code, in no plan and in no decision; the plan test had read another constant. Rule: look up every number of the code as well, and let a test call the function
     that the campaign calls.
 23. **A total that is typed goes stale.** The runbook kept the size of an older campaign in one table while its own table of waves was right. Rule: test that totals in a document agree with their parts.
+24. **A check that asks one sample sees one sample.** The audit of gradients and leaks took the first data set of the alphabet, which has one source and no lifetime, so it called healthy parts dead and never saw a view that conceals something. Rule: a check names what
+    it has looked at, and runs on every data set or on the richest one.
+25. **Break the code on purpose.** 38 errors were put into the formulas one at a time; the tests caught 34. The other four formulas were right, but nothing would have noticed a change. Rule: after a round of conformance tests, plant errors in a clone, first run the tests
+    there without one, and write a test for every error that survives.

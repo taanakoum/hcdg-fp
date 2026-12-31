@@ -45,7 +45,7 @@ with a decision. The tests had shown none of it. All are repaired in code; one w
 
 ### Second pass: line by line, and every formula (31 December)
 
-The binding part of the plan has 397 lines that say something. `docs/research/b/v5/conformance.csv` gives each of them a demand and a proof: 405 rows, of which 349 are answered by 292 tests, 16 by documents, 6 by tables that only the cluster can fill, 5 by steps of the
+The binding part of the plan has 397 lines that say something. `docs/research/b/v5/conformance.csv` gives each of them a demand and a proof: 410 rows, of which 354 are answered by 297 tests, 16 by documents, 6 by tables that only the cluster can fill, 5 by steps of the
 first job and 11 by a decision; 18 lines ask for nothing. The expected values in these tests were typed from the plan and are compared with the networks that the registered campaign builds. Every formula was calculated a second time by hand, with SciPy or by automatic
 differentiation. `plan_check.py` refuses a table with a hole, and the first job on the cluster refuses a commit if one of these tests has not passed there.
 
@@ -59,6 +59,11 @@ What this pass changed:
   number in the code was looked up in the plan as well.
 - **The domain code read eight states of a support asset** and not the mean of all (B5-063).
 - **All labels of gains of Nonastreda were lost**, because the asset was read out of the ID of the query (B5-054).
+- **The audit of a finished network looked at one data set**, CWRU, and called parts for pairs, bins and horizons dead that cannot matter there. On the cluster this would have failed the audit of every arm of V3. It now looks at every data set, for leaks too
+  (B5-065). It also counted labels of the support of an episode, which no loss judges (B5-066). A small campaign on the real recordings of Nonastreda and CWRU had shown both; its audits of V3 and V5 now find no problem, and a new process repeats the forecasts.
+
+The tests themselves were tested: 38 errors were put into the formulas of a clone, one at a time, and the plan tests had to notice them. They noticed 34. The other four formulas were right, but without a test of their own: cutpoints of grades in the heads, the
+divergence of wear flows, the mean divergence of the latent evidence and the binary score by a horizon. Each now has one.
 
 Where the code departs from the wording, with the reason in `DECISIONS.md`: two decoder blocks where there is no graph (B5-047), bins of 1800 s for XJTU-SY in the tables of V3 (B5-048), the strength of the local correction in the arm `field` (B5-050), one seed for
 comparisons outside the hypotheses, on the owner's request (B5-052), no division by 1e-6 for a field without spread (B5-059), four numerical choices (B5-060), laws of onset that are combined in the intensity (B5-061), eight states per support asset inside an update (B5-063), and numbers that the plan leaves

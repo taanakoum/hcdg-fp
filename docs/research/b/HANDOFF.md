@@ -1,7 +1,7 @@
 # Handoff of track B
 
-For whoever continues or merges this track. How to run things is in `RUNBOOK.md`, why they are built this way in `DECISIONS.md`. The machine-readable state is `status.json`, written by
-`python -B -m scripts.research.b.status --write docs/research/b/status.json`.
+For whoever continues or merges this track. How to run things is in `RUNBOOK.md`, why they are built this way in `DECISIONS.md`. The machine-readable state is a file `status.json`
+that is not kept here, because it is true for one commit and one state folder only. Write it when the track is handed over: `python -B -m scripts.research.b.status --write <file>`.
 
 ## 1. Fixed points
 
