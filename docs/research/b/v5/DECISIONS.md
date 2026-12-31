@@ -121,3 +121,16 @@ Four audits compared every demand of the plan with the code. Many parts were bui
   comparison `v5-long-clock`; the arm `v5-literal-clock` is now `v5` itself. A sealed hazard has 24 parts per 60 s. No network had been trained with the old scales.
 - **B5-058.** Replaces the last sentence of B5-036. The text encoder learns in the native arms as well: the plan names vision and text. In `v5-native-final` that is its last block and its last normalization, in the arms of low rank maps in all of
   its blocks, in pieces that are computed again for the gradient. `v5` itself keeps all three encoders frozen.
+
+## After the audit of the formulas (31 December)
+
+Every formula of the plan is computed a second time, from its wording, in `test_b_v5_formulas.py`, `test_b_v5_plan.py` and `../test_b_plan.py`. These are the places where the code does something else than the wording. None of them changes a target or a score.
+
+- **B5-059.** A field of the metadata, the quality or the settings that never varies in training is divided by 1, not by 1e-6 as `max(IQR, 1e-6)` says. In training both give zero. On another machine the literal rule would turn a difference of 0.1 into 100,000. Also in V3.
+- **B5-060.** Four numerical choices. (1) The loss of the next recording is the squared distance of two unit vectors, averaged over recordings and not over coordinates: the mean over 256 coordinates would make its weight of 0.5 a weight of 0.002, and another one for
+  every width. Also in V3. (2) The router reads the estimated informativeness and the estimated variance between teachers as log(1 + x), the form in which the plan has them learned, and every one of the fourteen numbers is limited to +-10. (3) The 256
+  common samples behind the divergence of wear are the 256 mid-quantiles of the revealed density and not random draws; the error of the integral is stored with the labels. (4) The diffusion control keeps a clean value within +-6 standard deviations
+  while it samples, because the first steps divide by nearly zero.
+- **B5-061.** The laws of onset are combined inside the intensity and not as chances of an interval: the weights of the experts multiply their rates, and the sum is integrated once. The plan allows this for weights that change with time, and only so do
+  intervals of different length agree with each other.
+

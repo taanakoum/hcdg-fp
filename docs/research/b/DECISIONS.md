@@ -70,3 +70,5 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
 - **B-037.** The worlds were rebuilt (`synthetic-b3`) before any other utility arm was looked at. Every pass now adds wear by chance, half of it visible in the force, and the damage type is drawn anew at every pass. `synthetic.truth` states the
   expected gain of each source for a reader who knows the rules, query by query; a test compares it with simulated outcomes in all four worlds. The size of the study was chosen with the plain network only: it has to read its sources before utilities
   can be judged. New table `recovery.csv`: true, realized and predicted gains side by side.
+- **B-038 (31 Dec 2026).** The audit of the formulas found two places where V3 does something else than the wording of the plan. Both stay, and are written down now: a field that never varies in training is divided by 1 instead of 1e-6, and the loss of the next
+  recording is averaged over recordings and not over coordinates. The reasons are in `v5/DECISIONS.md`, B5-059 and B5-060.
