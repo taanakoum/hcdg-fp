@@ -38,7 +38,7 @@ from p14_common.contracts import Asset, ContractError, digest, plain
 from p14_common.splits import FitScope, split_manifest
 
 from . import claims
-from .hardware import cuda_ready
+from .hardware import cuda_ready, of_the_node
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "p14-a/1"
@@ -65,6 +65,8 @@ def read_config(path):
 
 
 GROUPS = ("primary", "extension", "secondary", "tuning")  # the first two run with all seeds
+EARLY = ("full", "memory_bridge")  # V3.1 and V3.2: what V4 is compared with
+WAVES = ("wave1", "wave2", "wave3", "wave4")  # of the campaign of V4 (v4/jobs.py); the last one is optional
 
 
 def read_candidates(path):
@@ -129,6 +131,35 @@ def splits(config):
     raise ContractError(f"unknown set of splits {name!r}")
 
 
+def one_per_tool(scopes):
+    """One split per forecast tool, for the first wave of a campaign. The rule reads no outcome: fold f forecasts the outer tool of the next fold, as in
+    `development_splits`. Where the folds do not close such a ring, the first split of every tool."""
+    outer = {s.fold: s.sealed[0] for s in scopes if s.sealed}
+    folds, tools = sorted(outer), list(dict.fromkeys(s.predict for s in scopes))
+    after = {f: outer[folds[(i + 1) % len(folds)]] for i, f in enumerate(folds)}
+    ring = [s for s in scopes if s.predict[0] == after.get(s.fold)]
+    return ring if len(ring) == len(tools) == len({s.predict for s in ring}) else [next(s for s in scopes if s.predict == t) for t in tools]
+
+
+def in_waves(rows, before):
+    """{wave1, wave2, ...: rows}, by `wave` in the budget of a row. Every row stands once, in the first wave that needs it, behind what it needs. before: the
+    rows of physical processes and readers, which carry no wave of their own."""
+    before, out, seen = {r.run_id: r for r in before}, {}, set()
+
+    def put(r, to):
+        if r.run_id not in seen:
+            seen.add(r.run_id)
+            for d in r.depends_on:
+                if d in before:
+                    put(before[d], to)
+            to.append(r)
+    for n in sorted({r.budget["wave"] for r in rows}):
+        for r in rows:
+            if r.budget["wave"] == n:
+                put(r, out.setdefault(f"wave{n}", []))
+    return out
+
+
 def long_lived_splits(config, many=3):
     """{arm: splits} of the challenge of E3: the `many` tools with the longest recorded cutting time, each forecast by a model that never saw
     another of them; and, as a control, by one that lacks as many of the other tools. The clock alone decides, no outcome is read."""
@@ -191,16 +222,22 @@ def needs_gpu(row, config, candidates):
 
 
 def job_lists(config, candidates, extra, store_digest, code):
-    """{list name: rows}. The primary list and the extension have all seeds, the others the first one. `physics` and `readers` come first."""
+    """{list name: rows}. The primary list and the extension have all seeds, the others the first one. `physics` and `readers` come first.
+
+    `wave` in the budget is the place in the campaign of V4: V3.1 and V3.2 as they are, on one split per tool with the first seed, are controls of its main
+    question (1), with the other seeds they belong to wave 2. Everything else is optional (4), one candidate after the other."""
     from .train import identity
     out, scopes, before = {g: [] for g in (*GROUPS, "interventions")}, splits(config), Upstream(config, candidates, store_digest, code)
+    early, blocks = {s.digest for s in one_per_tool(scopes)}, {}
 
     def row(name, scope, seed, scenarios, group, stage="forecast"):
         c = candidates[name]
+        wave = 4 if name not in EARLY or group not in GROUPS or scope.digest not in early else 1 if seed == config["seeds"][0] else 2
+        block = blocks.setdefault((group, name, tuple(scenarios)), len(blocks)) if wave == 4 else config["seeds"].index(seed)
         needs = before.of(name, scope, seed)
         if "matched" in scenarios:
             needs = tuple(dict.fromkeys((*needs, *before.of(config["control"], scope, seed))))
-        return manifests.RunRow("a", stage, digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"]),
+        return manifests.RunRow("a", stage, digest(identity(settings(config, c))), plain_scope(scope), seed, "+".join(scenarios), name, dict(draws=config["draws"], wave=wave, block=block),
                                 dict(features=store_digest), needs, code)
     for seed in config["seeds"]:
         for name, group in [(n, c["group"]) for n, c in candidates.items() if c["group"] in GROUPS[:2]]:
@@ -321,6 +358,9 @@ def execute(row, config, candidates, device, stage="ablate", log=print, wait=Tru
         manifests.set_status(where, "PLANNED", candidate=row.candidate, note=str(e))
         raise
     except Exception as e:
+        if of_the_node(e):
+            manifests.set_status(where, "PLANNED", candidate=row.candidate, note=f"the machine, not the row: {type(e).__name__}: {str(e)[:200]}")
+            raise
         manifests.set_status(where, "FAILED", candidate=row.candidate, reason=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-3000:])
         raise
     finally:
@@ -417,7 +457,8 @@ def prepare_lists(args, config):
     names, extra = beside(args.config)
     where = Path(args.out) if args.out else state() / "jobs" / code["commit"][:8]
     manifests.write_atomic(where / "splits.json", json.dumps(split_manifest(splits(config), w.records, config["splits"]), indent=1) + "\n")
-    for name, rows in job_lists(config, names, extra, w.store().digest, code["commit"]).items():
+    lists = job_lists(config, names, extra, w.store().digest, code["commit"])
+    for name, rows in (lists | dict.fromkeys(WAVES, []) | in_waves([r for g, v in lists.items() if g not in ("physics", "readers") for r in v], lists["physics"] + lists["readers"])).items():
         manifests.write_rows(where / f"{name}.jsonl", rows)
         print(name, len(rows), where / f"{name}.jsonl")
     return 0

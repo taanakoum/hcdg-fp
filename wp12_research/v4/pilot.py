@@ -1,6 +1,6 @@
 """How fast one GPU works through V4 when several rows share it (V4, III.2: pilot, utilisation, peak memory, run times).
 
-    python -B -m wp12_research.v4.pilot --config configs/research/a/v4/full.yaml --manifest tier1.jsonl[,upstream.jsonl] [--try 1 4 8 10 8+norecompute] [--window 60]
+    python -B -m wp12_research.v4.pilot --config configs/research/a/v4/full.yaml --manifest wave1.jsonl [--try 1 4 8 10 8+norecompute] [--window 60]
 
 The first main-arm row of the list decides the split. Its physical process and reader are fitted as the list would fit them and stay in the store, so this
 part of the pilot is no waste. Then, for every entry of --try, that many processes train the main arm side by side, each on one CPU thread, all in

@@ -16,6 +16,11 @@ begin() {
     [ -z "$(git status --porcelain)" ] || { echo "the checkout has uncommitted changes:" >&2; git status --short >&2; exit 2; }
 }
 
+slurm_states() {  # how every job of this track ended, with run time and memory, for the archive (V4, III.2)
+    mkdir -p "$P14_STATE/pools"
+    sacct -P -u "$USER" -S "$(date -d '60 days ago' +%F)" --format=JobID,JobName,Partition,State,ExitCode,Elapsed,TotalCPU,MaxRSS,NodeList > "$P14_STATE/pools/slurm.txt" || echo "sacct gives nothing here; how the jobs ended stands in their logs only" >&2
+}
+
 stage_in() {  # features on the local disk of the node: many small reads of many processes never reach the shared file system
     local size free
     local part parts=(features trunk extras)

@@ -2,15 +2,19 @@
 # Prints the sbatch commands of one phase. Submits them only with --submit, and that needs the owner's approval of these scripts first.
 #   bash jobs/research/a/v4/submit.sh [--submit] [--partition gpu|gpua100] [--cards N] [--rounds N] PHASE
 #
-#   all      everything from the first check to the archive, one chain. Every step starts by itself when the one before it is done
-#   setup    check, then caches, then the job lists, then the pilot on the chosen partition
-#   run      physical processes, readers, then all rows of V4 on N cards beside the forecasts of V3.1 on processors, then scores and tables, then the archive
-#   more     N more GPU jobs for what is left (the rounds were not enough, or a node failed), then scores, tables, archive
-#   studies  the studies of the V3.1 control, on processors, then the archive; when its rows of `run` are finished
-#   score    scores, tables and archive of what is finished
+#   start      check, caches, lists, pilot, then wave 1 with its tables: the main question once per tool. Begin with this one
+#   continue   waves 2 and 3 in N rounds, tables after every round, then the archive. Any time after `start`. This ends the campaign
+#   all        both in one chain. Every step starts by itself when the one before it is done
 #
-# A round is N GPU jobs of up to 24 hours beside the V3.1 forecasts on processors. Three rounds are lined up; one that finds nothing left to do ends at once.
-# All GPU rows of one comparison run on one kind of card: the partition of the first `run` is remembered, another one is refused.
+#   setup      only check, caches, lists and pilot
+#   wave1      only wave 1, its tables and the archive; after `setup`
+#   more       one more round for what is left of waves 1 to 3 (the rounds were not enough, or a node failed), then tables and archive
+#   score      tables and archive of what is finished
+#   extend     optional, many times the work of all the others: wave 4 (made-up tools, all other arms, seeds and pairs), the studies of the V3.1 control, tables, archive
+#
+# A round is N GPU jobs of up to 24 hours, then the V3.1 forecasts on processors. Three rounds are lined up; one that finds nothing left to do ends at once.
+# Waves are fixed in the lists (wp12_research/v4/jobs.py), before any score: a pool takes the earliest row that is ready, and what is finished is never done twice.
+# All GPU rows of one comparison run on one kind of card: the partition of the first wave is remembered, another one is refused.
 cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." || exit 2
 source jobs/research/a/v4/env.sh
 set -euo pipefail
@@ -18,11 +22,11 @@ go=0 partition="" cards=4 rounds=3 phase=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --submit) go=1;; --partition) partition=$2; shift;; --cards) cards=$2; shift;; --rounds) rounds=$2; shift;;
-        all|setup|run|more|studies|score) phase=$1;; *) sed -n 2,14p "$0" >&2; exit 2;;
+        start|continue|all|setup|wave1|more|score|extend) phase=$1;; *) sed -n 2,18p "$0" >&2; exit 2;;
     esac
     shift
 done
-[ -n "$phase" ] || { sed -n 2,14p "$0" >&2; exit 2; }
+[ -n "$phase" ] || { sed -n 2,18p "$0" >&2; exit 2; }
 kept="$P14_STATE/v4/partition"
 if [ -f "$kept" ] && [ "$phase" != setup ]; then
     [ -z "$partition" ] || [ "$partition" = "$(cat "$kept")" ] || { echo "the rows run on $(cat "$kept"); one comparison is never mixed from two kinds of cards" >&2; exit 2; }
@@ -32,9 +36,12 @@ partition=${partition:-gpu}
 case "$partition" in gpu) cpus=10 most=8;; gpua100) cpus=8 most=4;; *) echo "unknown GPU partition $partition" >&2; exit 2;; esac
 [ "$cards" -le "$most" ] || { echo "$partition gives at most $most GPUs to one user" >&2; exit 2; }
 [ -z "$(git status --porcelain)" ] || { echo "The checkout has uncommitted changes." >&2; exit 2; }
-case "$phase" in all|setup) py -m scripts.research.a.check_jobs >&2;; *) py -m scripts.research.a.check_jobs --lists "$LISTS" >&2;; esac    # the job `lists` checks its lists itself
-if [ $go = 1 ] && [[ "$phase" =~ ^(all|setup|run)$ ]] && [ -n "$(squeue -h -u "$USER" -o %j | grep "^p14-a-v4-" || true)" ]; then
-    echo "Jobs of track A are waiting or running already: squeue -u $USER. Nothing was submitted; \`more\` adds to them." >&2; exit 2
+queued() { squeue -h -u "$USER" -n "$1" -o %F 2>/dev/null | sort -u | paste -sd: || true; }    # queued NAME: the jobs of that name that wait or run
+lists=""; [[ ! "$phase" =~ ^(continue|extend)$ ]] || lists=$(queued p14-a-v4-lists)    # sent right after `start`: the lists are still to be written
+if [ -n "$lists" ] || [[ "$phase" =~ ^(all|setup|start)$ ]]; then py -m scripts.research.a.check_jobs >&2    # the job `lists` checks its lists itself
+else py -m scripts.research.a.check_jobs --lists "$LISTS" >&2; fi
+if [ $go = 1 ] && [[ "$phase" =~ ^(start|all|setup|wave1)$ ]] && [ -n "$(squeue -h -u "$USER" -o %j | grep "^p14-a-v4-" || true)" ]; then
+    echo "Jobs of track A are waiting or running already: squeue -u $USER. Nothing was submitted; \`continue\` and \`more\` add to them." >&2; exit 2
 fi
 
 here=jobs/research/a/v4 logs="$P14_STATE/logs" sent="$P14_STATE/logs/sent-$(date +%Y%m%d-%H%M%S).txt"
@@ -52,10 +59,12 @@ send() {  # send NAME DEPENDENCY SCRIPT [arguments]: the job ID, or a name for i
     echo "$id $name" >> "$sent"; echo "$id"
 }
 gpu_nodes=(--partition="$partition" --cpus-per-task="$cpus" --exclude="${P14_BAD_NODES:-ruche-gpu13,ruche-gpu16}")
-new="$V4=$LISTS/upstream.jsonl,$LISTS/tier1.jsonl,$LISTS/tier2.jsonl" first="$V4=$LISTS/upstream.jsonl"
-old="$V31=$(printf "$LISTS/v31/%s.jsonl," primary extension secondary tuning interventions challenge)"; old=${old%,}
-up="$V31=$LISTS/v31/physics.jsonl,$LISTS/v31/readers.jsonl"
-extra=() lists="" pilot="" tables=""
+upto() {  # upto N: the lists of waves 1 to N, of V4 and of V3.1, as the pools take them. Sets `work`
+    local n new="" old=""
+    for ((n = 1; n <= $1; n++)); do new+=",$LISTS/wave$n.jsonl" old+=",$LISTS/v31/wave$n.jsonl"; done
+    work=("$V4=${new#,}" "$V31=${old#,}")
+}
+extra=() work=() pilot="" physics="" gpu="" tables=""
 
 prepare() {  # check, caches, lists, pilot: each only if the one before it succeeded
     local a b
@@ -65,21 +74,31 @@ prepare() {  # check, caches, lists, pilot: each only if the one before it succe
     extra=("${gpu_nodes[@]}"); pilot=$(send pilot "afterok:$lists" pilot.sbatch)
     echo "check $a, cache $b, lists $lists, pilot $pilot"
 }
-upstream() {  # what everything stands on: physical processes on processors, then the readers. Sets `readers`
-    local a
-    extra=(--array=0-1); a=$(send physics "${lists:+afterok:$lists}" cpu_pool.sbatch "$first" "$up")
-    extra=("${gpu_nodes[@]}" --array="0-$((cards - 1))"); readers=$(send readers "afterany:$a${pilot:+,afterok:$pilot}" gpu_pool.sbatch auto "$first" "$up")
-    echo "physical processes $a, readers $readers"
+wave1() {  # physical processes, then N GPUs until the wave is finished, then the forecasts of V3.1 and the tables. Sets `physics`, `gpu`
+    local c
+    upto 1
+    extra=(); physics=$(send physics-1 "${lists:+afterok:$lists}" cpu_pool.sbatch --only physics "${work[@]}")
+    extra=("${gpu_nodes[@]}" --array="0-$((cards - 1))"); gpu=$(send wave1 "afterany:$physics${pilot:+,afterok:$pilot}" gpu_pool.sbatch auto "${work[@]}")
+    extra=(); c=$(send forecasts-v31-wave1 "afterany:$gpu" cpu_pool.sbatch "${work[@]}")
+    echo "wave 1: physical processes $physics, rows on GPUs $gpu, forecasts of V3.1 $c"
+    finish "afterany:$c"
 }
-work() {  # work ROUNDS DEPENDENCY: rows of V4 on GPUs, forecasts of V3.1 on processors, round after round. Both take up what an earlier step left. Sets `tables`
-    local n after=$2 c d
+rest() {  # rest ROUNDS WAVES: what is left of waves 1 to WAVES, one after the other. Behind wave 1 if that is in this chain. Sets `tables`
+    local n a c d after wide=()
+    upto "$2"
+    [ "$2" = 3 ] || wide=(--array=0-3)
+    after=""; if [ -n "$physics" ]; then after="afterany:$physics"; elif [ -n "$lists" ]; then after="afterok:$lists"; fi
+    extra=(${wide[@]+"${wide[@]}"}); a=$(send physics "$after" cpu_pool.sbatch --only physics "${work[@]}")
+    after="afterany:$a${gpu:+:$gpu}"
+    echo "all other physical processes $a"
     for ((n = 1; n <= $1; n++)); do
-        extra=("${gpu_nodes[@]}" --array="0-$((cards - 1))"); d=$(send "rows-$n" "$after" gpu_pool.sbatch auto "$new" "$old" "$up")
-        extra=(--array=0-3); c=$(send "forecasts-v31-$n" "$after" cpu_pool.sbatch "$old" "$up" "$first")
-        after="afterany:$c:$d"
-        echo "round $n: rows of V4 $d, forecasts of V3.1 $c"
+        extra=("${gpu_nodes[@]}" --array="0-$((cards - 1))"); d=$(send "rows-$n" "$after" gpu_pool.sbatch auto "${work[@]}")
+        extra=(${wide[@]+"${wide[@]}"}); c=$(send "forecasts-v31-$n" "afterany:$d" cpu_pool.sbatch "${work[@]}")
+        echo "round $n: rows on GPUs $d, forecasts of V3.1 $c"
+        [ "$n" = "$1" ] || { extra=(); echo "tables after round $n: $(send "score-$n" "afterany:$c" score.sbatch "$2")"; }
+        after="afterany:$d"    # the next round of GPUs does not wait for processors
     done
-    tables=$after
+    tables="afterany:$c"
 }
 studies() {  # studies DEPENDENCY. What is stored is skipped, so the second job finishes what the first had no time for. Sets `tables`
     local a b
@@ -87,22 +106,27 @@ studies() {  # studies DEPENDENCY. What is stored is skipped, so the second job 
     echo "studies of V3.1 $a $b"
     tables="afterany:$b"
 }
-finish() {  # finish DEPENDENCY: scores and tables, then the archive
+finish() {  # finish DEPENDENCY [WAVES]: scores and tables of waves 1 to WAVES (3), then the archive
     local a b
-    extra=(); a=$(send score "$1" score.sbatch); b=$(send pack "afterany:$a" pack.sbatch)
+    extra=(); a=$(send score "$1" score.sbatch "${2:-3}"); b=$(send pack "afterany:$a" pack.sbatch)
     echo "scores and tables $a, archive $b"
 }
 
-if [ "$phase" = run ] || [ "$phase" = more ]; then
-    echo "from the pilot, rows per card, recompute, MPS: $(py -m wp12_research.v4.pilot --choose "$P14_STATE/v4/pilot/$partition")" >&2
+if [[ "$phase" =~ ^(wave1|continue|more|extend)$ ]]; then
+    if chosen=$(py -m wp12_research.v4.pilot --choose "$P14_STATE/v4/pilot/$partition"); then echo "from the pilot, rows per card, recompute, MPS: $chosen" >&2
+    elif [ "$phase" = continue ] && [ -f "$kept" ]; then echo "The pilot is not finished yet; every job reads its choice when it starts." >&2
+    else exit 2; fi
 fi
-if [ $go = 1 ] && [[ "$phase" =~ ^(all|run)$ ]]; then mkdir -p "$P14_STATE/v4"; echo "$partition" > "$kept"; fi
+if [ $go = 1 ] && [[ "$phase" =~ ^(start|all|wave1|continue)$ ]]; then mkdir -p "$P14_STATE/v4"; echo "$partition" > "$kept"; fi
+[[ ! "$phase" =~ ^(continue|extend)$ ]] || gpu=$(queued p14-a-v4-gpu)    # behind the cards that are in the queue: two chains would share them
 case "$phase" in
     setup) prepare;;
-    all) prepare; upstream; work "$rounds" "afterany:$readers"; studies "$tables"; finish "$tables";;
-    run) upstream; work "$rounds" "afterany:$readers"; finish "$tables";;
-    more) work 1 ""; finish "$tables";;
-    studies) studies ""; extra=(); echo "archive $(send pack "$tables" pack.sbatch)";;
+    start) prepare; wave1;;
+    wave1) wave1;;
+    continue) rest "$rounds" 3; finish "$tables";;
+    all) prepare; wave1; rest "$rounds" 3; finish "$tables";;
+    more) rest 1 3; finish "$tables";;
+    extend) rest "$rounds" 4; studies "$tables"; finish "$tables" 4;;
     score) finish "";;
 esac
 [ $go = 1 ] || echo "Nothing was submitted." >&2

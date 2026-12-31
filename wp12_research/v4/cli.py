@@ -2,7 +2,7 @@
 
     preflight  settings, encoders, stores, devices, and one model of every arm; computes nothing. Exit code 1 if something is missing
     fixture    made-up tools from the first fit to the scored forecast, on the processor
-    manifest   the job lists: jobs.jsonl (everything, the main arm first), and the same rows as upstream, tier1 and tier2
+    manifest   the job lists: jobs.jsonl (everything, the main arm first), and the same rows as wave1 to wave4
     cache      frozen encoder outputs, activations in front of the last blocks, and the changed recordings of the circumstances
     train      every row up to the last fit of the arm that --row belongs to
     audit      gradient audit of the fitted arm that --row belongs to
@@ -11,7 +11,7 @@
     score      joins sealed forecasts with the outcomes; loads no model
     report     tables from the scores of all lists, those of V3.1 among them
     status     how far the lists are, what failed and what is stuck
-    plan       hours that the unfinished rows need, from the measured seconds of the pilot
+    plan       hours that the unfinished rows need, list by list, from the measured seconds of the pilot
 
 Every stage has its own options. One that a stage would not use is an error, so nothing is ignored in silence. Results go to $P14_STATE; without that
 variable to the folder that holds the folder `v4` named by --out or --manifest.
@@ -216,7 +216,7 @@ def write_lists(a, config, scopes=None, only=None, where=None):
     # a list is never changed: another commit gives another folder beside the first one, and the plain names stay with the newest
     own = where / "lists" / f"{code['commit'][:8]}-{digest([r.run_id for v in got.values() for r in v])[:8]}"
     manifests.write_atomic(own / "splits.json", json.dumps(split_manifest(scopes, w.records, config.folds["splits"]), indent=1) + "\n")
-    every = [*got["tier1"], *got["upstream"], *got["tier2"]]  # the main arm first
+    every = sorted((r for v in got.values() for r in v), key=lambda r: r.stage in run.BEFORE)  # the main arm first
     for name, rows in dict(jobs=every, **got).items():
         manifests.write_rows(own / f"{name}.jsonl", rows)
     text = (own / "jobs.jsonl").read_text(encoding="utf-8")
@@ -375,17 +375,24 @@ def status(a, config):
 
 
 def plan(a, config):
+    """Every list by itself, as if those named before it were finished. A row that stands in several lists counts in the first."""
     from . import jobs
     if "seconds" not in a:
         raise ContractError("--seconds: pilot.json with measured seconds per stage; nothing is guessed here")
-    pilot = json.loads(Path(a.seconds).read_text(encoding="utf-8"))
-    rows = list({r.run_id: r for p in lists(a) for r in manifests.read_rows(p)}.values())
-    left = [r for r in rows if manifests.get_status(run.folder(r))["status"] != "SUCCEEDED" and r.stage != "physics"]
-    lost = sorted({r.stage for r in left} - set(pilot["stage_seconds"]))
-    per = a.per_card if "per_card" in a else pilot["workers"]
-    out = dict(jobs.plan(left, dict(pilot["stage_seconds"], other=max(pilot["stage_seconds"].values())), a.cards if "cards" in a else 1, per), rows=len(left), cards=a.cards if "cards" in a else 1, per_card=per, card=pilot.get("card"),
-               not_measured=lost, note="stages that the pilot did not measure count as long as the longest one that it did")
-    print(json.dumps(out, indent=1))
+    pilot, seen, out = json.loads(Path(a.seconds).read_text(encoding="utf-8")), set(), {}
+    known, longest = pilot["stage_seconds"], max(pilot["stage_seconds"].values())
+    # a cohort of known truth is one row with a whole arm in it: its four stages, and two readers, of which nobody has measured one
+    seconds = dict(dict.fromkeys(jobs.MADE, sum(known.get(s, longest) for s in jobs.ORDER) + 2 * longest), **known, other=longest)
+    cards, per, lost = a.cards if "cards" in a else 1, a.per_card if "per_card" in a else pilot["workers"], set()
+    for p in lists(a):
+        rows = [r for r in {r.run_id: r for r in manifests.read_rows(p)}.values() if r.run_id not in seen and r.stage != "physics"]
+        seen |= {r.run_id for r in rows}
+        left = [r for r in rows if manifests.get_status(run.folder(r))["status"] != "SUCCEEDED"]
+        lost |= {r.stage for r in left} - set(known)
+        out[Path(p).stem] = dict(jobs.plan(left, seconds, cards, per), rows=len(left))
+    total = sum(v["card_hours"] for v in out.values())
+    print(json.dumps(dict(lists=out, card_hours=total, rounds_of_24_h=total / cards / 24, cards=cards, per_card=per, card=pilot.get("card"), not_measured=sorted(lost),
+                          note="stages that the pilot did not measure count as long as the longest one that it did, a cohort of known truth as a whole arm"), indent=1))
     return 0
 
 

@@ -15,7 +15,7 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-BRANCH, SUBMODULE = "repair/a-v4-ruche-plan", "external/HMM-model"
+BRANCH, SUBMODULE = "step-20-a-neural-generative", "external/HMM-model"
 
 
 def git(*args, cwd=ROOT):

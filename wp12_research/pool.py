@@ -6,9 +6,9 @@ The kernels of these models are small and there are thousands of them per update
 several rows at a time on one card, each in a process of its own with one CPU thread. The processes stay alive from row to row: the import of
 torch and the start of CUDA are paid once.
 
-Every worker takes the ready row with the longest chain of rows behind it. A row is ready when the rows it names are finished; a claim keeps
+Every worker takes the ready row of the earliest wave and block, and there the one with the longest chain of rows behind it. A row is ready when the rows it names are finished; a claim keeps
 two workers, on this node or another, from doing the same. Any number of pools may work on the same lists. A worker that runs out of GPU
-memory gives its row back, and the pool goes on with one worker less. Ten minutes before the end of the job (SLURM_JOB_END_TIME, or --hours)
+memory gives its row back, and the pool goes on with one worker less. A row that a broken card or disk stopped goes back too. Ten minutes before the end of the job (SLURM_JOB_END_TIME, or --hours)
 stages in training store their state and rows stop; the next pool goes on from there.
 
 Results go to $P14_STATE/pools/<job>/: one log per worker, gpu.csv with the use of the card every 30 s, summary.json.
@@ -27,11 +27,12 @@ from pathlib import Path
 from p14_common import manifests
 
 from . import claims
-from .hardware import cuda_ready
+from .hardware import cuda_ready, of_the_node
 
 ROOT = Path(__file__).resolve().parents[1]
 MARGIN = 600.0  # s before the end of the job
 MEMORY = 75  # exit code of a worker that ran out of GPU memory
+BROKEN = 76  # and of one whose card or disk failed
 FRESH = 30.0  # s that a status read from disk is believed
 
 
@@ -65,15 +66,15 @@ class Board:
     """What is finished, what is ready. Finished rows are remembered. Of the others only those are read, at most twice a minute, whose rows before are
     all finished: with ten thousand rows and dozens of workers the shared file system would otherwise do little else."""
 
-    def __init__(self, sources, kind, root):
-        from .v4.jobs import heights
+    def __init__(self, sources, kind, root, only=()):
+        from .v4.jobs import ranks
         self.root, seen, every = root, {}, [(s, r) for s in sources for r in s.rows]
-        h = heights([r for _, r in every])
+        first = ranks([r for _, r in every])
         for s, r in every:
             seen.setdefault(r.run_id, (s, r))
         self.known, self.needs = {r.run_id for _, r in every}, {r.run_id: tuple(r.depends_on) for _, r in every}
-        self.rows = sorted(((s, r) for s, r in seen.values() if kind == "any" or s.heavy(r) == (kind == "gpu")), key=lambda v: ((v[1].budget or {}).get("tier", 1), -h[v[1].run_id]))
-        # the first tier answers every question; the second only fills cards that it leaves idle. Stable: the order of the lists decides between equals
+        self.rows = sorted(((s, r) for s, r in seen.values() if (kind == "any" or s.heavy(r) == (kind == "gpu")) and (not only or r.stage in only)), key=lambda v: first[v[1].run_id])
+        # wave after wave, block after block; what is later only fills places that the earlier leaves idle. Stable: the order of the lists decides between equals
         self.cache, self.avoid, self.given_up, self.now = {}, {}, set(), {}
 
     def status(self, k):
@@ -127,7 +128,7 @@ def worker(args):
     device = "cuda" if args.kind != "cpu" else "cpu"
     if device == "cuda" and not cuda_ready():
         raise SystemExit("CUDA is not available; there is no fallback to the processor")
-    board, idle, done, busy = Board([Source(w) for w in args.work], args.kind, state() / "runs"), None, [], 0.0
+    board, idle, done, busy = Board([Source(w) for w in args.work], args.kind, state() / "runs", args.only), None, [], 0.0
     while not claims.deadline() or time.time() < claims.deadline():
         got, left = board.next()
         if got is None:
@@ -158,6 +159,9 @@ def worker(args):
             say(f"{k} needs more memory than is left on the card")
             sys.exit(MEMORY)
         except Exception as e:
+            if of_the_node(e):
+                say(f"{k} goes back: {type(e).__name__}: {e}")
+                sys.exit(BROKEN)  # a new process may find the card well again; after three of them the pool goes on without this place
             board.given_up.add(k)
             say(f"{k} FAILED {type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
             done.append(dict(row=k, stage=row.stage, arm=row.candidate, seconds=round(time.time() - t, 1), ended=round(time.time(), 1), failed=str(e)[:300]))
@@ -242,6 +246,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="wp12_research.pool", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--work", action="append", required=True, metavar="CONFIG=LIST[,LIST]")
     p.add_argument("--kind", choices=("gpu", "cpu", "any"), required=True, help="which rows this pool takes")
+    p.add_argument("--only", nargs="+", default=(), metavar="STAGE", help="take rows of these stages alone, and wait for no others")
     p.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 1)))
     p.add_argument("--threads", type=int, default=1, help="CPU threads of one worker")
     p.add_argument("--hours", type=float, help="stop after this time; the end of the Slurm job is known without it")

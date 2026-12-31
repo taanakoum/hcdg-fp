@@ -41,7 +41,7 @@ def test_two_processes_run_every_stage_together_and_store_nothing(tmp_path, monk
     small = config.fixture(config.read(V4))
     w = run.world(small.full["dataset"])
     got = jobs.manifest(small, w.store().digest, "0" * 40, run.splits(jobs.v31_of(small)[0] | dict(dataset=small.full["dataset"])), ("a43",))
-    manifests.write_rows(tmp_path / "jobs.jsonl", [*got["tier1"], *got["upstream"]])
+    manifests.write_rows(tmp_path / "jobs.jsonl", [r for v in got.values() for r in v])
     assert pilot.main(["--config", V4, "--manifest", str(tmp_path / "jobs.jsonl"), "--device", "cpu", "--fixture", "--try", "2", "--window", "0.5"]) == 0
     out = json.loads((tmp_path / "v4/pilot/pilot.json").read_text())
     m = out["tried"][0]

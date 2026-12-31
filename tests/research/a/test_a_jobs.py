@@ -37,12 +37,12 @@ def test_windows_line_ends_are_named(tmp_path):
     assert any("line ends" in m for m in check_jobs.file_problems(p))
 
 
-def rows_in(root, code, broken=False):
+def rows_in(root, code, broken=False, late=False):
     scope = dict(role="development", fit=[["x", "A"]], predict=[["x", "B"]], sealed=[], fold=0)
     a = manifests.RunRow("a", "physics", "c", scope, 17, candidate="full", code=code)
     b = manifests.RunRow("a", "synthetic", "c", scope, 17, candidate="a43", inputs=dict(upstream="u"), depends_on=(a.run_id,), code=code)
     c = manifests.RunRow("a", "forecast", "c", scope, 17, candidate="a43", inputs=dict(upstream="u"), depends_on=("0" * 16 if broken else b.run_id,), code=code)
-    for n, v in dict(upstream=[a], tier1=[b, c], tier2=[]).items():
+    for n, v in {"wave1": [b] if late else [a, b, c], "wave2": [a, c] if late else [], "wave3": [], "wave4": [], "v31/wave1": []}.items():
         manifests.write_rows(root / f"{n}.jsonl", v)
     return a, b, c
 
@@ -53,6 +53,8 @@ def test_lists_of_another_commit_or_with_a_lost_dependency_are_named(tmp_path):
     usual = {"the checkout has uncommitted changes"}
     assert set(check_jobs.list_problems(tmp_path / "good")[0]) <= usual
     assert any("another commit" in m for m in check_jobs.list_problems(tmp_path / "old")[0])
+    rows_in(tmp_path / "late", code, late=True)
+    assert any("wait for a later wave" in m for m in check_jobs.list_problems(tmp_path / "late")[0])
     assert any("no list holds" in m for m in check_jobs.list_problems(tmp_path / "broken")[0])
     assert "the phase `setup` writes them" in check_jobs.list_problems(tmp_path / "nowhere")[0][0]
 
@@ -197,3 +199,59 @@ def test_the_installer_says_installed_only_behind_every_check(tmp_path):
     m.sums()
     code, said = m.install()
     assert code != 0 and "bundle cannot be read" in said, said
+
+
+CLUSTER = """P14_STATE=$PWD/../state LISTS=$PWD/../state/lists V4=v4.yaml V31=v31.yaml USER=${USER:-x}
+queue=$P14_STATE/queue; mkdir -p "$P14_STATE"; touch "$queue"
+py() { case "$*" in *check_jobs*--lists*) [ -d "$LISTS" ];; *--choose*) [ -f "$P14_STATE/chosen" ] && echo "4 0 0";; esac; }
+squeue() { local n=""; while [ $# -gt 0 ]; do [ "$1" != -n ] || n=$2; [ "$1" != %j ] || { cut -d' ' -f2 "$queue"; return; }; shift; done; awk -v n="$n" '$2 == n {print $1}' "$queue"; }
+sbatch() {
+    local a after=- name script="" ids; ids=$(($(wc -l < "$queue") + 101))
+    for a in "$@"; do case "$a" in --dependency=*) after=${a#*=};; *.sbatch) [ -n "$script" ] || script=$a;; esac; done
+    for a in $(tr ',:' '  ' <<< "$after"); do case "$a" in after*|-) ;; *) grep -q "^$a " "$queue" || { echo "no job $a" >&2; return 1; };; esac; done
+    name=$(sed -n 's/^#SBATCH --job-name=//p' "$script"); echo "$ids $name $after" >> "$queue"; echo "$ids;cluster"
+}
+"""
+
+
+def test_every_phase_lines_up_its_jobs_behind_the_right_ones(tmp_path):
+    if not check_jobs.bash():
+        pytest.skip("no bash")
+    here, repo, state = "jobs/research/a/v4", tmp_path / "repo", tmp_path / "state"
+    (repo / here).mkdir(parents=True)
+    for f in (check_jobs.ROOT / here).glob("*.s*"):
+        (repo / here / f.name).write_bytes(CLUSTER.encode() if f.name == "env.sh" else f.read_bytes())
+    Mini.git(repo, "init", "-q")
+    Mini.git(repo, "add", "-A")
+    Mini.git(repo, "commit", "-q", "-m", "x")
+
+    def send(*args):
+        old = (state / "queue").read_text().splitlines() if (state / "queue").exists() else []
+        r = subprocess.run([check_jobs.bash(), f"{here}/submit.sh", *args], cwd=repo, capture_output=True, text=True, timeout=120)
+        return r.returncode, [tuple(l.replace("p14-a-v4-", "").split()) for l in (state / "queue").read_text().splitlines()[len(old):]], r.stdout + r.stderr
+
+    code, jobs, said = send("start")
+    assert code == 0 and not jobs and "Nothing was submitted" in said and said.count("sbatch --parsable") == 9, said
+    code, jobs, said = send("--submit", "continue")
+    assert code != 0 and not jobs, said  # neither lists nor a chain that writes them
+    code, jobs, said = send("--submit", "start")
+    first = [("101", "check", "-"), ("102", "cache", "afterok:101"), ("103", "lists", "afterok:102"), ("104", "pilot", "afterok:103"), ("105", "cpu", "afterok:103"),
+             ("106", "gpu", "afterany:105,afterok:104"), ("107", "cpu", "afterany:106"), ("108", "score", "afterany:107"), ("109", "pack", "afterany:108")]
+    assert code == 0 and jobs == first, said
+    assert send("--submit", "start")[:2] == (2, [])  # never two chains
+    code, jobs, said = send("--submit", "--rounds", "2", "continue")  # at once: the lists are still to be written, the pilot still to run
+    rest = [("110", "cpu", "afterok:103"), ("111", "gpu", "afterany:110:106"), ("112", "cpu", "afterany:111"), ("113", "score", "afterany:112"),
+            ("114", "gpu", "afterany:111"), ("115", "cpu", "afterany:114"), ("116", "score", "afterany:115"), ("117", "pack", "afterany:116")]
+    assert code == 0 and jobs == rest, said
+
+    (state / "lists").mkdir()
+    (state / "chosen").touch()
+    (state / "queue").write_text("")  # all of it is over
+    assert send("--submit", "--partition", "gpua100", "more")[:2] == (2, [])  # one comparison, one kind of card
+    for phase, names in (("continue", ["cpu", *["gpu", "cpu", "score"] * 3, "pack"]), ("more", ["cpu", "gpu", "cpu", "score", "pack"]), ("score", ["score", "pack"]),
+                         ("extend", ["cpu", *["gpu", "cpu", "score"] * 2, "gpu", "cpu", "studies", "studies", "score", "pack"])):
+        code, jobs, said = send("--submit", phase)
+        assert code == 0 and [n for _, n, _ in jobs] == names, (phase, said)
+    (state / "queue").write_text("")
+    code, jobs, said = send("--submit", "wave1")
+    assert code == 0 and [n for _, n, _ in jobs] == ["cpu", "gpu", "cpu", "score", "pack"] and jobs[0][2] == "-", said

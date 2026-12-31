@@ -44,12 +44,12 @@ def test_the_chain_of_a_row_holds_everything_it_stands_on_once():
     c = config.fixture(config.read(V4))
     w = run.world(c.full["dataset"])
     got = jobs.manifest(c, w.store().digest, "0" * 40, run.splits(jobs.v31_of(c)[0] | dict(dataset=c.full["dataset"])), ("a43", "no_rate_evidence"))
-    rows = [*got["tier1"], *got["upstream"]]
+    rows = [r for v in got.values() for r in v]
     audit = next(r for r in rows if r.stage == "audit" and r.candidate == "a43")
     chain = jobs.chain(rows, audit)
     assert [r.stage for r in chain] == ["physics", "physics", "synthetic", "observation", "proposal", "joint", "audit"] and len({r.run_id for r in chain}) == len(chain)
     with pytest.raises(ContractError, match="none of the lists"):
-        jobs.chain(got["tier1"], audit)
+        jobs.chain([r for r in rows if r.stage not in run.BEFORE], audit)
 
 
 def test_preflight_validates_the_cache_index_and_each_payload(tmp_path):

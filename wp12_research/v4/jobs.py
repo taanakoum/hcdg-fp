@@ -14,9 +14,18 @@
 A row names the rows that it needs by the digest of everything that determines them. A row is never overwritten: other code, settings or data
 give another row. The stage store underneath keeps every finished stage under its own digest, so that nothing is computed twice.
 
-The list comes in two tiers. The first one holds every arm, every circumstance and every study with the first seed, and the primary arms with all
-three seeds. The second one repeats the other arms with the seeds that are left. The order was fixed before any score was seen, and the report
-names the seeds behind every number.
+The list comes in four waves. Each needs nothing from a later one, takes over what the earlier ones finished, and can be scored alone. The first three are the
+campaign, on real tools only:
+
+    wave 1   the main question once per tool: the main arm, A4.1, A4.2 and the control without rate evidence, one split per tool, first seed (V3.1 and V3.2
+             on the same splits are the first wave of the V3.1 lists)
+    wave 2   the same arms with the other seeds, and the forecasts of the main arm on the other registered pairs, on which the earlier models were scored
+    wave 3   what II.7 and III.2 require besides: circumstances and numerics of the main arm, every other required arm, last the end-to-end route; one split
+             per tool, first seed
+    wave 4   optional, started by a command of its own: made-up tools of known truth, and all that is left of arms, seeds and pairs
+
+Inside a wave the work is cut into blocks that are finished one after the other, so that what is done when the time ends are whole arms and not the
+first stage of all of them. Waves and blocks are fixed here, before any score, and read no result; the report names the seeds behind every number.
 """
 
 import dataclasses
@@ -32,6 +41,7 @@ from p14_common.contracts import ContractError, digest, plain
 from p14_common.replay import queries, visible_prefix
 
 from .. import claims, run, scenarios
+from ..hardware import of_the_node
 from . import circumstances
 from .config import upstream
 from .end_to_end import Copies
@@ -49,6 +59,11 @@ RECOVERY = dict(worlds=tuple(WORLDS), histories=("with", "without"), cohorts=5)
 SUDDEN = dict(worlds=tuple(JUMPS), without="a43_continuous", cohorts=3)
 MADE = ("recovery", "sudden")  # on cohorts of their own, with every fit of theirs
 STUDIES = ("converge", "refine", "coarse")
+EARLY = ("a41", "a42")  # with the main arm and MATCHED in the first two waves
+PROPOSALS = ("particle_training", "baseline_posterior")  # two proposals for one target (H8)
+REQUIRED = ("a43_continuous", "no_memory", "constant_diffusion", "one_regime", "no_individual", "no_graph", "shuffled_graph", "shuffled_rate", *PROPOSALS, "gaussian_observation", "flow_observation", "direct_survival",
+            "flow_matching", "diffusion", "zero_calibration", "shared_calibration", "end_to_end")  # II.7 in its order, with the shuffled graph that H6 needs; last the joint path of II.6, which costs most
+WAVES = run.WAVES
 
 
 class List:
@@ -57,7 +72,8 @@ class List:
     def __init__(self, config, store_digest, code):
         self.config, self.code, self.rows, self.order = config, code, {}, []
         self.v31, (self.names, _) = v31_of(config)
-        self.before, self.known, self.tier = run.Upstream(self.v31, self.names, store_digest, code), {}, 1
+        self.before, self.known, self.wave = run.Upstream(self.v31, self.names, store_digest, code), {}, 1
+        self.block = 0
         self.inputs = dict(features=store_digest, upstream=digest(run._identity(self.v31, self.names["full"])))
 
     # the settings are merged and checked every time they are asked for, thousands of times in one list
@@ -82,7 +98,7 @@ class List:
     def add(self, key, stage, config_digest, scope, seed, scenario, arm, needs, **budget):
         if key not in self.rows:
             held = self.held(scope, seed)
-            about = dict(budget, tier=self.tier, device=self.config.hardware["device"], units=dict(wear="um", exposure="ks", rate="um/ks"), clock=CLOCK, networks=self.config.hardware["networks"],
+            about = dict(budget, wave=self.wave, block=self.block, device=self.config.hardware["device"], units=dict(wear="um", exposure="ks", rate="um/ks"), clock=CLOCK, networks=self.config.hardware["networks"],
                          monitor=[scope.fit[i].name for i in held], calibration="readings of a training tool come from readers that did not see it")
             r = manifests.RunRow("a", stage, config_digest, run.plain_scope(scope), seed, scenario, arm, about, self.inputs, tuple(needs), self.code)
             self.rows[key] = dataclasses.replace(r, output=f"runs/{r.run_id}")
@@ -135,9 +151,19 @@ def v31_of(config):
     return base, run.beside(path)
 
 
+def matches(config, arm):
+    """The kinds of matching for an arm. The finer strata and the matched rate are asked of the primary arms and of their control, which lends the wear."""
+    return MATCHES if arm in (config.main, MATCHED) or config.arms["arms"][arm]["group"] == "primary" else MATCHES[:1]
+
+
+def asked(config, arm):
+    """Circumstances under which every split and seed of an arm is forecast; those of the interventions belong to the main arm alone."""
+    return {*config.full["scenarios"], *matches(config, arm)}
+
+
 def manifest(config, store_digest, code, scopes=None, only=None):
-    """{list name: rows}: `upstream` (physics on processors, readers on GPUs), `tier1`, `tier2`. V3.1 and V3.2 have lists of their own (full and
-    memory_bridge in configs/research/a/candidates.yaml). A row stands in the first list that needs it. only: these arms, without studies."""
+    """{wave: rows}, each row once and behind what it needs, physical processes (processors) and readers (GPUs) among them. V3.1 and V3.2 have lists of
+    their own (full and memory_bridge in configs/research/a/candidates.yaml) with the same waves. only: these arms, without studies."""
     L, scopes = List(config, store_digest, code), scopes or run.splits(run.read_config(config.path.parent / config.full["upstream"]) | dict(dataset=config.full["dataset"]))
     arms, seeds, main = config.arms["arms"], config.full["seeds"], config.main
     first, natural = seeds[0], tuple(config.full["scenarios"])
@@ -146,31 +172,57 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         if unknown:
             raise ContractError(f"unknown V4 fixture arms: {sorted(unknown)}")
     mine = [n for n, a in arms.items() if a["version"] == "4" and (only is None or n in only)]
-    primary = [n for n in (main, *mine) if n in mine and (arms[n]["group"] == "primary" or n == main)]
-    primary = list(dict.fromkeys(primary))
-    others = [n for n in mine if n not in primary]
+    primary = [n for n in mine if arms[n]["group"] == "primary" or n == main]
+    early = [n for n in (main, MATCHED, *EARLY) if n in mine]
+    late = sorted((n for n in mine if n not in early), key=lambda n: n not in primary)  # the other primary arm first, then as in arms.yaml
+    ones = run.one_per_tool(scopes)
+    rest = [s for s in scopes if s not in ones]
 
-    def arm_rows(arm, seed):
-        """Forecasts, matched regime and audit of one arm on every split."""
-        for s in scopes:
+    def block(wave):
+        L.wave, L.block = wave, L.block + 1
+
+    def arm_rows(arm, seed, where):
+        """Forecasts, matched regime and audit of one arm."""
+        for s in where:
             done = L.fitted(arm, s, seed)
             L.forecast(arm, s, seed, natural)
-            L.forecast(arm, s, seed, MATCHES if arm in primary else MATCHES[:1], (L.fitted(MATCHED, s, seed),))
+            L.forecast(arm, s, seed, matches(config, arm), (L.fitted(MATCHED, s, seed),))
             L.add((s.fold, s.predict, s.digest, seed, "audit", arm), "audit", L.identity(arm), s, seed, "", arm, (done,))
-    for arm in primary:
-        for seed in seeds:
-            arm_rows(arm, seed)
-    for arm in others:
-        arm_rows(arm, first)
-    for s in scopes if only is None else ():
-        L.forecast("diffusion", s, first, ("reverse-25",))
-        for names in config.arms["interventions"].values():
-            for n in names:
-                L.forecast(main, s, first, (n,))
-        for what in STUDIES:
-            for arm in primary + dict(coarse=["long_step"], converge=["particle_training", "baseline_posterior"]).get(what, []):  # the two proposals for one target (H8)
+
+    def studied(arm, where):
+        """Size of the filter, step and long step of one fitted arm."""
+        for what in STUDIES if only is None else ():
+            if arm in primary or (what, arm) == ("coarse", "long_step") or what == "converge" and arm in PROPOSALS:
                 if what != "refine" or L.arm(arm)["model"]["law"] != "flow":  # A4.2 has no finer solution; its meshes are arms of their own
-                    L.add((s.fold, s.predict, s.digest, first, what, arm), what, L.identity(arm), s, first, "", arm, (L.fitted(arm, s, first),))
+                    for s in where:
+                        L.add((s.fold, s.predict, s.digest, first, what, arm), what, L.identity(arm), s, first, "", arm, (L.fitted(arm, s, first),))
+
+    def around(where):
+        """The main arm under every circumstance."""
+        for names in config.arms["interventions"].values() if only is None else ():
+            for n in names:
+                for s in where:
+                    L.forecast(main, s, first, (n,))
+
+    block(1)
+    for arm in early:
+        arm_rows(arm, first, ones)
+    for seed in seeds[1:]:
+        block(2)
+        for arm in early:
+            arm_rows(arm, seed, ones)
+    block(2)
+    for s in rest if main in mine else ():
+        L.forecast(main, s, first, natural)
+    block(3)
+    around(ones)
+    studied(main, ones)
+    for arm in [n for n in REQUIRED if n in late]:
+        block(3)
+        arm_rows(arm, first, ones)
+        if arm in PROPOSALS:
+            studied(arm, ones)
+    block(4)
     for world in RECOVERY["worlds"] if only is None else ():
         for history in RECOVERY["histories"]:
             for k in range(RECOVERY["cohorts"]):
@@ -179,12 +231,16 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         for arm in (main, SUDDEN["without"]):
             for k in range(SUDDEN["cohorts"]):
                 L.add(("sudden", world, arm, k), "sudden", digest([L.identity(arm), "sudden", world, k]), cohort_scope(), first, f"{world}-{k}", arm, (), synthetic=True)
-    L.tier = 2
-    for seed in seeds[1:]:
-        for arm in others:
-            arm_rows(arm, seed)
-    before = L.before.lists()
-    return dict(upstream=before["physics"] + before["readers"], tier1=[L.rows[k] for k in L.order if L.rows[k].budget["tier"] == 1], tier2=[L.rows[k] for k in L.order if L.rows[k].budget["tier"] == 2])
+    for seed in seeds:  # what an earlier wave holds is not listed again
+        for arm in (*early, *late):
+            block(4)
+            arm_rows(arm, seed, scopes)
+            if seed == first:
+                studied(arm, scopes)
+                for s in scopes if arm == "diffusion" and only is None else ():
+                    L.forecast(arm, s, first, ("reverse-25",))
+    around(scopes)
+    return dict.fromkeys(WAVES, ()) | run.in_waves([L.rows[k] for k in L.order], L.before.rows.values())
 
 
 def needs_gpu(row):
@@ -262,10 +318,10 @@ def execute(row, world, device, log=print, wait=True, strict=True):
     except (claims.Busy, claims.Later) as e:
         manifests.set_status(where, "PLANNED", **about, note=str(e))
         raise
-    except torch.cuda.OutOfMemoryError as e:
-        manifests.set_status(where, "PLANNED", **about, note=f"out of GPU memory beside the other jobs of the card: {str(e)[:200]}")
-        raise
     except Exception as e:
+        if of_the_node(e):
+            manifests.set_status(where, "PLANNED", **about, note=f"the machine, not the row: {type(e).__name__}: {str(e)[:200]}")
+            raise
         manifests.set_status(where, "FAILED", **about, reason=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-3000:])
         raise
     finally:
@@ -357,23 +413,40 @@ def heights(rows):
     return out
 
 
+def ranks(rows):
+    """{run ID: (wave, block, -height)}: what a pool takes first is the smallest. A row is as urgent as the most urgent one that waits for it; among the rows of
+    a block the one with the longest way behind it goes first. Rows without a wave that nothing waits for come with the first."""
+    of = lambda r: ((r.budget or {}).get("wave", 1), (r.budget or {}).get("block", 0))
+    by, h, out = {r.run_id: r for r in rows}, heights(rows), {}
+    for k in sorted(by, key=h.get):  # what waits for a row has a smaller height
+        r, urgent = by[k], out.get(k)
+        if urgent is None or "wave" in (r.budget or {}):
+            urgent = min(of(r), urgent or of(r))
+        out[k] = urgent
+        for d in r.depends_on:
+            out[d] = min(urgent, out.get(d, urgent))
+    return {k: (*out[k], -h[k]) for k in by}
+
+
 def plan(rows, seconds, cards, per_card):
-    """Simulated end of the list in hours, on `cards` GPUs with `per_card` rows each. seconds: {stage: s of one row at that packing}."""
+    """Simulated end of the list in hours, on `cards` GPUs with `per_card` rows each, in the order of the pools. seconds: {stage: s of one row at that
+    packing}; the pilot measures a forecast under two circumstances."""
     import heapq
-    h, known, after = heights(rows), {r.run_id: r for r in rows}, {}
+    h, known, after = ranks(rows), {r.run_id: r for r in rows}, {}
     left = {k: 0 for k in known}
     for k, r in known.items():
         for d in r.depends_on:
             if d in known:
                 left[k] += 1
                 after.setdefault(d, []).append(k)
-    ready, running, free, t, busy, done = [(-h[k], i, k) for i, k in enumerate(known) if not left[k]], [], cards * per_card, 0.0, 0.0, 0
+    ready, running, free, t, busy, done = [(h[k], i, k) for i, k in enumerate(known) if not left[k]], [], cards * per_card, 0.0, 0.0, 0
     place = {k: i for i, k in enumerate(known)}
     heapq.heapify(ready)
     while ready or running:
         while free and ready:
             k = heapq.heappop(ready)[2]
-            s = seconds.get(known[k].stage, seconds.get("other", 600.0))
+            r = known[k]
+            s = seconds.get(r.stage, seconds.get("other", 600.0)) * (len(r.scenario.split("+")) / 2 if r.stage == "forecast" else 1)
             heapq.heappush(running, (t + s, k))
             free, busy = free - 1, busy + s
         t, k = heapq.heappop(running)
@@ -381,7 +454,7 @@ def plan(rows, seconds, cards, per_card):
         for n in after.get(k, ()):
             left[n] -= 1
             if not left[n]:
-                heapq.heappush(ready, (-h[n], place[n], n))
+                heapq.heappush(ready, (h[n], place[n], n))
     if done != len(known):
         raise ContractError("the rows wait for each other")
     return dict(hours=t / 3600, card_hours=cards * t / 3600, row_hours=busy / 3600, filled=busy / max(t * cards * per_card, 1e-9))

@@ -3,7 +3,7 @@
     python -B -m scripts.research.a.check_jobs [--lists $P14_STATE/v4/now]
 
 Job files: bash reads them, no Windows line ends, a header within the limits of its partition, a clean environment, no login shell setup, no installation, no
-download. With --lists: every row is known once, belongs to this commit, waits only for rows that exist, and the first tier stands alone. Where Slurm is
+download. With --lists: every row is known once, belongs to this commit, waits only for rows that exist, and no wave waits for a later one. Where Slurm is
 installed, `sbatch --test-only` is asked as well; it validates a header and queues nothing.
 """
 
@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -92,25 +93,28 @@ def ask_slurm(path):
 def list_problems(where):
     from p14_common import manifests
     out, where, code = [], Path(where), manifests.code_state(ROOT)
-    names = ("upstream", "tier1", "tier2")
-    if missing := [n for n in names if not (where / f"{n}.jsonl").exists()]:
+    from wp12_research.v4.jobs import WAVES
+    if missing := [n for n in (*WAVES, "v31/wave1") if not (where / f"{n}.jsonl").exists()]:
         return [f"no job list {', '.join(missing)} in {where}; the phase `setup` writes them (lists.sbatch)"], {}
-    parts = {n: manifests.read_rows(where / f"{n}.jsonl") for n in names}
+    parts = {n: manifests.read_rows(where / f"{n}.jsonl") for n in WAVES}
     old = {p.stem: manifests.read_rows(p) for p in sorted((where / "v31").glob("*.jsonl"))}
-    rows = [r for v in parts.values() for r in v]
-    ids = [r.run_id for r in rows]
-    if len(ids) != len(set(ids)):
-        out.append("a V4 row is listed twice")
-    known, first = set(ids), {r.run_id for n in ("upstream", "tier1") for r in parts[n]}
-    lost = [r.run_id for r in rows if set(r.depends_on) - known]
-    if lost:
-        out.append(f"{len(lost)} V4 rows wait for rows that no list holds, the first is {lost[0]}")
-    if any(set(r.depends_on) - first for n in ("upstream", "tier1") for r in parts[n]):
-        out.append("the first tier waits for the second")
-    v31 = {r.run_id for v in old.values() for r in v}
-    lost = [r.run_id for v in old.values() for r in v if set(r.depends_on) - v31]
-    if lost:
-        out.append(f"{len(lost)} V3.1 rows wait for rows that no list holds")
+    rows, known = [], set()
+    for name, waves in (("V4", parts), ("V3.1", {n: old[n] for n in WAVES if n in old})):
+        ids = Counter(r.run_id for v in waves.values() for r in v)
+        if max(ids.values(), default=0) > 1:
+            out.append(f"a {name} row is listed twice")
+        before = set()
+        for n, v in waves.items():
+            rows += v
+            before |= {r.run_id for r in v}
+            lost = [r for r in v if set(r.depends_on) - before]
+            if gone := [r.run_id for r in lost if set(r.depends_on) - set(ids)]:
+                out.append(f"{len(gone)} {name} rows wait for rows that no list holds, the first is {gone[0]}")
+            elif lost:
+                out.append(f"{name}: {len(lost)} rows of {n} wait for a later wave, the first is {lost[0].run_id}")
+        known |= set(ids)
+    if gone := {r.run_id for v in old.values() for r in v} - known:
+        out.append(f"{len(gone)} V3.1 rows stand in no wave")
     commits = {r.code if isinstance(r.code, str) else r.code.get("commit") for r in rows} | {r.code if isinstance(r.code, str) else r.code.get("commit") for v in old.values() for r in v}
     if commits - {code["commit"]}:
         out.append(f"rows of another commit {sorted(c[:8] for c in commits - {code['commit']})}, the checkout is at {code['commit'][:8]}")

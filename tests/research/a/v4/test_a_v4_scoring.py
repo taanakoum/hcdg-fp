@@ -53,6 +53,27 @@ def test_repeated_rotations_pair_by_fold_and_keep_one_vote_per_tool(made):
     assert c["improvement"] == pytest.approx((5 + 2 * 4) / 5)
 
 
+def test_a_split_that_only_one_side_was_asked_for_does_not_touch_the_comparison(made):
+    """The main arm has every registered pair, the other arms one pair per tool. A failed or unfinished pair beside those that are compared changes nothing."""
+    for tool in TOOLS:
+        made.add("control", tool, 17, dict(q=6.0))
+        made.add("candidate", tool, 17, dict(q=4.0))
+        made.add("candidate", tool, 17, dict(q=2.0), scenario="outage")
+    made.add("candidate", TOOLS[0], 17, dict(q=100.0), fold=1)
+    made.add("candidate", TOOLS[1], 17, dict(q=100.0), fold=1, status="FAILED")
+    r = made.add("candidate", TOOLS[2], 17, dict(q=100.0), fold=1)
+    for f in (run.folder(r) / "scores").glob("*"):
+        f.unlink()
+    book = made.book()
+    assert scoring.shared_seeds(book, ("control", "candidate"), "natural") == (17,)
+    c = scoring.contrast(book, "control", "candidate", "natural", "path", "energy", (17,))
+    assert c["improvement"] == 2.0 and c["tools"] == 5 and not c["undefined"] and not c["missing"] and not any(c["lost"].values()) and not c["failed_jobs"]
+    pair = book.beside("candidate", "outage")
+    c = scoring.compare_circumstances(pair, "candidate", "natural", "outage", "path", "energy", 17, TOOLS)
+    assert c["loss"] == -2.0 and not c["undefined"] and len(pair.notes("candidate", "natural", 17, TOOLS[0])) == 1
+    assert scoring.means(book, "candidate", "natural", "path", "energy", (17,))[0][TOOLS[1]] is None  # by itself the arm has a failure, and its table says so
+
+
 def test_tools_count_equally(made):
     for i, t in enumerate(TOOLS):
         n = 2 + 10 * i  # a long tool must not weigh more
@@ -88,7 +109,7 @@ def test_a_failed_job_is_a_failure_and_a_missing_one_is_named(made):
         if t != "S5":
             made.add("candidate", t, 17, dict(q0=1.0))
     c = scoring.contrast(made.book(), "control", "candidate", "natural", "path", "energy", (17,))
-    assert c["improvement"] == 1.0 and c["tools"] == 4 and c["missing"] == ["S5"]  # not run yet
+    assert c["improvement"] is None and c["missing"] == c["undefined"] == ["S5"] and c["answered_only"]["improvement"] == 1.0  # not run yet: nothing is said before it is there
     r = made.add("candidate", "S5", 17, dict(q0=1.0), status="FAILED")
     for f in (run.folder(r) / "scores").iterdir():
         f.unlink()
@@ -146,8 +167,9 @@ def test_two_tools_are_no_comparison_and_holm_never_lowers_a_p_value(made):
         if i < 2:
             made.add("short", t, 17, dict(q0=0.0))
     got = scoring.family(made.book(), [("control", "good"), ("control", "noise"), ("control", "short")], (("natural", "path", "energy"),))
-    assert [c["candidate"] for c in got] == ["good", "noise"] and all(c["holm_p"] >= c["sign_flip_p"] for c in got)
-    assert got[0]["sign_flip_p"] == pytest.approx(2 / 32) and got[0]["holm_p"] == pytest.approx(4 / 32)  # all five signs agree: the smallest value that five tools can give, then doubled for two pairs
+    assert [c["candidate"] for c in got] == ["good", "noise", "short"] and all(c["holm_p"] >= c["sign_flip_p"] for c in got[:2])
+    assert got[2]["improvement"] is None and got[2]["holm_p"] is None and set(got[2]["missing"]) >= set(TOOLS[2:])
+    assert got[0]["sign_flip_p"] == pytest.approx(2 / 32) and got[0]["holm_p"] == pytest.approx(6 / 32)  # all five signs agree: the smallest value that five tools can give, three times for three pairs
 
 
 def test_a_circumstance_is_compared_on_the_same_questions_and_names_what_was_left(made):

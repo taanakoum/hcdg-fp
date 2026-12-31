@@ -14,4 +14,5 @@ cd "$SLURM_SUBMIT_DIR" || exit 2
 source jobs/research/a/v4/env.sh
 set -euo pipefail
 begin
+slurm_states
 py -m scripts.research.a.pack_results --state "$P14_STATE" --lists "$LISTS" --out "$P14_STATE/v4/packed" "$@"
