@@ -214,9 +214,27 @@ def quiet(net, draws=2):
     return dataclasses.replace(net.config, draws=(draws, draws), expert_dropout=0.0, inputs_grad=True)
 
 
-def losses(net, fixture, device="cpu", pretext=None):
-    """({loss: scalar with its graph}, {phase: what its batches hold}), each loss the sum of its microbatches. Equal calls give equal numbers."""
-    out, facts, draws, study, chosen, asked = {}, {}, fixture.draws, Recorder(fixture.study), set(), set()
+class Gradients:
+    """What every loss asks of every tensor, added up over the microbatches. As in the training, no graph outlives its microbatch: all of them at once would need the memory of many fits"""
+
+    def __init__(self, learn):
+        self.tensors, self.of = [p for _, p in learn], {}
+
+    def add(self, parts):
+        """parts {loss: scalar or None}. A loss without a gradient is noted as computed: {loss: None}"""
+        parts = {k: v for k, v in parts.items() if v is not None}
+        for k in parts:
+            self.of.setdefault(k, None)
+        open_ = [k for k, v in parts.items() if v.requires_grad] if self.tensors else []
+        for i, k in enumerate(open_):
+            new = torch.autograd.grad(parts[k], self.tensors, retain_graph=i + 1 < len(open_), allow_unused=True)
+            new, have = [None if v is None else v.cpu() for v in new], self.of[k]
+            self.of[k] = new if have is None else [h if v is None else v if h is None else h + v for h, v in zip(have, new)]
+
+
+def losses(net, fixture, learn, device="cpu", pretext=None):
+    """({loss: its gradients in the order of `learn`, or None if it has none}, {phase: what its batches hold}). learn: [(name, tensor)]. Equal calls give equal numbers."""
+    out, facts, draws, study, chosen, asked = Gradients(learn), {}, fixture.draws, Recorder(fixture.study), set(), set()
     rows = fixture.study.supervision.rows
 
     def note(module, args, result):
@@ -238,28 +256,24 @@ def losses(net, fixture, device="cpu", pretext=None):
         chosen.clear(), asked.clear()
     stream = lambda part: common.manifests.stream(fixture.seed, what="gradient audit", part=part)
     for _, parts in train.composite(net, study, draws, fixture.table, fixture.replays[:1], fixture.seed, stream("views"), 10 ** 6, device, None, None, None, objectives.WEIGHTS):
-        for k, v in parts.items():
-            if v is not None:
-                out[k] = v if k not in out else out[k] + v
+        out.add(parts)
+        del parts
     close("composite")
     if net.domain is not None:
         # an episode with support, or nothing could be said about the networks that read it
         sizes = (2,) if min(len(v) for v in fixture.domains.values()) > 2 else (1,)
         found, _ = train.episode(net, study, fixture.domains, stream("episode"), fixture.seed, fixture.table, fixture.replays[:1], queries=4, sizes=sizes, device=device)
         if found is not None:
-            out["episode"] = found[0]
-            kl = objectives.latent_loss(found[1])
-            out["latent"] = kl if "latent" not in out else out["latent"] + kl
+            out.add(dict(episode=found[0], latent=objectives.latent_loss(found[1])))
+        del found
     close("episode")
     if facts["episode"] is None:
         facts["episode"] = facts["composite"]
     if pretext is not None:
-        l = pretrain.pretext_loss(pretext, study, draws, stream("ssl"), train.Tally(), device)
-        if l is not None:
-            out["ssl"] = l
+        out.add(dict(ssl=pretrain.pretext_loss(pretext, study, draws, stream("ssl"), train.Tally(), device)))
     close("ssl")
     hook.remove()
-    return out, facts
+    return out.of, facts
 
 
 def forecast(net, batch, study, device="cpu"):
@@ -349,9 +363,8 @@ def tuned(net, how, seed=17):
             setattr(parent, key, m.base)
 
 
-def _ask(net, loss, value, learn, names, want, why, base, part_of, member, tamper=None):
-    """(rows, {tensor: gradient}): one loss alone against every tensor. why(name): the reason if a tensor that it should move may get nothing"""
-    g = torch.autograd.grad(value, [p for _, p in learn], retain_graph=True, allow_unused=True)
+def _ask(net, loss, g, learn, names, want, why, base, part_of, member, tamper=None):
+    """(rows, {tensor: gradient}): one loss alone against every tensor. g: its gradients in the order of `learn`. why(name): the reason if a tensor that it should move may get nothing"""
     got, rows = {n: v for (n, _), v in zip(learn, g)}, []
     if tamper is not None:
         got = {n: tamper(n, loss, v) for n, v in got.items()}
@@ -407,9 +420,9 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
     want, rows, total = reach(net.config), [], {n: None for n, _ in learn}
     part_of = {id(p): k for k, v in net.groups().items() for m in v for p in m.parameters()}
     base = dict(stage=stage, seed=fixture.seed, fold=fold, step=step, fixture="training")
-    found, facts = losses(net, fixture, device, pretext)
-    still = {k for k, v in found.items() if not v.requires_grad and not any(_within(n, tuple(want.get(k, ()))) for n, _ in learn)}  # rightly without a gradient; without one for another reason is an error
-    found = {k: v for k, v in found.items() if v.requires_grad}
+    found, facts = losses(net, fixture, learn, device, pretext)
+    still = {k for k, v in found.items() if v is None and not any(_within(n, tuple(want.get(k, ()))) for n, _ in learn)}  # rightly without a gradient; without one for another reason is an error
+    found = {k: v for k, v in found.items() if v is not None}
     for loss in LOSSES:
         if loss not in found:
             continue
@@ -470,7 +483,7 @@ def _update(net, names, total, groups, member, part_of, base, schedule):
     """One clipped AdamW step with the weighted sum of all losses: who is in the optimizer, who moves, and what of it is only decay"""
     rows, old = [], {n: p.detach().clone() for n, p in names}
     for n, p in names:
-        p.grad = None if total.get(n) is None else total[n].to(p.dtype)
+        p.grad = None if total.get(n) is None else total[n].to(p)
     params = [p for g in groups for p in g["params"]]
     norm = float(torch.nn.utils.clip_grad_norm_(params, optim.CLIP if schedule is None else schedule.clip))
     opt = torch.optim.AdamW(groups, betas=optim.BETAS, eps=optim.EPS, foreach=False)
@@ -584,7 +597,7 @@ def old(net, fixture, fold="", device="cpu", tamper=None, only=None):
     groups, names = optim.groups(parts), list(net.named_parameters())
     member, learn, part_of = {id(p) for g in groups for p in g["params"]}, [(n, p) for n, p in names if p.requires_grad], {id(p): n.split(".")[0] for n, p in names}
     base, study, table = dict(stage="gain", seed=fixture.seed, fold=fold, step=0, fixture="training"), Recorder(fixture.study), fixture.table
-    s, draws, rng, found = study.supervision, fixture.draws, common.manifests.stream(fixture.seed, what="gradient audit", part="views"), {}
+    s, draws, rng, out = study.supervision, fixture.draws, common.manifests.stream(fixture.seed, what="gradient audit", part="views"), Gradients(learn)
     known = None if table is None else plain.gain_known(table, table.asks)
     w, g = plain._weights(study, draws), None if table is None else plain._weights(study, draws, lambda t, q: known(t, q, 0))
     for a, numbers in draws:
@@ -592,9 +605,9 @@ def old(net, fixture, fold="", device="cpu", tamper=None, only=None):
         views = subset(rng, b)
         b = b.to(device)
         y = net(b, views)
-        for k, v in dict(tasks=supervised_loss(net, y, b, s, w), gain=None if table is None else plain.gain_loss(net, y, b, table, 0, g)).items():
-            if v is not None and v.requires_grad:
-                found[k] = v if k not in found else found[k] + v
+        out.add(dict(tasks=supervised_loss(net, y, b, s, w), gain=None if table is None else plain.gain_loss(net, y, b, table, 0, g)))
+        del y
+    found = {k: v for k, v in out.of.items() if v is not None}
     f = seen_in(study.packs, net, s)
     want = dict(tasks=("router", "heads")) | (dict(gain=("gain", "pair") if config.utility == "v3" else ("gain",)) if config.utility in ("v3", "field") else {})
 

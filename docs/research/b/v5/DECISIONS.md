@@ -150,3 +150,5 @@ The other direction, from the code to the plan: every number in the code that de
 - **B5-067.** A step whose attempt was killed, or failed, begins again with a clean folder: results that are never replaced (weights, shards, labels, sealed forecasts, audits) move to `left/<time>` inside the folder of the step. Nobody has read them, because
   a step is read only after it has succeeded, and nothing is deleted. The state of the training stays, so a fit goes on from its last saved epoch. Until now a teacher that was killed between its weights and its forecasts could never be finished, and
   everything that needs it stood still.
+- **B5-068.** The audit takes the gradients of every loss microbatch by microbatch and adds them up, as the training does. Until now it kept the graphs of all losses of an update until the end. With the long histories of XJTU-SY the audit of a tiny network took
+  16 GB and died; on the cluster every audit would have needed several times the memory that is reserved for its fit. The gradients are the same.

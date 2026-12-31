@@ -101,10 +101,37 @@ def test_a_loss_that_lost_its_gradient_is_an_error_though_it_was_computed(facts,
 
     def cut(*args, **more):
         found, about = whole(*args, **more)
-        return {k: v.detach() if k == "gain" else v for k, v in found.items()}, about
+        return {k: None if k == "gain" else v for k, v in found.items()}, about
     monkeypatch.setattr(audit, "losses", cut)
     _, note = audit.audit(stirred(facts), fixture, perturb=False)
     assert ("gain", "never computed") in {(p["loss"], p["verdict"]) for p in note["problems"]}
+
+
+def test_no_graph_outlives_its_microbatch_and_the_sums_are_right(facts, fixture, monkeypatch):
+    """All losses of an update at once need the memory of many fits: with the long histories of XJTU-SY the audit of the smallest network took 16 GB and died"""
+    net = stirred(facts)
+    net.config = audit.quiet(net)
+    net.eval()
+    for p in net.parameters():
+        p.requires_grad_(True)
+    learn, want, whole = [(n, p) for n, p in net.named_parameters()], {}, train.composite
+    tensors = [p for _, p in learn]
+
+    def watched(*args, **more):
+        for name, parts in whole(*args, **more):
+            kept = {k: v for k, v in parts.items() if v is not None and v.requires_grad}
+            for k, v in kept.items():
+                g = torch.autograd.grad(v, tensors, retain_graph=True, allow_unused=True)
+                want[k] = [a if b is None else b if a is None else a + b for a, b in zip(want.get(k, [None] * len(g)), g)]
+            yield name, parts
+            with pytest.raises(RuntimeError, match="second time"):  # its memory is free again
+                torch.autograd.grad(sum(kept.values()), tensors, allow_unused=True)
+    monkeypatch.setattr(train, "composite", watched)
+    got, _ = audit.losses(net, fixture, learn)
+    assert {"tasks", "gain", "interaction", "balance"} <= set(want) <= set(got) and {"episode", "latent"} <= set(got)
+    for k in set(want) - {"latent"}:  # the episode adds to that one
+        for (n, _), a, b in zip(learn, got[k], want[k]):
+            assert (a is None) == (b is None) and (a is None or torch.allclose(a, b, rtol=1e-5, atol=1e-7)), (k, n)
 
 
 def test_a_new_process_repeats_the_forecast_of_the_saved_weights(small, facts, tmp_path):
@@ -222,7 +249,7 @@ def test_labels_of_the_support_are_no_labels_of_an_episode(small, facts, fixture
     from wp13_evidence import registry
     net, asked, rows = stirred(facts), [], small.study.supervision.rows
     hook = net.register_forward_hook(lambda module, args, result: asked.append(args[0]))
-    before = audit.losses(net, fixture)[1]["episode"]
+    before = audit.losses(net, fixture, [])[1]["episode"]
     hook.remove()
     batch = asked[-1]  # the episode comes last
     task = next(t for t in sorted(before["tasks"]) if registry.task(t).head == "survival")
@@ -232,7 +259,7 @@ def test_labels_of_the_support_are_no_labels_of_an_episode(small, facts, fixture
     for t in list(rows):
         if registry.task(t).head == "survival":
             monkeypatch.setitem(rows, t, {q: r for q, r in rows[t].items() if r[0] != own})
-    after = audit.losses(net, fixture)[1]["episode"]
+    after = audit.losses(net, fixture, [])[1]["episode"]
     assert rows[task] and task not in after["tasks"] and not after["lifetimes"]
     assert audit.excuse(net, name, "episode", dict(episode=after)).startswith("no labelled query of") and audit.excuse(net, "router.horizon.weight", "episode", dict(episode=after)) == "no lifetime in this update"
 
