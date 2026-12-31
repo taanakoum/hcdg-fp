@@ -106,9 +106,3 @@ def dropped(shape, share, generator=None, device="cpu"):
     off = torch.rand(shape, generator=generator, device=device) < share
     keep = torch.randint(shape[-1], shape[:-1], generator=generator, device=device)
     return off & ~(F.one_hot(keep, shape[-1]).bool() & off.all(-1, keepdim=True))
-
-
-def usage(log_weight):
-    """Mean weight per expert [K] and its entropy in nats: a router that always picks the same one has learned a constant"""
-    p = torch.exp(log_weight.double()).flatten(0, -2).mean(0)
-    return p, float(-(p * torch.log(p.clamp(min=1e-300))).sum())
