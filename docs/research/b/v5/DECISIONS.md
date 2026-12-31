@@ -119,3 +119,5 @@ Four audits compared every demand of the plan with the code. Many parts were bui
 - **B5-057.** Replaces B5-001 and B5-046. The hazard of `v5` reads time as the plan writes it, at 1, 10, 100 and 1000 s. Sixteen points per 60 s cannot integrate waves with a period of 6 s, so the cells are halved until the integral has
   converged, which the plan asks for: with eight parts per cell the largest error of a cell is 6e-9 for new weights, 7e-8 for weights twice and 8e-5 for weights four times as large. A long life is computed in pieces that are computed again for the gradient. The scales of B5-001 stay as the
   comparison `v5-long-clock`; the arm `v5-literal-clock` is now `v5` itself. A sealed hazard has 24 parts per 60 s. No network had been trained with the old scales.
+- **B5-058.** Replaces the last sentence of B5-036. The text encoder learns in the native arms as well: the plan names vision and text. In `v5-native-final` that is its last block and its last normalization, in the arms of low rank maps in all of
+  its blocks, in pieces that are computed again for the gradient. `v5` itself keeps all three encoders frozen.

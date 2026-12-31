@@ -66,7 +66,7 @@ class LocalEncoder(nn.Module):
         net, x = self.native[g.kind], g.values.to(self.view.weight.dtype)
         if isinstance(net, MultiScale):
             return net(x, g.channels, g.rate, g.hidden | ~g.valid)  # a channel without a sensor must not look like a silent one
-        return net(x, g.hidden) if g.kind == "image" else net(x)
+        return net(x, g.hidden) if g.kind == "image" else net(x, g.valid) if g.kind == "text" else net(x)
 
     def features(self, g):
         """Projected native tokens [I, P, dim]: the targets of masked prediction when this is the averaged teacher"""

@@ -260,6 +260,13 @@ class Qwen(nn.Module):
         if self.net.config.hidden_size != spec.dim:
             raise EncoderUnavailable("Qwen3 has another width than the registry says")
 
+    @staticmethod
+    def seen(m):
+        """[I, 128]: what a chunk may read. One without a readable token reads its first; nobody reads its states"""
+        first = torch.zeros_like(m)
+        first[:, 0] = True
+        return m | first & ~m.any(1, keepdim=True)
+
     def tokens(self, text):
         """Token IDs of consecutive chunks of at most 128: [chunk, 128], mask"""
         ids = self.tokenizer(text, add_special_tokens=False)["input_ids"] or [self.tokenizer.eos_token_id]
@@ -291,6 +298,17 @@ def pixel_patches(payload, patch=14):
     return x.reshape(3, s, patch, s, patch).transpose(1, 3, 0, 2, 4).reshape(s * s, -1)
 
 
+class Tokens:
+    """The clauses of `Qwen` as numbers of its vocabulary, without its network: what a loader needs when the network sits inside the model"""
+
+    def __init__(self, spec):
+        from transformers import AutoTokenizer
+        self.tokenizer = AutoTokenizer.from_pretrained(_verified(spec), local_files_only=True)
+
+    tokens = Qwen.tokens
+    LENGTH = Qwen.LENGTH
+
+
 # one object per kind that answers `native(payload, variant)`
 
 class Reader:
@@ -302,7 +320,7 @@ class Reader:
     @property
     def net(self):
         if self._net is None:
-            self._net = dict(mantis=Mantis, dinov2=Dino, qwen3=Qwen)[self.spec.name](self.spec).eval().requires_grad_(False)
+            self._net = Tokens(self.spec) if self.live and self.spec.name == "qwen3" else dict(mantis=Mantis, dinov2=Dino, qwen3=Qwen)[self.spec.name](self.spec).eval().requires_grad_(False)
         return self._net
 
     @property
@@ -370,16 +388,15 @@ class Reader:
             known[:] = False
         place = np.zeros((len(valid), PLACE), np.float32)
         place[:, 0] = np.arange(len(valid)) / 128
-        return Native(encode(tokens, valid & ~h), valid & ~h, place, np.zeros(len(valid), np.int64), h, numbers, known, raw=False)
+        return Native(encode(tokens, valid & ~h), valid & ~h, place, np.zeros(len(valid), np.int64), h, numbers, known, raw=self.live)
 
     def _qwen3(self, p, hidden):
         ids, m = self.net.tokens(sanitize(p.values)[0])
 
         def encode(ids, seen):
-            seen = seen.reshape(ids.shape)
-            safe = seen.copy()
-            safe[~seen.any(1), 0] = True
-            return self.net(torch.from_numpy(ids), torch.from_numpy(safe)).numpy().reshape(-1, self.spec.dim)
+            if self.live:  # numbers of tokens, [P, 1]; float32 holds them exactly
+                return ids.reshape(-1, 1).astype(np.float32)
+            return self.net(torch.from_numpy(ids), Qwen.seen(torch.from_numpy(seen.reshape(ids.shape)))).numpy().reshape(-1, self.spec.dim)
         return self._text(p, ids, m.reshape(-1), hidden, encode)
 
     def _words(self, p, hidden):

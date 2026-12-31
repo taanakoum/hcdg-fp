@@ -53,7 +53,7 @@ A new arm is one line in `design.ARMS` and one in `configs/research/b/v5/arms.ya
 ## 5. Missing
 
 - **Everything that needs a GPU:** the check with the rehearsal on real recordings, the profile, precision in bf16, memory, and every campaign. The job files wait for the owner's approval.
-- **The text encoder does not learn** in any arm (B5-036). It was also never run here, because the laptop had too little free memory; the tests use another reader for text.
+- **The real text encoder was never run here**, because the laptop had too little free memory. The tests use a small double with its interface; the test with the registered one runs in the first job on the cluster. It learns in the three native arms only (B5-058).
 - **Annotation of onset and fault, and an untouched cohort.** As for V3: onset has no result on real recordings, and everything is development evidence.
 - **Lives that end.** Lifetimes have labels on Nonastreda, NASA and XJTU-SY only; `life-matching` needs complete lives and says so where there is none.
 

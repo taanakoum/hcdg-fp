@@ -4,8 +4,8 @@ As long as an encoder is frozen its tokens come from the cache. Here it reads th
 `final` opens its last block (with the normalization behind it, where there is one), `lora8` and `lora16` put maps of low rank into the attention of all its
 blocks. The rest stays the file that the encoder registry names: it is checked by its digest when it is opened, never trained, and not written into checkpoints.
 
-Signals and images only. The clauses keep their cache: all of them are derived from the sensors here, and one block of that encoder has more parameters
-(15.7 million) than the eight blocks of the history.
+Signals, images and clauses. The network for clauses is large (28 blocks of 15.7 million parameters), so with maps of low rank in all of them it runs in pieces that are computed again
+for their gradient.
 """
 
 import copy
@@ -14,12 +14,14 @@ from pathlib import Path
 
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from .. import common, encoders, registry
 from ..adaptation import LoRA, add_lora, attention_only, native_blocks
 
 HOW = ("frozen", "final", "lora8", "lora16")
-PRETRAINED = {"mantis": encoders.Mantis, "dinov2": encoders.Dino}
+PRETRAINED = {"mantis": encoders.Mantis, "dinov2": encoders.Dino, "qwen3": encoders.Qwen}
+PIECE = 16  # chunks of 128 tokens
 FILE = Path(__file__).resolve().parents[2] / "configs" / "research" / "b" / "encoder_registry.yaml"
 
 
@@ -30,7 +32,7 @@ class Native(nn.Module):
         super().__init__()
         self.net, self.how = net.requires_grad_(False), how
         if how == "final":
-            mine = [native_blocks(net)[-1], *([net.net.layernorm] if isinstance(net, encoders.Dino) else [])]
+            mine = [native_blocks(net)[-1], *([net.net.layernorm] if isinstance(net, encoders.Dino) else [net.net.norm] if isinstance(net, encoders.Qwen) else [])]
             own = {id(p) for m in mine for p in m.parameters()}
         else:
             add_lora(net, int(how[4:]), attention_only)
@@ -40,7 +42,15 @@ class Native(nn.Module):
         self.train(False)
 
     def forward(self, *x):
-        return self.net(*x)
+        return self.words(*x) if isinstance(self.net, encoders.Qwen) else self.net(*x)
+
+    def words(self, ids, valid):
+        """ids [I, 128 k, 1] numbers of tokens, valid [I, 128 k] what may be read -> [I, 128 k, d]"""
+        n, p = valid.shape
+        ids, seen = ids.long().reshape(-1, self.net.LENGTH), encoders.Qwen.seen(valid.reshape(-1, self.net.LENGTH))
+        again = torch.is_grad_enabled() and self.how != "final" and len(ids) > PIECE
+        out = [checkpoint(self.net, a, b, use_reentrant=False) if again else self.net(a, b) for a, b in zip(ids.split(PIECE), seen.split(PIECE))]
+        return torch.cat(out).reshape(n, p, -1)
 
     def open(self):
         """Lets the chosen part learn. Returns the name of its rate."""
@@ -75,7 +85,7 @@ def attach(net, how, seed=None):
     specs = {s.digest: s for s in registry.encoder_registry(FILE).values() if s.name in PRETRAINED}
     found = {k: specs[d] for k, d in sorted(net.facts.features.items()) if d in specs}
     if not found:
-        raise common.contracts.Unsupported("no_pretrained_encoder", "neither signals nor images are read by a pretrained encoder")
+        raise common.contracts.Unsupported("no_pretrained_encoder", "no recording is read by a pretrained encoder")
     if seed is not None:
         torch.manual_seed(common.manifests.stream_seed(seed, stage="v5 joint", what="maps in the native encoders"))
     some = net.backbone.local.view.weight

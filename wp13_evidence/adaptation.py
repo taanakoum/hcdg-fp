@@ -74,12 +74,14 @@ def final_blocks(module, blocks, n=1):
 
 def native_blocks(net):
     """The transformer blocks of a pretrained encoder"""
-    from .encoders import Dino, Mantis
+    from .encoders import Dino, Mantis, Qwen
     if isinstance(net, Dino):
         return net.net.encoder.layer
     if isinstance(net, Mantis):
         t = net.net.vit_unit.transformer
         return getattr(t, "layers", t)
+    if isinstance(net, Qwen):
+        return net.net.layers
     raise ValueError(f"unknown native encoder {type(net).__name__}")
 
 

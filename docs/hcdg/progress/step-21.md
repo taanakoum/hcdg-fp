@@ -46,5 +46,5 @@ with a decision. The tests had shown none of it. All are repaired in code; one w
 ## Open
 
 - Everything on a GPU: precision, memory, speed, and all campaigns. The job files wait for the owner.
-- The text encoder stays frozen in every arm (B5-036) and was never run on this laptop.
+- The text encoder learns in the three native arms (B5-058). It was never run on this laptop: the tests use a small double with its interface, and the test with the real one runs in the first job on the cluster.
 - Onset of faults has no annotation, and no cohort is untouched. All later results are exploratory for the ten Nonastreda tools.

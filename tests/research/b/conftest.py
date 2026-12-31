@@ -6,9 +6,10 @@ import pytest
 import torch
 
 # the test doubles are loaded by name, so that no import path changes
-spec = importlib.util.spec_from_file_location("b_small", Path(__file__).parent / "fixtures" / "b_small.py")
-sys.modules["b_small"] = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sys.modules["b_small"])
+for name in ("b_small", "b_words"):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).parent / "fixtures" / f"{name}.py")
+    sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sys.modules[name])
 torch.set_num_threads(2)
 
 

@@ -125,6 +125,83 @@ def test_the_joint_step_moves_the_chosen_part_and_a_checkpoint_brings_it_back(ph
     assert all(torch.allclose(a[k], b[k], atol=1e-6, rtol=1e-6) for k in a) and again.config.native == how
 
 
+# plan II.9: "1e-5 native final blocks", "independent fits for frozen, LoRA rank 8/16, and final-block training"; the encoder of the clauses is one of the native ones
+
+@pytest.fixture
+def clauses(small, monkeypatch):
+    """The synthetic study with a small network of the kind of Qwen3 for its clauses: (study on tokens, study on words, facts, builder)"""
+    from b_words import TinyQwen, TinyTokens
+    monkeypatch.setitem(native.PRETRAINED, "qwen3", TinyQwen)
+    monkeypatch.setattr(encoders, "Qwen", TinyQwen)
+    monkeypatch.setattr(encoders, "Tokens", TinyTokens)
+    w = small.world
+    given = dict(w.readers, text=encoders.Reader(SPECS["qwen3"]))
+    of = lambda readers: study.Study({"synthetic": w.cohort}, w.scope, readers, validation=w.study.validation)
+    tokens, words = of(given), of(native.readers(given, "final"))
+    facts = train.facts_of(tokens, given)
+
+    def net(how="frozen", seed=17):
+        size = dict(arm="test", dims=dict(signal=32, image=588, text=1024), dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale", dropout=0.0, draws=(1, 1), experts=2, graph=1)
+        out = model.build_model(size, facts, ("test",), facts.features, seed)
+        return out if how == "frozen" else native.attach(out, how, seed)
+    return tokens, words, facts, net
+
+
+@pytest.mark.parametrize("how", ["final", "lora8", "lora16"])
+def test_the_encoder_of_the_clauses_learns_like_the_other_two(clauses, how, monkeypatch):
+    tokens, words, facts, build = clauses
+    a, b = last(tokens), last(words)
+    assert any(g.kind == "text" for g in a.items) and all(g.raw == (g.kind != "image") for g in b.items) and next(g for g in b.items if g.kind == "text").values.shape[-1] == 1
+    net = build(how).eval()
+    inside = native.inside(net)["text"]
+    with torch.no_grad():
+        want, got = build().eval()(a).params, net(b).params
+    assert all(torch.allclose(got[k], want[k], atol=1e-5, rtol=1e-5) for k in want) and set(native.inside(net)) == {"text"}
+    assert inside.open() == ("native" if how == "final" else "adapter")
+    if how == "final":  # its last block and the normalization behind it, nothing below
+        assert all(n.startswith(("net.net.layers.1.", "net.net.norm.")) for n in inside.learns) and any(n.endswith("mlp.down_proj.weight") for n in inside.learns)
+    else:  # both blocks, the four maps of their attention
+        assert len(inside.learns) == 2 * 2 * 4
+    g = next(g for g in b.items if g.kind == "text")
+    grads = []
+    for piece in (1000, 1):  # in pieces that are computed again: the same numbers and the same gradient
+        monkeypatch.setattr(native, "PIECE", piece)
+        y = inside(g.values, g.valid)
+        grads.append((y.detach(), *torch.autograd.grad((y * g.valid[..., None]).square().sum(), [p for p in inside.parameters() if p.requires_grad])))
+    assert all(torch.allclose(x, y, rtol=1e-5, atol=1e-5) for x, y in zip(*grads))
+    hidden = g.valid.clone()
+    at = int(hidden[0].nonzero()[1])
+    hidden[0, at] = False
+    other = g.values.clone()
+    other[0, at] = 7
+    assert torch.equal(inside(g.values, hidden)[hidden], inside(other, hidden)[hidden]), "a hidden word cannot be read"
+
+
+def test_the_joint_step_reaches_the_words(clauses, tmp_path):
+    _, words, facts, build = clauses
+    net = build("final")
+    inside = native.inside(net)["text"]
+    before = {n: p.detach().clone() for n, p in inside.named_parameters()}
+    rates = tuple(dict(new=1e-3, adapter=1e-3, native=1e-3).items())
+    train.joint(net, words, None, optim.Schedule(epochs=1, steps=2, fixed=1, rates=rates), 17, assets=1, queries=2, weights=dict(train.objectives.WEIGHTS, episode=0.0, ssl=0.0))
+    assert {n for n, p in inside.named_parameters() if not torch.equal(p, before[n])} == set(inside.learns)
+
+
+def test_the_registered_encoder_of_the_clauses(small):
+    """The real weights, where there is memory for them: on the cluster always"""
+    import os
+    if not torch.cuda.is_available() and not os.environ.get("SLURM_JOB_ID"):
+        pytest.skip("1.2 GB of weights twice: this runs in the first job on the cluster")
+    p = Payload("text", "Spindle speed 1200 rpm; mean force 210 N over the last pass.")
+    spec = SPECS["qwen3"]
+    want, inside = encoders.Reader(spec).read(p), native.Native(pretrained("qwen3"), "final")
+    live = encoders.Reader(spec, live=True).read(p)
+    with torch.no_grad():
+        got = inside(torch.from_numpy(live.values)[None], torch.from_numpy(live.valid)[None])[0].numpy()
+    a, b = got[want.valid], want.values[want.valid]
+    assert np.abs(a - b).max() < 0.05 * np.abs(b).max() and sum(v.numel() for v in inside.state_dict().values()) == pytest.approx(15.7e6, rel=0.02)
+
+
 def test_encoders_that_were_trained_here_are_no_pretrained_ones(small, facts):
     from b_small import DIMS
     net = model.build_model(dict(arm="test", dims=DIMS, dim=32, heads=4, layers=1, expansion=64, native_signal="multiscale"), facts, ("test",), facts.features, 17)
