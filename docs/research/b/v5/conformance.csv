@@ -83,16 +83,18 @@ P118.1,118,test,KL(p with m || p without) in nats,v5/test_b_v5_training.py::test
 P118.2,118,test,divergence of finite outcomes,v5/test_b_v5_formulas.py::test_l118_divergence_of_finite_outcomes
 P121.1,121,test,divergence of lifetimes,v5/test_b_v5_formulas.py::test_l121_divergence_of_lifetimes
 P121.2,121,test,divergence of wear,v5/test_b_v5_formulas.py::test_l121_divergence_of_wear
-P121.3,121,test,record the integration error,v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
-P121.4,121,test,the draws behind the divergence of wear,v5/test_b_v5_plan.py::test_l121_the_draws_behind_the_divergence_of_wear
-P121.5,121,test,wear KL from 256 common samples; lifetime over common bins and a tail,v5/test_b_v5_training.py::test_informativeness_is_a_divergence_in_nats_and_a_tie_is_the_same_forecast
-P121.6,121,decision,256 samples of the revealed density are its mid-quantiles,B5-060
+P121.3,121,test,divergence of wear flows,v5/test_b_v5_formulas.py::test_l121_divergence_of_wear_flows
+P121.4,121,test,record the integration error,v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
+P121.5,121,test,the draws behind the divergence of wear,v5/test_b_v5_plan.py::test_l121_the_draws_behind_the_divergence_of_wear
+P121.6,121,test,wear KL from 256 common samples; lifetime over common bins and a tail,v5/test_b_v5_training.py::test_informativeness_is_a_divergence_in_nats_and_a_tie_is_the_same_forecast
+P121.7,121,decision,256 samples of the revealed density are its mid-quantiles,B5-060
 P123.1,123,test,"binary score at h only for a known status; 300/600 s, look and eight drawn horizons",v5/test_b_v5_training.py::test_a_drawn_horizon_is_scored_only_where_its_answer_is_known
 P123.2,123,test,censoring curve fitted on training assets,v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
 P123.3,123,test,horizons and the cap of the censoring weights,v5/test_b_v5_plan.py::test_l123_horizons_and_the_cap_of_the_censoring_weights
 P123.4,123,test,report censoring sensitivity,v5/test_b_v5_campaign.py::test_no_teacher_knows_what_its_fold_holds_out
 P123.5,123,test,"report censoring support, IPCW capped at 10 and unweighted",v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
-P123.6,123,test,weights against censoring,v5/test_b_v5_formulas.py::test_l123_weights_against_censoring
+P123.6,123,test,the binary score by a horizon,v5/test_b_v5_formulas.py::test_l123_the_binary_score_by_a_horizon
+P123.7,123,test,weights against censoring,v5/test_b_v5_formulas.py::test_l123_weights_against_censoring
 P127.1,127,test,identical histories are one observation; impossible contrasts are not supervised,v5/test_b_v5_network.py::test_every_source_group_is_an_independent_witness
 P129.1,129-131,test,formula of the coefficients,v5/test_b_v5_formulas.py::test_l130_coefficients_and_their_sum
 P130.1,130,test,coefficients and their sum,v5/test_b_v5_formulas.py::test_l130_coefficients_and_their_sum
@@ -208,6 +210,7 @@ P201.4,201,test,"average per asset, then per domain; censored outcomes stay",v5/
 P201.5,201,test,balance,v5/test_b_v5_formulas.py::test_l201_balance
 P201.6,201,test,balance and diversity,v5/test_b_v5_plan.py::test_l201_balance_and_diversity
 P201.7,201,test,diversity,v5/test_b_v5_formulas.py::test_l201_diversity
+P201.8,201,test,the divergences are added and the evidence is a mean over what exists,v5/test_b_v5_formulas.py::test_l201_the_divergences_are_added_and_the_evidence_is_a_mean_over_what_exists
 P203.1,203,test,every arm changes the computation that it names,v5/test_b_v5_plan.py::test_l207_every_mandatory_comparison_is_an_arm; v5/test_b_v5_campaign.py::test_registered_names
 P205.1,205,test,diffusion,v5/test_b_v5_formulas.py::test_l205_diffusion
 P205.2,205,test,"diffusion (100 cosine steps) and flow matching (32 Heun), 4 blocks of 512, 64 time features, 16 draws",v5/test_b_v5_tops.py::test_diffusion_and_flow_recover_a_normal_law; v5/test_b_v5_tops.py::test_schedule_and_time_code

@@ -88,6 +88,18 @@ def test_l121_divergence_of_wear():
     assert got == pytest.approx(want, abs=1e-10) and got == pytest.approx(exact, rel=0.01)
 
 
+def test_l121_divergence_of_wear_flows():
+    """The arm with flows as wear laws: the same average over the revealed density, against the integral of p log(p / q) over the axis"""
+    p, q = (flows.pack(rand(2), 0.4 * rand(2) + at, 0.3 * rand(2), 0.3 * rand(2, flows.LAYERS * flows.RAW)) for at in (0.3, -0.4))
+    y = torch.linspace(-15, 15, 60001, dtype=F64)
+    a, b = (-flows.mixture_nll(v.expand(len(y), -1), y) for v in (p, q))
+    integral = lambda v: float(torch.trapezoid(v, y))
+    want = integral(a.exp() * (a - b))
+    assert integral(a.exp()) == pytest.approx(1, abs=1e-5) and integral(b.exp()) == pytest.approx(1, abs=1e-5)
+    assert float(flows.mixture_kl(p, q)) == pytest.approx(want, rel=0.02) and want != pytest.approx(integral(b.exp() * (b - a)), rel=0.05)
+    assert float(heads.divergence(registry.task("wear.nonastreda"), TaskFit(0.0, 1.0, (1,), form="flow"), p, q)) == pytest.approx(float(flows.mixture_kl(p, q)), abs=1e-12)
+
+
 def test_l121_divergence_of_lifetimes():
     """"integrate over common bins including zero and a final tail cell. Use the same grid for both arms" """
     t = registry.task("life.nonastreda")
@@ -107,6 +119,24 @@ def test_l121_divergence_of_lifetimes():
     assert p.sum() == pytest.approx(1) and torch.allclose(law.log_masses().exp(), torch.from_numpy(p))
     assert float(scores.discrete_kl(law.log_masses(), scores.SurvivalLaw(b[2:], 60, b[0], b[1]).log_masses())) == pytest.approx(float((p * np.log(p / q)).sum()))
     assert float(heads.divergence(t, fit, a, b)) == pytest.approx(float((p * np.log(p / q)).sum()))
+
+
+def test_l123_the_binary_score_by_a_horizon():
+    """"use a binary event log score only for known event status ... No unknown status becomes a negative" """
+    t, width = registry.task("life.nonastreda"), 60
+    fit = TaskFit(0.0, 1.0, (1,), 10, False, 0, 1.0)
+    p, horizon = rand(5, 1, 12), 150.0  # crossed, tail, ten bins; two bins and a half
+
+    def survival(v):
+        hazards = [1 / (1 + math.exp(-z)) for z in v[2:]]
+        return (1 - 1 / (1 + math.exp(-v[0]))) * (1 - hazards[0]) * (1 - hazards[1]) * (1 - hazards[2]) ** 0.5  # within a bin the rate is constant
+    assert t.width == width
+    # an event before, an event after, censored after, censored before, an interval across the horizon
+    y = Target(torch.tensor([OBSERVED, OBSERVED, CENSORED, CENSORED, INTERVAL]), torch.zeros(5, dtype=F64), torch.tensor([100.0, 400.0, 300.0, 100.0, 100.0], dtype=F64),
+               torch.tensor([100.0, 400.0, np.inf, np.inf, 200.0], dtype=F64), torch.zeros(5))
+    got = teachers.horizon_losses(t, fit, p, y, torch.full((5,), horizon, dtype=F64))[:, 0].tolist()
+    s = [survival(v[0].tolist()) for v in p]
+    assert got[:3] == pytest.approx([-math.log(1 - s[0]), -math.log(s[1]), -math.log(s[2])]) and all(math.isnan(v) for v in got[3:])
 
 
 def test_l123_weights_against_censoring():
@@ -189,6 +219,15 @@ def test_l100_the_divergence_and_the_draw_of_latent_evidence():
     z = m + s.clamp(-6, 2).exp() * noise
     assert float(kl[0]) == pytest.approx(float(want[0])) and float(kl[1]) == 0
     assert torch.allclose(out[0], (x + e.back[1](torch.cat([x, e.back[0](z)], -1)))[0]) and torch.equal(out[1], x[1]), "missing content never becomes a draw"
+
+
+def test_l201_the_divergences_are_added_and_the_evidence_is_a_mean_over_what_exists():
+    """"L_latent is the sum of domain and optional evidence KL terms". A source that is missing has no draw and does not make the mean smaller"""
+    draws = [Bag(evidence_kl=torch.tensor(v, dtype=F64)) for v in ([[2.0, 0.0], [4.0, 6.0]], [[1.0, 0.0], [5.0, 0.0]])]
+    code = Bag(kl=lambda: torch.tensor(0.5, dtype=F64), count=3)
+    assert float(objectives.latent_loss(Bag(code=None, draws=draws))) == pytest.approx((2 + 4 + 6 + 1 + 5) / 5)
+    assert float(objectives.latent_loss(Bag(code=code, draws=draws))) == pytest.approx(0.5 + 18 / 5)
+    assert float(objectives.latent_loss(Bag(code=code, draws=draws), evidence=False)) == 0.5 == float(objectives.latent_loss(Bag(code=code, draws=[Bag(evidence_kl=None)])))
 
 
 def test_l155_the_divergence_and_the_draws_of_the_domain_code():

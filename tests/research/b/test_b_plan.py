@@ -14,7 +14,7 @@ import torch
 from b_small import World
 from torch import nn
 
-from wp13_evidence import adaptation, backbone, data, encoders, explanations, gains, history, model, optim, packing, pretrain, registry, router, scores, study, targets, train
+from wp13_evidence import adaptation, backbone, data, encoders, explanations, gains, heads, history, model, optim, packing, pretrain, registry, router, scores, study, targets, train
 
 WIDTHS = dict(signal=256, image=384, text=1024)
 
@@ -181,6 +181,7 @@ def test_l616_ordered_grades():
     q = [1.0, *(1 / (1 + math.exp(-(0.4 - v))) for v in b), 0.0]
     got = scores.ordinal_log_probs(torch.tensor(0.4, dtype=torch.float64), scores.cutpoints(raw))
     assert got.tolist() == pytest.approx([math.log(q[j] - q[j + 1]) for j in range(4)], abs=1e-10)
+    assert heads._ordinal(torch.tensor([0.4, *raw.tolist()], dtype=torch.float64)).tolist() == pytest.approx(got.tolist(), abs=1e-12), "what the heads say is the same law"
     start = scores.ordinal_log_probs(torch.tensor(0.0), scores.cutpoints(scores.cutpoints_from([10, 5, 1]))).exp()
     assert start.tolist() == pytest.approx([11 / 19, 6 / 19, 2 / 19], abs=1e-3)
 
