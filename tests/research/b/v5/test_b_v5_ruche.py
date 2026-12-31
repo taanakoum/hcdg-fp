@@ -215,7 +215,7 @@ def test_the_check_marks_a_commit_only_if_every_step_has_passed(tmp_path):
         (tmp_path / "abc").unlink(missing_ok=True)
         r = shell(f'LOG=$(cd "$0" && pwd); MARKS=$LOG commit=abc SLURM_JOB_ID=1 names=({names}) codes=({codes})\n{end}', tmp_path)
         assert (r.returncode == 0, (tmp_path / "abc").exists(), "NOT PASSED" not in r.stdout) == (passed,) * 3, r
-    assert [n in text for n in ("scripts.research.b.gpu_check ", "scripts.research.b.gpu_check_v5 ", "--junitxml", "plan_check --results", "xargs", "rehearsal fixture", "rehearsal-transfer fixture")] == [True] * 7
+    assert [n in text for n in ("scripts.research.b.gpu_check ", "scripts.research.b.gpu_check_v5 ", "--junitxml", "timeout 90m", "faulthandler_timeout", "plan_check --results", "xargs", "rehearsal fixture", "rehearsal-transfer fixture")] == [True] * 9
 
 
 # time and failures

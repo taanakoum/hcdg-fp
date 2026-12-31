@@ -550,10 +550,7 @@ def test_l205_diffusion_and_flow_matching():
         def forward(self, x, s, c):
             calls.append(float(torch.as_tensor(s).flatten()[0]))
             return torch.ones_like(x)
-    try:
-        i.heun(Net(), torch.zeros(2, 3), torch.zeros(2, 5))
-    except TypeError:
-        pytest.skip("the net has another call")
+    i.heun(Net(), torch.zeros(2, 3), torch.zeros(2, 5))
     assert len(calls) == 64
 
 

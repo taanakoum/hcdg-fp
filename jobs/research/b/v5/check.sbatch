@@ -1,7 +1,7 @@
 #!/bin/bash
 # First job of a commit, after the tokens: does the GPU compute what the CPU computes, do all tests pass, is every line of the plan answered by one of them (`plan`: a skipped test is no answer),
-# and does the whole campaign run in small on the real recordings, with every arm and
-# every stage up to the audits and the tables? Only if all of it is so the commit gets its mark, and without a mark no later job starts (`checked_or_stop`).
+# and does the whole campaign run in small on the real recordings, with every arm and every stage up to the audits and the tables? Only if all of it is so the commit gets its mark, and
+# without a mark no later job starts (`checked_or_stop`).
 # The rehearsal belongs to the commit: submitted again, it goes on where it stopped and tries what had failed once more.
 #SBATCH --job-name=p14-b-v5-check
 #SBATCH --partition=gpua100
@@ -26,8 +26,8 @@ mkdir -p "$MARKS" "$LOG/tests" "$OUT"
 export SLURM_JOB_END_TIME="${SLURM_JOB_END_TIME:-$(date -d "$(squeue -h -j "$SLURM_JOB_ID" -o %e)" +%s)}"
 names=() codes=()
 step() { local name=$1 code; shift; echo "== $name, $(date)"; "$@" > "$LOG/$name.log" 2>&1; code=$?; names+=("$name"); codes+=("$code"); echo "   exit $code"; }
-tests() {   # on the CPU, every file in a process of its own, six at a time; the exit code is not 0 if one of them fails
-    find tests/research/b -name 'test_*.py' | sort | CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 xargs -P 6 -I{} bash -c 'python -B -m pytest -q --import-mode=importlib -p no:cacheprovider --junitxml "$2/$(basename "$1" .py).xml" "$1" > "$2/$(basename "$1" .py).log" 2>&1; e=$?; echo "$1: exit $e"; exit $((e > 0))' _ {} "$LOG/tests"
+tests() {   # on the CPU, every file in a process of its own, six at a time; the exit code is not 0 if one of them fails. A test that stands still for 10 minutes says where, a file ends after 90
+    find tests/research/b -name 'test_*.py' | sort | CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 xargs -P 6 -I{} bash -c 'timeout 90m python -B -m pytest -q --import-mode=importlib -p no:cacheprovider -o faulthandler_timeout=600 --junitxml "$2/$(basename "$1" .py).xml" "$1" > "$2/$(basename "$1" .py).log" 2>&1; e=$?; echo "$1: exit $e"; exit $((e > 0))' _ {} "$LOG/tests"
 }
 rehearse() { python -B -m wp13_evidence.run --config "configs/research/b/v5/$1.yaml" --stage "$2" --out "$OUT" --device cuda --require-cuda "${@:3}"; }
 
