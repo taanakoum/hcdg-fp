@@ -30,8 +30,9 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 ## Tests
 
 31 December 2026, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file: all 52 test files of track A and `tests/test_repository.py`, **565 passed, none skipped or
-failed**, the four that compare processor and GPU on the laptop card among them. Four tests failed in the first pass, were corrected and then run again on their own: three of `test_a_v4_audit.py`,
-one of `test_a_v4_end_to_end.py`. The code that they test did not change after that.
+failed**, the four that compare processor and GPU on the laptop card among them. Six tests failed in the first pass: the files
+`test_a_v4_jobs.py` and `test_a_v4_scoring.py` were run again as a whole; in `test_a_v4_audit.py` (two, and one more that had passed for the wrong reason) and `test_a_v4_end_to_end.py` (one) only those tests.
+In all six the test was outdated or wrong, not the model.
 
 Before the repairs, in a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
 
