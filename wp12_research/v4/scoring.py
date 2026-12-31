@@ -301,10 +301,10 @@ def verdict(a, b, bad):
     return dict({k: None for k in SAID}, per_tool={t: None if t in bad or said is None else said["per_tool"][t] for t in sorted(set(a) | set(bad), key=order)}, undefined=sorted(bad, key=order), answered_only=said)
 
 
-def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=None, only=None):
+def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=None, only=None, weight=None):
     """Improvement of `candidate` over `control` on the same questions, control minus candidate: positive is better, for every score that is better when
     lower. It is None, with the tools named under `undefined`, where a forecast of either arm failed or is missing (`missing`: planned for one of them and
-    not there for both). keep: (query, scores of one of them) -> bool. only: tools. Returns None with fewer than three common tools."""
+    not there for both). keep: (query, scores of one of them) -> bool. only: tools. weight: of a query inside its tool. Returns None with fewer than three common tools."""
     a, b, bad, asked, lost, book = {}, {}, set(), 0, dict(control=0, candidate=0, overlap=0, unasked=0), book.shared(control, candidate)
     common = set.intersection(*(book.tools(n, scenario, s) for n in (control, candidate) for s in seeds)) if seeds else set()
     planned = {t for n in (control, candidate) for x, s, _, t in book.of if (x, s) == (n, scenario)} if only is None else set(only)
@@ -317,7 +317,7 @@ def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=Non
                 break
             away = {q for n in (control, candidate) for q, m in book.notes(n, scenario, s, t).items() if not m["tasks"].get("matched", True)} if scenario.startswith("matched") else set()
             lost["unasked"] += max(book.unasked(n, scenario, protocol, s, t) for n in (control, candidate))
-            p, q = [], []
+            p, q, share = [], [], []
             for k in sorted(set(u) | set(v)):
                 one = u.get(k) or v.get(k)  # what the outcome of this query supports is the same for both
                 if k in away:
@@ -331,10 +331,11 @@ def contrast(book, control, candidate, scenario, protocol, name, seeds, keep=Non
                 elif u[k].get(name) is not None and v[k].get(name) is not None:
                     p.append(u[k][name])
                     q.append(v[k][name])
+                    share.append(1.0 if weight is None else weight(k))
             asked += len(p)
             if p:
-                x.append(float(np.mean(p)))
-                y.append(float(np.mean(q)))
+                x.append(float(np.average(p, weights=share)))
+                y.append(float(np.average(q, weights=share)))
         if len(x) == len(seeds) or x and t in bad:
             a[t], b[t] = float(np.mean(x)), float(np.mean(y))
     gone = bad | {k[2] for k in crashed}
@@ -387,33 +388,48 @@ def family(book, pairs, questions, can=None):
 
 # what the tables are made of
 
-def supports(book, dataset="nonastreda"):
-    """Counts of the supported future wear changes, computed again from the times of the readings (II.7): per horizon, per tool, whether losing one goes
-    with the wear, and how many queries have all three."""
+def targets_of(book, dataset="nonastreda"):
+    """{tool: Targets of its queries} and {tool: names of these queries}, computed again from the times of the readings (II.7)."""
     from p14_common.replay import queries
 
     from ..scenarios import measured
-    w, tables = run.world(dataset), {}
+    w, tables, names = run.world(dataset), {}, {}
     for arm, r in book.rows:
         if r.stage == "forecast" and tool_of(r) not in tables:
             scope = run.scope_of(r.scope)
             asked = queries([v for v in w.records if v.acquisition.asset == scope.predict[0]], scope.predict[0])
             wear = measured(scope, w.labels(), asked)
             asked = [q for q in asked if q.query_id in wear]
-            tables[tool_of(r)] = pt.make([q.exposure for q in asked], [wear[q.query_id] for q in asked])
+            tables[tool_of(r)], names[tool_of(r)] = pt.make([q.exposure for q in asked], [wear[q.query_id] for q in asked]), [q.query_id for q in asked]
+    return tables, names
+
+
+def odds(tables, names, strata=4):
+    """{query: chance that at least one of its horizons can be judged}, as the share among all readings in the same quarter of the wear. Worn tools lose their later
+    readings, so the queries with a target speak too little of them; weighting by one over this chance shows how far a comparison hangs on that (II.7)."""
+    if not tables:
+        return {}
+    wear, ok = np.concatenate([t.wear for t in tables.values()]), np.concatenate([(t.index >= 0).any(1) for t in tables.values()])
+    at = np.searchsorted(np.quantile(wear, np.arange(1, strata) / strata), wear, side="right")
+    share = {j: float(ok[at == j].mean()) for j in np.unique(at)}
+    return {k: share[j] for k, j in zip([n for t in tables for n in names[t]], at)}
+
+
+def supports(tables):
+    """Counts of the supported future wear changes (II.7): per horizon, per tool, whether losing one goes with the wear, and how many queries have all three."""
     full = {t: int((v.index >= 0).all(1).sum()) for t, v in tables.items()}
     return dict(readings=int(sum(len(v.s) for v in tables.values())), tools=len(tables), horizons=pt.support(tables), complete=sum(full.values()),
                 per_tool={t: dict(readings=len(tables[t].s), **{n: int((tables[t].index[:, j] >= 0).sum()) for j, n in enumerate(pt.NAMES)}, complete=full[t]) for t in sorted(tables, key=order)})
 
 
 def circumstances_of(book, main, names, seed):
-    """The main arm under every declared circumstance against the usual one, on the same queries: what is lost, and what it still had to go on."""
+    """An arm under every declared circumstance against the usual one, on the same queries: what is lost, and what it still had to go on."""
     out = []
     for group, n in names:
         tools = sorted(book.planned(main, n, (seed,)), key=order)
         if not tools:
             continue  # in none of these lists
-        pair, line = book.beside(main, n), dict(group=group, name=n, tools=len(tools))
+        pair, line = book.beside(main, n), dict(arm=main, group=group, name=n, tools=len(tools))
         for protocol, score in (("path", "energy"), ("registered", "log_score"), ("registered", "absolute_error"), ("window", "brier")):
             c = compare_circumstances(pair, main, "natural", n, protocol, score, seed, tools)
             if c:
@@ -556,7 +572,7 @@ def audited(book):
     out = {}
     for arm, r, v in reports(book, "audit"):
         a = v["audit"]
-        x = out.setdefault(arm, dict(audits=0, passed=0, problems=Counter(), largest_reload_difference=0.0, proposal=[]))
+        x = out.setdefault(arm, dict(audits=0, passed=0, problems=Counter(), largest_reload_difference=0.0, proposal=[], bounds={}, regimes=[]))
         x["audits"] += 1
         x["passed"] += bool(a["passed"])
         x["problems"].update(a["problems"])
@@ -568,7 +584,21 @@ def audited(book):
         if a.get("proposal"):
             x["proposal"].append(a["proposal"])
         x["removed_in"] = a.get("removed_in", {})
-    return {k: dict(v, problems=dict(v["problems"])) for k, v in out.items()}
+        for k, v in (a.get("bounds") or {}).items():
+            x["bounds"][k] = max(x["bounds"].get(k, 0.0), float(v))
+        if a.get("regimes"):
+            x["regimes"].append(a["regimes"])
+    return {k: dict(v, problems=dict(v["problems"]), regimes=aligned(v["regimes"])) for k, v in out.items()}
+
+
+def aligned(fits):
+    """Regimes of several fits in the order of their wear rate, slowest first: the labels of two fits need not agree (II.3). relabelled: fits whose order of the
+    labels differs from the first fit, which is what a table by label would have mixed."""
+    if not fits or len(fits[0]) < 2:
+        return None
+    order = [tuple(np.argsort([r["rate"] for r in f])) for f in fits]
+    get = lambda key: np.array([[f[j][key] for j in o] for f, o in zip(fits, order)])
+    return dict(fits=len(fits), relabelled=sum(o != order[0] for o in order), rate=get("rate").mean(0).tolist(), share=get("share").mean(0).tolist(), least=get("share").min(0).tolist(), most=get("share").max(0).tolist())
 
 
 def cost(book):
@@ -594,7 +624,7 @@ def cost(book):
 def matrix(book, config, audits, historic=None):
     """Arm by requirement: how far every arm has come. The words are those of the state protocol; GPU_CHECKED needs a row that ran on one."""
     out = []
-    expected = set()
+    expected = set()  # the registered pairs with every seed. What the lists do not plan is said beside the state and does not hold it back
     if config.full["dataset"] == "nonastreda":
         from .jobs import v31_of
         expected = {(scope.fold, scope.predict[0].name.split("/")[-1], seed) for scope in run.splits(v31_of(config)[0]) for seed in config.full["seeds"]}
@@ -604,20 +634,56 @@ def matrix(book, config, audits, historic=None):
         cards = {(json.loads((run.folder(r) / "fit.json").read_text(encoding="utf-8")).get("hardware") or {}).get("gpu") for r, s in mine if s == "SUCCEEDED" and r.stage in ("joint", "rival", "forecast")}
         planned_scores = {key for key in book.of if key[0] == n}
         scored = planned_scores and all(key in book.seen for key in planned_scores)
-        if expected:
-            covered = {(fold, tool, seed) for (arm, scenario, seed, tool), rotations in book.seen.items() if arm == n and scenario == "natural" for fold in rotations}
-            scored = scored and expected <= covered
+        covered = {(fold, tool, seed) for (arm, scenario, seed, tool), rotations in book.seen.items() if arm == n and scenario == "natural" for fold in rotations}
         checked = [status for r, status in mine if r.stage == "audit"]
         activity = a["version"] != "4" or bool(checked) and all(v == "SUCCEEDED" for v in checked) and audits.get(n, {}).get("passed") == len(checked)
-        if expected and a["version"] == "4":
-            inspected = {(r.scope["fold"], tool_of(r), r.seed) for r, status in mine if r.stage == "audit" and status == "SUCCEEDED"}
-            activity = activity and expected <= inspected
         forecast = [s for r, s in mine if r.stage == "forecast"]
         state = "PLANNED" if not mine else "FAILED" if any(s == "FAILED" for _, s in mine) else ("EMPIRICALLY_EVALUATED" if config.full["dataset"] == "nonastreda" else "FIXTURE_PASSED") if forecast and all(s == "SUCCEEDED" for s in forecast) and scored and activity else "GPU_CHECKED" if any(cards - {None}) else "IMPLEMENTED"
         if n == "step16" and historic:
             state = "EMPIRICALLY_EVALUATED"  # the published development reference
         out.append(dict(arm=n, version=a["version"], group=a["group"], against=a["against"], change=json.dumps(a["change"], sort_keys=True), says=a["says"], state=state, fitted=f"{ends.count('SUCCEEDED')}/{len(ends)}", forecast=f"{forecast.count('SUCCEEDED')}/{len(forecast)}",
-                        seeds=",".join(map(str, book.seeds(n, "natural"))), matched=",".join(map(str, book.seeds(n, "matched"))), audits=f"{audits[n]['passed']}/{audits[n]['audits']}" if n in audits else "-", gpus=", ".join(sorted(c for c in cards if c))))
+                        seeds=",".join(map(str, book.seeds(n, "natural"))), pairs=f"{len(covered)}/{len(expected) or len(covered)}", matched=",".join(map(str, book.seeds(n, "matched"))), audits=f"{audits[n]['passed']}/{audits[n]['audits']}" if n in audits else "-", gpus=", ".join(sorted(c for c in cards if c))))
+    return out
+
+
+def read_at(row, names):
+    """{query: um} of the wear readings of the forecast tool at some passes. Outcomes: only this process opens them, long after the study has ended."""
+    from p14_common.replay import queries
+
+    from ..scenarios import measured
+    w, scope = run.world(row.scope["predict"][0][0]), run.scope_of(row.scope)
+    asked = [q for q in queries([v for v in w.records if v.acquisition.asset == scope.predict[0]], scope.predict[0]) if q.query_id in names]
+    return measured(scope, w.labels(), asked)
+
+
+def covered_by(book, arm):
+    """{particles: share of the readings of the present wear inside the 90 % interval of the filter}, over passes, repeats and tools with equal weight per tool."""
+    out = {}
+    for a, r, v in reports(book, "converge"):
+        if a == arm and v.get("queries"):
+            wear = read_at(r, v["queries"])
+            for p in v["particles"]:
+                x = np.array([[low <= wear[q] <= high for q, (low, high) in zip(v["queries"], once) if q in wear] for once in p["intervals"]], float)
+                if x.size:
+                    out.setdefault(p["particles"], []).append(float(x.mean()))
+    return {k: float(np.mean(v)) for k, v in out.items()}
+
+
+def trained(book):
+    """Per arm and stage: the epochs that the tools left out have chosen, and in how many fits the start of the stage had the better trajectory score. No stage ends
+    before its warm-up is over, so a stage that did not help shows here and in the scores."""
+    seen, out = set(), []
+    fits = {}
+    for arm, r, v in reports(book, "forecast"):
+        key = arm, tool_of(r), r.scope["fold"], r.seed
+        if key not in seen and v.get("v4"):
+            seen.add(key)
+            for name, s in v["v4"].items():
+                if "/" in name and isinstance(s, dict) and s.get("watch"):
+                    fits.setdefault((arm, name.split("/")[1]), []).append(s)
+    for (arm, stage), s in fits.items():
+        e = [v["epochs"] for v in s]
+        out.append(dict(arm=arm, stage=stage, fits=len(s), least=min(e), median=float(np.median(e)), most=max(e), allowed=s[0]["most"], warm_up=s[0]["least"], better_at_start=sum(v["better_at_start"] for v in s), skipped=sum(v["skipped"] for v in s)))
     return out
 
 
@@ -629,11 +695,16 @@ def solver(book):
     for arm in book.arms():
         c = [v for a, _, v in reports(book, "converge") if a == arm]
         if c:
+            inside = covered_by(book, arm)
             out.setdefault(arm, {})["particles"] = top([r for v in c for r in v["particles"]], "particles", ("risk_p95", "median_p95_s", "wear_p95_um", "bias_of_risk", "spread_of_it", "seconds"))
             for p in out[arm]["particles"]:
-                p["least_effective_share"] = min(r["least_effective_share"] for v in c for r in v["particles"] if r["particles"] == p["particles"])
+                p["least_effective_share"], p["fewest_ancestors"] = (min(r[k] for v in c for r in v["particles"] if r["particles"] == p["particles"]) for k in ("least_effective_share", "fewest_ancestors"))
+                p["covered"] = inside.get(p["particles"])
             out[arm]["draws"] = top([r for v in c for r in v["draws"]], "draws", ("risk_p95", "median_p95_s"))
             out[arm]["surrogate"] = {k: max(v["surrogate"][k] for v in c) for k in c[0]["surrogate"]}
+            other = [v["transition"] for v in c if v.get("transition")]
+            if other:
+                out[arm]["transition"] = dict(tools=len(other), agree=sum(v["agrees"] for v in other), **{k: max((v[k] for v in other if v[k] is not None), default=None) for k in ("risk", "risk_by_chance", "median_s", "median_s_by_chance", "wear_um")})
         r = [v["worst"] for a, _, v in reports(book, "refine") if a == arm and v.get("worst")]
         if r:
             out.setdefault(arm, {})["steps"] = {k: {n: max(v[k][n] for v in r if k in v) for n in r[0][k]} for k in r[0]}
@@ -664,13 +735,17 @@ def report(paths, config, where, old=None):
     arms, main, first = config.arms["arms"], config.main, config.full["seeds"][0]
     group = lambda *names: [(a["against"], n) for n, a in arms.items() if a["group"] in names and a["against"] and n != main]
     laws = [(n, main) for n in ("a41", "a42", "a43_continuous", "v31", "v32")]
-    can = askable(config)
-    body = dict(lists=[Path(p).name for p in book.lists], job_code=sorted({r.code for _, r in book.rows}), code=manifests.code_state(run.ROOT), main=main, dataset=config.full["dataset"], support=supports(book, config.full["dataset"]), main_family=family(book, laws, QUESTIONS["main"], can),
+    can, (tables, names) = askable(config), targets_of(book, config.full["dataset"])
+    chance = odds(tables, names)
+    body = dict(lists=[Path(p).name for p in book.lists], job_code=sorted({r.code for _, r in book.rows}), code=manifests.code_state(run.ROOT), main=main, dataset=config.full["dataset"], support=supports(tables), main_family=family(book, laws, QUESTIONS["main"], can),
                 matched_family=family(book, [("no_rate_evidence", main)] + laws[:3], QUESTIONS["matched"], can))
     body["one_change"] = {g: family(book, group(g), QUESTIONS["arms"], can) for g in ("ablation", "inference", "observation", "target", "solver", "route", "calibration", "rival")}
     body["laws"] = family(book, group("primary"), QUESTIONS["arms"], can)
     body["complete_cases"] = [c for a, b in laws for c in [contrast(book, a, b, "anchored", "path", "energy", shared_seeds(book, (a, b), "anchored"), keep=lambda q, s: s["coordinates"] == 3)] if c]
-    body["circumstances"] = circumstances_of(book, main, [(g, n) for g, v in config.arms["interventions"].items() for n in v], first)
+    body["reweighted"] = [c for a, b in laws for c in [contrast(book, a, b, "anchored", "path", "energy", shared_seeds(book, (a, b), "anchored"), weight=lambda q: 1 / max(chance.get(q[1], 1.0), 0.05))] if c]
+    changes = [(g, n) for g, v in config.arms["interventions"].items() for n in v]
+    body["circumstances"] = [c for arm in (main, "no_rate_evidence", "v31") for c in circumstances_of(book, arm, changes, first)]
+    body["trained"] = trained(book)
     body["overlap"], body["recovery"], body["audits"] = overlap(book, first), recovered(book), audited(book)
     body["sudden"] = sudden(book)
     body["solver"], body["draws"], body["cost"] = solver(book), draws_enough(book, config.full["seeds"]), cost(book)
@@ -678,7 +753,7 @@ def report(paths, config, where, old=None):
     body["matrix"] = matrix(book, config, body["audits"], body["step16"])
     body["earlier"] = earlier(book, old, main, body["step16"]) if body["step16"] and old else []
     body["table"] = table(book)
-    choices = decision_tables([p for p in paths if any("upstream" in r.inputs for r in manifests.read_rows(p))], [main, "a41", "a42", "a43_continuous"])
+    choices = decision_tables([p for p in paths if any("upstream" in r.inputs for r in manifests.read_rows(p))], [main, "a41", "a42", "a43_continuous", "no_rate_evidence"])
     write(where, body, choices)
     return where / "v4.md"
 
@@ -816,7 +891,8 @@ def page(b):
             "Demands written before any run: " + "; ".join(f"{k.replace('_', ' ')}: {word(v)}" for k, v in z["trusted"].items()) + ". Unless all hold, the jumps of the model on real tools are not shown as events. No cause is given for a jump in any case." if z["lines"] else "No cohort is finished.", ""]
     for title, rows, note in (("The main arm against its laws and its predecessors", b["main_family"], "Holm's correction runs over the five controls of one question, those that are not scored yet too."),
                               ("From the same present wear", b["matched_family"], "All arms start from the same draws of the present wear, taken from `no_rate_evidence`. A gain that disappears here was a better estimate of the present, not of the progression. `matched-rate` matches the estimated present rate as well."),
-                              ("Queries with all three horizons only", b["complete_cases"], ""), ("Against the models of the earlier steps", b["earlier"], "Life only: these models forecast no path. Their numbers are averages over all registered pairs of a tool, so only a tool with all of its pairs finished is compared."), ("Laws and versions, one change at a time", b["laws"], "")):
+                              ("Queries with all three horizons only", b["complete_cases"], ""),
+                              ("Every query weighted by its chance of a later reading", b["reweighted"], "Worn tools lose their later readings. Here a query counts with one over the share of readings at similar wear that have a later one, so the table shows how far the schedule of the readings decides."), ("Against the models of the earlier steps", b["earlier"], "Life only: these models forecast no path. Their numbers are averages over all registered pairs of a tool, so only a tool with all of its pairs finished is compared."), ("Laws and versions, one change at a time", b["laws"], "")):
         out += [f"## {title}", ""] + ([note, ""] if note else []) + shown(rows) + [""]
     names = sorted({t for c in b["main_family"] + b["matched_family"] for t in c["per_tool"]}, key=order)
     out += ["## Every tool", "", "Improvement on each tool, for the comparisons above. `-`: failed or not finished.", "", f"| Control | Candidate | Circumstances | Score | {' | '.join(names)} |", f"|---|---|---|---|{'---:|' * len(names)}",
@@ -828,25 +904,42 @@ def page(b):
     for c in b["circumstances"]:
         said = lambda x, d: f"{number(x['changed'], d)} ({number(x['loss'], d + 1)}; {number(x['interval'][0], d + 1)} to {number(x['interval'][1], d + 1)})"
         v = lambda k, d: "-" if k not in c else said(c[k], d) if not c[k]["undefined"] else "undefined" + (f"; answered only: {said(c[k]['answered_only'], d)}" if c[k]["answered_only"] else "")
-        lines.append(f"| {c['group']} | {c['name']} | {', '.join(c['feeds']) or ('clock only' if c['forecasts'] else '-')} | {v('path energy', 3)} | {v('registered log_score', 3)} | {v('registered absolute_error', 0)} | {v('window brier', 3)} | {c['without_evidence']}/{c['forecasts']} | {c['failed']} |")
-    out += ["## The main arm under other circumstances", "", "Score, and in brackets the loss against the usual circumstances with its interval over tools. `What was left` names the recordings that still reached the model after everything derived from a lost one was removed. Forecasts without any evidence are those of the prior and the clock.", "",
-            *(["Not in these lists: they belong to wave 3.", ""] if not lines else []), "| Group | Circumstance | What was left | Path energy | Life, log score | Life, absolute error (s) | Event within 1200 s, Brier | No evidence | Failed |", "|---|---|---|---|---|---|---|---:|---:|", *lines, ""]
+        lines.append(f"| {c['arm']} | {c['group']} | {c['name']} | {', '.join(c['feeds']) or ('clock only' if c['forecasts'] else '-')} | {v('path energy', 3)} | {v('registered log_score', 3)} | {v('registered absolute_error', 0)} | {v('window brier', 3)} | {c['without_evidence']}/{c['forecasts']} | {c['failed']} |")
+    out += ["## Other circumstances", "", "The main arm and its control without rate evidence under all of them; V3.1 under the same masks, outages, delays and clocks. Noise, jitter and another device are not run for V3.1.", "", "Score, and in brackets the loss against the usual circumstances with its interval over tools. `What was left` names the recordings that still reached the model after everything derived from a lost one was removed. Forecasts without any evidence are those of the prior and the clock.", "",
+            *(["Not in these lists: they belong to wave 3.", ""] if not lines else []), "| Arm | Group | Circumstance | What was left | Path energy | Life, log score | Life, absolute error (s) | Event within 1200 s, Brier | No evidence | Failed |", "|---|---|---|---|---|---|---|---|---:|---:|", *lines, ""]
     out += ["## Overlap of the matched comparison", "", "| Arm | Kind | Queries | With empty strata | Mean probability lost | Largest | Particles needed |", "|---|---|---:|---:|---:|---:|---|",
             *(f"| {o['arm']} | {o['name']} | {o['queries']} | {o['with_empty_strata']} | {number(o['probability_lost'], 4)} | {number(o['most_lost'], 3)} | {', '.join(f'{k}: {v}' for k, v in o['particles'].items())} |" for o in b["overlap"]), ""]
     out += ["## Numerics", ""]
     for arm, v in b["solver"].items():
         out += [f"### {arm}", "", "Worst tool. Targets: risk within 0.01 and median life within 5 s when the effort doubles.", ""]
         if "particles" in v:
-            out += ["| Particles | Risk, 95% of states | Median life (s) | Present wear (um) | Log normaliser, spread | Smallest effective share | Seconds |", "|---:|---:|---:|---:|---:|---:|---:|", *(f"| {p['particles']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} | {number(p.get('wear_p95_um'), 2)} | {number(p.get('spread_of_it'), 2)} | {number(p.get('least_effective_share'), 3)} | {number(p.get('seconds'), 1)} |" for p in v["particles"]), "",
+            out += ["| Particles | Risk, 95% of states | Median life (s) | Present wear (um) | Log normaliser, spread | Smallest effective share | Fewest ancestors | Readings inside their 90% interval | Seconds |", "|---:|---:|---:|---:|---:|---:|---:|---:|---:|", *(f"| {p['particles']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} | {number(p.get('wear_p95_um'), 2)} | {number(p.get('spread_of_it'), 2)} | {number(p.get('least_effective_share'), 3)} | {number(p.get('fewest_ancestors'), 0)} | {number(p.get('covered'), 2)} | {number(p.get('seconds'), 1)} |" for p in v["particles"]), "",
                     "| Futures | Risk, 95% of states | Median life (s) |", "|---:|---:|---:|", *(f"| {p['draws']} | {number(p.get('risk_p95'), 4)} | {number(p.get('median_p95_s'), 1)} |" for p in v["draws"]), ""]
+        if v.get("transition"):
+            q = v["transition"]
+            out += [f"The same fitted model with the transition in the place of its learned proposal, 4,096 particles: agrees on {q['agree']} of {q['tools']} tools. Largest distance: risk {number(q['risk'], 4)} (by chance {number(q['risk_by_chance'], 4)}), median life "
+                    f"{number(q['median_s'], 1)} s (by chance {number(q['median_s_by_chance'], 1)}), present wear {number(q['wear_um'], 2)} um. Both have the same target, so a lasting distance is an error in the weights.", ""]
+        if v.get("surrogate"):
+            q = v["surrogate"]
+            out += ["Event term, largest distance between the smooth survival of the training and hard first hits: " + ", ".join(f"{k.split('_')[1]} um {number(x, 4)}" for k, x in q.items() if k.startswith("smooth_")) + f" (Monte Carlo {number(q['monte_carlo'], 4)}); by quadrature of one Gamma step from a normal start: "
+                    + ", ".join(f"{k.rsplit('_', 1)[1]} um {number(x, 4)}" for k, x in q.items() if k.startswith("quadrature_bias_")) + f"; drawn paths against that integral {number(q['quadrature_sampling'], 4)} (Monte Carlo {number(q['quadrature_sampling_error'], 4)})"
+                    + (f"; exact Gamma integral of the last step {number(q['exact_last_step'], 4)}" if "exact_last_step" in q else "") + ".", ""]
         if "steps" in v:
             out += ["| Step (ks) | Wear, rms (um) | Crossing | Chance (um) |", "|---|---:|---:|---:|", *(f"| {k} | {number(p['wear_rms_um'], 3)} | {number(p['crossing_error'], 4)} | {number(p['monte_carlo_um'], 3)} |" for k, p in v["steps"].items()), "",
                     f"Against the code that makes the forecasts: {v['same_law_as_the_forecasts']['disagree']} of {v['same_law_as_the_forecasts']['compared']} comparisons lie beyond four Monte Carlo errors.", ""]
         if "long_step" in v:
             out += [f"Long step accepted on (tools): {'; '.join(kind + ' ' + ', '.join(f'{k} {n}' for k, n in x.items()) for kind, x in v['long_step'].items())}.", ""]
     out += ["Energy score of 1,024 instead of 2,048 futures, difference:", "", "| Arm | Mean | Largest of one tool |", "|---|---:|---:|", *(f"| {k} | {number(v['mean'], 4)} | {number(v['largest'], 4)} |" for k, v in b["draws"].items()), ""]
+    out += ["## Length of the training", "", "Epochs of each stage as the tools left out have chosen them, not before the end of the warm-up. `Start better`: fits in which the stage began with a better trajectory score than it ever had later.", "",
+            "| Arm | Stage | Fits | Fewest | Median | Most | Allowed | Warm-up | Start better | Updates left out |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            *(f"| {t['arm']} | {t['stage']} | {t['fits']} | {t['least']} | {t['median']:g} | {t['most']} | {t['allowed']} | {t['warm_up']} | {t['better_at_start']} | {t['skipped']} |" for t in b["trained"]), ""]
     out += ["## Gradient audits", "", "| Arm | Passed | Reload difference | Problems |", "|---|---:|---:|---|", *(f"| {k} | {v['passed']}/{v['audits']} | {v['largest_reload_difference']:.1e} | {'; '.join(f'{p} ({c})' for p, c in v['problems'].items())[:300] or 'none'} |" for k, v in b["audits"].items()), ""]
-    out += ["## Arms", "", "| Arm | Version | Against | State | Fitted | Forecast | Seeds | Matched seeds | Audits |", "|---|---|---|---|---:|---:|---|---|---:|", *(f"| `{m['arm']}` {m['says']} | {m['version']} | {m['against'] or '-'} | {m['state']} | {m['fitted']} | {m['forecast']} | {m['seeds']} | {m['matched']} | {m['audits']} |" for m in b["matrix"]), ""]
+    out += ["Largest share of an output within one per cent of a bound, over the fits of an arm (DECISIONS.md, B1 to B12); only shares above 1% are listed. A bound that is met often takes part in the forecast.", "",
+            *(f"- {k}: {', '.join(f'{n} {100 * x:.0f}%' for n, x in v['bounds'].items() if x > 0.01) or 'none'}" for k, v in b["audits"].items()), ""]
+    if some := {k: v["regimes"] for k, v in b["audits"].items() if v["regimes"]}:
+        out += ["Regimes in the order of their wear rate, slowest first. Their labels mean nothing across fits, and no regime stands for a failure mode.", "", "| Arm | Fits | Other order of labels than the first fit | Rate (um/ks) | Share of the belief, mean (least to most) |", "|---|---:|---:|---|---|",
+                *(f"| {k} | {v['fits']} | {v['relabelled']} | {', '.join(number(x, 1) for x in v['rate'])} | {', '.join(f'{number(s, 2)} ({number(lo, 2)} to {number(hi, 2)})' for s, lo, hi in zip(v['share'], v['least'], v['most']))} |" for k, v in some.items()), ""]
+    out += ["## Arms", "", "| Arm | Version | Against | State | Fitted | Forecast | Seeds | Registered pairs and seeds | Matched seeds | Audits |", "|---|---|---|---|---:|---:|---|---:|---|---:|", *(f"| `{m['arm']}` {m['says']} | {m['version']} | {m['against'] or '-'} | {m['state']} | {m['fitted']} | {m['forecast']} | {m['seeds']} | {m['pairs']} | {m['matched']} | {m['audits']} |" for m in b["matrix"]), ""]
     c = b["cost"]
     out += ["## Cost and failures", "", "| Stage | Finished | Failed | Hours of all rows | Peak memory (MB) |", "|---|---:|---:|---:|---:|", *(f"| {k} | {v['succeeded']}/{v['rows']} | {v['failed']} | {number(v['hours'], 1)} | {number(v['peak_mb'], 0)} |" for k, v in c["stages"].items()), "",
             *([f"{len(c['failed'])} rows failed:", "", "| Row | Stage | Arm | Tool | Seed | Reason |", "|---|---|---|---|---:|---|", *(f"| {r['row']} | {r['stage']} | {r['arm']} | {r['tool']} | {r['seed']} | {str(r['reason'])[:160]} |" for r in c["failed"])] if c["failed"] else ["No row failed."])]
@@ -866,7 +959,7 @@ def sheet(rows):
 def write(where, body, choices):
     from ..studies import decision_text
     ends = lambda c: dict(zip(("low", "high"), c["interval"] or (None, None)), undefined_for=" ".join(c["undefined"]), missing_on=" ".join(c.get("missing", ())), without_T10=c["without_T10"], **{f"worst_{k}": v for k, v in (c["worst_tool"] or {}).items()}, answered_only_improvement=(c["answered_only"] or {}).get("improvement"))
-    flat = [dict(c, **ends(c), seeds=" ".join(map(str, c["seeds"])), family=f) for f, rows in (("main", body["main_family"]), ("matched", body["matched_family"]), ("laws", body["laws"]), ("complete", body["complete_cases"]), ("earlier", body["earlier"]),
+    flat = [dict(c, **ends(c), seeds=" ".join(map(str, c["seeds"])), family=f) for f, rows in (("main", body["main_family"]), ("matched", body["matched_family"]), ("laws", body["laws"]), ("complete", body["complete_cases"]), ("reweighted", body["reweighted"]), ("earlier", body["earlier"]),
                                                                                                                                  *body["one_change"].items()) for c in rows]
     tools = [dict(family=c["family"], control=c["control"], candidate=c["candidate"], circumstances=c["scenario"], protocol=c["protocol"], score=c["score"], tool=t, improvement=v) for c in flat for t, v in c["per_tool"].items()]
     manifests.write_atomic(where / "v4.json", json.dumps(plain(body), indent=1, default=float) + "\n")

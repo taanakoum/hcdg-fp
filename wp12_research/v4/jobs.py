@@ -20,10 +20,11 @@ campaign: every comparison, circumstance and simulation that part II and III.2 o
     wave 1   the main question once per tool: the main arm, A4.1, A4.2 and the control without rate evidence, one split per tool, first seed (V3.1 and V3.2
              on the same splits are the first wave of the V3.1 lists)
     wave 2   the same arms with the other seeds, and the forecasts of the main arm on the other registered pairs, on which the earlier models were scored
-    wave 3   what II.7 and III.2 require besides: circumstances and numerics of the main arm, every other required arm, last the end-to-end route; one split
-             per tool, first seed
+    wave 3   what II.7 and III.2 require besides: circumstances of the main arm and of its control, numerics of the laws, the law without jumps with
+             all seeds, every other required arm, last the end-to-end route; one split per tool, first seed
     wave 4   what II.2 to II.6 compare besides: memory without noise, other guides, wide bounds, separate rate heads, coarse and fine meshes, tilted increments,
-             the Student-t, the long-step term, other imputers, the support adapter, fewer reverse steps; last the simulations of known truth (II, II.4, II.7)
+             the Student-t, the long-step term, other imputers, the support adapter, training without branches, pretexts or lasting errors, fewer reverse
+             steps; last the simulations of known truth (II, II.4, II.7)
     wave 5   optional, started by a command of its own: first seeds 43 and 101 of the arms of waves 3 and 4 on one split per tool (III.2 names three seeds), then
              arms that the plan does not name, and all other pairs
 
@@ -66,8 +67,10 @@ EARLY = ("a41", "a42")  # with the main arm and MATCHED in the first two waves
 PROPOSALS = ("particle_training", "baseline_posterior")  # two proposals for one target (H8)
 REQUIRED = ("a43_continuous", "no_memory", "constant_diffusion", "one_regime", "no_individual", "no_graph", "shuffled_graph", "shuffled_rate", *PROPOSALS, "gaussian_observation", "flow_observation", "direct_survival",
             "flow_matching", "diffusion", "zero_calibration", "shared_calibration", "end_to_end")  # II.7 in its order, with the shuffled graph that H6 needs; last the joint path of II.6, which costs most
+REMOVALS = ("no_branches", "no_ssl", "no_lasting_error")  # III.1: the parts whose removal no comparison above trains again
 COMPARED = ("steady_memory", "cde_guide", "grud_guide", "wide_bounds", "rate_experts", "coarse_mesh", "fine_mesh", "tilted_increments", "student_observation", "long_step", "flow_matching_a41", "flow_matching_none",
-            "support_adapter")  # comparisons that II.2 to II.6 name and II.7 does not repeat
+            "support_adapter", *REMOVALS)  # comparisons that II.2 to II.6 name and II.7 does not repeat
+ALIKE = "no_rate_evidence"  # III.2: identical masks between comparisons, so the control meets every circumstance of the main arm (those of V3.1 stand in its own lists)
 REVERSE = ("diffusion", ("reverse-25",))  # II.7 compares 25 and 100 reverse steps
 WAVES, PLANNED = run.WAVES, run.PLANNED
 
@@ -105,7 +108,7 @@ class List:
         if key not in self.rows:
             held = self.held(scope, seed)
             about = dict(budget, wave=self.wave, block=self.block, device=self.config.hardware["device"], units=dict(wear="um", exposure="ks", rate="um/ks"), clock=CLOCK, networks=self.config.hardware["networks"],
-                         monitor=[scope.fit[i].name for i in held], calibration="readings of a training tool come from readers that did not see it")
+                         monitor=[scope.fit[i].name for i in held], calibration=dict(tools=[a.name for a in scope.fit], how="on readings that come from readers which did not see the tool; a fit without the monitor tools leaves them out here too"))
             r = manifests.RunRow("a", stage, config_digest, run.plain_scope(scope), seed, scenario, arm, about, self.inputs, tuple(needs), self.code)
             self.rows[key] = dataclasses.replace(r, output=f"runs/{r.run_id}")
             self.order.append(key)
@@ -204,11 +207,11 @@ def manifest(config, store_digest, code, scopes=None, only=None):
                         L.add((s.fold, s.predict, s.digest, first, what, arm), what, L.identity(arm), s, first, "", arm, (L.fitted(arm, s, first),))
 
     def around(where):
-        """The main arm under every circumstance."""
-        for names in config.arms["interventions"].values() if only is None else ():
-            for n in names:
+        """The main arm and its control under every circumstance."""
+        for arm in (main, ALIKE) if only is None else ():
+            for n in (n for g in config.arms["interventions"].values() for n in g):
                 for s in where:
-                    L.forecast(main, s, first, (n,))
+                    L.forecast(arm, s, first, (n,))
 
     block(1)
     for arm in early:
@@ -222,12 +225,15 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         L.forecast(main, s, first, natural)
     block(3)
     around(ones)
-    studied(main, ones)
+    for arm in (main, *EARLY):
+        studied(arm, ones)
     for arm in [n for n in REQUIRED if n in late]:
         block(3)
         arm_rows(arm, first, ones)
-        if arm in PROPOSALS:
-            studied(arm, ones)
+        studied(arm, ones)
+        for seed in seeds[1:] if arm in primary else ():  # the laws are compared with every seed
+            block(3)
+            arm_rows(arm, seed, ones)
     for arm in [n for n in COMPARED if n in late]:
         block(4)
         arm_rows(arm, first, ones)

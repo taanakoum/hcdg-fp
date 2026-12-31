@@ -45,7 +45,7 @@ def test_the_campaign_holds_what_the_plan_requires_and_real_tools_come_first(mad
     early = (c.main, "no_rate_evidence", "a41", "a42")
     assert audits["wave1"] == {(n, 17): 2 for n in early}  # one split per tool, though one tool stands in two pairs
     assert audits["wave2"] == {(n, s): 2 for n in early for s in (43, 101)}
-    assert audits["wave3"] == {(n, 17): 2 for n in jobs.REQUIRED} and len(set(jobs.REQUIRED)) == len(jobs.REQUIRED)
+    assert audits["wave3"] == {(n, 17): 2 for n in jobs.REQUIRED} | {("a43_continuous", s): 2 for s in (43, 101)} and len(set(jobs.REQUIRED)) == len(jobs.REQUIRED)
     # II.7: no jumps, no memory, constant diffusion, one regime, no individual effect, no graph, no rate evidence, shuffled rate, baseline against learned posterior, Gaussian against
     # mixture against flow observation, direct survival, flow matching, diffusion, zero against local against shared calibration; beside them the joint path of II.6
     assert {*jobs.REQUIRED, *early} == {"a43", "a41", "a42", "a43_continuous", "no_memory", "constant_diffusion", "one_regime", "no_individual", "no_graph", "shuffled_graph", "no_rate_evidence", "shuffled_rate", "particle_training", "baseline_posterior",
@@ -68,7 +68,9 @@ def test_every_declared_circumstance_and_study_belongs_to_the_campaign(made):
     for n in {n for v in lists.values() for r in v if r.stage == "forecast" for n in r.scenario.split("+")}:
         circumstances.check(n)
     done = {(r.stage, r.candidate) for r in lists["wave3"]}
-    assert {*((s, c.main) for s in jobs.STUDIES), *(("converge", n) for n in jobs.PROPOSALS)} == {v for v in done if v[0] in jobs.STUDIES}
+    laws = (c.main, "a41", "a42", "a43_continuous")
+    assert {*((s, n) for s in jobs.STUDIES for n in laws if (s, n) != ("refine", "a42")), *(("converge", n) for n in jobs.PROPOSALS)} == {v for v in done if v[0] in jobs.STUDIES}
+    assert {n for a, n in asked if a == jobs.ALIKE == "no_rate_evidence"} == declared
 
 
 def test_made_up_tools_stand_behind_the_real_ones_in_the_last_wave_of_the_plan(made):

@@ -24,7 +24,7 @@ def seen(tool, name, n=-1):
 
 
 def test_an_outage_takes_the_feed_in_every_second_block_and_everything_made_from_it(tool, monkeypatch):
-    monkeypatch.setattr(C, "BLOCK", 3)
+    monkeypatch.setattr(C.scenarios, "BLOCK", 3)
     _, whole = seen(tool, "natural")
     ends = np.array([q.exposure for q in tool[3]])
     for name, feeds in (("outage-signal", ("signal",)), ("outage-vision", ("vision",)), ("outage-everything", ("signal", "vision"))):
@@ -62,7 +62,7 @@ def test_noise_has_the_ratio_that_its_name_says_and_is_the_same_every_time():
 
 
 def test_names_that_nobody_defined_and_controls_without_a_counterpart_are_refused(small):
-    for n in ("noise", "outage-text", "copies-twice", "late-2-arrival", "history-only", "independent-product"):
+    for n in ("noise", "outage-text", "copies-twice", "late-2-arrival", "history-only", "independent-product", "exchanged-between"):
         with pytest.raises((ContractError, ValueError, KeyError)):
             C.check(n)
     for names in small.config.arms["interventions"].values():

@@ -4,7 +4,8 @@
 
 The first main-arm row of the list decides the split. Its physical process and reader are fitted as the list would fit them and stay in the store, so this
 part of the pilot is no waste. Then, for every entry of --try, that many processes train the main arm side by side, each on one CPU thread, all in
-the same stage at the same time, for a window of seconds per stage, and forecast for one more. Nothing of that is stored. What counts is how much all of
+the same stage at the same time, for a window of seconds per stage, and forecast for one more. The joint stage is measured twice, with its first and with
+its last number of particles: the last one decides about the memory, both together about the time. Nothing of that is stored. What counts is how much all of
 them together get done: updates per minute of every stage, forecasts per minute, the use and the memory of the card.
 
 `+norecompute` keeps the activations instead of computing them again: faster, for more memory. MPS belongs to the job script; the pilot notes whether it runs.
@@ -18,6 +19,7 @@ bounds: every stage up to its cap of epochs, in both rounds, with its looks at t
 import argparse
 import copy
 import json
+import math
 import os
 import subprocess
 import sys
@@ -32,6 +34,8 @@ from ..hardware import cuda_ready
 from . import config as settings
 
 STAGES = ("synthetic", "observation", "proposal", "joint")
+GROWN = "joint-last"  # the joint stage as it is in its last third, slowest and largest
+PHASES = (*STAGES, GROWN, "forecast")
 FREE = 0.9  # largest share of the memory of the card
 
 
@@ -59,6 +63,26 @@ class Clock:
     def pace(self):
         n = len(self.at) - self.skip
         return (self.at[-1] - self.at[self.skip - 1]) / n if n > 0 else None
+
+
+def paced(base, real):
+    """A trainer whose epochs are single updates. grown: it works as in the last epoch of the stage, not as in the first."""
+    class Paced(base):
+        grown = False
+
+        def lives(self, stage, epoch):
+            return super().lives(stage, epoch // real)
+
+        def scheduled(self, stage, plan, T, picked, rng, noise, epoch, epochs):
+            return super().scheduled(stage, plan, T, picked, rng, noise, epochs - 1 if self.grown else 0, epochs)
+    return Paced
+
+
+def of_the_stage(first, last, particles):
+    """Mean cost of an update of the joint stage from its cost with the first and the last number of particles. The number doubles after each third of the
+    epochs until it is the last one (training.py), and the cost grows in proportion to it."""
+    most = round(math.log2(particles["last"] / particles["first"]))
+    return first + (last - first) * sum((2 ** min(k, most) - 1) / (2 ** most - 1) for k in range(3)) / 3 if most else max(first, last)
 
 
 def first(paths, config):
@@ -102,18 +126,16 @@ def child(a, config):
     s["losses"]["updates"] = 1
     b, scope = pipeline.basis("pilot", s, up, row.seed, world.store, config.hardware), run.scope_of(row.scope)
 
-    class Trainer(training.Trainer):
-        def lives(self, stage, epoch):
-            return super().lives(stage, epoch // real)
     model = b.round.make()
-    trainer = Trainer(model, b.tools, s, row.seed + me, device=a.device, recompute=pipeline.recompute(config.hardware, a.device), **b.round.about)
+    trainer = paced(training.Trainer, real)(model, b.tools, s, row.seed + me, device=a.device, recompute=pipeline.recompute(config.hardware, a.device), **b.round.about)
     out = dict(child=me, stages={}, recompute=trainer.recompute)
 
     def together(name):
         (room / f"{name}-{me}").touch()
         wait_for(room / f"{name}-go")
-    for stage in STAGES:
-        together(stage)
+    for name in PHASES[:-1]:
+        together(name)
+        stage, trainer.grown = name.split("-")[0], name == GROWN
         clock = Clock(a.window)
         try:
             trainer.whole.requires_grad_(True)
@@ -122,11 +144,11 @@ def child(a, config):
             pass
         t = time.perf_counter()
         look = None
-        if stage in ("observation", "joint"):
+        if name in ("observation", "joint"):
             model.eval()
             trainer.validate(list(b.round.train[:config.folds["monitor"]]), stage == "joint")
             look = time.perf_counter() - t
-        out["stages"][stage] = dict(updates=len(clock.at), seconds_per_update=clock.pace(), seconds_per_look=look)
+        out["stages"][name] = dict(updates=len(clock.at), seconds_per_update=clock.pace(), seconds_per_look=look)
     together("forecast")
     b.model, b.last = model.requires_grad_(False).eval(), "pilot"
     f = pipeline.assembled(s, config.main, b, scope, row.seed, {}, a.device).forecaster(world.store, draws=config.full["draws"], chunk=config.hardware["paths_per_chunk"])
@@ -160,8 +182,8 @@ def own_room(where, mps):
             k += 1
 
 
-def measure(what, a, where):
-    """All numbers of one entry of --try, or why it failed."""
+def measure(what, a, where, particles):
+    """All numbers of one entry of --try, or why it failed. particles: first and last number of the joint stage."""
     n, _, how = what.partition("+")
     n, room = int(n), where / what.replace("+", "-")
     room.mkdir(parents=True, exist_ok=False)
@@ -171,7 +193,7 @@ def measure(what, a, where):
     all_ = [subprocess.Popen([*base, "--child", str(i)], cwd=run.ROOT, env=env, stdout=f, stderr=subprocess.STDOUT) for i, f in enumerate(logs)]
     used, phase = {}, None
     while any(p.poll() is None for p in all_):
-        for name in (*STAGES, "forecast"):
+        for name in PHASES:
             if not (room / f"{name}-go").exists() and all((room / f"{name}-{i}").exists() for i in range(n)):
                 (room / f"{name}-go").touch()
                 phase = name
@@ -189,7 +211,10 @@ def measure(what, a, where):
     got = [json.loads((room / f"done-{i}.json").read_text(encoding="utf-8")) for i in range(n)]
     mean = lambda v: sum(v) / len(v)
     stages = {s: dict(seconds_per_update=mean([g["stages"][s]["seconds_per_update"] for g in got]), updates_per_minute=sum(60 / g["stages"][s]["seconds_per_update"] for g in got),
-                      seconds_per_look=mean([g["stages"][s]["seconds_per_look"] for g in got]) if got[0]["stages"][s]["seconds_per_look"] is not None else None) for s in STAGES}
+                      seconds_per_look=mean([g["stages"][s]["seconds_per_look"] for g in got]) if got[0]["stages"][s]["seconds_per_look"] is not None else None) for s in PHASES[:-1]}
+    last, joint = stages.pop(GROWN)["seconds_per_update"], stages["joint"]
+    whole = of_the_stage(joint["seconds_per_update"], last, particles)
+    joint.update(seconds_per_update=whole, updates_per_minute=n * 60 / whole, with_first_particles=joint["seconds_per_update"], with_last_particles=last)
     column = lambda s, j: [u[j] for u in used.get(s, ()) if u[j] is not None]
     return dict(tried=what, workers=n, recompute=how != "norecompute", stages=stages, forecast=dict(seconds_per_query=mean([g["forecast"]["seconds_per_query"] for g in got]), queries_per_minute=sum(60 / g["forecast"]["seconds_per_query"] for g in got)),
                 host_mb_of_one=max((g["host_mb"] for g in got if "host_mb" in g), default=None), peak_mb_of_one=max((g.get("reserved_mb", 0) for g in got), default=0), card_mb=max((x for s in used for x in column(s, 1)), default=None), use={s: round(mean(column(s, 0)), 1) for s in used if column(s, 0)})
@@ -264,7 +289,7 @@ def main(argv=None):
         if a.minutes and time.time() - start > 60 * a.minutes:
             print(f"{what} and what follows were not tried: the time is up", flush=True)
             break
-        tried.append(measure(what, a, room))
+        tried.append(measure(what, a, room, config.losses["particles"]))
         print(json.dumps(tried[-1], indent=1), flush=True)
         manifests.write_atomic(room / "tried.json", json.dumps(dict(about, tried=tried), indent=1) + "\n")
     host = int(os.environ["SLURM_MEM_PER_CPU"]) * int(os.environ["SLURM_CPUS_PER_TASK"]) if {"SLURM_MEM_PER_CPU", "SLURM_CPUS_PER_TASK"} <= set(os.environ) else None  # MB of the job

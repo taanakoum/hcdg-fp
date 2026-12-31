@@ -1,11 +1,6 @@
-"""Circumstances under which the arms of V4 forecast (V4, III.2). The deliveries of V3.1 (feeds, late photos, doubtful clocks) are taken from
-wp12_research.scenarios; what V4 adds is here.
+"""Circumstances under which the arms of V4 forecast (V4, III.2). Those that V3.1 meets too (feeds, outages, late photos, doubtful clocks) are taken
+from wp12_research.scenarios, so that both lose the same; what V4 adds is here.
 
-    outage-signal, outage-vision, outage-everything
-                      contiguous failures: in every second block of ten passes (11-20, 31-40, ...) the recordings of the feed were never made.
-                      What would have been derived from them, sentences too, does not exist either; and as a log is written only
-                      for a pass with a recorded force, an outage of the signals takes the whole log of those passes, the sentences about
-                      photos too. `everything` is a simultaneous outage.
     noise-20, -10, -0 every raw recording with white noise at that signal-to-noise ratio in dB, encoded again by the frozen encoders
     shift-10          another device: signals with a gain of 1.1 and photos with 1.1 times the exposure, encoded again
     jitter-1, -5      the length of every pass multiplied by a log-normal factor with a spread of 1 or 5 %
@@ -27,15 +22,13 @@ import numpy as np
 from p14_common import adapters
 from p14_common.contracts import ContractError, digest
 from p14_common.manifests import stream, write_atomic
-from p14_common.replay import Intervention, queries
+from p14_common.replay import Intervention
 
 from .. import scenarios
-from ..scenarios import FEEDS
 
-BLOCK = 10  # passes
 RAW = ("force", "tool_photo", "chip_photo", "work_photo")
 AGAIN = re.compile(r"noise-\d+|shift-\d+")  # recordings are encoded again
-OWN = re.compile(r"matched(-fine|-rate)?|outage-(signal|vision|everything)|noise-\d+|shift-\d+|jitter-\d+|reverse-\d+")
+OWN = re.compile(r"matched(-fine|-rate)?|noise-\d+|shift-\d+|jitter-\d+|reverse-\d+")
 
 
 @dataclass(frozen=True)
@@ -54,7 +47,7 @@ def check(name):
     """Raise at a name that nobody has defined."""
     if not OWN.fullmatch(name):
         s = scenarios.scenario(name)
-        if s.dating != "origin" or s.twice or s.stale or s.product or s.mask:
+        if s.dating != "origin" or s.twice or s.stale or s.product or s.mask or s.exchange:
             raise ContractError(f"{name} is a control of V3.1 and has no counterpart in V4")
     return name
 
@@ -68,12 +61,6 @@ def circumstance(name, records, asset):
     if name.startswith("matched"):
         return Circumstance(name, Intervention(name), anchored=True, matched=dict(step=0.25 if name == "matched-fine" else 0.5, rate=name == "matched-rate"))
     kind, value = name.split("-")
-    if kind == "outage":
-        ends = np.array([q.exposure for q in queries(records, asset)])
-        feeds = ("signal", "vision") if value == "everything" else (value,)
-        of = {m for f in feeds for m in FEEDS[f]}
-        out = lambda r: r.acquisition.modality in of and (int(np.searchsorted(ends, r.acquisition.origin.end - 1e-6)) // BLOCK) % 2 == 1
-        return Circumstance(name, Intervention(name, never=frozenset(r.event_id for r in records if out(r))))
     if kind in ("noise", "shift"):
         raw = {r.event_id for r in records if r.acquisition.modality in RAW}
         told = frozenset(r.event_id for r in records if r.event_id not in raw and raw & set(r.acquisition.roots))

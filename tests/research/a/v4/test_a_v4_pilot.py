@@ -28,6 +28,13 @@ def test_the_smallest_number_within_five_percent_that_fits_is_recommended():
     assert s["joint"] == 60 * (2 * 8 + 1) and set(s) == {*pilot.STAGES, "forecast"}
 
 
+def test_the_joint_stage_is_weighed_over_its_thirds():
+    """32, 64 and 128 particles for a third of the epochs each; an update costs 1 s and 1 s more for every 32 particles."""
+    assert pilot.of_the_stage(2.0, 5.0, dict(first=32, last=128)) == pytest.approx((2 + 3 + 5) / 3)
+    assert pilot.of_the_stage(2.0, 3.0, dict(first=32, last=64)) == pytest.approx((2 + 3 + 3) / 3)
+    assert pilot.of_the_stage(2.0, 2.1, dict(first=12, last=12)) == 2.1
+
+
 def test_the_trial_with_mps_and_a_job_that_starts_again_get_folders_of_their_own(tmp_path, monkeypatch):
     monkeypatch.setenv("SLURM_JOB_ID", "77")
     rooms = [pilot.own_room(tmp_path, m) for m in (False, True, False)]
@@ -47,6 +54,8 @@ def test_two_processes_run_every_stage_together_and_store_nothing(tmp_path, monk
     m = out["tried"][0]
     assert out["workers"] == 2 and set(out["stage_seconds"]) == {*pilot.STAGES, "forecast"} and all(v > 0 for v in out["stage_seconds"].values())
     assert all(m["stages"][s]["updates_per_minute"] > 0 for s in pilot.STAGES) and m["forecast"]["queries_per_minute"] > 0
+    joint = m["stages"]["joint"]
+    assert min(joint["with_first_particles"], joint["with_last_particles"]) <= joint["seconds_per_update"] <= max(joint["with_first_particles"], joint["with_last_particles"]) and pilot.GROWN not in m["stages"]
     assert not [p for p in (tmp_path / "checkpoints").glob("v4-*")]  # what the pilot trains is not a result
     rows = manifests.read_rows(tmp_path / "jobs.jsonl")
     h = jobs.plan([r for r in rows if r.stage != "physics"], dict(out["stage_seconds"], other=1.0), 1, 2)

@@ -1,7 +1,9 @@
 """Studies around the fitted arms (V4, II.3, II.6 and II.7). None of them opens an outcome of a real tool.
 
     converge   how the forecasts move with the number of particles (256 to 2048) and of simulated futures, with repeated runs against one large
-               reference; what the smooth training form of the event term costs against hard first hits, and against the exact Gamma integral in A4.1;
+               reference; whether the same fitted model says the same with the transition in the place of its learned proposal, once there are many
+               particles; what the smooth training form of the event term costs against hard first hits, against quadrature, and against the exact
+               Gamma integral in A4.1;
                the gradient of the filter with and without resampling on short histories
     refine     the error of the solver alone, on states of the fitted model
     coarse     one long step in place of many short ones: a network of its own, trained after the fit with its own optimiser on fine steps that carry
@@ -29,16 +31,20 @@ from p14_common.splits import FitScope
 
 from .. import worlds
 from ..evaluate import GRID, LIMITS
+from ..path_scores import student
 from ..process import LIMIT, Noise, NumericsError, clipped
 from ..survival import EDGES, survival_from_hits
 from .emissions import SCALE
+from .filter import sizes
 from .history import Inputs, group
 from .objectives import LongStep, discrepancy, exact_gamma_survival
 from .paths import draws, rollout
+from .posterior import How
 from .state import Latent
 
 PARTICLES, REFERENCE, RUNS = (256, 512, 1024, 2048), 4096, 4
 DRAWS = (512, 1024, 2048, 4096)
+INTERVAL = (0.05, 0.95)  # of a reading of the present wear, whose coverage scoring.py counts
 TARGET = dict(risk=0.01, median_s=5.0)  # accepted change under doubling, for 95 % of the queries (V3.1, F2)
 CHANGES = (200.0, 400.0, 800.0)  # s
 
@@ -46,7 +52,7 @@ CHANGES = (200.0, 400.0, 800.0)  # s
 # where a study looks
 
 def timeline(row, world, fitted, many=8):
-    """(released groups of the whole forecast tool, positions of `many` passes spread over its life). No outcome is read."""
+    """(released groups of the whole forecast tool, positions of `many` passes spread over its life, their queries). No outcome is read."""
     from .. import run
     asset, w = run.scope_of(row.scope).predict[0], world.w
     mine = [r for r in w.records if r.acquisition.asset == asset]
@@ -58,7 +64,7 @@ def timeline(row, world, fitted, many=8):
     events, _, tl = f.timeline(prefix)
     f.model.dynamics.adapt(fitted.support)
     chosen = np.unique(np.linspace(2, len(events.passes) - 2, many).round().astype(int))
-    return tl, [int(events.passes[k]) for k in chosen]
+    return tl, [int(events.passes[k]) for k in chosen], [asked[k].query_id for k in chosen]
 
 
 def numbers(curves):
@@ -84,16 +90,19 @@ def lives(dyn, y, ctx, s, noise, chunk=4096):
 def converge(row, world, device, log, wait, where):
     fitted = world.fit(row, row.candidate, device, log, wait)
     model, dyn = fitted.model, fitted.model.dynamics
-    tl, at = timeline(row, world, fitted)
+    tl, at, names = timeline(row, world, fitted)
     s, ctx = tl.s[0, at][:, None], dyn.context(tl.C[0, at].to(dyn.dtype))
 
-    def one(P, r, M=2048):
-        """(numbers of the forecasts, mean present wear, log normaliser) of one independent run."""
+    def one(P, r, M=2048, **how):
+        """(numbers of the forecasts, mean present wear, log normaliser, least effective share, seconds, fewest ancestors, interval of a reading of the present
+        wear) of one independent run. how: another proposal than the learned one."""
         noise, t = Noise(row.seed, tl.s.device, stage="v4-converge", task=f"{P}/{r}"), time.perf_counter()
-        out = model.final(P).run(tl, noise, wanted=at)
+        out = model.final(P, **how).run(tl, noise, wanted=at)
         y = Latent.cat([draws(replace(out.early[g][0], bias=None), out.early[g][1], M, noise.at(use="pick", position=g))[0] for g in at])
         wear = np.array([float((torch.exp(out.early[g][1]) * out.early[g][0].W[..., 0]).sum()) for g in at])
-        return numbers(lives(dyn, y, ctx, s, noise.at(use="life"))), wear, float(out.log_z[0]), float(torch.stack(out.ess).min()), time.perf_counter() - t
+        read = y.W[..., 0].double() + student(noise.at(use="reading"), y.W.shape[:2], fitted.parts.grade_nu).to(y.W.device) * fitted.parts.grade_sigma
+        inside = torch.quantile(read, torch.tensor(INTERVAL, dtype=read.dtype, device=read.device), dim=1).T.cpu().numpy()
+        return numbers(lives(dyn, y, ctx, s, noise.at(use="life"))), wear, float(out.log_z[0]), float(torch.stack(out.ess).min()), time.perf_counter() - t, sizes(out)["ancestors_last"], inside
     truth = [one(REFERENCE, r) for r in range(RUNS)]
     best, sure = np.mean([v[0] for v in truth], 0), np.mean([v[1] for v in truth], 0)
     table = []
@@ -101,7 +110,7 @@ def converge(row, world, device, log, wait, where):
         got = [one(P, r) for r in range(RUNS)]
         x = np.stack([v[0] for v in got])
         off = np.abs(x - best)
-        table.append(dict(particles=P, seconds=float(np.mean([v[4] for v in got])), least_effective_share=float(min(v[3] for v in got)), log_normaliser=float(np.mean([v[2] for v in got])), spread_of_it=float(np.std([v[2] for v in got], ddof=1)),
+        table.append(dict(particles=P, seconds=float(np.mean([v[4] for v in got])), least_effective_share=float(min(v[3] for v in got)), fewest_ancestors=min(v[5] for v in got), intervals=np.round([v[6] for v in got], 2).tolist(), log_normaliser=float(np.mean([v[2] for v in got])), spread_of_it=float(np.std([v[2] for v in got], ddof=1)),
                           risk_p95=float(np.quantile(off[..., :2], 0.95)), median_p95_s=float(np.nanquantile(off[..., 2], 0.95)), mean_p95_s=float(np.quantile(off[..., 3], 0.95)), wear_p95_um=float(np.quantile([np.abs(v[1] - sure) for v in got], 0.95)),
                           bias_of_risk=float(np.abs(x.mean(0) - best)[:, :2].max()), spread_of_risk=float(x.std(0, ddof=1)[:, :2].max()), share_risk_within=float((off[..., :2].max(-1) < TARGET["risk"]).mean()),
                           share_median_within=float(np.nanmean(off[..., 2] < TARGET["median_s"]))))
@@ -114,7 +123,43 @@ def converge(row, world, device, log, wait, where):
         off = np.abs(np.stack([numbers(lives(dyn, pick(M, r + 1), ctx, s, noise.at(use="life", repeat=f"{M}/{r}"))) for r in range(RUNS)]) - full)
         futures.append(dict(draws=M, risk_p95=float(np.quantile(off[..., :2], 0.95)), median_p95_s=float(np.nanquantile(off[..., 2], 0.95)), mean_p95_s=float(np.quantile(off[..., 3], 0.95))))
         log(f"draws {M}: {futures[-1]}")
-    return dict(positions=at, reference=dict(particles=REFERENCE, runs=RUNS), target=TARGET, particles=table, draws=futures, surrogate=surrogate(dyn, pick(2048, 0), ctx, s, noise.at(use="surrogate")), short=short(model, tl, row.seed))
+    other = None if model.proposal is None else agreement(truth, [one(REFERENCE, f"transition/{r}", how=How(guided=False)) for r in range(RUNS)])
+    return dict(positions=at, queries=names, reference=dict(particles=REFERENCE, runs=RUNS), transition=other, target=TARGET, particles=table, draws=futures, surrogate=surrogate(dyn, pick(2048, 0), ctx, s, noise.at(use="surrogate")), short=short(model, tl, row.seed))
+
+
+def agreement(a, b):
+    """Independent runs of one fitted model with two proposals. With the same target law the forecasts have to agree up to the chance of the runs, however
+    different the way there (II.5); what does not is an error in the weights and no property of a model."""
+    x, y = (np.stack([v[0] for v in runs]) for runs in (a, b))
+    gap, chance = np.abs(x.mean(0) - y.mean(0)), np.sqrt((x.var(0, ddof=1) + y.var(0, ddof=1)) / len(x))
+    wear = np.abs(np.mean([v[1] for v in a], 0) - np.mean([v[1] for v in b], 0))
+    top = lambda v: float(np.nanmax(v)) if np.isfinite(v).any() else None
+    return dict(risk=top(gap[:, :2]), risk_by_chance=top(chance[:, :2]), median_s=top(gap[:, 2]), median_s_by_chance=top(chance[:, 2]), mean_s=top(gap[:, 3]), mean_s_by_chance=top(chance[:, 3]), wear_um=float(wear.max()),
+                log_normaliser=float(np.mean([v[2] for v in a]) - np.mean([v[2] for v in b])), agrees=bool((gap[:, :2] <= np.maximum(TARGET["risk"], 4 * chance[:, :2])).all() and not (gap[:, 2] > np.maximum(TARGET["median_s"], 4 * chance[:, 2])).any()))
+
+
+def quadrature(mean, sd, rate, kappa, horizons, widths, nodes=(80, 200), draws_=200000, seed=0):
+    """The smooth survival of the training against the hard one where both can be integrated: one Gamma step at a constant rate from a normal wear, by 80
+    Gauss-Hermite nodes of the start and 200 Gauss-Legendre nodes of the increment's quantile. mean, sd, rate [n]; kappa [n] or one number. Returns the
+    largest bias per width, and how far the average over drawn paths, which is what the training has, lies from the integral, beside its Monte Carlo error."""
+    from scipy import special
+    x, wx = np.polynomial.hermite_e.hermegauss(nodes[0])
+    u, wu = np.polynomial.legendre.leggauss(nodes[1])
+    x, wx, u, wu = x, wx / wx.sum(), (u + 1) / 2, wu / 2
+    mean, sd, rate, kappa = (np.broadcast_to(np.asarray(v, float), np.shape(mean)) for v in (mean, sd, rate, kappa))
+    rng, out = np.random.default_rng(seed), dict(nodes=list(nodes), sampling=0.0, sampling_error=0.0, **{f"bias_{w:g}": 0.0 for w in widths})
+    for h in horizons:
+        for m, s, r, k in zip(mean, sd, rate, kappa):
+            a, start = max(r * h / k, 1e-6), m + s * x
+            step = k * special.gammaincinv(a, u)
+            hard = float(wx @ np.where(start < LIMIT, special.gammainc(a, np.maximum(LIMIT - start, 0) / k), 0.0))
+            for w in widths:
+                smooth = float(wx @ special.expit((LIMIT - start[:, None] - step) / w) @ wu)
+                out[f"bias_{w:g}"] = max(out[f"bias_{w:g}"], abs(smooth - hard))
+            path = special.expit((LIMIT - (m + s * rng.standard_normal(draws_)) - k * rng.standard_gamma(a, draws_)) / widths[-1])
+            if abs(path.mean() - smooth) > out["sampling"]:
+                out["sampling"], out["sampling_error"] = float(abs(path.mean() - smooth)), float(path.std() / math.sqrt(draws_))
+    return out
 
 
 @torch.no_grad()
@@ -133,14 +178,15 @@ def surrogate(dyn, x, ctx, s, noise, horizons=(0.2, 0.4, 0.8, 1.6), widths=(2.0,
             step = rollout(dyn, before.end, ctx, s + h - d, [d], noise.at(horizon=f"{h:g}", last=1))
             worst = max(worst, float((exact - (step.wear[..., 0] < LIMIT).double().mean(1)).abs().max()))
         out["exact_last_step"] = worst
-    return out
+    W, h = x.W[..., 0].double(), dyn.heads(x, ctx)
+    exact = quadrature(W.mean(1).cpu().numpy(), W.std(1).clamp_min(0.1).cpu().numpy(), h.scalar_rate.double().mean(1).cpu().numpy(), dyn.scales.kappa, horizons, widths, draws_=20000)
+    return out | {f"quadrature_{k}": v for k, v in exact.items() if k != "nodes"}
 
 
 def short(model, tl, seed, groups=3, runs=24, P=256):
     """Gradient of the log normaliser over a short history, with resampling and its detached indices, and without any resampling, where it is
     unbiased up to the logarithm. Compared for the numbers that every step uses: the last layers of drift and rate."""
     from .filter import Settings
-    from .posterior import How
     model = copy.deepcopy(model).requires_grad_(False)
     fresh = torch.nonzero(tl.fresh[0])[:, 0].tolist()
     if len(fresh) < groups:
@@ -171,7 +217,7 @@ def refine(row, world, device, log, wait, where, particles=512, duration=0.8):
     model = fitted.model
     if model.dynamics.design.law == "flow":
         return dict(refined=None, note="A4.2 is defined on its mesh; the arms coarse_mesh and fine_mesh are trained on others")
-    tl, at = timeline(row, world, fitted, 5)
+    tl, at, _ = timeline(row, world, fitted, 5)
     noise = Noise(row.seed, tl.s.device, stage="v4-refine")
     out = model.final().run(tl, noise, wanted=at)
     dyn, table = copy.deepcopy(model.dynamics).cpu().double(), []
@@ -231,8 +277,8 @@ def copies(x, i, M):
     return x.rows(i).map(lambda v: v.expand(-1, M, *v.shape[2:]).clone())
 
 
-def coarse_train(dyn, states, use, noise, device, updates=600, rows=24, M=48, lr=3e-4):
-    """A LongStep for fixed physics: every update asks for one step from 24 single states over gaps of their own, against fine steps from the same
+def coarse_train(dyn, states, use, noise, device, updates, rows, M, lr):
+    """A LongStep for fixed physics: every update asks for one step from `rows` single states over gaps of their own, against fine steps from the same
     states. Nothing of the physics can change: it has no gradient and is not in the optimiser."""
     x, s, ctx, _ = states
     torch.manual_seed(noise.seed)
@@ -307,7 +353,8 @@ def coarse(row, world, device, log, wait, where, **sizes):
     dyn, noise = copy.deepcopy(fitted.model.dynamics).requires_grad_(False), Noise(row.seed, device, stage="v4-coarse")
     states = starts(fitted, noise.at(task="states"), device)
     unseen = states[3] >= len(fitted.tools.events) - 2  # states of two tools are kept for the judgement
-    more = {b: sizes[a] for a, b in dict(updates="updates", rows="rows", paths="M").items() if a in sizes}
+    how = world.config.losses["long_step"]
+    more = dict(lr=how["lr"], updates=sizes.get("updates", how["updates"]), rows=sizes.get("rows", how["states"]), M=sizes.get("paths", how["paths"]))
     net, history = coarse_train(dyn, states, np.flatnonzero(~unseen), noise.at(task="train"), device, **more)
     judge = lambda n: coarse_judge(n, dyn, states, np.flatnonzero(unseen), noise.at(task="judge"), device, **{k: sizes[k] for k in ("M", "most") if k in sizes})
     out = dict(own=judge(net), loss=[round(v, 5) for v in history[::10]], parameters=sum(p.numel() for p in net.parameters()))

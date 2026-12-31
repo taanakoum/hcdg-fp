@@ -1,7 +1,7 @@
 #!/bin/bash
 # Joins the sealed forecasts with the outcomes, one process per core, none of which loads a model; then the tables, no GPU: report/wave1 speaks of wave 1 alone,
 # report/wave2 of waves 1 and 2, report of the last wave asked for and all before it. Each says what is missing in it.
-#   score.sbatch [WAVES]        4, the campaign, or 5 with its optional extension and the tables of V3.1 by itself
+#   score.sbatch [WAVES]        4, the campaign, or 5 with its optional extension. The tables of V3.1 by itself are written each time
 #SBATCH --job-name=p14-a-v4-score
 #SBATCH --partition=cpu_med
 #SBATCH --nodes=1
@@ -26,5 +26,7 @@ for ((w = 1; w <= waves; w++)); do    # a report that fails does not keep the ot
     [ "$w" != "$waves" ] || out="$P14_STATE/v4/report"
     py -m wp12_research.run --config "$V4" --stage report --manifest "${lists#,}$v31" --out "$out" || { bad=1; echo "NO REPORT in $out" >&2; }
 done
-[ "$waves" != 5 ] || { old=$(printf "$LISTS/v31/%s.jsonl," primary extension secondary tuning interventions challenge); py -m wp12_research.run --config "$V31" --stage report --manifest "${old%,}" --out "$P14_STATE/v4/report/v31"; } || { bad=1; echo "NO REPORT of V3.1" >&2; }
+# V3.1 on its own question: full against level_only, the exchange that may refute A-H1, its single changes, and the decisions with its forecasts
+old=${v31#,}; [ "$waves" != 5 ] || old=$(printf "$LISTS/v31/%s.jsonl," primary extension secondary tuning interventions challenge)
+{ py -m wp12_research.run --config "$V31" --stage report --manifest "${old%,}" --out "$P14_STATE/v4/report/v31"; } || { bad=1; echo "NO REPORT of V3.1" >&2; }
 exit $bad
