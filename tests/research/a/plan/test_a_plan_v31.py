@@ -52,7 +52,7 @@ def test_the_step_is_the_one_of_the_plan():
         assert np.allclose(p.log_transition(STATE, y, s, torch.tensor(d, dtype=D), CONTEXT).numpy(), want)
         still = p.step(STATE, s, torch.zeros(1, 1, dtype=D), process.Noise(1), CONTEXT)
         assert torch.equal(still.W, W) and torch.equal(still.v, v)  # 571: the identity at zero
-        assert float(law(relaxation=0.0).ou(W, v, 0.3)[1]) == pytest.approx(0.1 * math.sqrt(0.3), rel=1e-5)  # 571: the limit of lambda = 0
+        assert float(law(relaxation=0.0).ou(W, v, 0.3, CONTEXT)[1]) == pytest.approx(0.1 * math.sqrt(0.3), rel=1e-5)  # 571: the limit of lambda = 0
         assert [m.out_features for m in p.drift if isinstance(m, torch.nn.Linear)] == [32, 32, 1]  # two hidden layers of 32
 
 
