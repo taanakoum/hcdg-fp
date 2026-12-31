@@ -139,8 +139,8 @@ def test_the_audit_reaches_heads_maps_and_native_blocks(tuned, tmp_path, monkeyp
 
     first = training.Trainer.terms  # the mistake that the objective is written against: the density trains what makes the readings
 
-    def leaky(self, plan, T, picked, rng, noise, tau, particles, marks=None, robust=True, live=None, record=False):
-        parts, facts = first(self, plan, T, picked, rng, noise, tau, particles, marks, robust, live, record)
+    def leaky(self, plan, T, picked, rng, noise, tau, particles, marks=None, robust=True, live=None, record=False, lent=None):
+        parts, facts = first(self, plan, T, picked, rng, noise, tau, particles, marks, robust, live, record, lent)
         if live is not None and "gen" in parts and any(z.requires_grad for z in live):
             parts["gen"] = parts["gen"] + 1e-3 * sum((z ** 2).mean() for z in live)
         return parts, facts
