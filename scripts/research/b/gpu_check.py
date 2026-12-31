@@ -12,7 +12,6 @@ import copy
 import json
 import os
 import platform
-import sys
 import time
 from pathlib import Path
 
@@ -22,7 +21,7 @@ from wp13_evidence import common, encoders, optim, registry, study, synthetic, t
 
 ROOT = Path(__file__).resolve().parents[3]
 
-EXACT, MIXED = 1e-6, 0.05  # largest difference of a head parameter: float64 on two devices, bf16 against float32
+ABSOLUTE, RELATIVE, MIXED = 1e-7, 1e-5, 0.05  # largest difference of a head parameter: float64 on two devices (both limits of the plan together), bf16 against float32
 
 
 def build(dim, layers):
@@ -78,7 +77,9 @@ def main():
         row = dict(seconds_per_update=(time.time() - t) / a.updates, loss=r.history[0]["train"], moved=moved, tensors=len(before), on_device=all(v.device.type == device.type for v in m.state_dict().values()),
                    parameters=sum(v.numel() for v in m.parameters()), peak_bytes=torch.cuda.max_memory_allocated() if cuda else None)
         m.eval()
-        exact = largest(double(m, batch, "cpu"), double(m, batch, device))
+        here, there = double(m, batch, "cpu"), double(m, batch, device)
+        exact = largest(here, there)
+        allowed = common.largest(((there[k].cpu() - v).abs() / (ABSOLUTE + RELATIVE * v.abs())).max() for k, v in here.items())
         with torch.no_grad():
             b, masks = batch.to(device), torch.arange(-1, 8).expand(len(batch), -1)
             single = m(b, masks).params
@@ -89,10 +90,10 @@ def main():
             for _ in range(5):
                 m(b, masks)
             sync()
-        row |= dict(float64_cpu_against_device=exact, bf16_against_float32=largest(single, half), seconds_per_batch_of_nine_views=(time.time() - t) / 5, queries=len(batch))
+        row |= dict(float64_cpu_against_device=exact, share_of_the_allowed_difference=allowed, bf16_against_float32=largest(single, half), seconds_per_batch_of_nine_views=(time.time() - t) / 5, queries=len(batch))
         out["arms"][name] = row
         out["checks"][f"{name}: trains on the device"] = bool(row["on_device"] and moved > 0.5 * len(before))
-        out["checks"][f"{name}: float64 agrees"] = exact < EXACT
+        out["checks"][f"{name}: float64 agrees"] = allowed <= 1
         out["checks"][f"{name}: bf16 is close"] = row["bf16_against_float32"] < MIXED
     # a view inside a batch against a pass in which the concealed recordings were never made
     n, worst, line = 3, 0.0, s.timeline(s.training[0])
