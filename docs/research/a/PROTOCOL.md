@@ -33,7 +33,7 @@ The later reading is the nearest one inside +-min(20%, 75 s) of the horizon, the
 |---|---|
 | Hypothesis | the progression proxies improve the path score at matched damage |
 | Candidate | `full` |
-| Control | `level_only`: the same reader, process, graph and law, with the 200, 400 and 800 s proxies hidden from the law |
+| Control | `level_only`: the same reader, process, graph and law, with the 200, 400 and 800 s proxies, and the description of the recordings, hidden from the law and from the history (addition 45) |
 | Regime 1, measured anchor | both are told the same raw reading of the present wear of the tool; it is conditioned on once and its error is not added again. The reading is that of the query itself and never a later one |
 | Regime 2, sensors only | both use the wear distribution of `level_only`; only the rate comes from their own evidence |
 | Direction | control minus candidate; positive favours the candidate |
@@ -66,7 +66,7 @@ candidate list names another one: `dispersion_mean` has no gradient in the forec
 
 ## Fixed before scoring
 
-- Settings of `full`: [full.yaml](../../../configs/research/a/full.yaml); candidates as differences to it: [candidates.yaml](../../../configs/research/a/candidates.yaml). Nothing in them was tuned on a held-out tool.
+- Settings of `full` in the campaign: [registered.yaml](../../../configs/research/a/registered.yaml), which differs from the development configuration [full.yaml](../../../configs/research/a/full.yaml) in its splits and in strict exports only; candidates as differences to it: [candidates.yaml](../../../configs/research/a/candidates.yaml). Nothing in them was tuned on a held-out tool.
 - Number of training steps and epochs: chosen inside the training tools.
 - 1,024 weighted states resampled into 1,024 paths for scoring. Doubling both must change the 300 and 600 s risks by less than 0.01 and the median by less than 5 s for 95% of the queries; if not, that is reported.
 - A forecast that fails numerically stays in every denominator.
@@ -297,3 +297,31 @@ written is corrected here. The corrections change the readers, so all rows are f
     life and of the wear change after 400 s: the particles of the filter (four streams), the simulated paths (four streams for each), the fitted parameters (the three seeds of the same row), the few
     training tools (the average log rate moved by one standard error of a mean over them), and the forecast itself, whose variance is split into the present wear, the lasting rate of
     the tool and the future. Wear and rate are tied by the posterior, so both orders of knowing them count half. Descriptive; run on the primary rows of `full`.
+
+## Corrections after an audit against the wording of the plan, 31 December 2026, before any candidate was scored
+
+Two auditors who had not built the code compared every line of the plan with what the campaign builds. [demands.csv](plan/demands.csv) holds their verdicts, [departures.csv](plan/departures.csv)
+what stays different and why.
+
+36. **The learned proposal is on.** `full` trains and uses the proposal of 2.3 (60 steps). Before, every registered row drew from the transition; the arms `no_proposal` and `no_proposal_rank_0`
+    now stand for that, and `proposal_gamma` adds the proposal for the wear itself. The converged forecast must not depend on it (E3b).
+37. **The shuffled graph is shuffled.** The control `graph_shuffled` now permutes neighbours, their relations and the features of the edges among all readings that are admissible. Before, the
+    relations stayed with their places, and for short histories hardly anything changed.
+38. **Lost readings are lost.** In the robust training (4.2) a reading is taken away, delayed or changed before the graph reads it. Before, it still acted through the history of later readings.
+39. **Pairs of similar age.** Two readings are ranked by their later change only if they lie within 10 um of wear and 1 ks of cutting time. On the training tools of three splits that keeps
+    about two thirds of the pairs and nearly the same number of effective tools.
+40. **The usual change is cross-fitted.** The baseline of present wear and exposure, beyond which a reader predicts, is fitted without the tool whose target it makes (3.1).
+41. **The null control of A-H1 has rows.** `exchanged-between`, `exchanged-within` and `exchanged-none` are circumstances of `full` in wave 3. *Rule, fixed now:* the claim falls if exchanging the
+    proxies between tools at the same wear and age costs no more than exchanging them within the tool.
+42. **What the control is asked in the campaign.** `full`, `level_only` and `memory_bridge` with three seeds on one split per tool in waves 1 and 2, all feed masks and the exchange in wave 3,
+    `damage_only`, `no_proposal`, `clock_only`, `numbers_only` and `from_scratch` in wave 4; outages, delays of 2 and 8 passes and copied clocks too in wave 3. All other arms and pairs are wave 5, optional.
+43. **Smallest effect worth having:** a tenth of the path score of the control ([decisions.py](../../../wp12_research/decisions.py)). It was in the code and is now written here.
+44. **What a loss term is divided by.** Its mean absolute size over eight batches of training tools before the first update of the stage (4.2), at least 0.0001, in the reader, forecast and joint
+    stage. Before, the size in the first batch alone set the balance of the terms. Named `references` in the settings. A batch without a pair of similar tools is left out of the mean, and the density of
+    the readings counts as the score of the complete sequence.
+45. **`level_only` reads levels only, by every route.** Its history no longer sees predicted changes, their spread, the description of a recording or
+    its quality (blur, saturation, clipping, missing samples: measured on its content, and blur follows the wear). Until 31 December only the likelihood hid
+    them, so the control of A-H1 still had rate evidence of all earlier passes. No row had run.
+46. **Alignment, too, compares similar age** (1 ks), as the ranking does since addition 39.
+47. **A photo that would arrive after the last pass is lost** in a training view, not delivered with the last pass.
+48. **The rule of addition 41 is computed directly:** `exchanged-between` against `exchanged-within`, on the page of V3.1.

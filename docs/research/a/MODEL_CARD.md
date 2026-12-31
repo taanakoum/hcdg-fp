@@ -1,7 +1,7 @@
 # Model card: V3.1 progression model (`full`)
 
 **State on 26 December 2026:** implemented and tested on synthetic fixtures; fitted on one real split. No real forecast has been scored.
-Results will be in [RESULTS.md](RESULTS.md), the settings are in [full.yaml](../../../configs/research/a/full.yaml).
+Results will be in [RESULTS.md](RESULTS.md), the settings of the campaign are in [registered.yaml](../../../configs/research/a/registered.yaml); [full.yaml](../../../configs/research/a/full.yaml) is the development configuration.
 
 ## What it does
 

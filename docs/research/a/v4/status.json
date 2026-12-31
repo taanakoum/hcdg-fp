@@ -86,19 +86,19 @@
   },
   "V4-14": {
    "status": "FIXTURE_PASSED",
-   "experiment": "no_memory; optional steady_memory;cde_guide;grud_guide",
+   "experiment": "no_memory;steady_memory;cde_guide;grud_guide",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
   "V4-15": {
    "status": "FIXTURE_PASSED",
-   "experiment": "constant_diffusion; optional wide_bounds",
+   "experiment": "constant_diffusion;wide_bounds",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
   "V4-16": {
    "status": "FIXTURE_PASSED",
-   "experiment": "one_regime; optional rate_experts",
+   "experiment": "one_regime;rate_experts",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
@@ -134,7 +134,7 @@
   },
   "V4-22": {
    "status": "FIXTURE_PASSED",
-   "experiment": "converge; optional tilted_increments",
+   "experiment": "converge;tilted_increments",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
@@ -146,7 +146,7 @@
   },
   "V4-24": {
    "status": "FIXTURE_PASSED",
-   "experiment": "gaussian_observation;flow_observation; optional student_observation",
+   "experiment": "gaussian_observation;flow_observation;student_observation",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
@@ -188,25 +188,25 @@
   },
   "V4-31": {
    "status": "FIXTURE_PASSED",
-   "experiment": "a43; optional no_branches",
+   "experiment": "a43;no_branches",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
   "V4-32": {
    "status": "FIXTURE_PASSED",
-   "experiment": "a43; optional no_ssl",
+   "experiment": "a43; no_ssl",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
   "V4-33": {
    "status": "FIXTURE_PASSED",
-   "experiment": "a43; optional support_adapter",
+   "experiment": "a43; support_adapter",
    "evidence": "one data set gives no second domain (DECISIONS D15)",
    "blocker": "none"
   },
   "V4-34": {
    "status": "FIXTURE_PASSED",
-   "experiment": "coarse; optional long_step",
+   "experiment": "coarse;long_step",
    "evidence": "real tools: job rows prepared, not run",
    "blocker": "none"
   },
@@ -224,7 +224,7 @@
   },
   "V4-37": {
    "status": "FIXTURE_PASSED",
-   "experiment": "flow_matching;diffusion; optional flow_matching_a41;flow_matching_none",
+   "experiment": "flow_matching;diffusion;flow_matching_a41;flow_matching_none",
    "evidence": "tests of the column fixture; no run on real tools",
    "blocker": "none"
   },
@@ -302,7 +302,7 @@
   },
   "V4-50": {
    "status": "BLOCKED",
-   "experiment": "pilot;waves 1 to 3",
+   "experiment": "pilot;waves 1 to 4",
    "evidence": "no run yet",
    "blocker": "needs the owner's approval of the job files"
   },
@@ -326,7 +326,7 @@
   },
   "V4-54": {
    "status": "FIXTURE_PASSED",
-   "experiment": "zero_calibration;shared_calibration; optional support_adapter",
+   "experiment": "zero_calibration;shared_calibration; support_adapter",
    "evidence": "real tools: job rows prepared, not run",
    "blocker": "none"
   }

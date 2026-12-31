@@ -14,8 +14,8 @@ repository: results go to the folder `P14_STATE`.
 | Weights, offline | `$env:HF_HUB_OFFLINE = 1` | `export HF_HUB_OFFLINE=1` |
 
 Installation: [envs/research/a](../../../envs/research/a/README.md). Below, `RUN` stands for
-`& $py -B -m wp12_research.run --config configs/research/a/full.yaml` (PowerShell) or
-`"$py" -B -m wp12_research.run --config configs/research/a/full.yaml` (Bash).
+`& $py -B -m wp12_research.run --config configs/research/a/registered.yaml` (PowerShell) or
+`"$py" -B -m wp12_research.run --config configs/research/a/registered.yaml` (Bash).
 
 ## Without real data: the fixture
 

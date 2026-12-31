@@ -61,3 +61,19 @@ Found while building V4 (step 20):
     run every phase, in the order in which a person would send them.
 67. **The parts were tested, the chain was not** (step 20: 565 tests passed, and the first job of the cluster would still have failed in its last row, because no test audited the main
     control). Rule: before a package leaves, run its first job once on the laptop, and every kind of row once through the real job runner.
+68. **Tests were written from the code, so they agreed with whatever had been built** (track B: 81 of 237 demands of its plan smaller or missing while every test passed; track A: 196 of 458
+    not as worded, among them a learned proposal that was switched off, a shuffled control that hardly shuffled, and comparisons that no job would have run). Rule: write the demand down
+    from the plan, with its line, before looking at the code; type expected values from the plan; write a formula out a second time in the test; test the object that the real configuration
+    builds and the job list that would really be sent; let somebody who did not build it judge. Enforced by `scripts/research/a/conformance.py`, which `submit.sh` and the packaging ask
+    first ([how](../plan/README.md)).
+69. **A cached state was found again although its readings had changed** (track A: the key named the events and not their values, so two circumstances of one tool could share a state). Rule: the
+    key of a cache holds the values that went in, not only their names.
+70. **A full disk looked like failing tests** (31 December: drive C had no space left). Rule: look at the free space before believing a test that fails while writing; test files go to the
+    data drive.
+71. **A control was blinded in one place and still saw through another** (track A: `no_rate_evidence` and `level_only` hid the predicted changes from the likelihood, but the history network
+    read all of them; every test passed, and one audit missed it too). Rule: test a control by what must not matter. Replace everything it may not know by nonsense and demand that not one
+    number of it moves, then open the gate on purpose and see the test fail. Close such a route at a single door that every caller has to use.
+    The first repair closed three columns and left four others open (blur, saturation, clipping, missing samples, filed as metadata): write down what the control MAY know, and
+    disturb everything that is not on that list.
+72. **The pilot measured the easy part of a stage** (track A: one update per epoch never reached the particle number of the last third, so memory and hours would have come out too low). Rule: a
+    pilot measures the largest configuration that the run will meet.

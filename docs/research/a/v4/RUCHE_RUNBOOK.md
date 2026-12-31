@@ -20,7 +20,7 @@ real tools there, so no result exists yet.
 | Question | Does the recorded history of a tool improve the forecast of its next 200, 400 and 800 s of wear, and of its remaining life? |
 | Data | Nonastreda, ten tools; force, tool, chip and workpiece photos, and sentences made from them |
 | Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
-| Campaign | four waves, 430 fits of V4: all that the plan asks for, on real tools first, simulations of known truth last. A fifth wave with further seeds, arms and pairs is optional |
+| Campaign | four waves, 480 fits of V4 and 340 rows of the V3.1 control: all that the plan asks for, on real tools first, simulations of known truth last. A fifth wave with further seeds, arms and pairs is optional |
 | Splits | one registered pair per forecast tool, trained on eight others, the outer tool sealed; the main arm also on the other 30 registered pairs, on which the earlier models were scored |
 | Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
 
@@ -182,11 +182,13 @@ If `check`, `cache`, `lists` or `pilot` fails, the jobs that need it are cancell
 
 | Wave | Rows of V4 | Holds | Answers |
 |---:|---:|---|---|
-| 1 | 318 | main arm `a43`, the control without rate evidence, `a41`, `a42`, V3.1, V3.2; one pair per tool, seed 17 | **H1 to H3, H5** with one seed: does the past help at equal present wear, is the neural process better, does it reach the life? |
+| 1 | 318 | main arm `a43`, the control without rate evidence, `a41`, `a42`, V3.1, V3.1 without rate evidence (`level_only`), V3.2; one pair per tool, seed 17 | **H1 to H3, H5** with one seed: does the past help at equal present wear, is the neural process better, does it reach the life? |
 | 2 | 901 | the same with seeds 43 and 101; the main arm on the other 30 registered pairs | how much depends on the seed; comparison with step 9 and Step 16 on their own pairs |
-| 3 | 1,621 | circumstances and numerics of the main arm, then the 18 other arms that the plan requires (II.7), last the end-to-end route | **H4, H6 to H8, H10 to H12:** which part earns its place, rivals, bad data |
-| 4 | 870 | the 13 comparisons that II.2 to II.6 name besides (memory without noise, other guides, bounds, rate heads, meshes, tilted increments, Student-t, long step, other imputers, support adapter), 25 reverse steps, then the made-up tools of known truth | **H5, H9, H12** and the null control of H1: may a gain from the past be believed, are jumps found where there are some? |
-| 5, optional | 31,252 | first seeds 43 and 101 of the arms of waves 3 and 4, then the other arms and all further pairs | how firm the answers are |
+| 3 | 2,071 | every circumstance of the main arm, the same for the control without rate evidence; V3.1 under the same masks, outages, delays and clocks; the law without jumps with its other two seeds; numerics of the laws and of every required inference; exchange of rate readings in V3.1; then the 18 other arms that the plan requires (II.7), last the end-to-end route | **H4, H6 to H8, H10 to H12:** which part earns its place, rivals, bad data |
+| 4 | 1,080 | the 13 comparisons that II.2 to II.6 name besides (memory without noise, other guides, bounds, rate heads, meshes, tilted increments, Student-t, long step, other imputers, support adapter); three arms that lose one part each (branches, self-supervision, lasting error); five arms of V3.1; 25 reverse steps; then the made-up tools of known truth | **H5, H9, H12** and the null control of H1: may a gain from the past be believed, are jumps found where there are some? |
+| 5, optional | 31,592 | first seeds 43 and 101 of the arms of waves 3 and 4, then the other arms and all further pairs | how firm the answers are |
+
+Transfer between tools is trained inside the joint stage (`cross_tool`). Transfer between data sets needs a second set of recordings with the same wear definition, which does not exist here ([DECISIONS.md](DECISIONS.md), D15), so no job is called transfer.
 
 Each wave can be read alone; its page says what is missing. The first four are the campaign. The fifth is many times their work and never starts by itself:
 
@@ -286,7 +288,7 @@ It must print `every file is as it was packed`. A damaged archive is refused.
 | `v4/report/v4.md` | **start here:** all tables as one page |
 | `v4/report/v4.json` | the same with every detail |
 | `v4/report/tables/*.csv` | `arms`, `scores`, `comparisons`, `per_tool`, `overlap`: for a paper or a spreadsheet |
-| `v4/report/wave1/` to `wave3/` | the same page for the first waves alone. `v4/report/v31/`, the tables of V3.1 by itself, exist after `extend` |
+| `v4/report/wave1/` to `wave3/` | the same page for the first waves alone. `v4/report/v31/` holds the tables of V3.1 by itself: its own question, with and without rate evidence, and the decisions made with its forecasts |
 | `runs/<row>/` | per row: `row.json` (what it was), `status.json`, `fit.json` (training, checkpoints, hardware, seconds), `scores/` |
 | `pools/`, `v4/pilot/` | use of the cards, how every job ended (`slurm.txt`); the pilot |
 | `manifest.json` | commit, number of finished and failed rows, digest of every file |
@@ -316,7 +318,7 @@ The tables can be made again from the scores, without the cluster:
 $env:PYTHONPATH = "."
 $env:P14_STATE = "D:\Project14\p14-parallel\state-a\from-ruche\$name"
 $L = "$env:P14_STATE\lists"
-& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\wave1.jsonl,$L\wave2.jsonl,$L\wave3.jsonl,$L\wave4.jsonl,$L\v31\wave1.jsonl,$L\v31\wave2.jsonl" --out "$env:P14_STATE\again"
+& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\wave1.jsonl,$L\wave2.jsonl,$L\wave3.jsonl,$L\wave4.jsonl,$L\v31\wave1.jsonl,$L\v31\wave2.jsonl,$L\v31\wave3.jsonl,$L\v31\wave4.jsonl" --out "$env:P14_STATE\again"
 ```
 
 One table in Python:

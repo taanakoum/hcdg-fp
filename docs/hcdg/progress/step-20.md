@@ -37,9 +37,19 @@ present wear was made by replacing ranks.
 **A second audit, 29 and 30 December.** Twelve more faults, all true, all corrected, and ten that were found while correcting them: [REPAIR_VERIFICATION.md](../../research/a/v4/REPAIR_VERIFICATION.md).
 Those with the greatest effect: training tools and forecast tool were described by different encoders, failed forecasts were left out of the averages, and the calibration of the readings could hardly move.
 
+**An audit against the plan, 31 December.** On track B an audit had found 81 of 237 demands of its plan built smaller or missing while all tests passed: the tests had been written from the code.
+So two auditors who had not built track A read all 2,248 lines of its plan and compared them with what the campaign builds. Of 458 demands, 249 were met as worded, 10 need the runs, 3 have no
+data, and 196 were smaller, different or missing.
+After the repairs of the same day 301 are met. 144 stay different on purpose: 67 of them are comparisons of the control V3.1 that wait in the optional fifth wave, 77 are built in another way.
+The auditors looked at the repaired ones twice more: they accepted 35 of 57, then 18 of the 24 that had been repaired or declared again. The last six are corrected as they asked, those
+that count as met by a test of the plan. The column `by` of [demands.csv](../../research/a/plan/demands.csv) says who judged last.
+**The later looks found the worst fault of all:** the control without rate evidence, against which the main question is asked, still got rate evidence through its history, and after the first repair
+still the image quality of every recording. Now a test replaces all of it by nonsense and nothing in the control may move. What differs from the wording stands with its reason in [departures.csv](../../research/a/plan/departures.csv), and a gate in front of
+`submit.sh` and the packaging closes when code and plan part again ([how](../../research/a/plan/README.md)).
+
 ## The campaign
 
-Four waves: the main question first, then its other seeds, what II.7 requires, and what II.2 to II.6 compare, with the simulations of known truth at the end. A fifth with further seeds, arms and pairs is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
+Four waves with 480 fits: the main question first, then its other seeds, what II.7 requires, and what II.2 to II.6 compare, with the simulations of known truth at the end. A fifth with further seeds, arms and pairs is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
 
 ## What comes next
 

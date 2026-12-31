@@ -33,11 +33,13 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 | What | Result |
 |---|---|
-| all 52 test files of track A and `tests/test_repository.py` | 566 passed, none skipped, the four that compare processor and GPU on the laptop card among them. Six failed in the first pass, each because the test was outdated or wrong, and were run again. After the last change of the code (`127299c`) the ten files that touch it were run again |
-| the full gradient audit of the 34 arms without a rival or an end-to-end route, at their first weights | 34 passed. It had found three faults: see [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md) |
-| the first job of Ruche without its GPU part: `--stage fixture` | 16 rows finished, both audits among them, 90 score files; the report was written from them |
-| one row of every kind through the job runner on made-up tools | main arm with its usual and matched forecasts, 18 circumstances, convergence, solver and long-step studies (the last with 3 updates in place of 600), all three rivals with their audits: finished. Not run: noise and shift, whose features the job `cache` makes; the end-to-end route, which needs ten tools and has a test file of its own |
-| the package, installed into an empty folder with its real 3 GB, then `submit.sh start` without `--submit` | installed; nine jobs in the right order |
+| all 57 test files of track A and `tests/test_repository.py`, after the repairs of the audit against the plan | all 672 passed, none skipped, the four that compare processor and GPU on the laptop card among them. Four failed on the way and were run again: one had found that the published schema lacked two quantiles, the others stood in for functions that had changed. After the last change of the code the files that touch it were run again, not all 57 |
+| the 84 tests of the plan alone (`conformance prove`) | passed on exactly this code: [evidence.json](../plan/evidence.json). The gate is open |
+| the door of the controls opened on purpose, for the image quality of the recordings alone | both tests of the controls fail, as they should |
+| the full gradient audit of the 34 arms without a rival or an end-to-end route, at their first weights, repeated after all repairs | 34 passed; what it had found on 30 December is in [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md) |
+| the first job of Ruche without its GPU part, repeated after all repairs: `--stage fixture` | 16 rows finished, both audits among them, 90 score files; the report was written from them |
+| 30 December: one row of every kind through the job runner on made-up tools | main arm with its usual and matched forecasts, 18 circumstances, convergence, solver and long-step studies (the last with 3 updates in place of 600), all three rivals with their audits: finished. Not run: noise and shift, whose features the job `cache` makes; the end-to-end route, which needs ten tools and has a test file of its own |
+| 30 December: the package, installed into an empty folder with its real 3 GB, then `submit.sh start` without `--submit` | installed; nine jobs in the right order |
 
 Before the repairs, in a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
 
@@ -60,7 +62,7 @@ The check of protected files names 12 files of the submodule: they have other li
 | | |
 |---|---|
 | Registered on Ruche | none; the scripts wait for the owner's approval |
-| Rows prepared | V4: 318, 901, 1,621 and 870 in waves 1 to 4 (430 fits), 31,252 in the optional wave 5. V3.1: 60 and 120 in waves 1 and 2, 7,678 in wave 5 |
+| Rows prepared | V4: 318, 901, 2,071 and 1,080 in waves 1 to 4 (480 fits), 31,592 in the optional wave 5. V3.1: 70, 140, 50 and 80 in waves 1 to 4, 7,638 in wave 5 |
 | Failed or stopped | V3.1 pretraining on the laptop, stopped on purpose: fits run on Ruche only. Its lists are replaced |
 | Package for Ruche | `handoff-a/ruche`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit start`, then `continue` |
 | Go on after a stop | send `submit.sh more` again: finished rows are skipped, interrupted ones continue |
