@@ -108,6 +108,13 @@ class Row:
     asset: str = ""  # whose recording this is; an ID does not say it in the same way for every data set
 
 
+def owner(row):
+    """The asset of a row of labels. Rows that did not name theirs would count as one asset together, and the equal weight of assets would be gone without a word"""
+    if not row.asset:
+        raise ValueError("a row of labels does not name its asset")
+    return row.asset
+
+
 @dataclass
 class GainTable:
     """{data set: gain asks}, {(query ID, replay): Row}"""
@@ -128,7 +135,7 @@ class GainTable:
         by, out = defaultdict(lambda: defaultdict(list)), {}
         for (q, replay), r in self.rows.items():
             if replay == 0:
-                by[q.split("/")[0]][r.asset].append(r.gain)
+                by[q.split("/")[0]][owner(r)].append(r.gain)
         mean = lambda x: np.nansum(x, 0) / np.where(np.isfinite(x).any(0), np.isfinite(x).sum(0), np.nan)
         for d, assets in by.items():
             out[d] = mean(np.stack([mean(np.stack(v)) for _, v in sorted(assets.items())]))
@@ -215,7 +222,7 @@ def covered(table, supervision, training):
     told, out = defaultdict(set), defaultdict(lambda: dict(assets=0, queries=0))
     for (q, _), r in table.rows.items():
         if np.isfinite(r.gain).any():
-            told[r.asset].add(q)
+            told[owner(r)].add(q)
     wanted = {r[0].key for rows in supervision.rows.values() for r in rows.values() if r[1] != NONE} & {a.key for a in training}
     lost = sorted(wanted - set(told))
     if lost:

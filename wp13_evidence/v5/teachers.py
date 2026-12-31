@@ -16,7 +16,7 @@ import torch
 from .. import common, registry, scores
 from ..heads import divergence, law, losses
 from ..scores import discrete_kl
-from ..teacher import covered  # noqa: F401  called as teachers.covered by the stage that writes the labels
+from ..teacher import covered, owner  # noqa: F401  covered is called as teachers.covered by the stage that writes the labels
 from ..targets import CENSORED, FLOOR, NONE, reference_losses
 from ..views import EDGES, FACES, MASKS
 from . import evidence_graph as graphs
@@ -190,7 +190,7 @@ class Table:
         by = defaultdict(lambda: defaultdict(list))
         for (q, replay), r in self.rows.items():
             if replay == 0:
-                by[q.split("/")[0]][r.asset].append(_mean(r.gain[:, :len(self.reported[q.split("/")[0]])]))
+                by[q.split("/")[0]][owner(r)].append(_mean(r.gain[:, :len(self.reported[q.split("/")[0]])]))
         return {d: _mean(np.stack([_mean(np.stack(v)) for v in own.values()])) if (own := by.get(d)) else np.full((len(a), 12), np.nan) for d, a in self.reported.items()}
 
     def shapley(self):

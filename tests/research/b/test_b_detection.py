@@ -191,10 +191,12 @@ def test_a_grade_and_a_crossing_are_compared_with_the_wear_forecast(world, fitte
 def test_the_constant_guess_is_the_mean_of_the_training_assets():
     from wp13_evidence.teacher import GainTable, Row
     nan = np.full((1, 12), np.nan)
-    row = lambda v: Row(np.where(np.arange(12) < 6, v, np.nan)[None], np.zeros((1, 6)), nan, nan, 0)
-    t = GainTable({"d": ("ask",)}, {("d/a/1", 0): row(1.0), ("d/a/2", 0): row(3.0), ("d/b/1", 0): row(6.0), ("d/b/1", 1): row(99.0)}, {})
+    row = lambda v, asset: Row(np.where(np.arange(12) < 6, v, np.nan)[None], np.zeros((1, 6)), nan, nan, 0, asset)
+    t = GainTable({"d": ("ask",)}, {("d/1", 0): row(1.0, "d/a"), ("d/2", 0): row(3.0, "d/a"), ("d/3", 0): row(6.0, "d/b"), ("d/3", 1): row(99.0, "d/b")}, {})
     m = t.means()["d"]
-    assert (m[0, :6] == 4).all() and np.isnan(m[0, 6:]).all()
+    assert (m[0, :6] == 4).all() and np.isnan(m[0, 6:]).all()  # each asset counts once: not 10 / 3, the mean over the queries
+    with pytest.raises(ValueError, match="does not name its asset"):
+        GainTable({"d": ("ask",)}, {("d/1", 0): row(1.0, "")}, {}).means()
     rows = [dict(asset="a", realized=g, gain=4.0, logvar=0.0, constant=4.0) for g in (1.0, 3.0)]
     assert evaluate.utility_quality(rows)["explained"] == 0 and evaluate.utility_quality([dict(r, constant=None) for r in rows])["explained"] == pytest.approx(0)
 
