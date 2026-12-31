@@ -116,7 +116,7 @@ ARMS = {
     # decoders
     "v5-life-grid": Arm("hazards on bins of 60 s", 2, dict(decoder_life="grid")),
     "v5-life-flow": Arm("a spline flow of log life", 2, dict(decoder_life="flow")),
-    "v5-literal-clock": Arm("time features at 1 to 1000 s", 3, dict(literal_clock=True)),
+    "v5-long-clock": Arm("time features of the hazard at 10 to 10,000 s instead of 1 to 1000 s", 3, dict(long_clock=True)),
     "v5-wear-flow": Arm("a spline flow of wear", 3, dict(wear="flow")),
     # on top of a finished network
     "subset-loss": Arm("adapted from COVA-MTL: the cheapest subset whose predicted loss is near that of all", 2, after="v5-plain", against="v5"),
@@ -139,7 +139,7 @@ VARIANTS = {  # another use of a finished arm, without a fit of its own: name ->
 
 # settings that can change the result of a stage; a later stage adds to those of the earlier ones
 HISTORY = ("dims", "dim", "heads", "layers", "expansion", "slots", "dropout", "native_signal", "inputs", "history")
-TASK = HISTORY + ("decoder", "graph", "latest", "experts", "decoder_life", "literal_clock", "wear")
+TASK = HISTORY + ("decoder", "graph", "latest", "experts", "decoder_life", "long_clock", "wear")
 UTILITY = TASK + ("effects", "highest", "signal", "law", "evidence")
 ROUTE = UTILITY + ("routing", "weights", "temperature", "keyed", "expert_dropout", "beta", "lam", "tau", "inform", "draws")
 DOMAIN = ROUTE + ("domain", "local")

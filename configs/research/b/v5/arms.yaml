@@ -71,7 +71,7 @@ run:
   - v4-inform
   - v5-nolocal
   - v5-cde
-  - v5-literal-clock
+  - v5-long-clock
   - v5-wear-flow
   # fourth tier: controls of the pretraining, encoders and text, one exchanged at a time
   - v5-ssl-apart

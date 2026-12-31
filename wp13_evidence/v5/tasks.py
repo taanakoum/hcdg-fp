@@ -29,7 +29,7 @@ def key(task):
 class Head(nn.Module):
     """One endpoint of one expert"""
 
-    def __init__(self, task, fit, dim, dropout=0.1, decoder="hazard", scales=lifetime.SCALES, parts=1, wear="student"):
+    def __init__(self, task, fit, dim, dropout=0.1, decoder="hazard", scales=lifetime.SCALES, parts=lifetime.PARTS, wear="student"):
         super().__init__()
         self.task, self.fit, self.decoder, self.parts = task, fit, decoder, parts
         if task.head == "survival":

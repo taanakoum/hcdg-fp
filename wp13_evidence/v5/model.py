@@ -72,7 +72,7 @@ class Config:
     draws: tuple = (4, 32)  # training, evaluation; of the domain code and of the stochastic evidence together
     decoder_life: str = "hazard"
     wear: str = "student"  # flow: a spline flow per expert
-    literal_clock: bool = False  # hazard features at 1 to 1000 s with eight parts per cell
+    long_clock: bool = False  # hazard features at 10 to 10,000 s instead of 1 to 1000 s
     faithful: bool = True  # the task loss does not reach the utility networks
     inputs_grad: bool = False  # utility losses reach the features (joint stage)
     native: str = "frozen"  # how much of the pretrained signal and image encoders learns in the joint stage: `native.HOW`
@@ -212,7 +212,7 @@ class Model(nn.Module):
             self.router = experts.Router(d, c.experts, c.weights if c.experts > 1 else "equal", c.temperature)
         else:
             self.attention = Attention(d, c.heads, c.expansion, c.dropout)
-        scales, parts = (lifetime.LITERAL, 8) if c.literal_clock else (lifetime.SCALES, 1)
+        scales, parts = (lifetime.LONG, 1) if c.long_clock else (lifetime.SCALES, lifetime.PARTS)
         self.names = tuple(t.name for t in registry.TASKS if t.name in self.fits)
         self.heads = nn.ModuleList(nn.ModuleDict({tasks.key(registry.task(n)): tasks.Head(registry.task(n), self.fits[n], d, c.dropout, c.decoder_life, scales, parts, c.wear) for n in self.names})
                                    for _ in range(c.experts))

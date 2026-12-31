@@ -12,6 +12,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from .. import scores
 from ..targets import CENSORED, INTERVAL, OBSERVED
@@ -23,9 +24,10 @@ CELL, NODES, FLOOR = 0.06, 16, 1e-6  # ks, points per cell, least hazard per ks
 # hazard and gets parts of 1 s (`fine` of the laws below)
 FINE = 12
 CHUNK = 2 ** 22  # numbers per call of a hazard net or a spline when nothing has to be remembered for a gradient
-# B5-001: 16 points per 60 s cannot integrate a network that sees sin(s / 1 s): up to 1.7 % error in a cell. The hazard reads the same ten numbers at
-# scales ten times longer; the literal scales are an arm with eight parts per cell.
-SCALES, LITERAL = (10.0, 100.0, 1000.0, 10000.0), (1.0, 10.0, 100.0, 1000.0)
+# The ten time numbers of the plan. Sixteen points per 60 s cannot integrate a network that sees sin(s / 1 s), so the cells are halved until the integral has converged (B5-057): eight parts
+# leave 1e-7 of a cell, and 1e-4 for weights four times as large. The arm `v5-long-clock` reads scales ten times longer, which one part per cell can integrate.
+SCALES, PARTS = (1.0, 10.0, 100.0, 1000.0), 8
+LONG = (10.0, 100.0, 1000.0, 10000.0)
 
 
 def nodes(n=NODES):
@@ -62,9 +64,9 @@ class HazardNet(nn.Module):
 
 class Hazard:
     """crossed [..., K]: logit of the mass at zero, or None where the endpoint promises that every query lies before the event."""
-    fine = FINE
+    fine = 2 * FINE  # its waves of 6 s are shorter than those that 5 s can follow
 
-    def __init__(self, net, h, crossed=None, parts=1, points=NODES):
+    def __init__(self, net, h, crossed=None, parts=PARTS, points=NODES):
         self.net, self.h, self.crossed, self.parts, self.points = net, h, None if crossed is None else crossed.double(), parts, points
         self.edges = None
 
@@ -79,8 +81,9 @@ class Hazard:
             x, w = nodes(self.points)
             x, w = x.to(self.h.device), w.to(self.h.device)
             s = (torch.arange(n, dtype=torch.float64, device=self.h.device)[:, None] + x) * cell * KS
-            some = n if torch.is_grad_enabled() else max(1, CHUNK // max(self.h[..., 0].numel() * self.points, 1))
-            step = torch.cat([(self.net(self.h, v.flatten()).unflatten(-1, (len(v), -1)) * w).sum(-1) * cell for v in s.split(some)], -1)
+            some, area = max(1, CHUNK // max(self.h[..., 0].numel() * self.points, 1)), lambda v, h: (self.net(h, v.flatten()).unflatten(-1, (len(v), -1)) * w).sum(-1) * cell
+            many = torch.is_grad_enabled() and n > some  # a long life: every piece is computed again for its gradient instead of being kept
+            step = torch.cat([checkpoint(area, v, self.h, use_reentrant=False) if many else area(v, self.h) for v in s.split(some)], -1)
             self.edges = torch.cat([torch.zeros_like(step[..., :1]), torch.cumsum(step, -1)], -1)
         return self.edges, cell * KS
 

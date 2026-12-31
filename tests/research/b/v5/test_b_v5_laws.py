@@ -106,9 +106,9 @@ def test_every_teacher_is_one_observation_and_a_missing_one_is_none():
 
 # lifetimes
 
-def hazard(k=3, crossed=True, literal=False, dim=8, shape=(2,)):
-    nets = [lifetime.HazardNet(dim, 1500.0, lifetime.LITERAL if literal else lifetime.SCALES).double() for _ in range(k)]
-    return lifetime.Hazard(tasks.Experts(nets), torch.randn(*shape, k, dim, dtype=D), torch.randn(*shape, k, dtype=D) - 2 if crossed else None, 8 if literal else 1)
+def hazard(k=3, crossed=True, long=False, dim=8, shape=(2,)):
+    nets = [lifetime.HazardNet(dim, 1500.0, lifetime.LONG if long else lifetime.SCALES).double() for _ in range(k)]
+    return lifetime.Hazard(tasks.Experts(nets), torch.randn(*shape, k, dim, dtype=D), torch.randn(*shape, k, dtype=D) - 2 if crossed else None, 1 if long else lifetime.PARTS)
 
 
 def flow(k=3, crossed=True, dim=8):
@@ -141,14 +141,26 @@ def test_survival_density_and_mass_at_zero_make_one(name):
 
 
 def test_the_integral_of_the_hazard_has_converged():
-    """Twice the points or half the cells change nothing; the literal time scales need eight parts per cell for the same accuracy (B5-003)"""
-    for literal in (False, True):
-        law = hazard(literal=literal)
+    """Plan II.8: "Double nodes and halve intervals for convergence." The scales of the plan, 1 to 1000 s, need eight parts per cell; ten times longer ones need one (B5-057)"""
+    for long in (False, True):
+        law = hazard(long=long)
         t = torch.full((2, 3), 2345.6, dtype=D)
         a = law.cumulative(t)
         fine = lifetime.Hazard(law.net, law.h, law.crossed, 2 * law.parts).cumulative(t)
         dense = lifetime.Hazard(law.net, law.h, law.crossed, law.parts, 32).cumulative(t)
         assert torch.allclose(a, fine, rtol=1e-7, atol=1e-7) and torch.allclose(a, dense, rtol=1e-7, atol=1e-7)
+
+
+
+def test_a_long_life_is_integrated_in_pieces_with_the_same_gradient(monkeypatch):
+    """What does not fit into the memory is computed again for its gradient: no life is cut, and no number changes"""
+    law, t, out = hazard(), torch.full((2, 3), 2345.6, dtype=D), []
+    for chunk in (2 ** 22, 2 ** 12):
+        monkeypatch.setattr(lifetime, "CHUNK", chunk)
+        law.edges, h = None, law.h.detach().requires_grad_()
+        a = lifetime.Hazard(law.net, h, law.crossed).cumulative(t)
+        out.append((a.detach(), *torch.autograd.grad(a.sum(), [h, *(p for n in law.net.nets for p in n.parameters())])))
+    assert len(out[0]) > 5 and all(torch.allclose(x, y, rtol=1e-12, atol=1e-12) for x, y in zip(*out))
 
 
 @pytest.mark.parametrize("name", LAWS)
@@ -189,7 +201,8 @@ def test_the_export_is_exact_at_the_edges_of_the_bins(name):
     law = heads.law(task, fit, m.params(20, 60.0))
     want = torch.stack([m.log_survival(60.0 * j) for j in range(21)], -1)
     assert law.parts == m.law.fine and torch.allclose(law.log_edges()[:, ::law.parts], want, atol=1e-7)
-    assert torch.allclose(law.log_survival(torch.tensor([1205.0])), m.log_survival(1205.0)[:, None], atol=1e-7)  # one part into the tail
+    at = 1200.0 + 60.0 / law.parts  # one part into the tail
+    assert torch.allclose(law.log_survival(torch.tensor([at])), m.log_survival(at)[:, None], atol=1e-7)
     masses = torch.cat([torch.exp(m.log_zero())[:, None], -torch.exp(want).diff(dim=-1), torch.exp(want[:, -1:])], -1)
     assert torch.allclose(torch.exp(law.log_masses()), masses, atol=1e-7)  # on the common bins, whatever the resolution of the law
     for t in (1.0, 60.0, 61.0, 610.0):  # an event is judged on its bin of 60 s, as every other decoder is
