@@ -160,12 +160,13 @@ class Trainer:
         lo, hi = self.model.history(inputs)
         return ev, px, lo, hi, group(ev, px, lo, self.model.history.guided(inputs, hi), self.model.sources, [T.grades(t) for t in picked], device=self.device, live=on)
 
-    def lend(self, T, picked, rng=None):
-        """The support set of the adapter: training tools that are not in the batch, by the context after their last reading (arm support_adapter)."""
+    def lend(self, T, picked, rng=None, lent=None):
+        """The support set of the adapter: training tools that are not in the batch, by the context after their last reading (arm support_adapter).
+        lent: exactly these instead, as in an episode; without any the adapter is the identity."""
         if self.model.dynamics.adapter is None:
             return
-        free = [t for t in self.train if t not in picked]
-        if rng is not None and len(free) > 1:
+        free = [t for t in self.train if t not in picked] if lent is None else list(lent)
+        if lent is None and rng is not None and len(free) > 1:
             free = sorted(rng.choice(free, int(rng.integers(1, len(free) + 1)), replace=False).tolist())
         if not free:
             self.model.dynamics.adapt(None)
@@ -191,9 +192,9 @@ class Trainer:
 
     # the terms
 
-    def terms(self, plan, T, picked, rng, noise, tau, particles, marks=None, robust=True, live=None, record=False):
+    def terms(self, plan, T, picked, rng, noise, tau, particles, marks=None, robust=True, live=None, record=False, lent=None):
         """({name: loss}, facts). Only terms with support are there. The two estimators of L_gen are never both computed."""
-        self.lend(T, picked, rng)
+        self.lend(T, picked, rng, lent)
         ev, px, lo, hi, tl = self.see(T, picked, rng if robust else None, live)
         views = self.views
         # the density of the readings trains the law of the readings and the history, never the reader (V3.1, 4.2)
@@ -401,7 +402,8 @@ class Trainer:
 
     def episode(self, T, picked, rng, noise):
         """(trajectory loss on one tool after the calibration was fitted to others, its first-order gradients). The queries of the episode are of a
-        tool that the calibration did not see. The parameters are back to the last bit when this returns."""
+        tool that the calibration did not see, and the support adapter, where the arm has one, reads the same support tools and no other (II.6). The
+        parameters are back to the last bit when this returns."""
         t = self.s["transfer"]
         p = dict(self.model.named_parameters())
         inner = [p[n] for n in CALIBRATION if n in p and p[n].requires_grad]
@@ -412,12 +414,12 @@ class Trainer:
         before, outer = [v.detach().clone() for v in inner], [v for v in p.values() if v.requires_grad]
         try:
             for j in range(t["steps"]):
-                parts, _ = self.terms(Plan(True, False, ("gen",)), T, support, rng, noise.at(inner=j), None, t["particles"], robust=False)
+                parts, _ = self.terms(Plan(True, False, ("gen",)), T, support, rng, noise.at(inner=j), None, t["particles"], robust=False, lent=())
                 with torch.no_grad():
                     for v, g in zip(inner, torch.autograd.grad(parts["gen"], inner, allow_unused=True)):
                         if g is not None:
                             v.data.sub_(t["lr"] * g.clamp(-1, 1))
-            parts, _ = self.terms(Plan(False, self.model.proposal is not None, ("energy",)), T, asked, rng, noise.at(asked=True), None, t["particles"], robust=False)
+            parts, _ = self.terms(Plan(False, self.model.proposal is not None, ("energy",)), T, asked, rng, noise.at(asked=True), None, t["particles"], robust=False, lent=support)
             if "energy" not in parts:
                 return None
             return parts["energy"].detach(), dict(zip((id(v) for v in outer), torch.autograd.grad(parts["energy"], outer, allow_unused=True)))

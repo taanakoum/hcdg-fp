@@ -287,7 +287,7 @@ def discrepancy(coarse, fine, limits, scales, tau=1.0):
     """Energy distance of the endpoint states plus the squared difference of the crossing probabilities. fine: (W, z, m) without gradient."""
     a, b = standardised(*coarse, scales), standardised(*(t.detach() for t in fine), scales)
     p = lambda W: torch.stack([torch.sigmoid((c - W) / tau).mean(-1) for c in limits], -1)
-    return (energy_distance(a, b) + 100 * ((p(coarse[0]) - p(fine[0].detach())) ** 2).sum(-1)).mean()
+    return (energy_distance(a, b) + ((p(coarse[0]) - p(fine[0].detach())) ** 2).sum(-1)).mean()
 
 
 def total(parts, weights):
