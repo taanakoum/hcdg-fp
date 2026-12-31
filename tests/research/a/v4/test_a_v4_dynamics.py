@@ -361,19 +361,27 @@ def test_other_guides_of_the_proposal_see_only_what_was_released(guide):
     from p14_common.replay import queries, visible_prefix
     from p14_common.synthetic import REGISTRY, cohort
     from wp12_research.observations import SOURCES, Scaler, compile_events
-    from wp12_research.v4.history import History
+    from wp12_research.v4.history import History, Inputs
     c = cohort("positive")
     e = compile_events(visible_prefix(c.records, c.links, queries(c.records, c.assets[1])[-1], None, REGISTRY), SOURCES["synthetic"])
     n = len(e.ids)
     torch.manual_seed(0)
     net = History("synthetic", 20, guide=guide).eval()
     x, meta = torch.randn(1, n, 20), torch.tensor(Scaler()(e.meta).astype(np.float32))[None]
-    lo, hi = net([e], x, meta)
-    assert hi.shape == (1, n, 128) and not torch.allclose(lo, hi)
+
+    def both(x):
+        given = Inputs((e,), x, meta, None, torch.ones(1, n, dtype=torch.bool))
+        lo, own = net(given)
+        return lo, net.guided(given, own), own
+    lo, hi, own = both(x)
+    assert hi.shape == (1, n, 128) and not torch.allclose(own, hi)
+    main = History("synthetic", 20).eval()
+    main.encoder.load_state_dict(net.encoder.state_dict())
+    assert torch.equal(main([e], x, meta)[1], own) and main.guided(None, own) is own  # the history that everything else reads stays that of the main arm
     for i in (n // 3, n - 1):
         y = x.clone()
         y[0, i] += 50
-        lo2, hi2 = net([e], y, meta)
+        lo2, hi2, _ = both(y)
         before = torch.tensor(e.release < e.release[i])
         assert before.any() and torch.equal(hi[0][before], hi2[0][before]) and torch.equal(lo[0, i], lo2[0, i]) and not torch.allclose(hi[0, i], hi2[0, i])
 

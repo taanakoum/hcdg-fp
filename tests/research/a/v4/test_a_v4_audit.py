@@ -106,6 +106,14 @@ def test_what_the_arm_fixes_stays_fixed_in_the_audit_too(small, tmp_path, quick)
     assert rows and not any(x["trainable"] or x["in_optimizer"] or x["relative_update"] for x in rows) and {x["reason"] for x in rows} == {"fixed by the design of the arm"}
 
 
+def test_the_control_without_rate_evidence_passes_in_every_stage_with_every_part_disturbed(small, tmp_path, quick):
+    """The main control of the first wave. What belongs to the hidden changes is fixed and named, everything else learns."""
+    model, s = small.make("no_rate_evidence")
+    r = audit.audit(model, small.tools, s, 17, dict(arm="no_rate_evidence", fold=0), tmp_path, lambda m: None, **small.about)
+    assert r["passed"], r["problems"]
+    assert "emission.trend" in r["unused"] and "emission.trend" not in r["perturbation"] and set(r["stages"]) == {"synthetic", "observation", "proposal", "joint"}
+
+
 def test_a_fixed_part_that_has_moved_or_is_trained_is_caught(small, tmp_path, quick, monkeypatch):
     def move(model):
         with torch.no_grad():

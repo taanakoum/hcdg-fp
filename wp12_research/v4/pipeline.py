@@ -325,8 +325,9 @@ def fit_bridge(fitted, seed, device, paths=256):
         if not life:
             continue
         e, p = tools.events[t], tools.proxies[t]
-        lo, hi = model.history(Inputs.of([e], [p], data.scaler, SCALE, device, model.dynamics.dtype))
-        tl = group([e], [p], lo, hi, model.sources, device=device)
+        x = Inputs.of([e], [p], data.scaler, SCALE, device, model.dynamics.dtype)
+        lo, hi = model.history(x)
+        tl = group([e], [p], lo, model.history.guided(x, hi), model.sources, device=device)
         at, noise = {k: int(e.passes[k]) for k in life}, Noise(seed, device, stage="v4-bridge", tool=t)
         out = model.final(128).run(tl, noise, wanted=sorted(set(at.values())))
         states = [draws(replace(out.early[g][0], bias=None), out.early[g][1], paths, noise.at(use="pick", position=g))[0] for g in at.values()]
@@ -363,8 +364,9 @@ class Forecaster:
             events, prox = self.change(prefix, events, prox)
         if self.fitted.exchange is not None:
             prox = self.fitted.exchange(events, prox)
-        lo, hi = self.model.history(Inputs.of([events], [prox], p.scaler, SCALE, self.device, dyn.dtype))
-        return events, prox, group([events], [prox], lo, hi, self.model.sources, key=p.digest, device=self.device)
+        x = Inputs.of([events], [prox], p.scaler, SCALE, self.device, dyn.dtype)
+        lo, hi = self.model.history(x)
+        return events, prox, group([events], [prox], lo, self.model.history.guided(x, hi), self.model.sources, key=p.digest, device=self.device)
 
     def state(self, prefix, more=1):
         """(result of the filter, timeline, events, proxies) at the cutoff. more: times as many particles as usual."""

@@ -42,8 +42,9 @@ def test_every_arm_can_be_built_and_only_its_own_part_changes_size(small):
     for n in ("student_observation", "flow_observation", "gaussian_observation", "no_lasting_error", "zero_calibration"):
         assert where[n] == {"emission"}, (n, where[n])
     assert where["baseline_posterior"] >= {"proposal"} and where["long_step"] == {"long_step"}
-    for n in ("shuffled_graph", "shared_calibration", "no_rate_evidence", "shuffled_rate", "imputed_event", "no_event", "no_ssl", "end_to_end", "tilted_increments"):
+    for n in ("shuffled_graph", "shared_calibration", "shuffled_rate", "imputed_event", "no_event", "no_ssl", "end_to_end", "tilted_increments"):
         assert not where[n] - {"proposal"}, (n, where[n])  # the same parts, used in another way
+    assert whole["emission"] - count["no_rate_evidence"]["emission"] == small.make("a43")[0].emission.trend.numel()  # what belongs to the changes alone does not learn where they are not read
 
 
 def test_the_three_calibrations_are_what_their_names_say(small):

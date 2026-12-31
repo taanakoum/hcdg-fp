@@ -162,7 +162,8 @@ class Branches(nn.Module):
 
 
 class History(nn.Module):
-    """(h-, h+) [T, E, 128] of every reading."""
+    """(h-, h+) [T, E, 128] of every reading. guide: the network whose h+ the proposal reads in place of this one (II.2). Nothing else reads it, so the
+    arms with another guide change the proposal and leave the branches, the emission and the masked readings on the same history as the main arm."""
 
     def __init__(self, dataset, features, contexts=0, encoder="graph", guide="graph", window=16, dropout=0.1):
         super().__init__()
@@ -176,12 +177,13 @@ class History(nn.Module):
         """events: Inputs, or compiled events with features, metadata and context."""
         if isinstance(events, Inputs):
             events, features, meta, context = list(events.events), events.features, events.meta, events.context
-        lo, hi = self.encoder(events, features, meta, context)
+        return self.encoder(events, features, meta, context)
+
+    def guided(self, x, hi):
+        """What the proposal reads after every reading. x: Inputs; hi: h+ of the encoder on them."""
         if self.guide == "gru_d":
-            hi = self.other(events, features, meta, context)[1]
-        elif self.guide == "cde":
-            hi = self.follow(events, hi)
-        return lo, hi
+            return self.other(list(x.events), x.features, x.meta, x.context)[1]
+        return self.follow(list(x.events), hi) if self.guide == "cde" else hi
 
     def follow(self, events, h):
         """The CDE over the release groups of every tool; each reading gets the state right after its own group."""

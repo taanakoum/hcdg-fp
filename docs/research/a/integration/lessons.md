@@ -59,3 +59,5 @@ Found while building V4 (step 20):
     that the fault is reported for the right reason. Damage by a hook, which goes along with a copy.
 66. **The submission script was only ever read, never run** (step 20: its second phase refused to start while the first was waiting). Rule: imitate `sbatch` and `squeue` in a few lines and
     run every phase, in the order in which a person would send them.
+67. **The parts were tested, the chain was not** (step 20: 565 tests passed, and the first job of the cluster would still have failed in its last row, because no test audited the main
+    control). Rule: before a package leaves, run its first job once on the laptop, and every kind of row once through the real job runner.

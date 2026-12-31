@@ -158,7 +158,7 @@ class Trainer:
             on = torch.where(there, on, torch.zeros_like(on))
             inputs = inputs.with_readings(on, None, SCALE)
         lo, hi = self.model.history(inputs)
-        return ev, px, lo, hi, group(ev, px, lo, hi, self.model.sources, [T.grades(t) for t in picked], device=self.device, live=on)
+        return ev, px, lo, hi, group(ev, px, lo, self.model.history.guided(inputs, hi), self.model.sources, [T.grades(t) for t in picked], device=self.device, live=on)
 
     def lend(self, T, picked, rng=None):
         """The support set of the adapter: training tools that are not in the batch, by the context after their last reading (arm support_adapter)."""
@@ -369,6 +369,7 @@ class Trainer:
         same draws, so that the difference is what the proposal knows of the posterior (audit)."""
         q, prior = self.model.proposal, self.model.dynamics.prior
         total, n = torch.zeros((), dtype=torch.float64, device=self.device), 0
+        seen = tl.h_plus if self.model.history.other is not None or tl.h_plus is None else tl.h_plus.detach()  # a history of its own belongs to the proposal
         x0, k0 = out.start
         for row, (ancestor, logw) in out.first.items():
             i = ancestor[systematic(logw[None], noise.at(first=row).uniform((1, 1)), keep)[0]]
@@ -381,7 +382,7 @@ class Trainer:
             u = r["use"]
             i = systematic(r["logw"][u], noise.at(record=j).uniform((int(u.sum()), 1)), keep)
             one = lambda v: torch.gather(v[u], 1, i.reshape(*i.shape, *[1] * (v.dim() - 2)).expand(*i.shape, *v.shape[2:]))
-            ll = q.path.log_prob(one(r["xi"]), one(r["k"]), one(r["b"]), one(r["log_k"]), tl.h_plus[u, r["position"]].detach(), r["meta"][u]) if learned else log_normal(one(r["xi"])) + of(one(r["log_k"]), one(r["k"]))
+            ll = q.path.log_prob(one(r["xi"]), one(r["k"]), one(r["b"]), one(r["log_k"]), seen[u, r["position"]], r["meta"][u]) if learned else log_normal(one(r["xi"])) + of(one(r["log_k"]), one(r["k"]))
             total, n = total - ll.mean(1).sum(), n + int(u.sum())
         return total / max(n, 1)
 
@@ -392,6 +393,8 @@ class Trainer:
             *_, tl = self.see(T, picked, rng)
             tl = replace(tl, graded=torch.zeros_like(tl.graded))
             out = self.filter(False, self.s["reference_particles"], record=True).run(tl, noise)
+        if self.model.history.other is not None:  # the same views once more, for the network that only the proposal reads: it learns here, with it
+            tl = self.released(T, picked, self.views)[-1]
         return self.cross_entropy(out, tl, noise.at(task="lesson"))
 
     # cross-tool episodes
@@ -429,7 +432,8 @@ class Trainer:
         s, w = self.s, self.arm["losses"]["weights"]
         idle = tuple(k + "." for k, terms in OWN.items() if not any(w[t] for t in terms)) + (("branches.fill.", "branches.match.") if self.stage == "synthetic" else ("proposal.path.tilt.",) if self.stage == "proposal" else ())
         # made-up lives have no recordings, and the cross-entropy of the proposal says nothing about the increment, whose tilt learns with the whole model
-        named = [(n, p) for n, p in self.model.named_parameters() if n.split(".")[0] in parts and n in self.trainable and not n.startswith(idle)]
+        part = lambda n: "proposal" if n.startswith("history.other.") else n.split(".")[0]  # another guide is read by the proposal alone
+        named = [(n, p) for n, p in self.model.named_parameters() if part(n) in parts and n in self.trainable and not n.startswith(idle)]
         use = {n for n, _ in named}
         units = [p for n, p in named if n in PHYSICAL]
         rest = [p for n, p in named if n not in PHYSICAL]

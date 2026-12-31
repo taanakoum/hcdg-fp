@@ -88,6 +88,8 @@ class Emission(nn.Module):
         if calibration == "zero":
             for t in (self.slope, self.shift, self.log_width, self.trend):
                 t.requires_grad_(False)
+        if not rate_evidence:
+            self.trend.requires_grad_(False)  # it belongs to the predicted changes alone, which are not read here
         load = torch.zeros(self.families, EACH, LASTING)
         load[:, 0, 0], load[:, 1:, 1] = 0.4, 0.3
         self.load = p(load)

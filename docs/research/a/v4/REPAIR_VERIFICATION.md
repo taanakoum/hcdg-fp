@@ -63,6 +63,8 @@ the following besides. Each has a test.
 | A dormant or unmoved part was judged by one batch | false alarms, failed jobs | judged over all batches of the audit |
 | `submit.sh continue`, sent right after `start`, asked for lists that a waiting job was still to write | the second half of the campaign refused | it lines up behind that job; every phase is tested against an imitated Slurm |
 | Two tests of the gradient audit damaged a model that the audit then copied, and the copy used the weights of the original | they passed or failed for another reason than the damage | the damage is a hook, which is copied too |
+| The audit of `no_rate_evidence`, the main control, called a part dead that belongs to the hidden changes alone | the first job on Ruche would have failed, and with it the whole chain | the part is fixed in that arm and named; the audit of all 34 arms without a rival was run once on made-up tools and passes |
+| With a neural CDE or GRU-D as guide of the proposal, the losses of the history branches moved to the guide as well | those two arms changed two things at once | the guide is read and trained by the proposal alone (II.2, D32) |
 | Arms with other numbers of pairs were compared as they were | missing pairs would have counted as failures | the lists decide which pairs two arms share |
 
 **Checked here:** every module on small made-up fixtures with the PyTorch of the cluster (2.7.1), job files, lists, installer and dry run. **Not checked here:** the Linux environment on

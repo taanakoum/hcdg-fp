@@ -55,6 +55,7 @@ The Ruche registry scales wear by the median across fit tools of their 90th perc
 | D29 (II.6) | Readings of a training tool come from a reader whose whole fit, calibration included, excludes its group. The description that the history network sees comes from one encoder for all tools, after self-supervision without labels | no target may enter its own predictor. Encoders that are pretrained apart have different coordinates; training and forecast would not mean the same by one column |
 | D30 (II.5) | What a group of readings says of the lasting error of a source depends on a draw (component, tail). The parameters behind it also learn through the probability of that draw | without this term the gradient of the evidence is biased; checked against enumeration |
 | D31 (II.4) | A4.2 is generated on its declared mesh up to the last time asked for; every other time is read off its lines | II.4: an increment is never drawn again because another output time was asked for |
+| D32 (II.2) | Another guide (neural CDE, GRU-D) stands in for h+ in the proposal and nowhere else. It learns by the cross-entropy of the proposal and, in the joint stage, by the bound | II.2 names it a history encoder for the conditioning of the proposal; branches, emission and masked readings stay those of the main arm, so the arm changes one thing |
 
 ## Not met
 

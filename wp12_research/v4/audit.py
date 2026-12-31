@@ -60,7 +60,7 @@ EXPECTED = {  # (loss, first part of the module) -> why no gradient is right
     **{("resolution", f"dynamics.{p}"): "the long step stands in for this part, and the short steps are its target, which is held fixed" for p in ("drift", "spread", "generator", "memory", "increment", "adapter", "prior")},
     **{(n, f"branches.{p}"): "another branch of the history: it has its own loss" for own, ps in ((("align",), ("damage",)), (("resid", "rank"), ("progression", "change")), (("ssl",), ("guess", "fill", "match")))
        for p in ps for n in ("resid", "rank", "align", "ssl") if n not in own},
-    **{(n, "history.other"): "context of the proposal alone, which is not used in this stage or whose draws are held" for n in ("gen", "energy", "event", "transfer", "ssl")},
+    **{(n, "history.other"): "context of the proposal alone, which is not used in this stage or whose draws are held" for n in ("gen", "energy", "event", "transfer", "resid", "rank", "align", "ssl")},
     ("transfer", "dynamics.prior"): "the tool that is asked was resampled before the marks, which ends the gradient through the weights"}
 
 
@@ -465,6 +465,10 @@ def examine(trainer, about, where, log, stages, disturb=None, problems=(), whole
     report["never_trained"] = never
     report["problems"] += [f"{m} may learn, but no stage trains it" for m, v in never.items() if v is None]
     unused = {m: "a head of the earlier stages; no reading depends on it" for m, ps in by_module(trainer.whole).items() if m.startswith("encoder.") and not any(n in allowed for n, _ in ps)}
+    if not model.emission.rate_evidence:
+        unused["emission.trend"] = "it belongs to the predicted changes, which this arm does not read"
+    if not model.emission.lasting:
+        unused["emission.load"] = "the lasting error, which this arm does not have"
     report["perturbation"], bad = disturbed_each(trainer.whole, look, base, disturb, unused)
     report["unused"], report["problems"] = unused, report["problems"] + bad
     flow = report["flow"] = withheld(trainer, tools, chosen)

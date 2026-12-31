@@ -208,8 +208,9 @@ def starts(fitted, noise, device, moments=16, each=8):
     """(states [n, 1], exposure [n, 1], context [n, 64], tool [n]) from the posterior of the training tools at moments spread over their lives."""
     model, T, dyn = fitted.model, fitted.tools, fitted.model.dynamics
     dyn.adapt(fitted.support)
-    lo, hi = model.history(Inputs.of(T.events, T.proxies, fitted.up.data.scaler, SCALE, device, dyn.dtype))
-    tl = group(T.events, T.proxies, lo, hi, model.sources, device=device)
+    x = Inputs.of(T.events, T.proxies, fitted.up.data.scaler, SCALE, device, dyn.dtype)
+    lo, hi = model.history(x)
+    tl = group(T.events, T.proxies, lo, model.history.guided(x, hi), model.sources, device=device)
     at = [[int(e.passes[k]) for k in np.unique(np.linspace(0, len(e.passes) - 1, moments).round().astype(int))] for e in T.events]
     out, x, s, c, tool = model.final(256).run(tl, noise, wanted=sorted({g for v in at for g in v})), [], [], [], []
     for t, own in enumerate(at):
