@@ -31,6 +31,10 @@ Lower loss is better; improvement = control minus candidate per asset, seeds ave
 | V5-H6 | The domain code helps on a new domain and never costs more than borrowing nothing | `v5-nodomain`, local only | adverse transfer beyond the no-borrowing choice |
 | V5-H7 | A continuous hazard is no worse than bins of 60 s at the same event scores | grid and flow decoders | higher loss |
 
+V5-H5: the arm without effects (`v5-noeffects`, called `v5-singles` in this table) forecasts no pairs. Its row in the report therefore says that it makes no such prediction; the errors of pairs are compared with `v5-nograph`, and beside them stands the error of the forecast "no interaction" (`squared_zero`). The loss of a primary task is compared for both arms.
+
+The campaign on a new data set compares ways of adapting `v5`; those on a new setting or device compare `v5` with `v5-free`, `v5-plain` and `v5-nodomain`. Neither V3 nor V4 runs there, so these campaigns say nothing about V5-H2 or V5-H4.
+
 **Selection** uses validation assets inside the training population only. **Null controls:** shuffled gains, the world `null`. A larger network that loses to the small one is a valid result and is reported.
 
 ## 3. Choices where the document leaves room
