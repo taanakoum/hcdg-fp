@@ -1,7 +1,8 @@
 """Future wear, first passage and what a later reading would show, on common paths (V4, II.1, II.4 and II.6).
 
-A path goes on by the generative law alone: no reading, no summary of a reading and no proposal enters it after the cutoff. Asking for one more
-time never draws a new increment: the path stops there (A4.1, A4.3) or is read off the line of its mesh cell (A4.2).
+A path goes on by the generative law alone: no reading, no summary of a reading and no proposal enters it after the cutoff. A4.1 and A4.3 stop at
+every time that is asked for. A4.2 is generated on its declared mesh alone, up to the last time, and what lies between is read off the lines of its
+cells: the same names give the same path, whatever else is asked for.
 """
 
 import math
@@ -20,6 +21,12 @@ class Future:
     high: torch.Tensor
     discrete: torch.Tensor  # [N, M] log probability of all discrete draws, for the score-function term
     end: Latent
+
+
+def falls(steps, off):
+    """Number [N, K] of the step in which every offset lies, -1 for an offset of zero."""
+    at = (torch.cumsum(steps, 1)[:, None] < off[..., None] - 1e-9).sum(-1).clamp_max(max(steps.shape[1] - 1, 0))
+    return torch.where(off > 0, at, torch.full_like(at, -1))
 
 
 def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=False, until_passed=False, dwell=None):
@@ -48,8 +55,12 @@ def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=F
             hit = [dyn.crossing(x, step, at, dt, b) for b in limits]
         p = torch.gather(step.log_k, -1, step.x.k[..., None])[..., 0] + (0 if step.dW is None else step.dW.discrete)
         return step.x, torch.where(dt > 0, p, torch.zeros_like(p)), hit
-    for k in range(off.shape[1]):
-        steps = mesh(s[:, 0] + here, s[:, 0] + off[:, k], longest, longest if d.law == "flow" else None)
+    line = d.law == "flow"
+    for k in [-1] if line else range(off.shape[1]):
+        steps = mesh(s[:, 0] + here, s[:, 0] + off[:, k], longest, longest if line else None)
+        if line:
+            inside, done, wear = falls(steps, off), 0, [x.W[..., 0]] * off.shape[1]
+            due = [sorted({i for row in inside.tolist() for i, v in enumerate(row) if v == j}) for j in range(steps.shape[1])]
         for j in range(steps.shape[1]):
             if until_passed and limits and bool(torch.isfinite(high).all()):
                 break
@@ -70,6 +81,13 @@ def rollout(dyn, x, ctx, s, offsets, noise, limits=(), longest=None, recompute=F
                 new = torch.isinf(high[i]) & torch.isfinite(z) & (dt > 0)
                 low[i], high[i] = torch.where(new, here[:, None] + a, low[i]), torch.where(new, here[:, None] + z, high[i])
             discrete, here, step_no = discrete + p, here + dt[:, 0], step_no + 1
+            if line:
+                done, c = j + 1, x.cell
+                for i in due[j]:
+                    share = ((s[:, 0] + off[:, i]) / d.mesh - c.index).clamp(0, 1)[:, None]
+                    wear[i] = torch.where(inside[:, i:i + 1] == j, c.left + (c.right - c.left) * share, wear[i])
+        if line:  # what the walk did not reach has the wear of its last step
+            wear = [torch.where(inside[:, i:i + 1] >= done, x.W[..., 0], v) for i, v in enumerate(wear[:-1])]
         wear.append(x.W[..., 0])
     return Future(torch.stack(wear, -1), low, high, discrete, x)
 

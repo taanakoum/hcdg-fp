@@ -180,7 +180,7 @@ def poisson(noise, mean):
     while bool((u > total).any()):
         k += 1
         p = p * mean / k
-        count = count + (u > total)
+        count = count + ((u > total) & ((k <= mean) | (p > 1e-17)))  # past the mean, below 1e-17: the sum stands still a bit under one and cannot reach the last uniform number
         total = total + p
         if k > 400:  # the rest of the distribution is below the spacing of the uniform numbers
             break

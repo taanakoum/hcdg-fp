@@ -64,7 +64,8 @@ def test_the_state_moves_by_the_left_point_rule_with_eight_and_four_innovations(
     twice = dy.Dynamics(replace(d.design, bound=2.0)).double()
     twice.load_state_dict(d.state_dict())
     assert torch.allclose(twice.heads(x, ctx).drift + 0.1 * x.z, 2 * (h.drift + 0.1 * x.z))
-    assert set(d.saturation(x, ctx)) == {"drift", "diffusion", "memory"}
+    seen = d.saturation(x, ctx)
+    assert set(seen) == {"drift", "diffusion", "memory", "memory_diffusion", "regime_row_sum_error"} and seen["regime_row_sum_error"] < 1e-12
 
 
 def test_the_memory_starts_empty_and_its_absence_is_an_arm():
@@ -131,8 +132,14 @@ def test_the_declared_mesh_draws_once_and_queries_only_read_the_line():
     d = shake(dyn("flow"))
     x, ctx = start(d)
     s = torch.zeros(2, 1, dtype=D)
-    few = paths.rollout(d, x, ctx, s, [0.2, 0.4], Noise(1))
+    few = paths.rollout(d, x, ctx, s, [0.2, 0.4], Noise(1), (60.0,))
     assert few.wear.shape == (2, 16, 2)
+    many = paths.rollout(d, x, ctx, s, [0.0, 0.013, 0.05, 0.2, 0.21, 0.37, 0.4], Noise(1), (60.0,))
+    assert torch.allclose(many.wear[..., [3, 6]], few.wear, atol=1e-9) and torch.equal(many.high, few.high) and torch.equal(many.end.z, few.end.z)
+    assert torch.equal(many.wear[..., 0], x.W[..., 0]) and (many.wear.diff(dim=-1) > 0).all()
+    own = paths.rollout(d, x, ctx, s + torch.tensor([[0.0], [0.03]], dtype=D), torch.tensor([[0.1, 0.4], [0.17, 0.2]], dtype=D), Noise(1))  # every row its own times
+    alone = paths.rollout(d, x, ctx, s + torch.tensor([[0.0], [0.03]], dtype=D), torch.tensor([[0.4], [0.2]], dtype=D), Noise(1))
+    assert torch.allclose(own.wear[..., 1:], alone.wear, atol=1e-9) and (own.wear.diff(dim=-1) > 0).all()
     y = d.step(x, ctx, s, torch.full((2, 1), 0.02, dtype=D), Noise(4)).x
     z = d.step(y, ctx, s + 0.02, torch.full((2, 1), 0.03, dtype=D), Noise(5))
     assert z.dW is None  # still the same cell: nothing is drawn
@@ -164,6 +171,25 @@ def test_a_walk_that_starts_inside_a_cell_takes_only_what_is_left_of_it():
     assert torch.allclose(y.x.W[..., 0] - x.W[..., 0], 0.4 * y.dW.dW) and (y.x.W > x.W).all()
     z = d.step(x, ctx, begin, torch.full((2, 1), 1e-9, dtype=D), Noise(4)).x
     assert torch.allclose(z.W, x.W, atol=1e-5)
+
+
+def test_states_with_and_without_an_open_cell_go_on_together():
+    """An unused tool has no cell yet, a tool in the middle of its life has one. Put together, the first draws its cell and the second keeps its own."""
+    d = shake(dyn("flow"))
+    x, ctx = start(d)
+    half = d.step(x, ctx, torch.zeros(2, 1, dtype=D), torch.full((2, 1), 0.02, dtype=D), Noise(4)).x
+    both = state.Latent.cat([x, half])
+    assert both.cell.index.tolist() == [-1, -1, 0, 0]
+    y = d.step(both, torch.cat([ctx, ctx]), torch.tensor([[0.0], [0.0], [0.02], [0.02]], dtype=D), torch.tensor([[0.05], [0.05], [0.03], [0.03]], dtype=D), Noise(8)).x
+    assert y.cell.index.tolist() == [0] * 4 and torch.allclose(y.W[2:, :, 0], half.cell.right) and (y.W > both.W).all()
+
+
+def test_a_step_beyond_the_cell_of_the_declared_mesh_is_refused():
+    """The line of a cell ends with the cell. Steps of 0.1 ks on a mesh of 0.05 ks would lose every second increment."""
+    d = shake(dyn("flow"))
+    x, ctx = start(d)
+    with pytest.raises(NumericsError):
+        paths.rollout(d, x, ctx, torch.zeros(2, 1, dtype=D), [0.4], Noise(1), longest=0.1)
 
 
 def test_steps_stop_at_every_point_of_the_declared_mesh():
@@ -237,6 +263,11 @@ def test_no_support_is_the_identity_and_a_support_set_changes_the_drift():
     b = d.heads(x, ctx).drift
     d.adapt(S[[2, 0, 1]])
     assert not torch.equal(a, b) and torch.allclose(d.heads(x, ctx).drift, b)  # the order of the support tools does not matter
+    assert d.saturation(x, ctx)["drift"] < 0.5
+    with torch.no_grad():
+        d.adapter.net[-1].bias[64:] = 50.0
+    d.adapt(S)
+    assert d.saturation(x, ctx)["drift"] == 1  # what is reported is the drift that the step uses
 
 
 def test_the_start_has_the_fitted_wear_and_the_right_density():
@@ -322,6 +353,29 @@ def test_the_neural_cde_sees_no_future_and_holds_its_state_through_an_outage():
     assert (fine(h, there, s, clock) - out).abs().max() < 0.02 * out.abs().max()
     with pytest.raises(NumericsError):
         cde(h, there, s.flip(1), clock)
+
+
+@pytest.mark.parametrize("guide", ["cde", "gru_d"])
+def test_other_guides_of_the_proposal_see_only_what_was_released(guide):
+    """h+ of a reading may know the reading itself and everything released before it, and nothing that came later."""
+    from p14_common.replay import queries, visible_prefix
+    from p14_common.synthetic import REGISTRY, cohort
+    from wp12_research.observations import SOURCES, Scaler, compile_events
+    from wp12_research.v4.history import History
+    c = cohort("positive")
+    e = compile_events(visible_prefix(c.records, c.links, queries(c.records, c.assets[1])[-1], None, REGISTRY), SOURCES["synthetic"])
+    n = len(e.ids)
+    torch.manual_seed(0)
+    net = History("synthetic", 20, guide=guide).eval()
+    x, meta = torch.randn(1, n, 20), torch.tensor(Scaler()(e.meta).astype(np.float32))[None]
+    lo, hi = net([e], x, meta)
+    assert hi.shape == (1, n, 128) and not torch.allclose(lo, hi)
+    for i in (n // 3, n - 1):
+        y = x.clone()
+        y[0, i] += 50
+        lo2, hi2 = net([e], y, meta)
+        before = torch.tensor(e.release < e.release[i])
+        assert before.any() and torch.equal(hi[0][before], hi2[0][before]) and torch.equal(lo[0, i], lo2[0, i]) and not torch.allclose(hi[0, i], hi2[0, i])
 
 
 def test_jumps_can_be_switched_off_and_leave_the_rate_alone():

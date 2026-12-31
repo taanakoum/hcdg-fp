@@ -139,11 +139,14 @@ class Dynamics(nn.Module):
         raw = self.rate(b) if self.design.rate == "shared" else self.rate(b, k)
         return self.scales.rate * (F.softplus(raw.double()) + 1e-6)
 
+    def raw_drift(self, b):
+        """The drift before its bound, moved by the present support set."""
+        raw = self.drift(b)
+        return raw if self.film is None else raw * self.film[0].to(raw.dtype) + self.film[1].to(raw.dtype)
+
     def heads(self, x, ctx, d=None):
         b, g = self.features(x, ctx), self.design.bound
-        raw = self.drift(b)
-        if self.film is not None:
-            raw = raw * self.film[0].to(raw.dtype) + self.film[1].to(raw.dtype)
+        raw = self.raw_drift(b)
         f = 3 * g * torch.tanh(raw) - 0.1 * x.z
         G = 0.5 * g * torch.tanh(self.spread(b)).unflatten(-1, (Z, NOISE)) / math.sqrt(NOISE) if self.design.diffusion == "state" else 0.5 * g * torch.tanh(self.spread(b)) / math.sqrt(NOISE)
         fm, Gm = self.memory(b, x.m, g)
@@ -233,6 +236,8 @@ class Dynamics(nn.Module):
             W = x.W + inc.dW[..., None]
         else:
             y, inc = self.begin_cell(x, h, s[:, 0], noise, choice.tilt)
+            if bool(((s + d)[:, 0] / self.design.mesh - y.cell.index > 1 + 1e-6).any()):  # the wear of the cells it passes over would be lost
+                raise NumericsError("a step of A4.2 may not reach beyond the cell of the declared mesh in which it starts")
             share = ((s + d)[:, 0] / self.design.mesh - y.cell.index).clamp(0, 1)[:, None]
             W = (y.cell.left + (y.cell.right - y.cell.left) * share)[..., None]
         new = replace(y, W=W, z=z, m=m, k=k)
@@ -271,13 +276,18 @@ class Dynamics(nn.Module):
         return (u > c).sum(-1).clamp_max(log_k.shape[-1] - 1)
 
     def saturation(self, x, ctx):
-        """Share of the bounded outputs that sit within one per cent of their bound (V4, II.3)."""
+        """Share of the bounded outputs that sit within one per cent of their bound, as the step uses them (support set included), and the largest
+        distance of a row sum of exp(d Q) from one at the longest step (V4, II.3)."""
         with torch.no_grad():
             b = self.features(x, ctx)
-            G = torch.tanh(self.spread(b))
-            out = dict(drift=float((torch.tanh(self.drift(b)).abs() > 0.99).double().mean()), diffusion=float((G.abs() > 0.99).double().mean()))
+            full = lambda raw: float((torch.tanh(raw).abs() > 0.99).double().mean())
+            out = dict(drift=full(self.raw_drift(b)), diffusion=full(self.spread(b)))
             if self.memory.kind != "none":
-                out["memory"] = float((torch.tanh(self.memory.drift(b)).abs() > 0.99).double().mean())
+                out["memory"] = full(self.memory.drift(b))
+            if self.memory.kind == "stochastic":
+                out["memory_diffusion"] = full(self.memory.spread(b))
+            if self.design.regimes > 1:
+                out["regime_row_sum_error"] = float((torch.matrix_exp(self.generator_matrix(x, ctx) * self.design.max_step).sum(-1) - 1).abs().max())
         return out
 
     def penalty(self):

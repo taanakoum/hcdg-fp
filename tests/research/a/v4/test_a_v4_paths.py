@@ -97,3 +97,27 @@ def test_the_median_of_a_steady_wear_is_where_it_should_be():
         u = rollout(d, x, ctx, s, [5.0], Noise(9), (110.0,), until_passed=True)
     m = summary(survival_from_hits(u.low, u.high)[0, 0].numpy())["median"]
     assert abs(m - 1000 * 50 / r) < 0.15 * 1000 * 50 / r and np.isfinite(m)
+
+
+def test_an_open_cell_is_never_drawn_again():
+    """A4.2: resampling, a second walk from the end of the first, a part of the particles and a late reading all keep the increment of the cell a path is in."""
+    from dataclasses import replace
+
+    from wp12_research.v4 import filter as particles
+    d, x, ctx, s = begin("flow", M=16)
+    with torch.no_grad():
+        a = rollout(d, x, ctx, s, [0.02], Noise(1))
+        goal, i = a.end.cell.right, torch.randint(0, 16, (2, 16), generator=torch.Generator().manual_seed(0))
+        go = lambda y: rollout(d, y, ctx, s + 0.02, [0.03, 0.1], Noise(2)).wear[..., 0]
+        assert torch.allclose(go(a.end), goal) and torch.allclose(go(a.end.take(i)), goal.gather(1, i)) and torch.allclose(go(a.end.map(lambda t: t[:, 4:8])), goal[:, 4:8])
+        parts, tl = model("flow"), released(N=1, G=6, seed=2)
+        f, there = particles.Filter(*parts, particles.Settings(particles=32)), tl.there.clone()
+        there[:, 3] = False
+        run = particles.Session(f, Noise(3))
+        run.advance(replace(tl, there=there, keys=tuple("012345678"[:7])))
+        old = run.states[2].x.cell
+        late = run.advance(replace(tl, keys=tuple("012abcd")))
+        full = f.run(tl, Noise(3))
+        assert late.recomputed == 4 and torch.equal(run.states[2].x.cell.right, old.right)
+        assert 0 < float(tl.s[0, 2]) / d.design.mesh % 1 < 1 and torch.equal(run.states[2].x.cell.index, torch.floor(tl.s[:, 2] / d.design.mesh).long())
+        assert torch.equal(late.last.x.W, full.last.x.W) and torch.equal(late.last.logw, full.last.logw)

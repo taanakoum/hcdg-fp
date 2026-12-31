@@ -108,6 +108,14 @@ def test_counts_are_poisson_to_the_last_one():
     with pytest.raises(ArithmeticError):
         inc.poisson(Noise(1), T(60.0))
 
+    class Last:
+        """The largest uniform number there is. The summed distribution can stay a bit below it, and 401 jumps were counted then."""
+        def uniform(self, shape):
+            return torch.full(shape, 1 - 2.0 ** -53, dtype=D)
+    mean = torch.logspace(-4, 1.6, 2000, dtype=D)
+    n = inc.poisson(Last(), mean)
+    assert poisson.sf(n.numpy() - 1, mean.numpy()).min() > 1e-18 and n[0] <= 5 and n[-1] > 90
+
 
 def test_the_first_passage_is_exact_between_and_at_jumps():
     """Against a path on a very fine grid."""

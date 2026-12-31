@@ -81,6 +81,37 @@ def test_a_silent_signal_says_nothing_about_the_wear():
     assert a > 0.5 and abs(b) < 0.15
 
 
+def test_wear_without_sudden_parts_is_the_plain_recurrence_to_the_last_bit():
+    """Sudden wear has streams of its own. The Gamma steps of all other worlds are the ones of the checks that were already made."""
+    s = np.array([0.0, 0.0523, 0.31, 0.6])
+    got = w.course(np.random.default_rng(3), w.PLAIN, 0.2, s)[0]
+    rng = np.random.default_rng(3)
+    n = int(np.ceil(s[-1] / w.STEP)) + 1
+    rng.normal(size=n)
+    W = [15.0 + rng.normal(0, 2)]
+    for _ in range(n - 1):
+        W.append(W[-1] + rng.gamma(w.STEP / w.KAPPA, w.KAPPA * np.exp(np.log(w.BASE) + 0.2)))
+    assert np.array_equal(got, np.interp(s, np.arange(n) * w.STEP, W))
+
+
+def test_sudden_wear_is_exact_at_the_end_of_a_pass_and_stands_still_at_speed_zero():
+    calm = w.World("calm", smooth=True, speed=0.0)
+    steps = np.arange(61) * w.STEP
+    s = np.array([0.0999, 0.1, 0.15, 0.2, 0.3])
+    still = (steps >= 0.1) & (steps < 0.2)
+    wear, log_speed, *_ = w.course(np.random.default_rng(0), calm, 0.0, s, ({20: 7.0}, [(0.1, 7.0)], np.where(still, 0.0, 1.0)))
+    assert np.allclose(wear - wear[0], [0, 0.005 + 7, 0.005 + 7, 0.005 + 7, 5.005 + 7], atol=1e-9)  # the jump belongs to the pass that ends with it
+    assert np.isneginf(log_speed[1:3]).all() and np.allclose(log_speed[[0, 3, 4]], np.log(w.BASE))
+    c = w.build(w.World("both", smooth=True, speed=0.0, jumps=3.0, spells=((1, 0.35, 0.0),), passes=10), 4, tools=2, asked=0, truth_horizons=(200,))
+    for t in c.truth.values():
+        e, v = np.array(t["exposure"]), np.array(t["speed"])
+        jumped = sum((np.where(e >= at, size, 0.0) for at, size in t["jumps"]), np.zeros(len(e)))
+        smooth = np.array(t["wear"]) - jumped
+        assert len(t["jumps"]) and 0 < (v == 0).sum() < len(v) and [x is None for x in t["log_speed"]] == (v == 0).tolist()
+        assert (np.diff(smooth) >= -1e-9).all() and np.isclose(smooth[-1] - smooth[0], w.BASE * ((e[-1] - e[0]) / 1000 - 0.35), atol=w.BASE * 2 * w.STEP)
+        assert np.allclose(np.interp(e, t["path_times"], t["path_wear"]), t["wear"])
+
+
 def test_every_check_names_known_settings_and_worlds_are_told_apart():
     assert {side[0] for c in w.CHECKS.values() if not isinstance(c.world, w.Loan) for side in (c.control, c.candidate)} <= set(w.SETTINGS)
     assert {side for c in w.CHECKS.values() if isinstance(c.world, w.Loan) for side in (c.control, c.candidate)} == {("local",), ("source",), ("partial",)}
