@@ -165,17 +165,24 @@ def seen_in(packs, net, supervision):
 
 @dataclasses.dataclass
 class Fixture:
-    """One update of the joint objective with every random choice fixed, and one batch whose forecast is compared"""
+    """One update of the joint objective with every random choice fixed, and one batch of every data set whose forecast is compared, the one with the most views first"""
     study: object
     table: object
     draws: list
     replays: tuple
-    support: list  # assets behind the domain code
-    batch: object
-    held: object  # a batch of an asset that is never trained on, or None
+    batches: tuple
+    helds: tuple  # batches of assets that are never trained on, if there are any
     domains: dict
     seed: int = 17
     masks: tuple = (0, 1, 3, 7)
+
+    @property
+    def batch(self):
+        return self.batches[0]
+
+    @property
+    def held(self):
+        return self.helds[0] if self.helds else None
 
     @classmethod
     def of(cls, study, table=None, replays=(0,), seed=17, assets=3, queries=4, groups=None):
@@ -189,11 +196,17 @@ class Fixture:
         sets = sorted({a.dataset for a in source})
         if len(sets) > 1:  # one asset of each, or some heads and encoders would have nothing to learn from
             draws = [d for name in sets for d in Sampler({a: q for a, q in source.items() if a.dataset == name}, 1, queries).draw(rng)]
-        own = [a for a in study.training if a.dataset == draws[0][0].dataset and a != draws[0][0]][:2]
-        batch = study.pack(study.reveals(draws[0][0], sorted(draws[0][1])[-2:]))
-        held = study.validation[0] if study.validation else None
-        held = None if held is None else study.pack(study.reveals(held, [len(study.timeline(held).queries) - 1]))
-        return cls(study, table, draws, tuple(replays), own, batch, held, train.domains_of(study, groups)[0], seed)
+        first = lambda assets: list({a.dataset: a for a in reversed(assets)}.values())  # the first asset of every data set
+        numbers = {a: v for a, v in reversed(draws)}
+        batches = [study.pack(study.reveals(a, sorted(numbers[a])[-2:])) for a in first([a for a, _ in draws])]
+        helds = [study.pack(study.reveals(a, [len(study.timeline(a).queries) - 1])) for a in first(study.validation)]
+        return cls(study, table, draws, tuple(replays), _richest(batches), _richest(helds), train.domains_of(study, groups)[0], seed)
+
+
+def _richest(batches):
+    """The data set with the most views first, then those with a lifetime: a recording of one source alone has neither pairs nor a view that conceals something"""
+    lives = lambda b: any(t.head == "survival" and t.covers(b.dataset) for t in registry.TASKS)
+    return tuple(sorted(batches, key=lambda b: (-int(b.mask_valid.sum(1).max()), not lives(b), b.dataset)))
 
 
 def quiet(net, draws=2):
@@ -245,8 +258,9 @@ def losses(net, fixture, device="cpu", pretext=None):
     return out, facts
 
 
-def forecast(net, batch, study, support, seed, device="cpu"):
-    """Everything the network says about a batch, as one dictionary of tensors, with a code from the support assets"""
+def forecast(net, batch, study, device="cpu"):
+    """Everything the network says about a batch, as one dictionary of tensors, with a code from two other training assets of the same data set"""
+    support = [a for a in study.training if a.dataset == batch.dataset and a.key not in batch.assets][:2]
     with torch.no_grad():
         masks = torch.arange(MASKS).expand(len(batch), -1)
         code = train.support_code(net, study, support, device, limit=3) if net.domain is not None and support else None
@@ -267,6 +281,12 @@ def distance(a, b):
 
 
 # hard checks
+
+def everywhere(look, fixture):
+    """(largest, smallest, sum) of what `look(batch)` finds on every data set: a leak in the reader of one kind of recording does not show on data that lack this kind"""
+    worst, least, looked = zip(*map(look, fixture.batches))
+    return common.largest(worst), min(least), sum(looked)
+
 
 def concealed(net, batch, study, device="cpu", paths=None):
     """Gradient of what is said under every view with respect to every recording that this view does not show. It has to be exactly zero, not small.
@@ -404,7 +424,7 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
     if perturb:
         rows += _disturb(net, fixture, base, part_of, device, only=only)
         _restore(net, before)
-    worst, least, looked = concealed(net, fixture.batch, fixture.study, device)
+    worst, least, looked = everywhere(lambda b: concealed(net, b, fixture.study, device), fixture)
     rows.append(dict(base, module="withheld recordings", part="", loss="forecast", intended=False, parameters=0, optimizer=False, finite=1.0, gradient=worst,
                      reason=f"{looked} views; the weakest visible recording has {least:.2e}", verdict="leak" if worst != 0 else "expected zero"))
     net.config = config
@@ -486,28 +506,34 @@ def pieces(net):
 def _disturb(net, fixture, base, part_of, device, size=0.05, only=None, says=None):
     """Noise on one piece after the other. A piece that changes no forecast is dormant, whatever its gradient says. says(batch): the forecast, where it is not that of a V5 network"""
     rows, g = [], torch.Generator().manual_seed(fixture.seed)
-    for name, batch in (("training", fixture.batch), ("held out", fixture.held)):
-        if batch is None:
-            continue
-        say = lambda: forecast(net, batch, fixture.study, fixture.support, fixture.seed, device) if says is None else says(batch)
-        start = say()
-        noise = distance(start, say())
-        if noise > limit(device):
-            raise RuntimeError(f"two equal calls gave two forecasts, {noise} apart")
-        reaches = _reads(net, batch)
+    for name, batches in (("training", fixture.batches), ("held out", fixture.helds)):
+        waiting = {k: v for k, v in pieces(net).items() if only is None or k in only}
+        found = {k: [] for k in waiting}  # (change, why there is none) on every data set, until one shows an effect
+        for batch in batches:
+            say = lambda: forecast(net, batch, fixture.study, device) if says is None else says(batch)
+            start = say()
+            noise = distance(start, say())
+            if noise > limit(device):
+                raise RuntimeError(f"two equal calls gave two forecasts, {noise} apart")
+            reaches = _reads(net, batch)
+            for piece, tensors in list(waiting.items()):
+                keep = [p.detach().clone() for p in tensors]
+                with torch.no_grad():
+                    for p in tensors:
+                        spread = float(p.double().pow(2).mean().sqrt())
+                        p += (size * max(spread, 0.1) * torch.randn(p.shape, generator=g)).to(p)
+                    change = distance(start, say())
+                    change = change if change > 3 * noise else 0.0
+                    for p, k in zip(tensors, keep):
+                        p.copy_(k)
+                found[piece].append((change, "" if change > 0 else reaches(piece)))
+                if change > 0:
+                    del waiting[piece]
         for piece, tensors in pieces(net).items():
-            if only is not None and piece not in only:
+            if not found.get(piece):
                 continue
-            keep = [p.detach().clone() for p in tensors]
-            with torch.no_grad():
-                for p in tensors:
-                    spread = float(p.double().pow(2).mean().sqrt())
-                    p += (size * max(spread, 0.1) * torch.randn(p.shape, generator=g)).to(p)
-                change = distance(start, say())
-                change = change if change > 3 * noise else 0.0
-                for p, k in zip(tensors, keep):
-                    p.copy_(k)
-            reason = "" if change > 0 else reaches(piece)
+            change, silent_ = found[piece][-1][0], [why for _, why in found[piece]]
+            reason = "" if change > 0 or not all(silent_) else "; ".join(dict.fromkeys(silent_))  # on one data set it should have mattered and did not: no reason holds
             rows.append(dict(base, fixture=name, module=piece, part=part_of[id(tensors[0])], loss="disturbed", intended=not reason, parameters=sum(p.numel() for p in tensors), optimizer=None, finite=1.0,
                              gradient=None, output_perturbation=change, reason=reason, verdict="learns" if change > 0 else "expected zero" if reason else "no effect"))
     return rows
@@ -534,8 +560,10 @@ def _reads(net, batch):
             return "nothing in this batch is read by an encoder that learns"
         if piece == "backbone.empty":
             return "every recording of this batch has something to read" if not f["unreadable"] else ""
-        if piece.startswith("router.horizon") and not survives:
+        if piece.startswith(("router.horizon", "queries.bin", "queries.horizon")) and not survives:
             return "no lifetime is forecast on this data set"
+        if piece.startswith("pair.") and not f["faces"]:
+            return "no query of this batch has two sources"
         return unknown(piece, f) or ""
     return why
 
@@ -576,6 +604,8 @@ def old(net, fixture, fold="", device="cpu", tamper=None, only=None):
             task = next((t for t in net.fits if t.replace(".", "_") in n), None)
             if task not in f["tasks"]:
                 return f"no labelled query of {task} in this update"
+            if "_crossed." in n and net.fits[task].landmarks_free:
+                return "every query of this lifetime comes before its event by definition: the mass at zero is fixed at 0"
             return "no life of this update reaches the time after the last bin" if "_tail." in n and not (net.fits[task].tail_events and beyond(task)) else None
         if n.startswith("pair.") and not f["faces"]:
             return "no query of this update has two sources"
@@ -601,7 +631,7 @@ def old(net, fixture, fold="", device="cpu", tamper=None, only=None):
             return out | ({} if y.predicted is None else {f"said of the {k}": v.double().cpu() for k, v in vars(y.predicted).items() if v is not None and k != "features"})
     rows += _disturb(net, fixture, base, part_of, device, only=only, says=says)
     _restore(net, before)
-    worst, least, looked = concealed(net, fixture.batch, fixture.study, device, dict(modifier_grad=True, inputs_grad=True))
+    worst, least, looked = everywhere(lambda b: concealed(net, b, fixture.study, device, dict(modifier_grad=True, inputs_grad=True)), fixture)
     rows.append(dict(base, module="withheld recordings", part="", loss="forecast", intended=False, parameters=0, optimizer=False, finite=1.0, gradient=worst,
                      reason=f"{looked} views; the weakest visible recording has {least:.2e}", verdict="leak" if worst != 0 else "expected zero"))
     net.train(mode)
@@ -673,7 +703,7 @@ def top(name, made, net, fixture, job, fold="", steps=3):
     of = SimpleNamespace(named_parameters=made.named_parameters, backbone=net.backbone, config=net.config, fits=net.fits)
     rows += _disturb(of, fixture, base, {id(p): name for p in made.parameters()}, device, says=says)
     _restore(made, before)
-    worst, looked = blind(net, fixture.batch, fixture.study, says, device)
+    worst, _, looked = everywhere(lambda b: blind(net, b, fixture.study, says, device), fixture)
     rows.append(dict(base, module="withheld recordings", part="", loss="forecast", intended=False, parameters=0, optimizer=False, finite=1.0, gradient=None, output_perturbation=worst,
                      reason=f"{looked} views, each with other contents of the recordings that it does not show", verdict="leak" if worst > limit(device) else "expected zero"))
     rows = [{c: r.get(c) for c in COLUMNS} for r in rows]
@@ -681,8 +711,8 @@ def top(name, made, net, fixture, job, fold="", steps=3):
 
 
 def blind(net, batch, study, says, device="cpu"):
-    """(largest change of what is said under a view when the recordings that it does not show get other contents, number of views). For networks that choose or draw, where a gradient would not see
-    everything."""
+    """(largest change of what is said under a view when the recordings that it does not show get other contents, infinity, number of views). For networks that choose or draw, where a gradient would
+    not see everything."""
     last, worst, looked = len(batch) - 1, 0.0, 0
     b = study.pack(study.reveals(_asset(study, batch.assets[last]), [_number(study, batch, last)]))
     start, there = says(b), b.f_event[0] >= 0
@@ -702,7 +732,7 @@ def blind(net, batch, study, says, device="cpu"):
             hook.remove()
         worst = common.largest([worst, *((now[k][0, s] - v[0, s]).abs().max() for k, v in start.items() if not k.startswith("said"))])
         looked += 1
-    return worst, looked
+    return worst, float("inf"), looked
 
 
 def problems(rows):

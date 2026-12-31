@@ -171,6 +171,74 @@ def test_a_loss_that_was_never_computed_is_a_problem():
     assert audit.problems([row, dict(row, verdict="expected zero")]) == [row]
 
 
+def test_every_data_set_is_asked_and_the_richest_first():
+    """A data set with one source and no lifetime says nothing about pairs, bins or seven of the eight views. Until 31 December the audit asked the first data set of the alphabet alone"""
+    from collections import namedtuple
+    from types import SimpleNamespace as Bag
+
+    def pack(reveals):
+        d, views = reveals[0]
+        return Bag(dataset=d, mask_valid=torch.arange(8)[None] < views, assets=(f"{d}/a",))
+    views = dict(cwru=2, matwi=4, nonastreda=8, xjtu=2)
+    assets = [namedtuple("Asset", "dataset key")(d, f"{d}/{i}") for d in sorted(views) for i in range(3)]
+    study = Bag(training=tuple(assets), validation=tuple(a for a in assets if a.key.endswith("/2")), eligible=lambda own: {a: [0, 1, 2] for a in own}, timeline=lambda a: Bag(queries=[0, 1, 2]),
+                reveals=lambda a, numbers: [(a.dataset, views[a.dataset])], pack=pack, cohorts={})
+    f = audit.Fixture.of(study)
+    assert [b.dataset for b in f.batches] == ["nonastreda", "matwi", "xjtu", "cwru"] == [b.dataset for b in f.helds]  # among equals a lifetime counts, then the name
+    assert f.batch is f.batches[0] and f.held is f.helds[0]
+
+
+def test_a_leak_on_the_last_data_set_counts():
+    from types import SimpleNamespace as Bag
+    leaks = dict(a=(0.0, 0.3, 8), b=(2.0, float("inf"), 1), c=(float("nan"), 0.1, 2))
+    look = lambda b: leaks[b]
+    assert audit.everywhere(look, Bag(batches="ab")) == (2.0, 0.3, 9) and audit.everywhere(look, Bag(batches="a")) == (0.0, 0.3, 8)
+    assert audit.everywhere(look, Bag(batches="acb"))[0] != 0, "a number that is none is no zero"
+
+
+def test_a_part_has_to_matter_on_one_data_set_and_not_on_all():
+    from types import SimpleNamespace as Bag
+    net = torch.nn.ModuleDict({k: torch.nn.Linear(2, 2) for k in ("both", "second", "dormant")})
+    net.fits, net.config, net.backbone = {}, Bag(latest=None), Bag(local=Bag(native={}))
+    x = torch.ones(1, 2)
+
+    def says(batch):
+        with torch.no_grad():
+            return dict(y=(net["both"](x) + (net["second"](x) if batch.dataset == "b" else 0)).double())
+    batches = tuple(Bag(dataset=d) for d in "ab")
+    reasons = lambda net, batch: lambda piece: "nothing to read here" if batch.dataset == "a" and piece.startswith("second") else ""
+    kept, audit._reads = audit._reads, reasons
+    try:
+        rows = audit._disturb(net, Bag(batches=batches, helds=batches[:1], seed=17, study=None), {}, dict.fromkeys(map(id, net.parameters()), ""), "cpu", says=says)
+    finally:
+        audit._reads = kept
+    found = {(r["fixture"], r["module"].split(".")[0]): (r["verdict"], r["reason"]) for r in rows}
+    assert found["training", "both"][0] == found["training", "second"][0] == "learns" and found["training", "dormant"] == ("no effect", "")
+    assert found["held out", "second"] == ("expected zero", "nothing to read here") and found["held out", "dormant"][0] == "no effect"
+
+
+def test_a_lifetime_that_starts_before_every_event_has_no_mass_at_zero_to_learn(small, monkeypatch):
+    """V3 builds that head for every lifetime; where the endpoint promises queries before the event it is fixed at zero, and the audit says so. On another lifetime the same silence is an error"""
+    import dataclasses
+
+    from b_small import SIZE
+
+    from wp13_evidence import optim
+    from wp13_evidence import train as plain
+    net = plain.plain(small.study, DIMS, optim.Schedule(epochs=1, steps=1), 17, size=SIZE)[0]
+    crossed = lambda rows: {(r["verdict"], r["reason"][:28]) for r in rows if r["loss"] == "tasks" and "_crossed." in r["module"]}
+    assert crossed(audit.old(net, audit.Fixture.of(small.study, None), only=("router",))[0]) == {("learns", "")}
+    mute = lambda name, loss, g: torch.zeros_like(g) if "_crossed." in name and g is not None else g
+    assert crossed(audit.old(net, audit.Fixture.of(small.study, None), only=("router",), tamper=mute)[0]) == {("missing", "")}
+    rows = small.study.supervision.rows
+    for k, v in net.fits.items():
+        if v.bins:
+            net.fits[k] = dataclasses.replace(v, landmarks_free=True)
+            monkeypatch.setitem(rows, k, {q: r for q, r in rows[k].items() if r[4] > 0})  # an event before the query cannot occur in such an endpoint
+            assert rows[k]
+    assert crossed(audit.old(net, audit.Fixture.of(small.study, None), only=("router",))[0]) == {("expected zero", "every query of this lifetime")}
+
+
 def test_the_networks_of_v3_are_asked_too(small):
     """The task losses train router and heads and never the utility. Labels of gains that are missing are no empty line but a failure"""
     from b_small import SIZE
