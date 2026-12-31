@@ -628,6 +628,19 @@ def test_the_requirement_table_points_to_real_code_tests_and_arms():
             assert not word.startswith(("v5-", "impute-", "single-")) or word in arms, (r["id"], word)
 
 
+def test_the_runbook_counts_the_same_rows_everywhere():
+    """The waves add up to the campaign, for rows, fits and forecasts, and the entry for the shared list of experiments has the same totals"""
+    import re
+    text, entry = ((ROOT / "docs/research/b" / f).read_text(encoding="utf-8") for f in ("v5/RUNBOOK-RUCHE.md", "integration/experiments.md"))
+    number = lambda v: int(v.replace(",", ""))
+    total = {name: [number(v) for v in n] for name, *n in re.findall(r"^\| [^|]+ \| `([\w{},-]+)\.yaml`[^|]* \| [^|]+ \| (?:[^|]*\. )?([\d,]+) rows: ([\d,]+) fits(?:, ([\d,]+) sets of forecasts)?", text, re.M)}
+    waves = re.findall(r"^\| \d \| [^|]+ \| [^|]+ \| ([\d,]+) rows: ([\d,]+) fits(?:, ([\d,]+) sets of forecasts)? \|$", text, re.M)
+    assert len(waves) == 5 and total["full"] == [sum(number(w[i] or "0") for w in waves) for i in range(3)]
+    listed = {name: number(n) for name, n in re.findall(r"`v5/([\w*-]+)\.yaml` \| ([\d,]+)", entry)}
+    for name in ("full", "transfer", "setting", "device", "profile"):
+        assert listed[name] == total[name][0], name
+
+
 def test_the_runbook_names_only_what_exists():
     """Files, stages and options of the commands in the runbook for the cluster"""
     import re

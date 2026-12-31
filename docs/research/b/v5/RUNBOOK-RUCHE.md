@@ -11,10 +11,10 @@ For the person who starts the jobs. It goes from an empty account to the tables 
 | Rehearsal | `rehearsal.yaml`, `rehearsal-transfer.yaml` | does every arm and every stage run on the real recordings and a real GPU? Tiny networks, one update per fit; its numbers mean nothing | 538 rows: 294 fits, 160 sets of forecasts, 78 audits; transfer 43 rows: 33 fits, 27 sets of forecasts |
 | Profile | `profile.yaml` | seconds and memory of every kind of fit, how many fit on one GPU at once, depth of `v5-dense-flops` | 124 rows: 92 fits, 27 sets of forecasts |
 | **Main** | `full.yaml` | all registered arms and ablations on 10 folds: the primary questions with three seeds, the comparisons with one | 8,055 rows: 4,490 fits, 3,340 sets of forecasts |
-| Transfer | `transfer.yaml` | a whole data set is new; 0, 1, 2, 4 or 8 labelled assets of it | 6,299 rows: 6,195 fits, 6,085 sets of forecasts |
-| Held-out setting | `setting.yaml` | cutting or running conditions that were never seen | 1,339 rows: 945 fits, 345 sets of forecasts |
-| Held-out device | `device.yaml` | a camera position that was never seen (MATWI only) | 360 rows: 252 fits, 92 sets of forecasts |
-| Optional, last: recovery | `synthetic-{task,redundant,xor,null}.yaml` | synthetic worlds in which the value of every source is known. They say nothing about a machine | 114 rows: 82 fits, 24 sets of forecasts each |
+| Transfer | `transfer.yaml` | a whole data set is new; 0, 1, 2, 4 or 8 labelled assets of it | 6,419 rows: 6,315 fits, 6,085 sets of forecasts |
+| Held-out setting | `setting.yaml` | cutting or running conditions that were never seen | 1,699 rows: 1,305 fits, 345 sets of forecasts |
+| Held-out device | `device.yaml` | a camera position that was never seen (MATWI only) | 456 rows: 348 fits, 92 sets of forecasts |
+| Optional, last: recovery | `synthetic-{task,redundant,xor,null}.yaml` | synthetic worlds in which the value of every source is known. They say nothing about a machine | 146 rows: 114 fits, 24 sets of forecasts each |
 
 A row of a list is one fit, one set of forecasts, or one small CPU step; in the transfer campaign a row adapts a network and forecasts with it, so it counts as both. Arms share every step that is identical for them, so the main list is much shorter than arms × stages × folds × seeds.
 
