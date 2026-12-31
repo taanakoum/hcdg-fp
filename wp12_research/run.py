@@ -65,7 +65,9 @@ def read_config(path):
 
 
 GROUPS = ("primary", "extension", "secondary", "tuning")  # the first two run with all seeds
-EARLY = ("full", "memory_bridge")  # V3.1 and V3.2: what V4 is compared with
+EARLY = ("full", "level_only", "memory_bridge")  # V3.1, its control without rate evidence, and V3.2: what V4 is compared with, and the primary test of V3.1
+LATE = ("damage_only", "no_proposal", "clock_only", "numbers_only", "from_scratch")  # one seed in wave 4: a reader of the same size that learned present wear alone, its proposal, exposure alone, no language model, no pretrained encoders
+ASKED = ("E7", "outages", "delay", "clocks", "exchange")  # circumstances of V3.1 in wave 3: masks, outages, delays and clocks as for V4, and the exchange of the rate evidence that may refute A-H1
 WAVES = ("wave1", "wave2", "wave3", "wave4", "wave5")  # of the campaign of V4 (v4/jobs.py)
 PLANNED = WAVES[:4]  # what the plan asks for; the last wave is optional
 
@@ -225,16 +227,18 @@ def needs_gpu(row, config, candidates):
 def job_lists(config, candidates, extra, store_digest, code):
     """{list name: rows}. The primary list and the extension have all seeds, the others the first one. `physics` and `readers` come first.
 
-    `wave` in the budget is the place in the campaign of V4: V3.1 and V3.2 as they are, on one split per tool with the first seed, are controls of its main
-    question (1), with the other seeds they belong to wave 2. Everything else is optional (5), one candidate after the other."""
+    `wave` in the budget is the place in the campaign of V4: V3.1 with its own control and V3.2, on one split per tool with the first seed, are controls of its
+    main question (1), with the other seeds they belong to wave 2. Its circumstances (ASKED) are wave 3, four of its single changes wave 4, both
+    with the first seed. Everything else is optional (5), one candidate after the other."""
     from .train import identity
     out, scopes, before = {g: [] for g in (*GROUPS, "interventions")}, splits(config), Upstream(config, candidates, store_digest, code)
     early, blocks = {s.digest for s in one_per_tool(scopes)}, {}
 
     def row(name, scope, seed, scenarios, group, stage="forecast"):
         c = candidates[name]
-        wave = 5 if name not in EARLY or group not in GROUPS or scope.digest not in early else 1 if seed == config["seeds"][0] else 2
-        block = blocks.setdefault((group, name, tuple(scenarios)), len(blocks)) if wave == 5 else config["seeds"].index(seed)
+        one, first = scope.digest in early, seed == config["seeds"][0]
+        wave = (1 if first else 2) if one and name in EARLY and group in GROUPS else 3 if one and group in ASKED else 4 if one and name in LATE else 5
+        block = blocks.setdefault((group, name, tuple(scenarios)), len(blocks)) if wave > 2 else config["seeds"].index(seed)
         needs = before.of(name, scope, seed)
         if "matched" in scenarios:
             needs = tuple(dict.fromkeys((*needs, *before.of(config["control"], scope, seed))))
@@ -341,13 +345,13 @@ def execute(row, config, candidates, device, stage="ablate", log=print, wait=Tru
             if (goal / "SEAL.json").exists():
                 continue
             t = time.perf_counter()
-            f = scenarios.forecaster(model.parts, store, name, labels, asked, control, make=lambda p, s, **k: model.forecaster(s, **k), draws=row.budget["draws"], quality=store.quality, memo=memo)
+            f = scenarios.forecaster(model.parts, store, name, labels, asked, control, make=lambda p, s, **k: model.forecaster(s, **k), donors=model.data, seed=row.seed, draws=row.budget["draws"], quality=store.quality, memo=memo)
             change = scenarios.intervention(name, mine)
             with torch.no_grad():
                 P = [api.predict(visible_prefix(mine, link, q, change, w.registry), f, name, None) for q in asked]
             goal.parent.mkdir(exist_ok=True)
             api.seal(P, dataclasses.replace(row, scenario=name), goal)
-            report.setdefault("scenarios", {})[name] = dict(seconds=round(time.perf_counter() - t, 1), queries=len(P), failed=sum(bool(p.failed) for p in P))
+            report.setdefault("scenarios", {})[name] = dict(seconds=round(time.perf_counter() - t, 1), queries=len(P), failed=sum(bool(p.failed) for p in P), **(dict(without_a_donor=f.lost) if hasattr(f, "lost") else {}))  # readings of the last forecast that lost their rate evidence in an exchange
             log(f"{name}: {len(P)} forecasts in {time.perf_counter() - t:.0f} s")
             if claims.deadline() and time.time() > claims.deadline() and len(sorted((where / "sealed").glob("*/SEAL.json"))) < len(row.scenario.split("+")):
                 raise claims.Later("the time of this job is up; the next one makes the forecasts that are left")

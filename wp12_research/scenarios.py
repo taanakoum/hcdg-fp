@@ -13,6 +13,12 @@
     gaps-out           time that was filled in between passes does not count as cutting (1.1)
     masks-alone        no reading at all; only whether the machine delivered its signal, by a release model fitted on training tools (B2)
     masks-and-content  the same beside the readings
+    exchanged-between, exchanged-within, exchanged-none   the rate evidence of other tools at the same damage and age, of other passes of the tool, or none (3.2)
+    outage-signal, outage-vision, outage-everything
+                       contiguous failures: in every second block of ten passes (11-20, 31-40, ...) the recordings of the feed were never made.
+                       What would have been derived from them, sentences too, does not exist either; and as a log is written only
+                       for a pass with a recorded force, an outage of the signals takes the whole log of those passes, the sentences about
+                       photos too. `everything` is a simultaneous outage (V4, III.2)
     severity-D         the readings, and a mask whose log odds change by D per 100 um of wear: declared values, not estimates (B2)
 """
 
@@ -23,7 +29,7 @@ import numpy as np
 import torch
 
 from p14_common.contracts import ContractError
-from p14_common.replay import Intervention
+from p14_common.replay import Intervention, queries
 from p14_common.splits import FitScope
 
 from . import availability
@@ -33,6 +39,8 @@ from .process import Noise, State
 
 FEEDS = dict(signal=("force", "vibration", "current", "sound", "acoustic"), vision=("tool_photo", "chip_photo", "work_photo", "tool_band"),
              text=("text_force", "text_chip", "text_work", "text_photo", "text_series"))
+BLOCK, OUTAGE = 10, re.compile(r"outage-(signal|vision|everything)")  # passes of a block
+EXCHANGED = ("exchanged-between", "exchanged-within", "exchanged-none")
 FACTORIAL = tuple(f"feeds-{s}{v}{t}" for s in (1, 0) for v in (1, 0) for t in (1, 0))
 
 
@@ -47,10 +55,11 @@ class Scenario:
     clocks: tuple = ()  # (factor on copied durations, whether filled gaps are taken out)
     product: bool = False
     mask: tuple = ()  # (severity or None for the fitted one, whether the readings are used)
+    exchange: str = ""  # where the rate evidence comes from: between, within or none
 
 
 def scenario(name):
-    if name == "natural" or name in FACTORIAL or re.fullmatch(r"late-\d+", name):
+    if name == "natural" or name in FACTORIAL or re.fullmatch(r"late-\d+", name) or OUTAGE.fullmatch(name):
         return Scenario(name)
     if name in ("anchored", "matched"):
         return Scenario(name, **{name: True})
@@ -68,6 +77,8 @@ def scenario(name):
         return Scenario(name, mask=(None, name != "masks-alone"))
     if re.fullmatch(r"severity-[+-]\d+(\.\d+)?", name):
         return Scenario(name, mask=(float(name[9:]), True))
+    if name in EXCHANGED:
+        return Scenario(name, exchange=name.removeprefix("exchanged-"))
     raise ContractError(f"unknown scenario {name!r}")
 
 
@@ -81,6 +92,12 @@ def intervention(name, records):
     if name.startswith("late-"):
         n = int(name.split("-")[1])
         return Intervention(name, lost=frozenset(r.event_id for r in of("text")), late=tuple((r.event_id, n) for r in of("vision")))
+    if OUTAGE.fullmatch(name):
+        kind = name.split("-")[1]
+        ends = np.array([q.exposure for q in queries(records, records[0].acquisition.asset)]) if records else np.array([])
+        of_feed = {m for f in (("signal", "vision") if kind == "everything" else (kind,)) for m in FEEDS[f]}
+        out = lambda r: r.acquisition.modality in of_feed and (int(np.searchsorted(ends, r.acquisition.origin.end - 1e-6)) // BLOCK) % 2 == 1
+        return Intervention(name, never=frozenset(r.event_id for r in records if out(r)))
     return Intervention(name)
 
 
@@ -204,6 +221,37 @@ class Product(Forecaster):
         return y, torch.full_like(y.W, -float(np.log(self.paths))), y, anchor, (out, tl, events, prox)
 
 
+class Exchanged(Forecaster):
+    """The rate evidence of every reading replaced, with its damage evidence, the clock and the context as they are, and the whole forecast computed
+    again (3.2). An intervention on the representation of the model; no tool need exist that looks like this.
+
+        between   by that of a reading of the same source on a training tool, at a wear within the tolerance and an age within the exposure band of the
+                  reader; the donors were read by readers that did not see them. A reading without such a donor loses its rate evidence
+        within    by that of another reading of the same tool, source and place in the cycle of passes: every tool keeps its own level of the feature
+        none      by nothing
+    If the forecasts of `between` are as good as those as read, the rate evidence carries nothing that the damage does not (rule of A-H1)."""
+
+    def __init__(self, parts, store, how, donors, tolerance=10.0, band=1.0, seed=0, **about):
+        super().__init__(parts, store, **about)
+        self.how, self.near, self.band, self.chance, self.lost = how, tolerance, band, seed, 0
+        z = [donors.fitted_reader["z"][e.asset] for e in donors.events]
+        self.level, self.rate = (np.concatenate([p[:, c] for p in z]) for c in (slice(0, 1), slice(1, 4)))
+        self.src, self.age = (np.concatenate([f(e) for e in donors.events]) for f in (lambda e: e.src, lambda e: e.s[e.at]))
+
+    def adjust(self, events, prox):
+        from p14_common import manifests
+        new, self.lost = prox.z.copy(), 0
+        for i in np.flatnonzero(np.isfinite(prox.z[:, 1:]).any(1)):
+            j, bank = np.zeros(0, int), self.rate
+            if self.how == "between":
+                j = np.flatnonzero((self.src == events.src[i]) & np.isfinite(self.rate).all(1) & (np.abs(self.level[:, 0] - prox.z[i, 0]) < self.near) & (np.abs(self.age - events.s[events.at[i]]) <= self.band))
+            elif self.how == "within":  # what the forecast may know: readings up to now
+                j, bank = np.flatnonzero((events.src == events.src[i]) & (events.place == events.place[i]) & np.isfinite(prox.z[:, 1:]).all(1) & (np.arange(len(new)) != i)), prox.z[:, 1:]
+            new[i, 1:] = bank[j[manifests.stream_seed(self.chance, reading=events.ids[i]) % len(j)]] if len(j) else np.nan  # between: the same donor for a reading in every forecast
+            self.lost += not len(j)
+        return events, replace(prox, z=new)
+
+
 def moments(x, lw):
     """(mean, precision) of (wear, u, v) under weights [1, N]."""
     w, a = torch.exp(lw)[0].cpu().numpy(), torch.stack([x.W, x.u, x.v], -1)[0].cpu().numpy()
@@ -211,8 +259,8 @@ def moments(x, lw):
     return m, np.linalg.inv(((a - m) * w[:, None]).T @ (a - m) + np.diag([1e-2, 1e-6, 1e-6]))
 
 
-def forecaster(parts, store, name, labels=None, queries=None, control=None, make=Forecaster, **about):
-    """The forecaster of one scenario. make: class or function with the arguments of Forecaster."""
+def forecaster(parts, store, name, labels=None, queries=None, control=None, make=Forecaster, donors=None, seed=0, **about):
+    """The forecaster of one scenario. make: class or function with the arguments of Forecaster. donors: the training data, whose readings an exchange takes."""
     s = scenario(name)
     if s.anchored:
         about["anchors"] = measured(parts.scope, labels, queries)
@@ -224,6 +272,8 @@ def forecaster(parts, store, name, labels=None, queries=None, control=None, make
         return Wrong(parts, store, s, **about)
     if s.clocks:
         return Clocked(parts, store, s.clocks, **about)
+    if s.exchange:
+        return Exchanged(parts, store, s.exchange, donors, seed=seed, **about)
     if s.product:
         return Product(parts, store, **about)
     if s.mask:

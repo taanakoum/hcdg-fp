@@ -105,6 +105,13 @@
      ],
      "description": "s"
     },
+    "q10": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
     "q25": {
      "type": [
       "number",
@@ -113,6 +120,13 @@
      "description": "s"
     },
     "q75": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "s"
+    },
+    "q90": {
      "type": [
       "number",
       "null"

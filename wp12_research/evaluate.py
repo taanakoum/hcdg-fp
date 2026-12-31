@@ -9,7 +9,7 @@ from p14_common.contracts import EvidenceLineage, Prediction, TaskSupport, diges
 
 from . import progression_targets as targets
 from .conditional_innovations import ESCALATED
-from .observations import SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
+from .observations import CONTENT, SOURCES, Calibrator, ChangeBaseline, Proxies, Scaler, build_timeline, compile_events
 from .path_scores import student
 from .process import LIMIT, Noise, NumericsError
 from .replay import Session
@@ -86,8 +86,17 @@ def graph_features(events, prox, scaler, z_scale):
     return np.concatenate([np.where(ok, prox.z, 0) / z_scale, ok, np.where(np.isfinite(prox.sd), np.log(np.maximum(prox.sd, 1e-3)), 0) / 3, scaler(events.meta), prox.vector], axis=1).astype(np.float32)
 
 
+def levels_alone(features, meta):
+    """(features [.., 4 + 4 + 4 + 16 + D], meta [.., 16]) as a control without rate evidence reads them: the present wear, its spread, and when and how a reading
+    was delivered. Zero is whatever else was taken from the recording: predicted changes with their presence and spread, its description, and its
+    quality (blur, saturation, clipping, missing samples), which is measured on the content too. (V3.1, 2.2 and 5: only the candidate has the
+    progression channel and a learned history of it.) The only door into the histories of such a control, here and in v4/history.py."""
+    hide = lambda x, at: x.index_fill(-1, torch.tensor(at, device=x.device), 0.0)
+    return hide(features, (1, 2, 3, 5, 6, 7, 9, 10, 11, *(12 + i for i in CONTENT), *range(28, features.shape[-1]))), hide(meta, CONTENT)
+
+
 def contexts(graph, events, prox, scaler, z_scale, device="cpu"):
-    """(h_minus, h_plus) [T, E, 128] for a list of tools."""
+    """(h_minus, h_plus) [T, E, 128] for a list of tools. The only door to the history of V3.1."""
     if graph is None:
         return None, None
     E = max(1, *(len(e.ids) for e in events))
@@ -95,6 +104,8 @@ def contexts(graph, events, prox, scaler, z_scale, device="cpu"):
     pad = lambda a, w: np.concatenate([a, np.zeros((E - len(a), w), np.float32)])
     F = torch.as_tensor(np.stack([pad(a, a.shape[1]) for a in f]), device=device)
     M = torch.as_tensor(np.stack([pad(scaler(e.meta).astype(np.float32), 16) for e in events]), device=device)
+    if getattr(graph, "levels_only", False):
+        F, M = levels_alone(F, M)
     C = torch.as_tensor(np.stack([e.context for e in events]).astype(np.float32), device=device)
     return graph(events, F, M, C)
 

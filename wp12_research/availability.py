@@ -79,3 +79,48 @@ def log_mask(chance, came, W, severity):
     """log P(delivered or not | wear) [N, K]; exactly zero where there was no opportunity."""
     logit = chance + severity * (W - REFERENCE) / 100
     return torch.where(torch.isfinite(chance), F.logsigmoid(torch.where(came, logit, -logit)), torch.zeros_like(W))
+
+
+# views of a training tool with less than there was
+
+def select(e, p, i):
+    """The readings i of one tool, in the order that the compiler gives them."""
+    i = np.asarray(i, int)
+    i = i[np.lexsort((e.src[i], e.release[i], e.at[i]))]
+    cut = {k: tuple(getattr(e, k)[j] for j in i) for k in ("ids", "digests")}
+    return replace(e, **cut, **{k: getattr(e, k)[i] for k in ("src", "begin", "at", "release", "place", "wall", "meta")}), p.take(i), i
+
+
+def waiting(e, g):
+    """Whether a reading made before position g has not arrived when the forecast of g is made."""
+    return bool(((e.at < g) & (e.release > e.end_release[g])).any())
+
+
+def disturbed(e, p, rng, share, told=None):
+    """One view of a tool for training (V3.1, 4.2): as it is, or with readings deleted, a source out for a while, late, or with a wrong level; of all
+    views 20, 15, 10 and 5 % at a share of one half. The history encoder sees the same view, so nothing that was taken away can come back through it.
+    told: a dictionary that counts the views and the late readings with their delays. Returns (events, proxies, kept rows)."""
+    every = np.arange(len(e.ids))
+    if not len(every) or rng.random() >= share:
+        return e, p, every
+    kind, k = rng.choice(4, p=(0.4, 0.3, 0.2, 0.1)), rng.choice(np.unique(e.src))
+    if told is not None:
+        name = ("deleted", "outage", "late", "corrupted")[kind]
+        told[name] = told.get(name, 0) + 1
+    a, n = int(rng.integers(1, len(e.s))), int(rng.choice((1, 3, 5)))
+    block = (e.src == k) & (e.at >= a) & (e.at < a + n)
+    if kind == 0:
+        return select(e, p, every[rng.random(len(every)) > 0.3])
+    if kind == 1:
+        return select(e, p, every[~block])
+    if kind == 2:  # these recordings reach the forecaster n passes later and stay dated where they were made
+        due = np.searchsorted(e.passes, e.at) + n
+        never, due = block & (due >= len(e.passes)), np.minimum(due, len(e.passes) - 1)  # after the last pass nobody waits for them
+        late = block & ~never
+        if told is not None:
+            told["late_readings"], told["came_too_late"] = told.get("late_readings", 0) + int(late.sum()), told.get("came_too_late", 0) + int(never.sum())
+            told["delay_ks"] = told.get("delay_ks", 0.0) + float((e.s[e.passes[due]] - e.s[e.at])[late].sum())
+        return select(replace(e, release=np.where(late, np.maximum(e.release, e.end_release[e.passes[due]]), e.release)), p, every[~never])
+    z = p.z.copy()
+    z[int(rng.choice(every)), 0] += rng.normal(0, 15)
+    return e, replace(p, z=z), every

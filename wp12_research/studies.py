@@ -223,41 +223,14 @@ def explain(args, config):
     and everything else held fixed; with them rotated within the tool; and without each source. A diagnostic of the model, not of tools."""
     from p14_common.replay import visible_prefix
 
-    from .evaluate import Forecaster
-    from .run import beside, device_of, fitted, settings
+    from .run import beside, device_of, fitted
+    from .scenarios import forecaster
     row = one_row(args)
-    near = settings(config)["reader"]["tolerance"]
     model, store, _ = fitted(row, config, beside(args.config)[0], device_of(args, config), strict=True)
     mine, link, asked, registry = tool_of(row, config)
-    pool = model.data  # donors: training tools, with their out-of-tool readings
-    z = [p for p in pool.fitted_reader["z"].values()]
-    level = np.concatenate([p[:, 0] for p in z])
-    rate = np.concatenate([p[:, 1:] for p in z])
-    src = np.concatenate([e.src for e in pool.events])
-
-    class Exchanged(Forecaster):
-        def __init__(self, how, **k):
-            super().__init__(model.parts, store, fresh=True, quality=store.quality, draws=config["draws"], **k)
-            self.how = how
-
-        def adjust(self, events, prox):
-            new = prox.z.copy()
-            for i in range(len(new)):
-                if not np.isfinite(new[i, 1:]).any():
-                    continue
-                if self.how == "between":  # nearest damage readings of the same source among training tools
-                    j = np.flatnonzero((src == events.src[i]) & np.isfinite(rate).all(1) & (np.abs(level - new[i, 0]) < near))
-                    if len(j):  # the same donor for the same reading in every forecast
-                        new[i, 1:] = rate[j[manifests.stream_seed(row.seed, reading=events.ids[i]) % len(j)]]
-                elif self.how == "within":
-                    j = np.flatnonzero((events.src == events.src[i]) & (events.place == events.place[i]))
-                    new[i, 1:] = prox.z[j[(np.flatnonzero(j == i)[0] + max(1, len(j) // 2)) % len(j)], 1:]
-                elif self.how == "none":
-                    new[i, 1:] = np.nan
-            return events, dataclasses.replace(prox, z=new)
     out = {}
     for how in ("as read", "between", "within", "none"):
-        f = Exchanged(how)
+        f = forecaster(model.parts, store, "natural" if how == "as read" else f"exchanged-{how}", donors=model.data, seed=row.seed, fresh=True, quality=store.quality, draws=config["draws"])
         rows = []
         for q in asked[4::6]:
             with torch.no_grad():
@@ -577,6 +550,11 @@ def report(args, config):
             c = contrast(data, (v.get("control", "full"), scenario, protocol), (n, scenario, protocol), score, first)
             if c:
                 body["secondary"].append(dict(c, hypothesis=v["hypothesis"], name=n))
+    changed = sorted({s for n, s, _ in data if n == "full"} - {"natural", "anchored", "matched"})
+    body["circumstances"] = [dict(c, name=s) for s in changed for protocol, score in (("path", "energy"), ("same", "energy"), ("registered", "log_score"), ("registered", "absolute_error"))
+                             for c in [contrast(data, ("full", "natural", protocol), ("full", s, protocol), score, first)] if c]
+    body["exchange"] = [c for protocol, score in (("path", "energy"), ("same", "energy"), ("registered", "log_score"), ("registered", "absolute_error"))
+                        for c in [contrast(data, ("full", "exchanged-within", protocol), ("full", "exchanged-between", protocol), score, first)] if c]
     old = ROOT / "docs/research/a/results/earlier-models.json"
     if config["dataset"] == "nonastreda" and old.exists():
         body["secondary"] = earlier(data, old, use) + body["secondary"]
@@ -628,6 +606,17 @@ def tables(b):
         scenario, protocol = c["candidate"].split("/")[1:]
         out.append(f"| {c['hypothesis']} | {c['name']} | {c['control'].split('/')[0]} | {scenario} | {'' if protocol == 'path' else protocol + ' '}{c['score']} | {f(c['control_mean'], d)} | {f(c['candidate_mean'], d)} | "
                    f"{f(c['improvement'], d + 1)} | {f(c['interval'][0], d + 1)} to {f(c['interval'][1], d + 1)} | {c['improved']}/{c['tools']} |")
+    if b.get("circumstances"):
+        out += ["", "## `full` under other circumstances", "", "Seed 17, against the same forecasts under the usual circumstances: negative means that the circumstance costs something. `exchanged-between` gives every reading the rate evidence "
+                "of another tool at the same wear and age, `exchanged-within` that of another pass of the same tool. If the first costs nothing, the rate evidence adds nothing to the damage, and A-H1 is refuted.", "",
+                "| Circumstance | Score | Usual | Changed | Improvement | 95% interval | Tools better |", "|---|---|---:|---:|---:|---|---:|",
+                *(f"| {c['name']} | {'' if '/path' in c['candidate'] else c['candidate'].split('/')[-1] + ' '}{c['score']} | {f(c['control_mean'], digits(c['score']))} | {f(c['candidate_mean'], digits(c['score']))} | {f(c['improvement'], digits(c['score']) + 1)} | "
+                  f"{f(c['interval'][0], digits(c['score']) + 1)} to {f(c['interval'][1], digits(c['score']) + 1)} | {c['improved']}/{c['tools']} |" for c in b["circumstances"])]
+    if b.get("exchange"):
+        out += ["", "### Rate evidence of another tool against that of another pass of the same tool", "", "The rule of A-H1 (PROTOCOL.md): if the evidence of another tool at the same wear and age costs no more than that of the same tool, the rate signal does not belong "
+                "to the tool. Negative means that another tool's evidence is worse.", "", "| Score | Same tool | Another tool | Improvement | 95% interval | Tools better |", "|---|---:|---:|---:|---|---:|",
+                *(f"| {'' if '/path' in c['candidate'] else c['candidate'].split('/')[-1] + ' '}{c['score']} | {f(c['control_mean'], digits(c['score']))} | {f(c['candidate_mean'], digits(c['score']))} | {f(c['improvement'], digits(c['score']) + 1)} | "
+                  f"{f(c['interval'][0], digits(c['score']) + 1)} to {f(c['interval'][1], digits(c['score']) + 1)} | {c['improved']}/{c['tools']} |" for c in b["exchange"])]
     if b.get("long_lived"):
         out += ["", "## Tools that lived long, forecast without any other long-lived tool (E3)", "", "Seed 17. A retrospective challenge on three tools: a description, no test. The control lacks as many tools of usual life.", "",
                 "| Tool | Regime | Score | Without as many others | Without the long-lived |", "|---|---|---|---:|---:|",
@@ -652,8 +641,8 @@ def decision_text(b):
         for s, t in of.items():
             if s not in ("natural", "anchored"):
                 continue
-            out += [f"## `{c}`, {s}", "", f"{t['forecasts']} forecasts, {t['failed']} failed. Integrated Brier score {f(t['integrated_brier'], 3)}.", "", "| Interval | Coverage | Width (s) |", "|---|---:|---:|",
-                    *(f"| {k} | {f(v['covered'])} | {f(v['width'], 0)} |" for k, v in t["coverage"].items())]
+            out += [f"## `{c}`, {s}", "", f"{t['forecasts']} forecasts, {t['failed']} failed. Integrated Brier score {f(t['integrated_brier'], 3)}.", "", "| Interval | Coverage | Width (s) | Worst tool | Widest tool (s) | Ends beyond the horizon |", "|---|---:|---:|---|---|---:|",
+                    *(f"| {k} | {f(v['covered'])} | {f(v['width'], 0)} | {f(v['worst'][0])} {v['worst'][1] or ''} | {f(v['widest'][0], 0)} {v['widest'][1] or ''} | {v['unbounded']} |" for k, v in t["coverage"].items())]
             if t["last_600_s"]:
                 out += ["", f"Last 600 s before the limit: absolute error {f(t['last_600_s']['absolute_error'], 0)} s, signed {f(t['last_600_s']['signed_error'], 0)} s ({t['last_600_s']['forecasts']} forecasts)."]
             out += ["", "| Clock of the pass | Forecasts | Absolute error (s) | 90% coverage |", "|---|---:|---:|---:|", *(f"| {k} | {v['forecasts']} | {f(v['absolute_error'], 0)} | {f(v['covered_90'])} |" for k, v in t["clock"].items())]

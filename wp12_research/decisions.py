@@ -170,6 +170,13 @@ def summary(rows, lives=None):
                reliability={f"{h:g} s": reliability(good, h) for h in (300.0, 600.0)}, frontier=frontier(rows),
                signed_error={history_label(key): [[round(r["exposure"]), round(r["scores"]["signed_error"])] for r in v if r["scores"]] for key, v in by_tool(good).items()},
                selective=dict(disagreement=selective(good, get("disagreement"))))
+    # the worst tool, and how many forecasts have no such interval because it ends beyond the horizon of the forecast: these are in no average
+    assets = {a: [r for r in good if r["asset"] == a] for a in sorted({r["asset"] for r in good})}
+    for q in LEVELS:
+        k, line = f"{100 * q:g}", out["coverage"][f"{100 * q:g}%"]
+        each = {a: [r["scores"][f"covered_{k}"] for r in v if r["scores"][f"covered_{k}"] is not None] for a, v in assets.items()}
+        wide = {a: [r["scores"][f"width_{k}"] for r in v if r["scores"][f"width_{k}"] is not None] for a, v in assets.items()}
+        line |= dict(unbounded=sum(r["scores"][f"covered_{k}"] is None for r in good), worst=min(((float(np.mean(v)), a) for a, v in each.items() if v), default=(None, None)), widest=max(((float(np.mean(v)), a) for a, v in wide.items() if v), default=(None, None)))
     if lives:
         def outside(r):
             lo, hi = lives[history_key(r)]

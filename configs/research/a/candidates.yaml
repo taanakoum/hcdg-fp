@@ -49,9 +49,9 @@ secondary:                 # seed 17
   bias_all: {settings: {law: {bias: all}}, hypothesis: E3}
   half_evidence: {settings: {filter: {evidence: 0.5}}, hypothesis: E3}
   foreign_force: {settings: {law: {foreign: 0.05}}, hypothesis: E3}
-  proposal: {settings: {proposal: {steps: 60}}, hypothesis: E3b}
-  proposal_gamma: {control: proposal, settings: {proposal: {steps: 60, gamma: true}}, hypothesis: E3b}
-  proposal_no_history: {settings: {proposal: {steps: 60}, law: {rank: 0}}, hypothesis: E3b}
+  no_proposal: {settings: {proposal: {steps: 0}}, hypothesis: E3b}
+  no_proposal_rank_0: {control: rank_0, settings: {proposal: {steps: 0}, law: {rank: 0}}, hypothesis: E3b}     # with full, no_proposal and rank_0 the 2 x 2 of graph and proposal
+  proposal_gamma: {settings: {proposal: {gamma: true}}, hypothesis: E3b}
   # E4: does the rate change during a life
   static: {settings: {process: {kind: static}}, hypothesis: E4}
   ou: {settings: {process: {kind: ou}}, hypothesis: E4}
@@ -95,6 +95,9 @@ tuning:                    # E1b: the last two encoder blocks and the heads unde
 interventions:             # further scenarios of the full model, seed 17
   E6: [late-3, late-5, late-3-arrival, late-5-arrival, copies-twice, independent-product]
   redundant: [history-only]
+  exchange: [exchanged-between, exchanged-within, exchanged-none]
   B2: [masks-alone, masks-and-content, severity--2, severity--1, severity-+1, severity-+2]
-  clocks: [copied-80, copied-120, gaps-out]
+  clocks: [copied-80, copied-120, gaps-out]      # with outages, delay and E7 the same circumstances as for the arms of V4
+  outages: [outage-signal, outage-vision, outage-everything]
+  delay: [late-2, late-8]
   E7: [feeds-111, feeds-110, feeds-101, feeds-100, feeds-011, feeds-010, feeds-001, feeds-000]

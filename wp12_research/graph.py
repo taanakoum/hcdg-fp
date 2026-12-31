@@ -155,8 +155,13 @@ class EvidenceGraph(nn.Module):
         src = pad(lambda e: e.src).long()
         order = pad(lambda e: np.arange(len(e.ids))).long()
         inside, older = recent(ok, src, order, E + 1 if self.window is None else self.window)
-        if self.shuffled:  # control: as many neighbours of the same kinds, but which ones is random
-            perm = torch.argsort(torch.rand(inside.shape, device=device, generator=torch.Generator(device).manual_seed(0)).masked_fill(~ok, 2), dim=-1)
+        if self.shuffled:  # control: as many neighbours, drawn from all that is admissible, and among these the relations with their edges change owners
+            chance = torch.Generator(device).manual_seed(0)
+            perm, other = (torch.argsort(torch.rand(inside.shape, device=device, generator=chance).masked_fill(~ok, 2), dim=-1) for _ in range(2))
+            place = torch.argsort((~ok).long(), dim=-1, stable=True)  # the admissible readings first, so both sides of the exchange are admissible
+            rel = torch.empty_like(rel).scatter_(2, place, rel.gather(2, other))
+            deep = lambda i: i[..., None].expand_as(edge)
+            edge = torch.empty_like(edge).scatter_(2, deep(place), edge.gather(2, deep(other)))
             rank = torch.argsort(torch.argsort((~inside).long(), dim=-1, stable=True), dim=-1)
             inside = torch.zeros_like(inside).scatter(2, perm, rank.sort(dim=-1).values < inside.sum(-1, keepdim=True)) & ok
             older = ok & ~inside

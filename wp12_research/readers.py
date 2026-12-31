@@ -238,6 +238,7 @@ class NeuralSettings:
     proxy_weight: float = 0.5  # weight of the change density beside the level density
     tolerance: float = 10.0
     match_error: float = 0.0  # error of a wear reading when two are matched, in units of the estimated one; 0: the reading as it is
+    band: float = 1.0  # ks by which the ages of two matched readings may differ where their later progression is compared; 0: any
     corruption: float = 0.05
     pairs: bool = True  # self-supervision also matches the views of one pass; False: every source learns from itself alone
 
@@ -281,11 +282,14 @@ def pretext(encoder, teacher, data, index, s, rng):
 
 
 def pretrain(encoder, data, tools, s, rng, held=(), epochs=None):
-    """Self-supervision on `tools`. Uses no label. Returns (loss per epoch, the same on the tools `held`, number of steps).
+    """Self-supervision on `tools`. Uses no label. Returns (loss per epoch, the same on the tools `held`, number of steps, what each pretext is divided by).
 
     held: tools that say when to stop, always with the same batches and the same hidden parts. epochs: train exactly so long."""
     teacher, opt = en.Teacher(encoder), torch.optim.AdamW(encoder.parameters(), lr=s.lr, weight_decay=s.weight_decay)
-    history, watch, first, steps = [], [], None, 0
+    history, watch, steps = [], [], 0
+    before = rng.spawn(1)[0]
+    with torch.no_grad():  # as in `supervised`: what each pretext is divided by is fixed before the first update
+        first = sizes([{j: v for j, v in enumerate(pretext(encoder, teacher, data, i, s, before)) if v is not None} for i in data.landmarks(tools, before)])
     value = lambda parts: [float("nan") if v is None else float(v.detach()) for v in parts]
     for e in range(epochs or s.pretrain_epochs):
         for g in opt.param_groups:
@@ -293,9 +297,7 @@ def pretrain(encoder, data, tools, s, rng, held=(), epochs=None):
         total = []
         for index in data.landmarks(tools, rng):
             parts = pretext(encoder, teacher, data, index, s, rng)
-            if first is None:
-                first = [None if v is None else max(float(v.detach()), 1e-4) for v in parts]
-            terms = [w * v / (f or 1.0) for w, v, f in zip((1.0, 0.5, 0.5), parts, first) if v is not None]
+            terms = [w * v / first.setdefault(j, max(float(v.detach()), 1e-4)) for j, (w, v) in enumerate(zip((1.0, 0.5, 0.5), parts)) if v is not None]
             if not terms:
                 continue
             opt.zero_grad()
@@ -310,10 +312,10 @@ def pretrain(encoder, data, tools, s, rng, held=(), epochs=None):
             same = np.random.default_rng(12)
             with torch.no_grad():
                 v = np.nanmean([value(pretext(encoder, teacher, data, index, s, same)) for index in data.landmarks(np.asarray(held), same, passes=16)], axis=0)
-            watch.append([*v.round(4).tolist(), round(float(np.nansum([w * a / (f or 1.0) for w, a, f in zip((1.0, 0.5, 0.5), v, first)])), 5)])
+            watch.append([*v.round(4).tolist(), round(float(np.nansum([w * a / (f or 1.0) for w, a, f in zip((1.0, 0.5, 0.5), v, map(first.get, range(3)))])), 5)])
             if epochs is None and s.stop and e - int(np.argmin([r[-1] for r in watch])) >= s.patience:
                 break
-    return history, watch, steps
+    return history, watch, steps, first
 
 
 class Losses:
@@ -354,7 +356,7 @@ class Losses:
         return -self.tool_mean(log_t(e[:, None], low, ok.sum(1), 5.0)[:, 0] / ok.sum(1), i).float()
 
     def alignment(self, parts):
-        """Damage vectors of all sources of the batch against each other, at matched wear across tools."""
+        """Damage vectors of all sources of the batch against each other, at matched wear and age across tools. None without a pair, as in `ranking`."""
         d = torch.cat([o["damage"] for _, o in parts])
         i = torch.cat([k for k, _ in parts])
         ok = self.has_level[i]
@@ -367,8 +369,9 @@ class Losses:
             pos, neg = np.maximum(pos, pos.T), (t[:, None] != t[None])
             neg = neg & (pos == 0)
         else:
-            pos, neg, _ = matches.affinity(self.rows.level[n], self.rows.tool[n], same, same, self.s.match_error * self.rows.sigma, self.s.tolerance)
-        return matches.contrastive(d, torch.as_tensor(pos, dtype=torch.float32, device=self.device), torch.as_tensor(neg, device=self.device), self.tool[i])[0]
+            pos, neg, _ = matches.affinity(self.rows.level[n], self.rows.tool[n], same, same, self.s.match_error * self.rows.sigma, self.s.tolerance, self.rows.s[n], self.s.band or None)
+        loss, pairs = matches.contrastive(d, torch.as_tensor(pos, dtype=torch.float32, device=self.device), torch.as_tensor(neg, device=self.device), self.tool[i])
+        return loss if pairs else None
 
     def ranking(self, parts):
         """Order of the 400 s changes between tools at the same damage, where the readings can tell them apart."""
@@ -376,12 +379,13 @@ class Losses:
         ok = self.has_change[i, 1] & self.has_level[i]
         rate, i = rate[ok], i[ok]
         if len(i) < 2:
-            return rate.sum() * 0
+            return None
         n = i.cpu().numpy()
         one = np.ones(len(n))
-        pos = matches.affinity(self.rows.level[n], self.rows.tool[n], one, one, self.s.match_error * self.rows.sigma, self.s.tolerance)[0]
+        pos = matches.affinity(self.rows.level[n], self.rows.tool[n], one, one, self.s.match_error * self.rows.sigma, self.s.tolerance, self.rows.s[n], self.s.band or None)[0]
         sd = torch.full((len(i),), math.sqrt(2) * self.rows.sigma, device=self.device)
-        return matches.ranking(rate, self.change[i, 1], sd, torch.as_tensor(pos, device=self.device), self.tool[i], float(self.width[1]))[0]
+        loss, pairs = matches.ranking(rate, self.change[i, 1], sd, torch.as_tensor(pos, device=self.device), self.tool[i], float(self.width[1]))
+        return loss if pairs else None
 
     def nuisance(self, out, i, corrupted, meta):
         """Probes of place, phase and corruption, and the covariance of the nuisance part with damage and rate beyond wear and context. What
@@ -420,6 +424,11 @@ def corrupt(x, ok, share, rng):
     return torch.where(hit.view(each), x + noise, x), hit
 
 
+def sizes(batches, floor=1e-4):
+    """{term: mean absolute value over the batches that have it, at least `floor`}: what each term of an objective is divided by (4.2)."""
+    return {k: max(float(np.mean([abs(float(v[k])) for v in batches if k in v])), floor) for k in dict.fromkeys(n for v in batches for n in v)}
+
+
 def supervised(encoder, data, losses, tools, held, s, rng, epochs=None, least=0):
     """Fit the heads (and the adapters under them) on `tools`. held: rows whose predictions are recorded after every epoch.
 
@@ -427,38 +436,45 @@ def supervised(encoder, data, losses, tools, held, s, rng, epochs=None, least=0)
     least: so many epochs at the least, whatever `held` says.
     """
     opt = torch.optim.AdamW([p for n, p in encoder.named_parameters() if not n.startswith(("guess", "next", "hidden"))], lr=s.lr, weight_decay=s.weight_decay)
-    total, reference, out, watch, history = epochs or s.epochs, None, [], [], []
+    total, out, watch, history = epochs or s.epochs, [], [], []
+
+    def values(index, rng):
+        """{term: its value} on one batch."""
+        parts, terms = [], dict(level=[], change=[], nuisance=[])
+        for name, (i, x, ok, meta, num) in data.batch(index).items():
+            x, hit = corrupt(x, ok, s.corruption, rng)
+            o, i = encoder(name, x, ok, meta, num), torch.as_tensor(i, device=data.device)
+            parts.append((i, o))
+            terms["level"].append(losses.level_nll(o, i))
+            if s.rate:
+                terms["change"].append(losses.change_nll(o, i))
+            if s.nuisance_weight:
+                terms["nuisance"].append(losses.nuisance(o, i, hit, meta))
+        value = {k: torch.stack(v).mean() for k, v in terms.items() if v}
+        if s.align != "off":
+            value["align"] = losses.alignment(parts)
+        if s.rate and s.rank_weight:
+            value["rank"] = losses.ranking(parts)
+        return {k: v for k, v in value.items() if v is not None}  # an empty cell is skipped and never counts as a perfect score (4.2)
+    encoder.train()
+    before = rng.spawn(1)[0]
+    with torch.no_grad():  # every term is divided by its mean absolute size on the training tools before the first update (4.2)
+        reference = sizes([values(i, before) for i in data.landmarks(tools, before)])
     for e in range(total):
         for g in opt.param_groups:
             g["lr"] = s.lr * _lr(e, s.epochs, s.warmup)
         encoder.train()
         seen = []
         for index in data.landmarks(tools, rng):
-            parts, terms = [], dict(level=[], change=[], nuisance=[])
-            for name, (i, x, ok, meta, num) in data.batch(index).items():
-                x, hit = corrupt(x, ok, s.corruption, rng)
-                o, i = encoder(name, x, ok, meta, num), torch.as_tensor(i, device=data.device)
-                parts.append((i, o))
-                terms["level"].append(losses.level_nll(o, i))
-                if s.rate:
-                    terms["change"].append(losses.change_nll(o, i))
-                if s.nuisance_weight:
-                    terms["nuisance"].append(losses.nuisance(o, i, hit, meta))
-            value = {k: torch.stack(v).mean() for k, v in terms.items() if v}
-            if s.align != "off":
-                value["align"] = losses.alignment(parts)
-            if s.rate and s.rank_weight:
-                value["rank"] = losses.ranking(parts)
-            if reference is None:
-                reference = {k: max(abs(float(v.detach())), 1e-4) for k, v in value.items()}
+            value = values(index, rng)
             weight = dict(level=1.0, change=2 * s.proxy_weight, nuisance=s.nuisance_weight, align=s.align_weight, rank=s.rank_weight)
-            loss = sum(weight[k] * v / reference[k] for k, v in value.items())
+            loss = sum(weight[k] * v / reference.setdefault(k, max(abs(float(v.detach())), 1e-4)) for k, v in value.items())
             opt.zero_grad()
             loss.backward()
             clipped(encoder.parameters(), s.clip, "reader")
             opt.step()
             seen.append({k: float(v.detach()) for k, v in value.items()})
-        history.append({k: round(float(np.mean([v[k] for v in seen])), 4) for k in seen[0]})
+        history.append({k: round(float(np.mean([v[k] for v in seen if k in v])), 4) for k in dict.fromkeys(n for v in seen for n in v)})
         if held is not None and len(held):
             raw, loss = predict(encoder, data, losses, held)
             out.append(raw)
@@ -552,10 +568,11 @@ def fit_neural(rows, store, sources, widths, groups, s, seed, device, compact=Fa
         epochs = s.pretrain_epochs
         if s.stop and epochs > 1 and len(tools) > 2:  # as many epochs as were best for two training tools left out, then once more on all
             held = np.random.default_rng([seed, 13]).choice(tools, 2 if len(tools) > 4 else 1, replace=False)
-            _, watch, _ = pretrain(copy.deepcopy(encoder), data, np.setdiff1d(tools, held), s, np.random.default_rng([seed, 14]), held)
+            _, watch, *_ = pretrain(copy.deepcopy(encoder), data, np.setdiff1d(tools, held), s, np.random.default_rng([seed, 14]), held)
             epochs = int(np.argmin([v[-1] for v in watch])) + 1
             report["pretrain_watch"] = watch
-        report["pretrain"], _, report["pretrain_steps"] = pretrain(encoder, data, tools, s, rng, epochs=epochs)
+        report["pretrain"], _, report["pretrain_steps"], first = pretrain(encoder, data, tools, s, rng, epochs=epochs)
+        report["pretrain_reference"] = [first.get(j) for j in range(3)]
     describer = copy.deepcopy(encoder).eval().requires_grad_(False)
 
     def losses_of(use):

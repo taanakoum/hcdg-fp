@@ -13,7 +13,7 @@ from torch import nn
 
 from wp12_research import conditional_innovations as ci
 from wp12_research import encoders as en
-from wp12_research import histories, readers, run, smc
+from wp12_research import availability, histories, readers, run, smc
 from wp12_research import train as tr
 from wp12_research.process import ProcessSpec, WearProcess
 
@@ -146,7 +146,8 @@ def test_2_4_and_4_1_the_forecast_stage():
     assert f["steps"] == 60 * round(8 / f["tools"])  # 60 rounds of the eight training tools
     r = FULL["reader"]
     assert (r["align_weight"], r["rank_weight"], r["nuisance_weight"], r["proxy_weight"], r["epochs"], r["tolerance"]) == (0.1, 0.1, 0.01, 0.5, 60, 10.0)
-    assert "(0.5, 0.2, 0.15, 0.1, 0.05)" in inspect.getsource(tr.robust_mask)
+    assert "p=(0.4, 0.3, 0.2, 0.1)" in inspect.getsource(availability.disturbed)  # of the half that is disturbed: 0.2, 0.15, 0.1 and 0.05 of all views
+    assert FULL["proposal"]["steps"] == 60 and r["band"] == 1.0
     assert run.read_config(ROOT / "configs/research/a/full.yaml")["draws"] == 1024
 
 
@@ -171,7 +172,7 @@ def test_every_comparison_that_the_text_names_is_registered():
     named = dict(E1=["ridge", "clock_only", "described", "from_scratch", "numbers_only", "no_ssl", "source_ssl", "reader_lr_low"],
                  E2=["damage_only", "align_off", "align_unconditional", "tolerance_5", "tolerance_20", "soft_matching", "align_weight_1", "rank_weight_0", "rank_weight_1", "nuisance_weight_0", "nuisance_weight_01"],
                  E3=["no_history", "graph_shuffled", "gru_d", "transformer", "late_fusion", "window_8", "window_all", "rank_0", "rank_8", "gaussian", "bias_none", "bias_source", "bias_all", "foreign_force", "graph_agreement",
-                     "proposal", "proposal_gamma", "proposal_no_history"],
+                     "no_proposal", "proposal_gamma", "no_proposal_rank_0"],
                  E4=["static", "ou", "relaxation_fixed", "slow_transient", "fast_transient", "clock_125", "clock_150", "clock_200", "clock_150_neural", "fleet_rate", "dispersion_mean", "block_offsets"],
                  D1=["likelihood_only", "natural_views", "energy_only", "event_only", "proxy_0", "worst_tools", "wear_error_4", "wear_error_12"], E5=["direct", "ratio", "mixture"],
                  E9=["synthetic_tools", "broken_tools", "repeated_tools"], E1b=["joint_frozen", "joint_lora_4", "joint_lora_8", "joint_lora_16", "joint_blocks"])

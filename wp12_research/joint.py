@@ -1,6 +1,6 @@
 """End-to-end tuning: encoder tails, heads and observation law under the whole predictive objective (V3.1, 4.2 and D2).
 
-    loss = event + energy + 0.5 proxy + 0.1 rank + 0.1 align, each term divided by its first value
+    loss = event + energy + 0.5 proxy + 0.1 rank + 0.1 align, each term divided by its mean absolute size on training tools before the first update
 
 The last two blocks of the encoders are the only native weights that can move, so the activations in front of them are stored once (the
 trunk) and only the tail runs during training. What is trained in the tail: nothing (`frozen`, the control with the same budget), low-rank
@@ -281,7 +281,7 @@ class Objective:
         out = Filter(process, observation, settings=Settings(self.s["particles"], self.s["nodes"], max_step=0.1), baseline=self.baseline).run(tl, noise)
         got = predictive_terms(self.data, process, out, tl, tools, self.s, noise, self.sigma, self.width, self.life, rng)
         if grad and parts:
-            got |= dict(rank=self.losses.ranking(parts).cpu().double(), align=self.losses.alignment(parts).cpu().double())
+            got |= {n: v.cpu().double() for n, v in (("rank", self.losses.ranking(parts)), ("align", self.losses.alignment(parts))) if v is not None}
         return got
 
 
@@ -331,6 +331,10 @@ def tune(objective, first, encoder, tails, tools, held, s, seed, steps=None):
             got = [objective.terms(law, encoder, [t], np.random.default_rng([seed, 62, t]), 10 ** 6, grad=False) for t in held]
         watch.append([float(np.mean([float(g[n]) for g in got if n in g])) for n in ("energy", "event")])
         kept.append((k, copy.deepcopy({n: v.cpu() for n, v in encoder.state_dict().items()}), {a: {n: v.cpu().clone() for n, v in t.state_dict().items()} for a, t in tails.items()}))
+    before = np.random.default_rng([seed, 63])
+    with torch.no_grad():  # as in the other stages: mean absolute sizes on the training tools before the first update
+        some = [sorted(before.choice(tools, min(s["tools"], len(tools)), replace=False).tolist()) for _ in range(s["references"])]
+        reference |= readers.sizes([objective.terms(law, encoder, p, before, 10 ** 6 + 1 + j) for j, p in enumerate(some)])
     look(0)
     for k in range(steps if steps is not None else s["steps"]):
         pick = sorted(rng.choice(tools, min(s["tools"], len(tools)), replace=False).tolist())

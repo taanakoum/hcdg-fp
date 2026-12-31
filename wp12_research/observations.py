@@ -16,6 +16,7 @@ from .smc import Timeline
 HORIZONS = (200.0, 400.0, 800.0)  # s
 META = ("log_duration", "age_s", "wall_age_s", "delay_passes", "duration_known", "age_known", "wall_age_known", "delay_known",
         "clipping", "missing", "blur", "saturation", "clipping_known", "missing_known", "blur_known", "saturation_known")
+CONTENT = tuple(i for i, m in enumerate(META) if m.split("_known")[0] in ("clipping", "missing", "blur", "saturation"))  # measured on the recording itself, the rest tells of its delivery
 
 
 @dataclass(frozen=True)
@@ -193,7 +194,8 @@ def build_timeline(events, proxies, h_minus=None, h_plus=None, grades=None, dtyp
             y[t, k] = v
     f = lambda a: torch.as_tensor(a, dtype=dtype, device=device)
     C = f(np.stack([np.tile(e.context, (G, 1)) for e in events])) if len(events[0].context) else torch.zeros(T, G, 0, dtype=dtype, device=device)
-    keys = tuple(digest([key, events[0].asset, k, float(events[0].s[k]), events[0].key(k)]) for k in range(len(events[0].s))) if T == 1 else ()
+    read = lambda k: np.round(np.nan_to_num(proxies[0].z[events[0].at == k], nan=-1e6), 2).tolist()  # a circumstance may change what a recording is taken to say
+    keys = tuple(digest([key, events[0].asset, k, float(events[0].s[k]), events[0].key(k), read(k)]) for k in range(len(events[0].s))) if T == 1 else ()
     return Timeline(f(s), C, torch.as_tensor(src, device=device), f(np.nan_to_num(z)), torch.as_tensor(np.isfinite(z), device=device), torch.as_tensor(begin, device=device),
                     torch.as_tensor(early, device=device), lo, hi, f(np.nan_to_num(y)), torch.as_tensor(np.isfinite(y), device=device), keys)
 
@@ -260,9 +262,16 @@ class ChangeBaseline:
     """
     weights: np.ndarray = field(default_factory=lambda: np.zeros((3, 3)))
     sd: np.ndarray = field(default_factory=lambda: np.full(3, 10.0))
+    apart: dict = field(default_factory=dict)  # {training tool: the same fit without it}
 
-    def fit(self, level, s, gap, change, tool):
-        """level [n] um, s [n] ks, gap and change [n, 3] ks and um. The change is taken per nominal horizon by the ratio of the gaps."""
+    def without(self, name):
+        """For the targets of a training tool: b is cross-fitted (3.1), so that no tool's own future sets what counts as usual for it. A tool that took no
+        part in the fit gets the one of all others, as a tool to be forecast does."""
+        return self.apart.get(name, self)
+
+    def fit(self, level, s, gap, change, tool, names=None):
+        """level [n] um, s [n] ks, gap and change [n, 3] ks and um. The change is taken per nominal horizon by the ratio of the gaps. names: of the tools with the
+        numbers `tool`; with them every one of these gets the fit without itself too."""
         for j, h in enumerate(HORIZONS):
             m = np.isfinite(change[:, j]) & np.isfinite(level)
             if m.sum() < 5:
@@ -272,6 +281,9 @@ class ChangeBaseline:
             H = A.T @ (A * w[:, None]) + 1e-3 * np.eye(3)
             self.weights[j] = np.linalg.solve(H, A.T @ (w * change[m, j]))
             self.sd[j] = np.sqrt(np.average((change[m, j] - A @ self.weights[j]) ** 2, weights=w))
+        for t in np.unique(tool) if names is not None else ():
+            m = tool != t
+            self.apart[names[int(t)]] = ChangeBaseline().fit(level[m], s[m], gap[m], change[m], tool[m])
         return self
 
     def __call__(self, W, s):

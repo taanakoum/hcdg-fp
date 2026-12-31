@@ -126,13 +126,14 @@ def test_what_wear_and_context_explain_is_removed_by_a_fit_on_the_other_tools():
 def test_pairs_can_be_weighed_by_the_error_of_the_wear_readings(monkeypatch):
     rows, _, _ = cohort(0)
     seen = []
-    monkeypatch.setattr(readers.matches, "affinity", lambda y, t, a, b, sigma, tol: seen.append((sigma, tol)) or (np.zeros((len(y),) * 2),) * 3)
+    monkeypatch.setattr(readers.matches, "affinity", lambda y, t, a, b, sigma, tol, age, band: seen.append((sigma, tol, band)) or (np.zeros((len(y),) * 2),) * 3)
     monkeypatch.setattr(readers.matches, "contrastive", lambda *a: (0.0, 0))
     i = torch.arange(20)
     for error in (0.0, 1.0):
         losses = readers.Losses(rows, readers.NeuralSettings(match_error=error), 60.0, 30.0, np.ones(3), "cpu", np.zeros(3))
         losses.alignment([(i, dict(damage=torch.randn(20, 32)))])
-    assert seen == [(0.0, 10.0), (3.0, 10.0)]  # 3 um is the estimated error of these rows
+    band = readers.NeuralSettings().band
+    assert band and seen == [(0.0, 10.0, band), (3.0, 10.0, band)]  # 3 um is the estimated error of these rows; pairs share their age too
 
 
 def test_self_supervision_ends_where_two_tools_left_out_were_best(monkeypatch):
@@ -192,7 +193,8 @@ def test_watching_does_not_change_the_epochs_that_are_watched():
     for held in ((), (4,)):
         torch.manual_seed(0)
         e = en.EventEncoder(dict(force=("signal", 8)))
-        h, watch, steps = readers.pretrain(e, data, np.arange(4), readers.NeuralSettings(pretrain_epochs=3), np.random.default_rng(1), held)
+        h, watch, steps, size = readers.pretrain(e, data, np.arange(4), readers.NeuralSettings(pretrain_epochs=3), np.random.default_rng(1), held)
         out.append((h, steps, [p.detach().clone() for p in e.parameters()]))
-        assert len(watch) == (3 if held else 0)
+        assert len(watch) == (3 if held else 0) and set(size) == {0, 2} and all(v > 1e-4 for v in size.values())  # one source: no pair of sources
+        assert all(np.isclose(total, 1.0 * masked / size[0] + 0.5 * following / size[2], atol=1e-3) and np.isnan(pair) for masked, pair, following, total in watch)
     assert np.allclose(out[0][0], out[1][0], equal_nan=True) and out[0][1] == out[1][1] == 3 and all(torch.equal(a, b) for a, b in zip(out[0][2], out[1][2]))

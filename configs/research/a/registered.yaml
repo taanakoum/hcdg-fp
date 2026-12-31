@@ -13,5 +13,5 @@ settings:
   process: {kind: neural, clock: 1.0, dispersion: rate, relaxation: 1.0, profile: [0.25, 0.5, 1.0, 2.0, 4.0], profile_steps: 40, steps: 80, individual: true}
   law: {history: graph, rank: 4, nu: 5.0, progression: true, window: 16, steps: 400, floor: 0.2, device: cuda}
   forecast: {steps: 120, lr: 3.0e-4, stop: true, energy: 1.0, event: 1.0, proxy: 0.5, robust: true, bridge: true}
-  proposal: {steps: 0}
+  proposal: {steps: 60}
   filter: {particles: 256, nodes: 60, bank: cells, threshold: 0.5, tries: 8}

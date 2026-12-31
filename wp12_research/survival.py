@@ -106,7 +106,7 @@ def summary(survival, edges=EDGES, risks=(0.0, 300.0, 600.0)):
         return float(e[i - 1] + (e[i] - e[i - 1]) * (p - a) / (b - a))
     out = {f"risk_{r:g}": float(1 - np.interp(r, e, s)) for r in risks}
     return out | dict(crossed=float(1 - s[0]), tail=float(s[-1]), restricted_mean=area, mean=area if s[-1] < 1e-3 else None,
-                      median=quantile(0.5), q05=quantile(0.05), q25=quantile(0.25), q75=quantile(0.75), q95=quantile(0.95))
+                      median=quantile(0.5), **{f"q{100 * p:02.0f}": quantile(p) for p in (0.05, 0.1, 0.25, 0.75, 0.9, 0.95)})
 
 
 class EndpointBridge(nn.Module):

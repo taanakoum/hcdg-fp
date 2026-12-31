@@ -32,7 +32,7 @@ from p14_common.contracts import SCHEMA_VERSION, ContractError, digest
 from p14_common.labels import training_targets
 from p14_common.replay import Intervention, queries, visible_prefix
 
-from . import availability, claims, histories, mechanisms, readers, sources
+from . import availability, claims, histories, matches, mechanisms, readers, sources
 from . import progression_targets as pt
 from .conditional_innovations import BIAS, ESCALATED, SIZE, ObservationModel, faded
 from .evaluate import Forecaster, Parts, contexts, model_digest, without_offsets
@@ -47,19 +47,19 @@ from .survival import EDGES, EndpointBridge, at_floor, crossings, grid_paths, in
 SCHEMA = dict(
     data=dict(dataset="nonastreda", limit=110.0),
     reader=dict(kind="neural", strict_exports=False, groups=2, pretrain_epochs=60, stop=True, epochs=60, warmup=5, patience=10, lr=3e-4, weight_decay=1e-3, clip=1.0, align="conditional", align_weight=0.1,
-                rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, match_error=0.0, corruption=0.05, sources=None, pairs=True, words=True, encoder="frozen", features="tokens", device="cpu"),
+                rate=True, rank_weight=0.1, nuisance_weight=0.01, proxy_weight=0.5, tolerance=10.0, match_error=0.0, band=1.0, corruption=0.05, sources=None, pairs=True, words=True, encoder="frozen", features="tokens", device="cpu"),
     process=dict(kind="neural", clock=1.0, dispersion="rate", relaxation=1.0, profile=(0.25, 0.5, 1.0, 2.0, 4.0), profile_steps=40, error=0.0, max_step=0.05, steps=80, lr=1e-2, particles=48, nodes=9, individual=True, block_offsets=False,
                  offset_growth=False, memory=0, memory_kind="sde", memory_noise=True, memory_steps=80),
     law=dict(history="graph", rank=4, nu=5.0, progression=True, window=16, steps=200, patience=5, lr=2e-3, paths=16, bias="family", recall=True, foreign=0.0, floor=0.2, device="cpu"),
-    forecast=dict(steps=120, lr=3e-4, stop=True, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True, worst=0.0),
+    forecast=dict(steps=120, lr=3e-4, stop=True, particles=32, nodes=9, paths=64, tools=4, landmarks=8, event=1.0, energy=1.0, proxy=0.5, robust=True, bridge=True, worst=0.0, references=8),  # references: batches before the first update that set what each term is divided by
     proposal=dict(steps=0, lr=1e-3, particles=128, gamma=False),
     filter=dict(particles=256, nodes=30, bank="cells", threshold=0.5, tries=8, evidence=1.0),
     augment=dict(kind="none", tools=8, steps=30),  # none, model, broken, repeat
     mechanism=dict(kind="physical"),  # physical, clock_only, direct, ratio, mixture
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
-               align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
+               align_weight=0.1, references=8, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=5, law=7, forecast=4, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=4)  # raised when the code of a stage changes its result; sources.py catches what this forgets
+VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=8, law=9, forecast=7, proposal=3, bridge=3, life=1, gate=1, augment=1, joint=5)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
@@ -367,6 +367,8 @@ def make_law(data, prox, s, seed, memory=0):
     families = ways[s["bias"]]
     graph = histories.make(s["history"], len(names.names), 28 + D, window=s["window"]) if s["history"] != "none" else None
     coordinates = (True, *(s["progression"],) * 3)
+    if graph is not None:
+        graph.levels_only = not s["progression"]  # the control without rate evidence gets none through the history either
     return ObservationModel(names.names, families, rank=s["rank"] if graph else 0, nu=math.inf if s["nu"] <= 0 else s["nu"], scale=scale, coordinates=coordinates, floor=s["floor"], biased=s["bias"] != "none",
                             memory=memory, foreign=anybody(data, prox, scale, s["foreign"]) if s["foreign"] else None), graph
 
@@ -602,39 +604,21 @@ def fit_law(data, prox, process, sigma, baseline, s, seed):
 TRAIN_EDGES = np.array([0, 300, 600, 900, 1500, 2100, 3000, 4500, 6000, 9000.0])  # s; coarse bins with enough paths in each
 
 
-def robust_mask(tl, events, rng):
-    """One view per tool: natural 0.50, readings deleted 0.20, one source out for a block 0.15, late 0.10, corrupted level 0.05."""
-    valid, z = tl.valid.clone(), tl.z.clone()
-    for t in range(tl.tools):
-        kind, G = rng.choice(5, p=(0.5, 0.2, 0.15, 0.1, 0.05)), len(events[t].s)
-        present = np.unique(events[t].src) if len(events[t].src) else [0]
-        k, a = int(rng.choice(present)), int(rng.integers(1, max(2, G)))
-        mine = tl.src[t] == k
-        if kind == 1:
-            valid[t] &= torch.as_tensor(rng.random(valid.shape[1:3]) > 0.3)[..., None]
-        elif kind == 2:
-            n = int(rng.choice((1, 3, 5)))
-            valid[t, a:a + n] &= ~mine[a:a + n, :, None]
-        elif kind == 3:  # not there yet: as good as absent for the forecasts up to its arrival
-            n = int(rng.choice((1, 3)))
-            valid[t, a:a + n] &= ~mine[a:a + n, :, None]
-        elif kind == 4:
-            z[t, a, :, 0] = z[t, a, :, 0] + torch.as_tensor(rng.normal(0, 15))
-    return replace(tl, valid=valid, z=z)
-
-
 def subset(tl, t):
     f = lambda v: v[t] if torch.is_tensor(v) else v
     return replace(tl, **{k.name: f(getattr(tl, k.name)) for k in dataclasses.fields(tl)})
 
 
-def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng, tail=None):
+def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life, rng, tail=None, shown=None):
     """{energy, event, proxy} of forecasts from landmarks of the picked tools, given the filter's result. Tools count equally. tail: a dictionary that takes
-    how many event terms there were and how many of them only the numerical floor kept finite."""
+    how many event terms there were and how many of them only the numerical floor kept finite. shown: the events as the model sees them; no forecast starts
+    where a reading of an earlier pass is still on its way, since the state already holds it."""
     # landmarks: passes of each tool with at least one supported horizon
     rows = []
     for a, t in enumerate(pickd):
         ok = np.flatnonzero((data.targets[t].index >= 0).any(1))
+        if shown is not None and len(ok):
+            ok = ok[[not availability.waiting(shown[a], data.events[t].passes[k]) for k in ok]]
         rows += [(a, t, int(g)) for g in rng.choice(ok, min(s["landmarks"], len(ok)), replace=False)]
     states, logs, S0 = [], [], []
     for a, t, k_pass in rows:
@@ -672,8 +656,9 @@ def predictive_terms(data, process, out, tl, pickd, s, noise, sigma, width, life
         if tail is not None:
             tail |= dict(events=len(nll), events_floored=at_floor(nll))
         parts["event"] = mean(nll, i)
-    count = tl.valid.any(-1).sum((1, 2)).clamp_min(1)
-    parts["proxy"] = -(out.log_z / count).mean()
+    parts["proxy"] = -out.log_z.mean()  # the complete sequence (4.2); per reading it is a diagnostic
+    if tail is not None:
+        tail["proxy_per_reading"] = round(-float((out.log_z.detach() / tl.valid.any(-1).sum((1, 2)).clamp_min(1)).mean()), 4)
     return parts
 
 
@@ -687,17 +672,19 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
     body = [*process.parameters(), *observation.parameters(), *(graph.parameters() if graph else ())]
     opt = torch.optim.AdamW(body, lr=s["lr"], weight_decay=1e-3)
     width = torch.tensor(pt.scale(dict(enumerate(data.targets)), range(len(data.assets))), dtype=torch.float64)
-    life, history, reference, curve, tail = data.remaining(), [], None, [], {}
+    life, history, reference, curve, tail, views = data.remaining(), [], {}, [], {}, {}
     anchor = [p.detach().clone() for p in body]
     epoch = max(1, round(len(train) / s["tools"]))
     warm = max(1, min(5 * epoch, s["steps"] // 6))
 
     def terms(tools, noise, rng, robust, s):
         ev, px = [data.events[t] for t in tools], [prox[t] for t in tools]
+        if robust:  # before the graph, so that nothing that was taken away comes back through the history
+            ev, px, _ = map(list, zip(*(availability.disturbed(e, p, rng, 0.5, views) for e, p in zip(ev, px))))
         lo, _ = contexts(graph, ev, px, data.scaler, observation.scale.numpy())
         tl = build_timeline(ev, px, lo)
-        out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(robust_mask(tl, ev, rng) if robust else tl, noise)
-        return predictive_terms(data, process, out, tl, tools, s, noise, sigma, width, life, rng, tail)
+        out = Filter(process, observation, settings=Settings(s["particles"], s["nodes"], max_step=0.1), baseline=baseline).run(tl, noise)
+        return predictive_terms(data, process, out, tl, tools, s, noise, sigma, width, life, rng, tail, ev)
 
     def total(parts):
         return sum(s[a] * b / reference.setdefault(a, max(abs(float(b.detach())), 1e-4)) for a, b in parts.items())
@@ -707,8 +694,15 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
             graph.eval()
         with torch.no_grad():
             curve.append(round(float(total(terms(list(held), Noise(seed, stage="forecast-watch"), np.random.default_rng([seed, 22]), False, dict(s, landmarks=24, worst=0.0)))), 5))
+    before = np.random.default_rng([seed, 23])
+    with torch.no_grad():
+        some = [sorted(before.choice(train, min(s["tools"], len(train)), replace=False).tolist()) for _ in range(s["references"])]
+        reference |= readers.sizes([terms(p, Noise(seed, stage="forecast-size", update=j), before, s["robust"], s) for j, p in enumerate(some)])
+    views.clear()  # what the training itself was shown is counted, not this
+    if held:
+        watch()  # before any step
     for k in range(steps):
-        if held and k % (2 * epoch) == 0 and reference is not None:
+        if held and k and k % (2 * epoch) == 0:
             watch()
             if len(curve) - 1 - int(np.argmin(curve)) >= 5:
                 break
@@ -718,10 +712,6 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
         if graph:
             graph.train()
         parts = terms(pickd, Noise(seed, stage="forecast", update=k), rng, s["robust"], s)
-        if reference is None:
-            reference = {a: max(abs(float(b.detach())), 1e-4) for a, b in parts.items()}
-            if held:
-                watch()  # before any step
         near = sum(((p - q) ** 2).sum() for p, q in zip(body, anchor))  # stay close to the likelihood fit
         loss = total(parts) + 0.05 * near + 1e-3 * process.penalty()
         opt.zero_grad()
@@ -733,7 +723,7 @@ def forecast_steps(data, prox, models, baseline, sigma, s, seed, steps, train, h
         if held:
             watch()
     freeze = lambda m: None if m is None else m.eval().requires_grad_(False)
-    return dict(process=freeze(process), observation=freeze(observation), graph=freeze(graph), history=history, reference=reference, watch=curve), 2 * epoch
+    return dict(process=freeze(process), observation=freeze(observation), graph=freeze(graph), history=history, reference=reference, watch=curve, views=views), 2 * epoch
 
 
 def fit_forecast(data, prox, process, observation, graph, baseline, sigma, s, seed, without=None):
@@ -993,7 +983,7 @@ def fit_physical(scope, data, prox, rd, config, seed, stages, log, prefix="", d_
         f = {k: v for k, v in c["forecast"].items() if k != "bridge"}
         last, d_last = stage("forecast", [d_last, seed, f], lambda: fit_forecast(data, prox, process, law["observation"], law["graph"], rd["baseline"], sigma, f_all, seed,
                                                                                                (law["held"], *law["without"])))
-        report["forecast_fit"] = dict(steps=last["steps"], watch=last.get("watch"))
+        report["forecast_fit"] = dict(steps=last["steps"], watch=last.get("watch"), divided_by=last["reference"], history=last["history"], views=last["views"])  # raw terms, what they were divided by, what the views took away
     if c["augment"]["kind"] != "none":
         def more():
             a = c["augment"]
@@ -1088,7 +1078,8 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
         rd, d_reader = stage("reader", key + ["isolated"], lambda: isolated_readings(data, alone, config["reader"]["groups"], without("applied_reader")))
     else:
         rd, d_reader = alone()
-    report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs")}
+    report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs", "matching", "pretrain", "pretrain_reference")} | dict(
+        divided_by=(rd["report"].get("final") or {}).get("reference"), terms=(rd["report"].get("final") or {}).get("history"))
     if "isolated_exports" in rd["report"]:
         report["reader_fit"]["isolated_exports"] = rd["report"]["isolated_exports"]
     data.fitted_reader, data.reader_digest = rd, d_reader
@@ -1166,8 +1157,13 @@ def prepared(data, s, min_tools=3):
     raw, _ = readers.crossfit(rows, X, parts, sources.names, min_tools)
     est = readers.damage_estimate(rows, raw)
     one = np.unique(rows.tool * 100000 + rows.position, return_index=True)[1]
-    baseline = ChangeBaseline().fit(est[one], rows.s[one], rows.gap[one], rows.change[one], rows.tool[one])
-    rows.residual = rows.change - baseline(est, rows.s) * rows.gap / np.array([0.2, 0.4, 0.8])
+    names = [a.key for a in data.assets]
+    baseline = ChangeBaseline().fit(est[one], rows.s[one], rows.gap[one], rows.change[one], rows.tool[one], names)
+    usual = np.full((len(rows.ids), 3), np.nan)
+    for t in np.unique(rows.tool):
+        own = rows.tool == t
+        usual[own] = baseline.without(names[int(t)])(est[own], rows.s[own])
+    rows.residual = rows.change - usual * rows.gap / np.array([0.2, 0.4, 0.8])
     return rows, X, parts, baseline, round(float(np.nanmean(np.abs(est - rows.level)[one])), 3)
 
 
@@ -1189,7 +1185,16 @@ def fit_reader(data, s, seed, min_tools=3):
         reader.encoder.to("cpu"), reader.describer.to("cpu")
     else:
         raise ContractError(f"unknown reader {s['kind']!r}")
-    return exported(data, rows, raw, vec, reader, baseline, report | dict(damage_error_um=damage))
+    return exported(data, rows, raw, vec, reader, baseline, report | dict(damage_error_um=damage, matching=matched_support(rows, s)))
+
+
+def matched_support(rows, s):
+    """What the comparisons at the same damage could use on the training tools: pairs, those that are neither alike nor different, readings without a partner and
+    effective tools by damage (3.2). Damage vectors and progression use the same pairs, at similar wear and age."""
+    one = np.unique(rows.tool * 100000 + rows.position, return_index=True)[1]
+    one = one[np.isfinite(rows.level[one])]
+    y, tool, same = rows.level[one], rows.tool[one], np.ones(len(one))
+    return matches.report(y, tool, *matches.affinity(y, tool, same, same, s["match_error"] * rows.sigma, s["tolerance"], rows.s[one], s["band"] or None))
 
 
 def exported(data, rows, raw, vec, reader, baseline, report, calibrated=None):
