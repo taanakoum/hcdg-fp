@@ -27,12 +27,95 @@ def rows():
     return jobs.manifest(campaign(), "f" * 64, "0" * 40, scopes)
 
 
+def disguised(events, proxies, seed=5):
+    """The same wear levels; every predicted change, its spread and the description of every recording replaced by something else."""
+    import numpy as np
+    from dataclasses import replace
+    rng, out = np.random.default_rng(seed), []
+    for p in proxies:
+        z, sd = p.z.copy(), p.sd.copy()
+        z[:, 1:] += rng.normal(0, 40, z[:, 1:].shape)
+        sd[:, 1:] *= rng.uniform(0.2, 5, sd[:, 1:].shape)
+        out.append(replace(p, z=z, sd=sd, vector=p.vector + rng.normal(0, 3, p.vector.shape).astype(p.vector.dtype)))
+    return out
+
+
+def requalified(events, seed=6):
+    """The same deliveries, but blur, saturation, clipping and missing samples of every recording are something else. They too are measured on its content."""
+    import numpy as np
+    from dataclasses import replace
+    from wp12_research.observations import META
+    rng, at = np.random.default_rng(seed), [META.index(m) for m in ("clipping", "missing", "blur", "saturation")]
+    out = []
+    for e in events:
+        meta = e.meta.copy()
+        meta[:, at] = rng.normal(0, 3, (len(meta), 4))
+        meta[:, [META.index(f"{META[i]}_known") for i in at]] = rng.integers(0, 2, (len(meta), 4))
+        out.append(replace(e, meta=meta))
+    return out
+
+
+@proves("V-181", "V-201", "II7-07")
+def test_the_control_without_rate_evidence_gets_none_by_any_route(small):
+    """Line 738: both share the damage and only P1 has the residual progression channel and a learned history representation of it. Lines 811 and 200: with and without
+    rate evidence. So whatever a recording says beyond the present wear may be anything: no term, no forecast and no pretext of the control moves."""
+    from dataclasses import replace
+    import numpy as np
+    assert jobs.MATCHED == "no_rate_evidence" and jobs.EARLY and campaign().arm("no_rate_evidence")["emission"]["rate_evidence"] is False
+    picked = [0, 1]
+
+    def terms(arm, tools):
+        t = small.trainer(arm)
+        with torch.no_grad():  # weights that listen: at the start many of them are close to zero
+            for n, p in t.model.named_parameters():
+                p.add_(0.05 * torch.randn(p.shape, dtype=p.dtype, generator=torch.Generator().manual_seed(len(n))))
+        t.tools = tools
+        t.model.eval()
+        with torch.no_grad():
+            parts, _ = t.terms(training.PLANS["joint"], tools, picked, np.random.default_rng(3), Noise(1, stage="x"), 1.0, 8)
+        return {k: float(v) for k, v in parts.items()}
+    said, quality = replace(small.tools, proxies=disguised(small.tools.events, small.tools.proxies)), replace(small.tools, events=requalified(small.tools.events))
+    a, first = terms("no_rate_evidence", small.tools), terms("a43", small.tools)
+    assert {"gen", "energy"} <= set(a)
+    for other in (said, quality):
+        assert a == terms("no_rate_evidence", other)
+        b = terms("a43", other)
+        assert abs(first["gen"] - b["gen"]) > 1e-4 and abs(first["energy"] - b["energy"]) > 1e-6  # the main arm does listen to each of the two, so the test can see a leak
+
+
+@proves("V-181", "V-182", "V-201")
+def test_neither_does_the_control_of_v31(small):
+    """The same for `level_only` against `full` of V3.1, with the settings that the campaign gives them."""
+    from wp12_research import run, train
+    from wp12_research.evaluate import contexts
+    from wp12_research.observations import build_timeline
+    from wp12_research.smc import Filter, Settings
+    base, (names, _) = jobs.v31_of(campaign())
+    data, up = small.up.data, small.up
+    prox = small.tools.proxies
+
+    def evidence(name, prox, events=data.events):
+        torch.manual_seed(1)
+        s = run.settings(base, names[name])["law"]
+        law, graph = train.make_law(data, small.tools.proxies, s, 1)
+        with torch.no_grad():
+            for m in (law, graph):
+                for n, p in m.named_parameters():
+                    p.add_(0.05 * torch.randn(p.shape, dtype=p.dtype, generator=torch.Generator().manual_seed(len(n))))
+            lo, hi = contexts(graph.eval(), events, prox, data.scaler, law.scale.numpy())
+            out = Filter(up.process, law, settings=Settings(16, 5), baseline=data.baseline).run(build_timeline(events, prox, lo), Noise(1))
+        return lo, hi, out.log_z
+    for other in ((disguised(data.events, prox),), (prox, requalified(data.events))):
+        assert all(torch.equal(x, y) for x, y in zip(evidence("level_only", prox), evidence("level_only", *other)))
+        assert not any(torch.allclose(x, y, atol=1e-6) for x, y in zip(evidence("full", prox), evidence("full", *other)))
+
+
 # II.6
 
 @proves("II6-05", "II6-14")
 def test_the_objective_has_the_coefficients_of_the_plan(main):
     w = main["losses"]["weights"]
-    assert {k: v for k, v in w.items() if k != "resolution"} == dict(gen=1, energy=1, event=1, resid=0.5, rank=0.1, align=0.1, ssl=0.2, transfer=0.1)  # 182
+    assert {k: v for k, v in w.items() if k != "resolution"} == dict(gen=1, energy=1, event=1, resid=0.5, rank=0.1, align=0.1, ssl=0.2, cross_tool=0.1)  # 182
     assert w["resolution"] == 0 and campaign().arm("long_step")["losses"]["weights"]["resolution"] == 0.1  # 189: a further joint arm with 0.1
     v = {k: torch.tensor(float(i + 1)) for i, k in enumerate(w)}
     assert abs(float(objectives.total(v, w)) - sum(w[k] * (i + 1) for i, k in enumerate(w))) < 1e-5
@@ -49,6 +132,93 @@ def test_stages_rates_and_budgets_are_those_of_the_plan(main):
     up = [training.rate_at(k, warm, total) for k in range(total + 1)]
     assert abs(up[0] - 1 / warm) < 1e-12 and up[warm - 1] == up[warm] == 1.0 and abs(up[warm + 220] - 0.5) < 1e-9 and up[total] < 1e-9  # up in a line, down as a cosine
     assert campaign().full["seeds"] == [17, 43, 101]  # 226
+
+
+@proves("II6-05")
+def test_every_term_is_divided_by_its_mean_absolute_size_on_training_tools_before_the_stage(small):
+    """Line 629: a fixed positive mean absolute reference magnitude from training only, floored at 0.0001; numerators, denominators, support and effective
+    coefficients are kept. Line 182: the coefficients multiply the terms after that."""
+    t = small.trainer()
+    t.s = dict(t.s, reference_batches=3)
+    assert campaign().losses["reference_batches"] > 1 and campaign().losses["normalise"]
+    seen, terms = [], t.terms
+
+    def watch(plan, T, picked, *a, **k):
+        assert set(picked) <= {0, 1, 2}  # never a tool that is left out
+        got = terms(plan, T, picked, *a, **k)
+        seen.append({n: abs(float(v)) for n, v in got[0].items()})
+        return got
+    t.terms = watch
+    size = t.magnitudes("observation", training.PLANS["observation"], 1, [0, 1, 2])
+    assert len(seen) == 3
+    for n, v in size.items():
+        x = [s[n] for s in seen if n in s]
+        assert abs(v - max(sum(x) / len(x), 1e-4)) < 1e-9 * max(v, 1), n
+    t.terms = lambda *a, **k: ({"gen": torch.tensor(0.0)}, {})
+    assert t.magnitudes("observation", training.PLANS["observation"], 1, [0, 1, 2]) == {"gen": 1e-4}
+    t.terms = terms
+    t.stage = "observation"
+    got = t.run("observation", [0, 1, 2], [3, 4])
+    w = campaign().losses["weights"]
+    assert {n: w[n] / v for n, v in got["reference"].items() if w[n]} == got["coefficients"] and all(got["support"][n] for n in got["reference"])
+
+
+@proves("II6-15")
+def test_no_stage_ends_before_its_warm_up_and_the_report_says_where_that_did_not_help(small, monkeypatch):
+    """Line 192: caps of 20, 40, 30 and 60 epochs, five warm-up epochs or a tenth of a shorter stage, patience ten, best validation trajectory score."""
+    t, looks = small.trainer(), []
+    monkeypatch.setattr(t, "validate", lambda *a, **k: looks.append(1) or dict(energy=float(len(looks))))  # the longer, the worse
+    t.s = dict(t.s, updates=1, stages=dict(t.s["stages"], observation=dict(epochs=40, lr=1e-4)))
+    monkeypatch.setattr(t, "update", lambda *a, **k: dict(gen=1.0))
+    got = t.run("observation", [0, 1, 2], [3, 4])
+    assert (got["epochs"], got["least"], got["most"], got["better_at_start"]) == (4, 4, 40, True) and len(got["watch"]) == 4 + 10 + 1
+
+
+@proves("II6-15", "II6-13")
+def test_the_third_stage_teaches_the_proposal_and_warms_the_latent_process_up(small):
+    """Line 192: 30 proposal and latent warm-up. Line 173 keeps both proposals on one target, so the arm without a learned one is warmed up too."""
+    for arm in ("a43", "baseline_posterior"):
+        t = small.trainer(arm)
+        before = {n: p.detach().clone() for n, p in t.model.named_parameters()}
+        got = t.run("proposal", [0, 1, 2], epochs=1)
+        moved = {n.split(".")[0] for n, p in t.model.named_parameters() if not torch.equal(p, before[n])}
+        assert {"dynamics", "emission"} <= moved and ("proposal" in moved) == (arm == "a43") and not {"history", "branches"} & moved, (arm, moved)
+        assert all("gen" in h and ("proposal" in h) == (arm == "a43") for h in got["history"])
+
+
+@proves("II6-15", "II6-17", "II3-09")
+def test_a_batch_has_four_tools_with_eight_landmarks_and_the_solver_is_nowhere_coarser_than_its_start(small, monkeypatch):
+    s = campaign().losses
+    assert (s["tools"], s["landmarks"]) == (4, 8)  # 621
+    assert campaign().arm("a43")["model"]["max_step"] == 0.05  # 115
+    t, asked, steps = small.trainer(), [], []
+    t.s = dict(t.s, particles=dict(first=32, last=128))
+    whole, roll = t.filter, training.rollout
+    monkeypatch.setattr(t, "filter", lambda guided, particles, **k: asked.append((particles, k.get("resample", True))) or whole(guided, 8, **k))
+    monkeypatch.setattr(training, "rollout", lambda *a, longest=None, **k: steps.append(longest) or roll(*a, longest=longest, **k))
+    for epoch in (0, 20, 40):  # 192: increasing training particles from 32 to 128, for the bound as for the filter
+        asked.clear()
+        rng, picked = t.drawn("joint", [0, 1, 2, 3, 4], epoch)
+        t.scheduled("joint", training.PLANS["joint"], small.tools, picked, rng, Noise(1, stage="x"), epoch, 60)
+        assert {p for p, _ in asked} == {{0: 32, 20: 64, 40: 128}[epoch]} and {again for _, again in asked} == {True, False}
+    assert steps and set(steps) == {None}  # the declared step of the model
+
+
+@proves("II6-17")
+def test_the_pilot_measures_the_memory_of_the_joint_stage_at_its_last_number_of_particles(small, monkeypatch):
+    """Line 192: increasing training particles from 32 to 128. Profile memory before scaling."""
+    from wp12_research.v4 import pilot
+    t, asked = small.trainer(), []
+    t.s = dict(t.s, particles=dict(first=32, last=128))
+    t.__class__ = pilot.paced(type(t), 8)
+    whole = t.filter
+    monkeypatch.setattr(t, "filter", lambda guided, particles, **k: asked.append(particles) or whole(guided, 8, **k))
+    for t.grown, want in ((False, 32), (True, 128)):
+        asked.clear()
+        rng, picked = t.drawn("joint", [0, 1, 2, 3, 4], 0)
+        t.scheduled("joint", training.PLANS["joint"], small.tools, picked, rng, Noise(1, stage="x"), 0, 10 ** 6)  # the first update, however long the pilot may run
+        assert set(asked) == {want}
+    assert pilot.PHASES[-2:] == (pilot.GROWN, "forecast") and pilot.GROWN.split("-")[0] == "joint"
 
 
 @proves("II6-15")
@@ -218,6 +388,7 @@ COMPARISONS = ((57, "V3.1, V3.2, A4.1, A4.2, A4.3 and its continuous-only restri
                (200, "no rate evidence, shuffled rate", ("no_rate_evidence", "shuffled_rate")),
                (200, "Gaussian versus mixture versus flow observation", ("gaussian_observation", "flow_observation")),
                (200, "direct survival, flow matching, diffusion", ("direct_survival", "flow_matching", "diffusion")),
+               (210, "separately retrain a removal control", ("no_branches", "no_ssl", "no_lasting_error")),
                (200, "zero versus local versus shared calibration", ("zero_calibration", "shared_calibration")))
 
 
@@ -236,6 +407,7 @@ def test_the_grids_of_the_plan_are_run(rows):
     assert tuple(studies.PARTICLES) == (256, 512, 1024, 2048) and tuple(refine.STEPS) == (0.1, 0.05, 0.025, 0.0125)  # 173, 115
     have = {(r.stage, r.candidate) for r in asked}
     assert {("converge", "a43"), ("converge", "particle_training"), ("converge", "baseline_posterior"), ("refine", "a43"), ("coarse", "a43")} <= have
+    assert {("refine", "a43_continuous"), ("refine", "a41"), ("converge", "a41")} <= have  # 115: the continuous candidates; 188: against the exact Gamma integral of A4.1
     assert any(r.candidate == "diffusion" and "reverse-25" in r.scenario for r in asked)  # 196: compare 25 and 100 reverse steps
 
 
@@ -252,6 +424,9 @@ def test_every_circumstance_of_the_plan_is_run(rows):
     for start in ("outage", "noise", "jitter", "late", "shift"):  # contiguous failures, corruption severity, clock jitter, delay, device shift
         assert any(n.startswith(start) for n in seen), start
     assert "outage-everything" in seen and len([n for n in seen if n.startswith("noise")]) >= 2
+    control = {n for w in jobs.PLANNED for r in rows[w] if r.stage == "forecast" and r.candidate == "no_rate_evidence" for n in r.scenario.split("+")}
+    seen -= {"natural", "anchored"} | {n for n in seen if n.startswith("matched")}
+    assert seen and seen <= control  # 228: identical query support and masks between comparisons
 
 
 @proves("II4-13", "II7-08", "II-04")
@@ -262,3 +437,46 @@ def test_the_simulations_of_the_plan_are_in_the_campaign(rows):
     assert {r.candidate for r in asked if r.stage == "sudden"} == {"a43", "a43_continuous"}
     known = {r.scenario.rsplit("-", 1)[0] for r in asked if r.stage == "recovery"}
     assert any(s.endswith("-with") for s in known) and any(s.endswith("-without") for s in known) and any("null" in s for s in known)  # 200
+
+
+@proves("I-15", "II6-07", "III2-04")
+def test_the_control_v31_is_asked_its_own_question_in_the_campaign():
+    """Lines 441 and 811: the same damage information with and without rate evidence, paired. 762: rate evidence permuted between tools at matched damage and
+    rotated within a tool. 584: its learned proposal. 33: its encoders against patches and numbers. 186: exposure alone."""
+    from wp12_research import run
+    from wp12_research.v4.config import upstream
+    base, (names, extra) = jobs.v31_of(campaign())
+    assert upstream(campaign())["settings"]["proposal"]["steps"] > 0
+    a = [Asset("nonastreda", f"nonastreda/T{i}") for i in range(1, 11)]
+    scopes = [FitScope("development", tuple(v for v in a if v not in (a[k], a[k + 1])), (a[k],), (a[k + 1],), k) for k in range(2)]
+    import unittest.mock
+    with unittest.mock.patch.object(run, "splits", lambda c: scopes), unittest.mock.patch.object(run, "long_lived_splits", lambda c: {}):
+        lists = run.job_lists(base, names, extra, "f" * 64, "0" * 40)
+    asked = {(r.candidate, r.seed, n, tuple(r.scope["predict"][0])) for v in lists.values() for r in v if r.stage == "forecast" and r.budget.get("wave", 9) <= 4 for n in r.scenario.split("+")}
+    tools = {tuple(s) for r in lists["primary"] for s in r.scope["predict"]}
+    every = lambda arm, scenario, *seeds: all((arm, k, scenario, t) in asked for k in seeds for t in tools)
+    for arm in ("full", "level_only", "memory_bridge"):
+        assert every(arm, "natural", 17, 43, 101) and every(arm, "anchored", 17, 43, 101)
+    assert every("full", "matched", 17, 43, 101)
+    for name in ("exchanged-between", "exchanged-within", "outage-signal", "outage-vision", "outage-everything", "late-2", "late-8", "copied-80", "copied-120", *(f"feeds-{x}{y}{z}" for x in (0, 1) for y in (0, 1) for z in (0, 1))):
+        assert every("full", name, 17), name
+    for arm in ("no_proposal", "clock_only", "numbers_only", "from_scratch"):
+        assert every(arm, "natural", 17), arm
+
+
+@proves("II6-10")
+def test_the_smooth_survival_is_checked_against_quadrature_in_one_dimension():
+    """Line 188: check the surrogate bias against hard first hits and a low-dimensional quadrature reference. One Gamma step from a normal start, once more by
+    a plain double sum."""
+    import numpy as np
+    from scipy import stats
+    from wp12_research.process import LIMIT
+    got = studies.quadrature([95.0], [4.0], [60.0], 3.0, (0.2,), (2.0, 0.25))
+    w, step = np.linspace(95 - 32, 95 + 32, 4001), np.linspace(1e-6, 80, 8001)
+    pw, pg = stats.norm.pdf(w, 95, 4), stats.gamma.pdf(step, 60 * 0.2 / 3, scale=3)
+    pw, pg = pw / pw.sum(), pg / pg.sum()
+    hard = sum(p * pg[step < LIMIT - v].sum() for p, v in zip(pw, w))
+    for tau in (2.0, 0.25):
+        smooth = sum(p * (pg / (1 + np.exp(-np.clip((LIMIT - v - step) / tau, -500, 500)))).sum() for p, v in zip(pw, w))
+        assert abs(got[f"bias_{tau:g}"] - abs(smooth - hard)) < 2e-3, tau
+    assert got["sampling"] < 5 * got["sampling_error"] and got["bias_0.25"] < got["bias_2"]

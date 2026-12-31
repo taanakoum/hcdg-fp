@@ -1,0 +1,226 @@
+from,to,treatment
+1,8,"context: title, date, links and heading"
+9,9,I-01; I-02; X-01; X-11
+10,10,context: blank
+11,11,I-01; I-03; X-01
+12,16,"context: blank lines, anchor and headings"
+17,17,context: state of the remote repository and order of building; I-02 for the suite and configuration that stay
+18,18,context: blank
+19,19,I-04
+20,22,context: blank line and head of the table
+23,23,I-05
+24,24,I-06
+25,25,I-07
+26,26,I-08
+27,27,I-09
+28,28,I-10
+29,31,context: blank lines and heading
+32,32,I-11; I-12; I-13
+33,33,I-14; I-15; I-16; I-17
+34,34,I-18; I-19; I-20; I-21; X-10
+35,35,I-22; I-23
+36,36,I-24
+37,37,context: blank
+38,49,I-25
+50,54,"context: blank lines, anchor and heading"
+55,55,II-01; X-06
+56,56,context: blank
+57,57,II-02; II-03; II-04; X-07
+58,75,"context: diagram, whose parts are the modules II1-01 to II1-12, blank lines, heading and head of the table"
+76,76,II1-01
+77,77,II1-02
+78,78,II1-03
+79,79,II1-04
+80,80,II1-05
+81,81,II1-06
+82,82,II1-07
+83,83,II1-08
+84,84,II1-09
+85,85,II1-10
+86,86,II1-11
+87,87,II1-12
+88,88,context: blank
+89,89,II1-13; II1-14
+90,92,context: blank lines and heading
+93,93,II2-01; II2-02; II2-03
+94,94,context: blank
+95,95,II2-04; II2-05; II2-06; II2-07; II2-08; II2-09; II2-10; X-04
+96,96,context: blank
+97,97,II2-11; II2-12; II2-13; II2-14; II2-15
+98,98,context: blank
+99,99,II2-16; II2-17
+100,100,context: blank
+101,101,II2-18; II2-19; II2-20; II2-21; II2-22
+102,104,context: blank lines and heading
+105,105,II3-01; II3-02
+106,110,II3-03
+111,111,II3-04; II3-05; II3-06
+112,112,context: blank
+113,113,II3-07; II3-08; X-08
+114,114,context: blank
+115,115,II3-09; II3-10; II3-11
+116,118,context: blank lines and heading
+119,124,II4-01
+125,125,II4-02
+126,126,context: blank
+127,132,II4-03
+133,138,II4-04; II4-05
+139,139,II4-06; II4-07
+140,140,context: blank
+141,146,II4-08
+147,147,II4-09; II4-10; II4-11; II4-12; II4-13
+148,150,context: blank lines and heading
+151,151,II5-01; II5-02
+152,152,context: blank
+153,153,II5-03; II5-04; II5-05
+154,154,context: blank
+155,155,II5-06; II5-07; II5-08; II5-09; II5-10
+156,156,context: blank
+157,171,II5-11
+172,172,context: blank
+173,173,II5-12; II5-13; X-05
+174,176,context: blank lines and heading
+177,177,II6-01; II6-02; II6-03; II6-04
+178,185,II6-05
+186,186,II6-05; II6-06; II6-07
+187,187,II6-08
+188,188,II6-09; II6-10; II3-09
+189,189,II6-11; II6-12
+190,190,II6-13; II6-14
+191,191,context: blank
+192,192,II6-15; II6-16; II6-17; II6-18; X-02; X-03
+193,195,context: blank lines and heading
+196,196,II7-01; II7-02; II7-03; II7-04; X-09
+197,197,context: blank
+198,198,II7-05; II7-06
+199,199,context: blank
+200,200,II7-07; II7-08; II7-09
+201,207,"context: blank lines, anchor and headings"
+208,208,III1-01; III1-02
+209,209,context: blank
+210,220,III1-03
+221,221,context: blank
+222,222,III1-04; III1-05
+223,225,context: blank lines and heading
+226,226,III2-01; III2-02; III2-03
+227,227,context: blank
+228,228,III2-04; III2-05; III2-06; III2-07
+229,229,context: blank
+230,230,III2-08; III2-09
+231,235,"context: blank lines, anchor and heading"
+236,270,IV-01
+271,273,"context: blank lines, anchor, heading and lineage of part V"
+274,280,context: heading and lineage of the inherited text; V3.1 stays the control
+281,286,V-001; V-002
+287,291,V-003; V-004
+292,292,context: empty
+293,316,V-005
+317,332,V-006; V-007; V-008; V-009; V-010; V-011; V-012; V-013; V-014
+333,341,V-015; V-016; V-017; V-018; V-019; V-020
+342,363,V-021
+364,378,V-022
+379,386,V-023
+387,408,V-024; V-025; V-026; V-027; V-028; V-029; V-030; V-031; V-032; V-033; V-034; V-035
+409,422,V-036; V-037; V-038; V-039; V-040; V-041; V-042; V-043; V-044; V-045; V-046
+423,430,V-047; V-048; V-049; V-050; V-051; V-052; V-053; V-054; V-055; V-056; V-057
+431,438,V-058; V-059; V-060; V-061; V-062; V-063; V-064
+439,443,V-065; V-066; V-067; V-068; V-069; V-070
+444,460,V-071; V-072; V-073; V-074; V-075; V-076; V-077; V-078
+461,477,V-079; V-080; V-081; V-082; V-083; V-084; V-085
+478,483,context: heading of the embedded reference
+484,505,V-086; V-087; V-088; V-089; V-090; V-091; V-092; V-093
+506,521,V-094; V-095; V-096; V-097; V-098; V-099; V-100; V-101; V-102; V-103
+522,531,V-104; V-105; V-106; V-107; V-108; V-109; V-110; V-111; V-112; V-113; V-114; V-115
+532,547,V-116; V-117; V-118
+548,559,V-119; V-120; V-121; V-122; V-123; V-124; V-125; V-126; V-127; V-128
+560,581,V-129; V-130; V-131; V-132; V-133; V-134; V-135; V-136; V-137; V-138; V-139; II5-06
+582,602,V-140; V-141; V-142; V-143; V-144; V-145; V-146; V-147
+603,612,V-148; V-149; V-150; V-151; V-152; V-153; II5-07; II6-08; II6-10; II1-10
+613,621,V-154; V-155; V-156; V-157; V-158; V-159; V-160; V-161; II6-15; II6-16; III2-01
+622,623,context: training order of track B
+624,626,V-162; V-163; V-164; III2-02
+627,631,V-165; V-166; II6-05; II6-06
+632,632,context: empty or joint objective of track B
+633,641,V-167; V-168; V-169; V-170
+642,643,context: decision rules of track B
+644,644,V-171
+645,646,context: decision rule of track B
+647,652,V-172; V-173
+653,704,V-174
+705,714,context: headings and version note of Appendix A
+715,724,V-175; V-176
+725,733,V-177; V-178; V-179; V-180
+734,745,V-181; V-182
+746,757,V-183; V-184; V-185
+758,763,V-186; V-187
+764,777,V-188; V-189; V-190; V-191
+778,788,V-192; V-193
+789,798,V-194; V-195
+799,806,V-196; V-197; V-198; V-199; V-200
+807,824,V-201; V-202; V-203; V-204; V-205; V-206; V-207; V-208; V-209
+825,842,"context: headings, version note and reading guide of the retained chapters"
+843,911,"context: historical audit evidence of the branch; its demands are lines 342-385, V-006, V-022, V-086"
+912,927,V-210; V-211
+928,935,V-212
+936,950,V-213; V-214; V-215; V-216; V-217
+951,968,V-218; V-219; V-220; V-221; V-222
+969,987,V-223; V-224; V-225; V-226
+988,989,context: heading
+990,1018,V-227; V-228; V-229
+1019,1037,V-230; V-231; V-232
+1038,1057,V-233; V-234; V-235; V-236
+1058,1059,context: heading
+1060,1078,V-237; V-238; V-239; V-240; V-241; V-242; V-243; V-244
+1079,1090,V-245; V-246; V-247; V-248
+1091,1092,context: heading
+1093,1112,V-249; V-250; V-251; V-252; V-253; V-254; V-255; V-256; V-257; V-258; V-259; V-260
+1113,1122,V-261; V-262; V-263
+1123,1132,V-264; V-265; V-266; V-267
+1133,1138,context: publication strategy; the claims are bound by line 647 and by lines 1-272
+1139,1175,V-268
+1176,1205,V-269
+1206,1220,V-270; V-271; V-272; V-273; V-274; V-275; V-276
+1221,1234,V-277
+1235,1280,"context: literature review; the controls it names (1249, 1267) are in V-278"
+1281,1288,V-278
+1289,1309,"context: title, reading guide and heading of the historical handbook"
+1310,1347,V-279
+1348,1372,"superseded by line 409: sequence and estimand of the active instructions, 415-435 and 746-756"
+1373,1386,superseded by line 560: state and likelihood of the active specification
+1387,1390,V-280; V-281
+1391,1398,V-282; V-283
+1399,1409,superseded by line 746: trajectory targets 746-762
+1410,1438,"superseded by line 522: encoder defaults 522-530, losses 1060-1077"
+1439,1439,V-284
+1440,1448,superseded by line 522
+1449,1461,superseded by line 633: robustness mix
+1462,1471,V-285
+1472,1485,V-286
+1486,1568,context: executive summary and historical evidence audit; decisions replaced by lines 281-477
+1569,1583,V-287; V-288
+1584,1635,"superseded by line 928: causal structure 928-934, graph 969-987, evidence rules 502-504"
+1636,1671,superseded by line 990: nested dynamic model 990-1017 and lines 560-571
+1672,1699,"superseded by line 522: encoders 522-530, observation model 573-580"
+1700,1716,V-289
+1717,1736,superseded by line 1038: sequential inference 1038-1056 and lines 582-601
+1737,1762,V-290; V-291; V-292
+1763,1793,"context: optional causal discovery and mechanism states; admission gates never opened, jumps are disabled by line 571"
+1794,1798,superseded by line 627: loss ledger 627-631 and 1060-1077
+1799,1799,V-293
+1800,1822,superseded by line 627
+1823,1835,superseded by line 1113: transfer 1113-1121
+1836,1839,V-294; V-295
+1840,1856,superseded by line 613: training order 613-625
+1857,1880,V-296; V-297
+1881,1890,superseded by line 807: confirmatory structure 807-821
+1891,1920,context: risk register; its controls are lines 635-645 and 1221-1231
+1921,1950,superseded by line 1139: module contracts 1139-1174
+1951,1953,V-298
+1954,2022,"context: novelty, paper plan, references and claims ledger"
+2023,2044,V-299
+2045,2069,context: environment recipe; replaced by lines 364-377
+2070,2092,V-300
+2093,2111,V-301
+2112,2143,V-302; V-303
+2144,2240,V-174; V-299
+2241,2248,context: closing note

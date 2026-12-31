@@ -129,7 +129,10 @@ def main(argv=None):
     a = p.parse_args(argv)
     files = sorted(JOBS.glob("*.s*"))
     problems = [m for f in files for m in file_problems(f)] + [m for f in files if f.suffix == ".sbatch" for m in ask_slurm(f)]
-    about = dict(files=len(files))
+    from scripts.research.a import conformance
+    open_, plan = conformance.problems()
+    problems += [f"plan: {m}" for m in open_]
+    about = dict(files=len(files), plan=plan)
     if a.lists:
         more, about["rows"] = list_problems(a.lists)
         problems += more

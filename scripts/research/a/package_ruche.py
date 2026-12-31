@@ -57,6 +57,10 @@ def main(argv=None):
     if git("status", "--porcelain") or git("rev-parse", "--abbrev-ref", "HEAD") != BRANCH:
         print(f"commit first, on {BRANCH}: only committed code is packed", file=sys.stderr)
         return 1
+    from scripts.research.a import conformance
+    if open_ := conformance.problems()[0]:
+        print("the plan is not met, or not proven for this code:\n" + "\n".join(open_), file=sys.stderr)
+        return 1
     commit, pinned = git("rev-parse", "HEAD"), git("rev-parse", f"HEAD:{SUBMODULE}")
     if git("rev-parse", "HEAD", cwd=ROOT / SUBMODULE) != pinned:
         print(f"{SUBMODULE} is not at {pinned}", file=sys.stderr)
