@@ -45,7 +45,7 @@ with a decision. The tests had shown none of it. All are repaired in code; one w
 
 ### Second pass: line by line, and every formula (31 December)
 
-The binding part of the plan has 397 lines that say something. `docs/research/b/v5/conformance.csv` gives each of them a demand and a proof: 410 rows, of which 354 are answered by 297 tests, 16 by documents, 6 by tables that only the cluster can fill, 5 by steps of the
+The binding part of the plan has 397 lines that say something. `docs/research/b/v5/conformance.csv` gives each of them a demand and a proof: 411 rows, of which 355 are answered by 298 tests, 16 by documents, 6 by tables that only the cluster can fill, 5 by steps of the
 first job and 11 by a decision; 18 lines ask for nothing. The expected values in these tests were typed from the plan and are compared with the networks that the registered campaign builds. Every formula was calculated a second time by hand, with SciPy or by automatic
 differentiation. `plan_check.py` refuses a table with a hole, and the first job on the cluster refuses a commit if one of these tests has not passed there.
 
@@ -61,6 +61,8 @@ What this pass changed:
 - **All labels of gains of Nonastreda were lost**, because the asset was read out of the ID of the query (B5-054).
 - **The audit of a finished network looked at one data set**, CWRU, and called parts for pairs, bins and horizons dead that cannot matter there. On the cluster this would have failed the audit of every arm of V3. It now looks at every data set, for leaks too
   (B5-065). It also counted labels of the support of an episode, which no loss judges (B5-066). A small campaign on the real recordings of Nonastreda and CWRU had shown both; its audits of V3 and V5 now find no problem, and a new process repeats the forecasts.
+- **A step that was killed after its results could never be finished** (B5-067). A teacher forecasts for minutes after its weights are written, so the time limit of a job would have hit this sooner or later. Seen in a second small campaign, on MATWI, NASA and
+  XJTU-SY.
 
 The tests themselves were tested: 38 errors were put into the formulas of a clone, one at a time, and the plan tests had to notice them. They noticed 34. The other four formulas were right, but without a test of their own: cutpoints of grades in the heads, the
 divergence of wear flows, the mean divergence of the latent evidence and the binary score by a horizon. Each now has one.

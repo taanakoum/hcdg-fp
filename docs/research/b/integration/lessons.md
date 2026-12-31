@@ -37,3 +37,5 @@
     it has looked at, and runs on every data set or on the richest one.
 25. **Break the code on purpose.** 38 errors were put into the formulas one at a time; the tests caught 34. The other four formulas were right, but nothing would have noticed a change. Rule: after a round of conformance tests, plant errors in a clone, first run the tests
     there without one, and write a test for every error that survives.
+26. **Kill it at every point, not at a good one.** Going on after an interruption was tested by stopping between two epochs. A time limit does not choose its moment: a teacher that was ended between its weights and its forecasts could never be finished. Rule: a test
+    of interruption leaves behind everything that a step can write, and the step has to end well after it.
