@@ -41,3 +41,5 @@
     of interruption leaves behind everything that a step can write, and the step has to end well after it.
 27. **A check needs no more memory than what it checks.** The audit held every graph of an update at once and died on the longest histories, without a word, because the crash came from below Python. Rule: checks go through a batch in the same pieces as the training;
     switch on `faulthandler` in long runs, and read a run without its last line as a crash, whatever its exit code says.
+28. **Affected files are not all files.** For a day only the test files that a change seemed to touch were run, and three tests elsewhere had gone stale: they would have stopped the first job on the cluster. Rule: before a commit is released for the cluster, every test
+    file runs once at that commit, and `plan_check.py --results` reads the outcome.
