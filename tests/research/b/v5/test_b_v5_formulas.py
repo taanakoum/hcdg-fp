@@ -444,6 +444,36 @@ def fake(draws=1):
     return Bag(config=Bag(law="mixture", highest=3)), Bag(draws=ds, asks=(0,)), b, t, gain, effect, inform
 
 
+def test_l137_the_inputs_of_the_readout_of_a_set():
+    """"For each subset concatenate coordinatewise sum, product and maximum (192), its query and common context (2d), plus a three-way cardinality indicator" """
+    d = 6
+    n = graphs.Effects(d).double()
+    n.eval()
+    e, q, h = rand(1, 1, 8, 3, d), rand(1, 1, d), rand(1, d)
+    c, v = n(e, q, h)
+    assert float(c[0, 0, 0]) == 0
+    for s in range(1, 8):
+        own = [n.member(e[0, 0, s, m]) for m in range(3) if s >> m & 1]  # of the members alone: the others say nothing
+        total, product, most = sum(own), own[0], own[0]
+        for x in own[1:]:
+            product, most = product * x, torch.maximum(most, x)
+        y = n.net(torch.cat([total, product, most, q[0, 0], h[0], torch.tensor([float(len(own) == k) for k in (1, 2, 3)], dtype=F64)]))
+        assert float(c[0, 0, s]) == pytest.approx(float(y[0])) and float(v[0, 0, s]) == pytest.approx(min(max(float(y[1]), -6), 4))
+
+
+def test_l649_the_pairs_of_the_arm_with_the_original_interaction():
+    """"I = sum(P(e_m) * P(e_n) * D([q,h(S)]))/4 with bias-free maps", P to 16 and D to 16 numbers: V5 has a readout of its own for this comparison"""
+    d = 6
+    n = graphs.Rank16(d).double()
+    assert n.p.bias is None and n.d.bias is None and n.p.weight.shape == (16, d) and n.d.weight.shape == (16, 2 * d)
+    e, q, h = rand(1, 1, 8, 3, d), rand(1, 1, d), rand(1, d)
+    c, _ = n(e, q, h)
+    for s, (a, b) in {3: (0, 1), 5: (0, 2), 6: (1, 2)}.items():
+        P, D = n.p.weight, n.d.weight @ torch.cat([q[0, 0], h[0]])
+        assert float(c[0, 0, s]) == pytest.approx(float(sum((P @ e[0, 0, s, a])[k] * (P @ e[0, 0, s, b])[k] * D[k] for k in range(16)) / 4))
+    assert float(c[0, 0, 0]) == float(c[0, 0, 7]) == 0
+
+
 def test_l137_and_l141_the_losses_of_the_utility_network():
     """Mixture NLL of "each individual teacher gain with equal weight within query"; squared error of log(1 + V) and log(1 + mean I); "Gaussian NLL ... plus 0.1 squared error"; conditional faces;
     "squared difference between reconstructed and independently predicted coalition benefits" """

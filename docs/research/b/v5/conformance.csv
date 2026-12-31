@@ -104,9 +104,10 @@ P135.4,135,test,the four graphs,v5/test_b_v5_plan.py::test_l135_the_four_graphs
 P135.5,135,test,the sum is divided by at least one,v5/test_b_v5_plan.py::test_l135_the_sum_is_divided_by_at_least_one
 P137.1,137,test,"graph effects NLL with log variance in [-6, 4] plus 0.1 squared error, faces, reconstruction",v5/test_b_v5_training.py::test_a_query_counts_once_however_many_teachers_and_horizons_it_has
 P137.2,137,test,"readout d-128-64; sum, product, maximum, query, context, size: 195+2d-256-128-2; log variance in [-6, 4]",v5/test_b_v5_order.py::test_the_readout_learns_pairs_triples_duplicates_and_noise
-P137.3,137;141,test,the losses of the utility network,v5/test_b_v5_formulas.py::test_l137_and_l141_the_losses_of_the_utility_network
-P137.4,137,test,the readout of pairs and triples,v5/test_b_v5_plan.py::test_l137_the_readout_of_pairs_and_triples
-P137.5,137,test,"two-way XOR, three-way parity, duplicates, noise, adverse shift; parity has no lower-order benefit",v5/test_b_v5_order.py::test_the_readout_learns_pairs_triples_duplicates_and_noise
+P137.3,137,test,the inputs of the readout of a set,v5/test_b_v5_formulas.py::test_l137_the_inputs_of_the_readout_of_a_set
+P137.4,137;141,test,the losses of the utility network,v5/test_b_v5_formulas.py::test_l137_and_l141_the_losses_of_the_utility_network
+P137.5,137,test,the readout of pairs and triples,v5/test_b_v5_plan.py::test_l137_the_readout_of_pairs_and_triples
+P137.6,137,test,"two-way XOR, three-way parity, duplicates, noise, adverse shift; parity has no lower-order benefit",v5/test_b_v5_order.py::test_the_readout_learns_pairs_triples_duplicates_and_noise
 P141.1,141,test,"15 outputs, five parts, softplus + 0.001, logsumexp, equal weight per teacher",v5/test_b_v5_laws.py::test_every_teacher_is_one_observation_and_a_missing_one_is_none; v5/test_b_v5_laws.py::test_moments_chances_and_quantiles_of_a_mixture_match_its_density
 P141.2,141,test,five components with a floor,v5/test_b_v5_plan.py::test_l141_five_components_with_a_floor
 P141.3,141,test,"input 3d+120, context 24 to 64, LayerNorm 512, 256, 128",v5/test_b_v5_laws.py::test_the_laws_of_gains_are_the_same_under_mixed_precision
@@ -373,6 +374,7 @@ P641.1,641-644,test,the network of the gain,test_b_plan.py::test_l641_to_644_the
 P643.1,643-645,test,quasi-likelihood,test_b_plan.py::test_l641_to_644_the_network_of_the_gain
 P647.1,647,test,"squared error, quality, unsupervised, shuffled and no modifier",test_b_run.py::test_the_registered_configurations_are_valid; test_b_gains.py::test_shuffled_labels_keep_their_values_and_lose_their_queries
 P649.1,649,test,the network of the pairs,test_b_plan.py::test_l649_the_network_of_the_pairs
+P649.2,649,test,the pairs of the arm with the original interaction,v5/test_b_v5_formulas.py::test_l649_the_pairs_of_the_arm_with_the_original_interaction
 P651.1,651-657,test,the router,test_b_plan.py::test_l651_to_657_the_router
 P653.1,653-655,test,formula of the router,test_b_plan.py::test_l651_to_657_the_router
 P661.1,661,test,deletion test and agreement of seeds per data set,test_b_detection.py::test_deletions_of_two_data_sets_are_two_rows
