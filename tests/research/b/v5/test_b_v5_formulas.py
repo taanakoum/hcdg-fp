@@ -139,6 +139,18 @@ def test_l123_the_binary_score_by_a_horizon():
     assert got[:3] == pytest.approx([-math.log(1 - s[0]), -math.log(s[1]), -math.log(s[2])]) and all(math.isnan(v) for v in got[3:])
 
 
+def test_l123_eight_uniform_horizons_per_landmark():
+    """"eight fit-seeded uniform horizons over the supported range per training landmark" """
+    t, ids = registry.task("life.nonastreda"), [f"q{i}" for i in range(400)]
+    draw = lambda seed, ids=ids: teachers.drawn_horizons(t, None, seed, ids, (120.0, 900.0))
+    h = draw(17)
+    assert h.shape == (400, 8) and h.dtype == F64 and float(h.min()) >= 120 and float(h.max()) <= 900
+    assert stats.kstest(((h - 120) / 780).flatten().numpy(), "uniform").pvalue > 0.01
+    assert abs(np.corrcoef(h[:-1].mean(1), h[1:].mean(1))[0, 1]) < 0.15, "each landmark has its own"
+    assert torch.equal(h, draw(17)) and torch.equal(h[5:7], draw(17, ids[5:7])), "the same in every batch and every repetition"
+    assert not torch.equal(h, draw(18)) and len(set(h.flatten().tolist())) == 3200
+
+
 def test_l123_weights_against_censoring():
     """"inverse-probability-of-censoring sensitivity capped at 10": 1 / G just before the event or at the horizon, G by Kaplan-Meier of the censoring times"""
     rows = [("a", OBSERVED, 0, 100.0, 100.0), ("b", CENSORED, 0, 200.0, np.inf), ("c", OBSERVED, 0, 300.0, 300.0), ("d", CENSORED, 0, 400.0, np.inf), ("e", OBSERVED, 0, 500.0, 500.0)]
