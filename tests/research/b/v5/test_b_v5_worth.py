@@ -114,7 +114,7 @@ def test_a_seal_names_what_will_never_come_and_waits_for_the_rest(tmp_path):
             job.run_seal()
         assert not (job.folder / "index.json").exists()
         common.status(tmp_path / "c/late", "SUCCEEDED", run_id="late")
-        assert job.run_seal() == dict(seals=2, missing=2)
+        assert job.run_seal() == dict(seals=2, missing=2, failed_audits=0)
     index = json.loads((job.folder / "index.json").read_text(encoding="utf-8"))
     assert [s["run_id"] for s in index["seals"]] == ["good", "late"] and index["digest"] == common.contracts.digest(index["seals"])
     said = {m["run_id"]: m for m in index["missing"]}
@@ -143,13 +143,15 @@ def test_a_profile_with_the_shared_service_is_another_file(tmp_path, monkeypatch
     common.status(tmp_path / "p/a", "SUCCEEDED", run_id="a", seconds=30.0, peak_bytes=2 ** 31, gpu=None)
     common.write(tmp_path / "p/a/history.json", json.dumps(dict(result=dict(timing=dict(updates=4, training=8.0, validations=2, judging=3.0, whole=40)))))
     l = SimpleNamespace(root=tmp_path, rows=[row], about=dict(a=dict(size="base")), book=dict(code="code:x"), folder=tmp_path / "p")
-    config, ran = SimpleNamespace(name="p", digest="d", hardware={}), []
+    config, ran, asked = SimpleNamespace(name="p", digest="d", hardware={}), [], []
     monkeypatch.setattr(jobs, "world_of", lambda c: None)
+    monkeypatch.setattr(cost, "matched", lambda *a: asked.append(a) or dict(v5=90, one_layer=10, each_more=10, layers=9))  # has a test of its own
     supervise = lambda *a, **more: ran.append(more)
     monkeypatch.delenv("CUDA_MPS_PIPE_DIRECTORY", raising=False)
     alone = cost.profile(config, l, SimpleNamespace(device="cpu"), supervise)
     monkeypatch.setenv("CUDA_MPS_PIPE_DIRECTORY", str(tmp_path))
     shared = cost.profile(config, l, SimpleNamespace(device="cpu"), supervise)
-    assert sorted(p.name for p in tmp_path.glob("*.json")) == ["p-mps.json", "p.json"] and (alone["mps"], shared["mps"]) == (False, True) and len(ran) == 2
+    assert sorted(p.name for p in tmp_path.glob("*.json")) == ["p-mps.json", "p.json"] and (alone["mps"], shared["mps"]) == (False, True) and len(ran) == 2 == len(asked)
+    assert alone["flop_layers"] == 9 == json.loads((tmp_path / "p.json").read_text(encoding="utf-8"))["flop_layers"]
     (m,) = alone["kinds"].values()
     assert (m["update"], m["validation"], m["whole"], m["rest"], m["peak"]) == (2.0, 1.5, 40, 19.0, 2.0) and alone["reserve_gb"] == dict(base=round(2 * cost.FREE + 0.7, 1))
