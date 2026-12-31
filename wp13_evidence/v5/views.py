@@ -68,7 +68,7 @@ def see(batch, latest=LATEST):
     cpu = {k: getattr(batch, k).cpu() for k in ("row_event", "row_group", "q_row", "q_group", "f_event", "f_source", "ev_source", "ev_modality", "ev_time", "ev_known", "ev_start")}
     n, v = len(batch), len(cpu["ev_source"])
     source = torch.where(cpu["ev_source"] < 0, SOURCES, cpu["ev_source"])
-    lists, groups = [], []
+    lists = []
     for i in range(n):
         row, group = cpu["row_event"][cpu["q_row"][i]].tolist(), cpu["row_group"][cpu["q_row"][i]].tolist()
         by = defaultdict(list)

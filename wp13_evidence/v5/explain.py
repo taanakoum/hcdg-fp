@@ -9,7 +9,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .. import common, evaluate, explanations, registry
+from .. import common, explanations, registry
 from ..report import interval
 
 OPTIONS = dict(arms=["v5"], queries=4, older=2, regions=1, random=32)  # arms: those of them that a list runs

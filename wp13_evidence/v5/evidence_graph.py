@@ -152,7 +152,7 @@ class Graph(nn.Module):
         seen: views.Seen with P older and F fresh nodes; q [Q, T, d]; member [Q, S, F] fresh nodes of every view; films: per layer (scale, shift) [d].
         Older nodes hear only older ones that were there before them, so they are the same in all views. Returns Memory.
         """
-        n, t, s, p, f = *q.shape[:2], member.shape[1], seen.old_there.shape[1], seen.fresh_event.shape[1]
+        n, t, s, p = *q.shape[:2], member.shape[1], seen.old_there.shape[1]
         film = (lambda k: None) if films is None else (lambda k: films[k])
         old = seen.old_node(self.nodes).repeat_interleave(t, 0)  # [Q T, P, d]
         new = seen.fresh_node(self.nodes)[:, None, None].expand(-1, t, s, -1, -1).flatten(0, 2)  # [Q T S, F, d]
