@@ -14,15 +14,18 @@
 A row names the rows that it needs by the digest of everything that determines them. A row is never overwritten: other code, settings or data
 give another row. The stage store underneath keeps every finished stage under its own digest, so that nothing is computed twice.
 
-The list comes in four waves. Each needs nothing from a later one, takes over what the earlier ones finished, and can be scored alone. The first three are the
-campaign, on real tools only:
+The list comes in five waves. Each needs nothing from a later one, takes over what the earlier ones finished, and can be scored alone. The first four are the
+campaign: every comparison, circumstance and simulation that part II and III.2 of the plan name (tests/research/a/plan checks the list against the wording):
 
     wave 1   the main question once per tool: the main arm, A4.1, A4.2 and the control without rate evidence, one split per tool, first seed (V3.1 and V3.2
              on the same splits are the first wave of the V3.1 lists)
     wave 2   the same arms with the other seeds, and the forecasts of the main arm on the other registered pairs, on which the earlier models were scored
     wave 3   what II.7 and III.2 require besides: circumstances and numerics of the main arm, every other required arm, last the end-to-end route; one split
              per tool, first seed
-    wave 4   optional, started by a command of its own: made-up tools of known truth, and all that is left of arms, seeds and pairs
+    wave 4   what II.2 to II.6 compare besides: memory without noise, other guides, wide bounds, separate rate heads, coarse and fine meshes, tilted increments,
+             the Student-t, the long-step term, other imputers, the support adapter, fewer reverse steps; last the simulations of known truth (II, II.4, II.7)
+    wave 5   optional, started by a command of its own: first seeds 43 and 101 of the arms of waves 3 and 4 on one split per tool (III.2 names three seeds), then
+             arms that the plan does not name, and all other pairs
 
 Inside a wave the work is cut into blocks that are finished one after the other, so that what is done when the time ends are whole arms and not the
 first stage of all of them. Waves and blocks are fixed here, before any score, and read no result; the report names the seeds behind every number.
@@ -63,7 +66,10 @@ EARLY = ("a41", "a42")  # with the main arm and MATCHED in the first two waves
 PROPOSALS = ("particle_training", "baseline_posterior")  # two proposals for one target (H8)
 REQUIRED = ("a43_continuous", "no_memory", "constant_diffusion", "one_regime", "no_individual", "no_graph", "shuffled_graph", "shuffled_rate", *PROPOSALS, "gaussian_observation", "flow_observation", "direct_survival",
             "flow_matching", "diffusion", "zero_calibration", "shared_calibration", "end_to_end")  # II.7 in its order, with the shuffled graph that H6 needs; last the joint path of II.6, which costs most
-WAVES = run.WAVES
+COMPARED = ("steady_memory", "cde_guide", "grud_guide", "wide_bounds", "rate_experts", "coarse_mesh", "fine_mesh", "tilted_increments", "student_observation", "long_step", "flow_matching_a41", "flow_matching_none",
+            "support_adapter")  # comparisons that II.2 to II.6 name and II.7 does not repeat
+REVERSE = ("diffusion", ("reverse-25",))  # II.7 compares 25 and 100 reverse steps
+WAVES, PLANNED = run.WAVES, run.PLANNED
 
 
 class List:
@@ -222,6 +228,13 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         arm_rows(arm, first, ones)
         if arm in PROPOSALS:
             studied(arm, ones)
+    for arm in [n for n in COMPARED if n in late]:
+        block(4)
+        arm_rows(arm, first, ones)
+        studied(arm, ones)
+    block(4)
+    for s in ones if REVERSE[0] in mine and only is None else ():
+        L.forecast(REVERSE[0], s, first, REVERSE[1])
     block(4)
     for world in RECOVERY["worlds"] if only is None else ():
         for history in RECOVERY["histories"]:
@@ -231,14 +244,18 @@ def manifest(config, store_digest, code, scopes=None, only=None):
         for arm in (main, SUDDEN["without"]):
             for k in range(SUDDEN["cohorts"]):
                 L.add(("sudden", world, arm, k), "sudden", digest([L.identity(arm), "sudden", world, k]), cohort_scope(), first, f"{world}-{k}", arm, (), synthetic=True)
+    for seed in seeds[1:]:
+        for arm in [n for n in (*REQUIRED, *COMPARED) if n in late]:
+            block(5)
+            arm_rows(arm, seed, ones)
     for seed in seeds:  # what an earlier wave holds is not listed again
         for arm in (*early, *late):
-            block(4)
+            block(5)
             arm_rows(arm, seed, scopes)
             if seed == first:
                 studied(arm, scopes)
-                for s in scopes if arm == "diffusion" and only is None else ():
-                    L.forecast(arm, s, first, ("reverse-25",))
+                for s in scopes if arm == REVERSE[0] and only is None else ():
+                    L.forecast(arm, s, first, REVERSE[1])
     around(scopes)
     return dict.fromkeys(WAVES, ()) | run.in_waves([L.rows[k] for k in L.order], L.before.rows.values())
 

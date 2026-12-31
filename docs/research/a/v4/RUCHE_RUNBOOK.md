@@ -20,7 +20,7 @@ real tools there, so no result exists yet.
 | Question | Does the recorded history of a tool improve the forecast of its next 200, 400 and 800 s of wear, and of its remaining life? |
 | Data | Nonastreda, ten tools; force, tool, chip and workpiece photos, and sentences made from them |
 | Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
-| Campaign | three waves on real tools, 330 fits of V4. A fourth wave with made-up tools and all further arms, seeds and pairs is optional |
+| Campaign | four waves, 430 fits of V4: all that the plan asks for, on real tools first, simulations of known truth last. A fifth wave with further seeds, arms and pairs is optional |
 | Splits | one registered pair per forecast tool, trained on eight others, the outer tool sealed; the main arm also on the other 30 registered pairs, on which the earlier models were scored |
 | Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
 
@@ -35,7 +35,7 @@ Ruche run    submit.sh --submit start
   gpu_test  GPU     cpu    └─> physical processes ┘    N GPUs    cpu                  cpu       cpu
 
 Ruche run    submit.sh --submit continue
-  physical processes ─> round 1 ─> round 2 ─> round 3        waves 2 and 3 on N GPUs; tables after every round, then the archive
+  physical processes ─> round 1 ─> round 2 ─> round 3        waves 2 to 4 on N GPUs; tables after every round, then the archive
 
 laptop       scp the archive ─> verify ─> open v4/report/v4.md
 ```
@@ -148,7 +148,7 @@ Read first, then send. Without `--submit` the script only prints.
 cd "$WORKDIR/p14-a/repo"
 bash jobs/research/a/v4/submit.sh start                     # prints every sbatch command
 bash jobs/research/a/v4/submit.sh --submit start            # checks, features, lists, pilot, then wave 1 with its tables
-bash jobs/research/a/v4/submit.sh --submit continue         # waves 2 and 3; may be sent at once, it lines up behind `start`
+bash jobs/research/a/v4/submit.sh --submit continue         # waves 2 to 4; may be sent at once, it lines up behind `start`
 ```
 
 Send `continue` at once, or look at the hours in the log of the pilot and the tables of wave 1 first. The order of the work is fixed in the lists and reads no result.
@@ -174,7 +174,7 @@ You can log out: Slurm keeps the chain. The job numbers are in `$WORKDIR/p14-a/s
 | `forecasts-v31-wave1` | `cpu_med` | wave1 | forecasts of the V3.1 control on the same tools |
 | `score`, `pack` | `cpu_med`, `cpu_short` | the forecasts | joins sealed forecasts with the outcomes, writes the tables (loads no model); one archive with digests |
 | with `continue`: `physics` | `cpu_med` | the queue | the other physical processes |
-| `rows-1` to `rows-3`, `forecasts-v31-1` to `-3`, `score-1`, `score-2` | GPUs, `cpu_med` | each other | what is left of waves 2 and 3, tables after every round |
+| `rows-1` to `rows-3`, `forecasts-v31-1` to `-3`, `score-1`, `score-2` | GPUs, `cpu_med` | each other | what is left of waves 2 to 4, tables after every round |
 
 If `check`, `cache`, `lists` or `pilot` fails, the jobs that need it are cancelled or end within minutes. See section 8.
 
@@ -185,16 +185,17 @@ If `check`, `cache`, `lists` or `pilot` fails, the jobs that need it are cancell
 | 1 | 318 | main arm `a43`, the control without rate evidence, `a41`, `a42`, V3.1, V3.2; one pair per tool, seed 17 | **H1 to H3, H5** with one seed: does the past help at equal present wear, is the neural process better, does it reach the life? |
 | 2 | 901 | the same with seeds 43 and 101; the main arm on the other 30 registered pairs | how much depends on the seed; comparison with step 9 and Step 16 on their own pairs |
 | 3 | 1,621 | circumstances and numerics of the main arm, then the 18 other arms that the plan requires (II.7), last the end-to-end route | **H4, H6 to H8, H10 to H12:** which part earns its place, rivals, bad data |
-| 4, optional | 32,122 | made-up tools of known truth, the other arms, all further seeds and pairs | how firm the answers are |
+| 4 | 870 | the 13 comparisons that II.2 to II.6 name besides (memory without noise, other guides, bounds, rate heads, meshes, tilted increments, Student-t, long step, other imputers, support adapter), 25 reverse steps, then the made-up tools of known truth | **H5, H9, H12** and the null control of H1: may a gain from the past be believed, are jumps found where there are some? |
+| 5, optional | 31,252 | first seeds 43 and 101 of the arms of waves 3 and 4, then the other arms and all further pairs | how firm the answers are |
 
-Each wave can be read alone; its page says what is missing. The first three are the campaign. The fourth is many times their work and never starts by itself:
+Each wave can be read alone; its page says what is missing. The first four are the campaign. The fifth is many times their work and never starts by itself:
 
 ```bash
 bash jobs/research/a/v4/submit.sh --submit --cards 8 --rounds 6 extend
 ```
 
-What stays open without it is written on the page: the null control on made-up tools has not run, so a gain from the history stands on the real tools and their shuffled
-control alone, and the jumps of the model are not shown as events.
+Its rows come in order, so it may be stopped at any time: what is done first are the two other seeds of every comparison that the plan names (III.2). Without it a single change is judged by ten tools
+and one seed, and the page says so.
 
 ### How the cards stay busy
 
@@ -215,7 +216,7 @@ Fewer particles, draws or folds inside a fit are never used to save time. What i
 ```bash
 bash jobs/research/a/v4/submit.sh --submit setup                 # check, cache, lists, pilot and nothing else
 bash jobs/research/a/v4/submit.sh --submit --cards 4 wave1       # after the pilot
-bash jobs/research/a/v4/submit.sh --submit --cards 4 more        # one more round for waves 1 to 3, then tables and archive
+bash jobs/research/a/v4/submit.sh --submit --cards 4 more        # one more round for waves 1 to 4, then tables and archive
 bash jobs/research/a/v4/submit.sh --submit score                 # tables and archive of what is finished now
 ```
 
@@ -232,7 +233,7 @@ squeue -u "$USER"                                                 # PD waits, R 
 cd "$WORKDIR/p14-a/repo" && source jobs/research/a/v4/env.sh      # once per session: gives py, $V4, $LISTS, $P14_STATE
 
 tail -n 15 "$P14_STATE"/logs/p14-a-v4-pilot-*.out                 # rows per card, estimated hours
-py -m wp12_research.run --config "$V4" --stage status --manifest "$LISTS/wave1.jsonl,$LISTS/wave2.jsonl,$LISTS/wave3.jsonl"
+py -m wp12_research.run --config "$V4" --stage status --manifest "$LISTS/wave1.jsonl,$LISTS/wave2.jsonl,$LISTS/wave3.jsonl,$LISTS/wave4.jsonl"
 tail -n 20 "$P14_STATE"/logs/p14-a-v4-gpu-*.out                   # what the pools say
 tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memory of each card, every 30 s
 ```
@@ -285,7 +286,7 @@ It must print `every file is as it was packed`. A damaged archive is refused.
 | `v4/report/v4.md` | **start here:** all tables as one page |
 | `v4/report/v4.json` | the same with every detail |
 | `v4/report/tables/*.csv` | `arms`, `scores`, `comparisons`, `per_tool`, `overlap`: for a paper or a spreadsheet |
-| `v4/report/wave1/`, `wave2/` | the same page for the first waves alone. `v4/report/v31/`, the tables of V3.1 by itself, exist after `extend` |
+| `v4/report/wave1/` to `wave3/` | the same page for the first waves alone. `v4/report/v31/`, the tables of V3.1 by itself, exist after `extend` |
 | `runs/<row>/` | per row: `row.json` (what it was), `status.json`, `fit.json` (training, checkpoints, hardware, seconds), `scores/` |
 | `pools/`, `v4/pilot/` | use of the cards, how every job ended (`slurm.txt`); the pilot |
 | `manifest.json` | commit, number of finished and failed rows, digest of every file |
@@ -315,7 +316,7 @@ The tables can be made again from the scores, without the cluster:
 $env:PYTHONPATH = "."
 $env:P14_STATE = "D:\Project14\p14-parallel\state-a\from-ruche\$name"
 $L = "$env:P14_STATE\lists"
-& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\wave1.jsonl,$L\wave2.jsonl,$L\wave3.jsonl,$L\v31\wave1.jsonl,$L\v31\wave2.jsonl" --out "$env:P14_STATE\again"
+& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\wave1.jsonl,$L\wave2.jsonl,$L\wave3.jsonl,$L\wave4.jsonl,$L\v31\wave1.jsonl,$L\v31\wave2.jsonl" --out "$env:P14_STATE\again"
 ```
 
 One table in Python:

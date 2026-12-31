@@ -40,8 +40,8 @@ Improvement is control minus candidate in a score that is better when lower. Eac
 | H11 | A process that carries wear forward beats direct forecasts | `flow_matching`, `diffusion`, `direct_survival` | energy score; Brier score at 300, 600 and 1,200 s | a rival is better |
 | H12 | Calibration of each view helps | `zero_calibration`, `shared_calibration`, `support_adapter` | log score of the life, `natural` | the interval includes 0 |
 
-Some controls run in the optional wave only: `steady_memory` (H5), `student_observation` (H9), `support_adapter` (H12), and the second and third seed of all controls but the main ones. Until then the report judges
-the hypothesis by the controls that ran and names the others.
+All controls of these hypotheses belong to the campaign (waves 1 to 4). Only the second and third seed of the single changes are optional (wave 5). A page that is written earlier judges a hypothesis by the controls that
+ran and names the others.
 
 Every arm of `arms.yaml` changes one thing against the arm it names. All of them are reported, also when they lose or fail.
 
@@ -49,7 +49,7 @@ Every arm of `arms.yaml` changes one thing against the arm it names. All of them
 
 | Control | Must show |
 |---|---|
-| made-up tools whose past has no effect (`recovery`, world `null`; optional wave 4) | no gain from the past; otherwise H1 is not believed on real tools. Until it has run, the report says that this control is open |
+| made-up tools whose past has no effect (`recovery`, world `null`; wave 4) | no gain from the past; otherwise H1 is not believed on real tools. Until it has run, the report says that this control is open |
 | made-up tools whose past has an effect (wave 4) | a gain; otherwise a missing gain on real tools says nothing |
 | `shuffled_rate` | the loss of a gain that was real |
 | gradient audit of every fitted arm, readers of the end-to-end route and rivals among them | every part that is meant to learn gets a finite gradient that is not zero, frozen parts do not move, a gradient broken on purpose is found |
@@ -61,7 +61,7 @@ Whether the hidden numbers themselves are found is reported apart from whether t
 
 Numbers of epochs come from two training tools left out of everything (`monitor: 2`), by the path score, in a round of its own; then the arm is fitted again on all eight. The tool that
 is forecast takes no part. Loss weights, widths, learning rates and caps are those of the specification and are not tuned. Seeds 17, 43 and 101 for the main arm, A4.1, A4.2 and the
-matched control; seed 17 for the other arms, their other seeds in the optional wave. The order of the jobs was fixed before any score.
+matched control; seed 17 for the other arms, their other seeds at the head of the optional wave 5. The order of the jobs was fixed before any score.
 
 ## Statistics
 
@@ -94,6 +94,9 @@ and with new job lists; the affected rows run again for every arm that used the 
 | Date | What | Why |
 |---|---|---|
 | 30 December 2026 | Four waves instead of two tiers. Waves 1 to 3 hold the main question and everything that II.7 and III.2 require, on real tools only. Wave 4, with made-up tools and all further arms, seeds and pairs, is optional and has a command of its own | the owner asked for fewer runs and for evidence from real tools. No row had run and no score existed |
+| 31 December 2026 | Five waves. The comparisons that II.2 to II.6 name and the made-up tools move from the optional wave into the campaign as wave 4; wave 5 holds the rest and starts with the other two seeds | an audit against the wording of the plan: the campaign answered II.7 and left out 13 comparisons of II.2 to II.6. No row had run and no score existed |
+| 31 December 2026 | The crossing term of the long step has weight one, not 100 | II.6 asks for the plain sum of energy distance and squared difference |
+| 31 December 2026 | In a cross-tool episode the support adapter reads the support tools of that episode and no other | II.6, `L_transfer` |
 | 30 December 2026 | A failed or missing forecast leaves an average undefined | an external audit: averages over the answered queries reward an arm that fails on hard ones |
 | 30 December 2026 | Demands for the study of sudden wear, in the table of null controls | II.4 asks for false jump rates and coverage; a demand has to stand before the result |
 | 30 December 2026 | The solver study repeats every step comparison with four sets of random numbers | II.3 |

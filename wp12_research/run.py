@@ -66,7 +66,8 @@ def read_config(path):
 
 GROUPS = ("primary", "extension", "secondary", "tuning")  # the first two run with all seeds
 EARLY = ("full", "memory_bridge")  # V3.1 and V3.2: what V4 is compared with
-WAVES = ("wave1", "wave2", "wave3", "wave4")  # of the campaign of V4 (v4/jobs.py); the last one is optional
+WAVES = ("wave1", "wave2", "wave3", "wave4", "wave5")  # of the campaign of V4 (v4/jobs.py)
+PLANNED = WAVES[:4]  # what the plan asks for; the last wave is optional
 
 
 def read_candidates(path):
@@ -225,15 +226,15 @@ def job_lists(config, candidates, extra, store_digest, code):
     """{list name: rows}. The primary list and the extension have all seeds, the others the first one. `physics` and `readers` come first.
 
     `wave` in the budget is the place in the campaign of V4: V3.1 and V3.2 as they are, on one split per tool with the first seed, are controls of its main
-    question (1), with the other seeds they belong to wave 2. Everything else is optional (4), one candidate after the other."""
+    question (1), with the other seeds they belong to wave 2. Everything else is optional (5), one candidate after the other."""
     from .train import identity
     out, scopes, before = {g: [] for g in (*GROUPS, "interventions")}, splits(config), Upstream(config, candidates, store_digest, code)
     early, blocks = {s.digest for s in one_per_tool(scopes)}, {}
 
     def row(name, scope, seed, scenarios, group, stage="forecast"):
         c = candidates[name]
-        wave = 4 if name not in EARLY or group not in GROUPS or scope.digest not in early else 1 if seed == config["seeds"][0] else 2
-        block = blocks.setdefault((group, name, tuple(scenarios)), len(blocks)) if wave == 4 else config["seeds"].index(seed)
+        wave = 5 if name not in EARLY or group not in GROUPS or scope.digest not in early else 1 if seed == config["seeds"][0] else 2
+        block = blocks.setdefault((group, name, tuple(scenarios)), len(blocks)) if wave == 5 else config["seeds"].index(seed)
         needs = before.of(name, scope, seed)
         if "matched" in scenarios:
             needs = tuple(dict.fromkeys((*needs, *before.of(config["control"], scope, seed))))

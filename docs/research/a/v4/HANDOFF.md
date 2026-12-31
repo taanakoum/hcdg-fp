@@ -60,7 +60,7 @@ The check of protected files names 12 files of the submodule: they have other li
 | | |
 |---|---|
 | Registered on Ruche | none; the scripts wait for the owner's approval |
-| Rows prepared | V4: 318, 901 and 1,621 in waves 1 to 3 (330 fits), 32,122 in the optional wave 4. V3.1: 60 and 120 in waves 1 and 2, 7,678 in wave 4 |
+| Rows prepared | V4: 318, 901, 1,621 and 870 in waves 1 to 4 (430 fits), 31,252 in the optional wave 5. V3.1: 60 and 120 in waves 1 and 2, 7,678 in wave 5 |
 | Failed or stopped | V3.1 pretraining on the laptop, stopped on purpose: fits run on Ruche only. Its lists are replaced |
 | Package for Ruche | `handoff-a/ruche`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit start`, then `continue` |
 | Go on after a stop | send `submit.sh more` again: finished rows are skipped, interrupted ones continue |

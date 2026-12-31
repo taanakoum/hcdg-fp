@@ -42,7 +42,7 @@ def rows_in(root, code, broken=False, late=False):
     a = manifests.RunRow("a", "physics", "c", scope, 17, candidate="full", code=code)
     b = manifests.RunRow("a", "synthetic", "c", scope, 17, candidate="a43", inputs=dict(upstream="u"), depends_on=(a.run_id,), code=code)
     c = manifests.RunRow("a", "forecast", "c", scope, 17, candidate="a43", inputs=dict(upstream="u"), depends_on=("0" * 16 if broken else b.run_id,), code=code)
-    for n, v in {"wave1": [b] if late else [a, b, c], "wave2": [a, c] if late else [], "wave3": [], "wave4": [], "v31/wave1": []}.items():
+    for n, v in {"wave1": [b] if late else [a, b, c], "wave2": [a, c] if late else [], "wave3": [], "wave4": [], "wave5": [], "v31/wave1": []}.items():
         manifests.write_rows(root / f"{n}.jsonl", v)
     return a, b, c
 

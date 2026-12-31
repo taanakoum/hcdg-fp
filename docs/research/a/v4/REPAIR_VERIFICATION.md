@@ -28,7 +28,7 @@ The review starts at `741767c`. Commit `cf8fd33` captures the edits already pres
 
 ## Release checks and scope
 
-Waves 1 to 3 of V4 have 318, 901 and 1,621 rows, with 330 complete fits. The optional wave 4 has 32,122 rows. The inherited control adds 60 and 120 rows in waves 1 and 2, and 7,678 in wave 4. A row is one stage of one fit, forecast, study or audit.
+On 30 December waves 1 to 3 of V4 had 318, 901 and 1,621 rows, with 330 complete fits, and the optional wave 4 had 32,122 (since 31 December there are five waves, see D27). The inherited control adds 60 and 120 rows in waves 1 and 2, and 7,678 in wave 4. A row is one stage of one fit, forecast, study or audit.
 
 The historical report preserves both the 16-pass wear error in µm and the remaining-life error in cutting seconds.
 

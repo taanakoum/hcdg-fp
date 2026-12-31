@@ -18,8 +18,8 @@ No model of a real tool is fitted on the laptop.
 
 1. The owner reviews `jobs/research/a/v4`.
 2. Copy the package `handoff-a/ruche`, `bash install.sh`, then `submit.sh --submit start`: check, features, lists, pilot, wave 1 and its tables.
-3. `submit.sh --submit continue`: waves 2 and 3, tables, archive.
-4. Read the tables in the order of section 8 of the runbook. Then decide whether the optional wave 4 with its made-up tools is worth its hours.
+3. `submit.sh --submit continue`: waves 2 to 4, tables, archive.
+4. Read the tables in the order of section 8 of the runbook. Then decide whether the optional wave 5, first of all the two other seeds of every comparison, is worth its hours.
 
 ## Waiting for the owner
 

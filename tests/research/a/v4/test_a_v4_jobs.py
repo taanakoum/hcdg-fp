@@ -39,7 +39,7 @@ def test_every_arm_is_forecast_audited_and_compared_from_the_same_wear_with_ever
                 assert count[what[0], arm, seed, what[1]] == len(scopes), (arm, seed, what)
 
 
-def test_the_campaign_is_small_real_and_holds_what_the_plan_requires(made):
+def test_the_campaign_holds_what_the_plan_requires_and_real_tools_come_first(made):
     c, scopes, lists = made
     audits = {w: collections.Counter((r.candidate, r.seed) for r in lists[w] if r.stage == "audit") for w in jobs.WAVES}
     early = (c.main, "no_rate_evidence", "a41", "a42")
@@ -50,8 +50,12 @@ def test_the_campaign_is_small_real_and_holds_what_the_plan_requires(made):
     # mixture against flow observation, direct survival, flow matching, diffusion, zero against local against shared calibration; beside them the joint path of II.6
     assert {*jobs.REQUIRED, *early} == {"a43", "a41", "a42", "a43_continuous", "no_memory", "constant_diffusion", "one_regime", "no_individual", "no_graph", "shuffled_graph", "no_rate_evidence", "shuffled_rate", "particle_training", "baseline_posterior",
                                         "gaussian_observation", "flow_observation", "direct_survival", "flow_matching", "diffusion", "zero_calibration", "shared_calibration", "end_to_end"}
+    assert audits["wave4"] == {(n, 17): 2 for n in jobs.COMPARED} and not set(jobs.COMPARED) & {*jobs.REQUIRED, *early}
+    assert {r.seed for r in lists["wave5"][:200] if r.stage == "forecast"} <= {43, 101}  # the optional wave begins with the seeds that III.2 names
     core = [r for w in jobs.WAVES[:3] for r in lists[w]]
-    assert not any(r.budget.get("synthetic") for r in core) and max(i for i, r in enumerate(core) if r.candidate != "end_to_end" and r.stage not in ("physics", "reader")) < min(i for i, r in enumerate(core) if r.candidate == "end_to_end" and r.stage == "copy" and r.scenario == "all")
+    made_up = [bool(r.budget.get("synthetic")) for w in jobs.PLANNED for r in lists[w]]
+    assert made_up == sorted(made_up) and any(made_up)
+    assert max(i for i, r in enumerate(core) if r.candidate != "end_to_end" and r.stage not in ("physics", "reader")) < min(i for i, r in enumerate(core) if r.candidate == "end_to_end" and r.stage == "copy" and r.scenario == "all")
     pairs = {(r.scope["fold"], r.scope["predict"][0][1]) for w in jobs.WAVES[:2] for r in lists[w] if r.stage == "forecast" and r.candidate == c.main and r.seed == 17 and r.scenario.startswith("natural")}
     assert len(pairs) == len(scopes)  # the main arm on every registered pair, as the earlier models were
 
@@ -67,7 +71,7 @@ def test_every_declared_circumstance_and_study_belongs_to_the_campaign(made):
     assert {*((s, c.main) for s in jobs.STUDIES), *(("converge", n) for n in jobs.PROPOSALS)} == {v for v in done if v[0] in jobs.STUDIES}
 
 
-def test_made_up_tools_stand_in_the_optional_wave_alone(made):
+def test_made_up_tools_stand_behind_the_real_ones_in_the_last_wave_of_the_plan(made):
     c, _, lists = made
     late = [r for r in lists["wave4"] if r.budget.get("synthetic")]
     assert sum(r.stage == "recovery" for r in late) == len(jobs.RECOVERY["worlds"]) * 2 * jobs.RECOVERY["cohorts"] and {("coarse", "long_step")} <= {(r.stage, r.candidate) for r in lists["wave4"]}

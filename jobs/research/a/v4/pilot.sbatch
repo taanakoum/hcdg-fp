@@ -24,5 +24,5 @@ if start_mps; then
     py -m wp12_research.v4.pilot --config "$V4" --manifest "$lists" --out "$out" --try "$((most - 2))" "$most" "$most+norecompute" --window 60 --minutes 45 || echo "THE TRIAL WITH MPS FAILED, see above; the runs go on without it" >&2
 fi
 echo "rows per card, recompute, MPS: $(py -m wp12_research.v4.pilot --choose "$out")"
-py -m wp12_research.run --config "$V4" --stage plan --manifest "$LISTS/wave1.jsonl,$LISTS/wave2.jsonl,$LISTS/wave3.jsonl,$LISTS/wave4.jsonl" --seconds "$out/pilot.json" --cards 4 || echo "no estimate of the hours"
+py -m wp12_research.run --config "$V4" --stage plan --manifest "$LISTS/wave1.jsonl,$LISTS/wave2.jsonl,$LISTS/wave3.jsonl,$LISTS/wave4.jsonl,$LISTS/wave5.jsonl" --seconds "$out/pilot.json" --cards 4 || echo "no estimate of the hours"
 echo "PILOT COMPLETE $(date)"

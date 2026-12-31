@@ -3,14 +3,14 @@
 #   bash jobs/research/a/v4/submit.sh [--submit] [--partition gpu|gpua100] [--cards N] [--rounds N] PHASE
 #
 #   start      check, caches, lists, pilot, then wave 1 with its tables: the main question once per tool. Begin with this one
-#   continue   waves 2 and 3 in N rounds, tables after every round, then the archive. Any time after `start`. This ends the campaign
+#   continue   waves 2 to 4 in N rounds, tables after every round, then the archive. Any time after `start`. This ends the campaign
 #   all        both in one chain. Every step starts by itself when the one before it is done
 #
 #   setup      only check, caches, lists and pilot
 #   wave1      only wave 1, its tables and the archive; after `setup`
-#   more       one more round for what is left of waves 1 to 3 (the rounds were not enough, or a node failed), then tables and archive
+#   more       one more round for what is left of waves 1 to 4 (the rounds were not enough, or a node failed), then tables and archive
 #   score      tables and archive of what is finished
-#   extend     optional, many times the work of all the others: wave 4 (made-up tools, all other arms, seeds and pairs), the studies of the V3.1 control, tables, archive
+#   extend     optional, many times the work of all the others: wave 5 (first the other two seeds of every arm, then all other pairs), the studies of the V3.1 control, tables, archive
 #
 # A round is N GPU jobs of up to 24 hours, then the V3.1 forecasts on processors. Three rounds are lined up; one that finds nothing left to do ends at once.
 # Waves are fixed in the lists (wp12_research/v4/jobs.py), before any score: a pool takes the earliest row that is ready, and what is finished is never done twice.
@@ -86,7 +86,7 @@ wave1() {  # physical processes, then N GPUs until the wave is finished, then th
 rest() {  # rest ROUNDS WAVES: what is left of waves 1 to WAVES, one after the other. Behind wave 1 if that is in this chain. Sets `tables`
     local n a c d after wide=()
     upto "$2"
-    [ "$2" = 3 ] || wide=(--array=0-3)
+    [ "$2" = 4 ] || wide=(--array=0-3)
     after=""; if [ -n "$physics" ]; then after="afterany:$physics"; elif [ -n "$lists" ]; then after="afterok:$lists"; fi
     extra=(${wide[@]+"${wide[@]}"}); a=$(send physics "$after" cpu_pool.sbatch --only physics "${work[@]}")
     after="afterany:$a${gpu:+:$gpu}"
@@ -106,9 +106,9 @@ studies() {  # studies DEPENDENCY. What is stored is skipped, so the second job 
     echo "studies of V3.1 $a $b"
     tables="afterany:$b"
 }
-finish() {  # finish DEPENDENCY [WAVES]: scores and tables of waves 1 to WAVES (3), then the archive
+finish() {  # finish DEPENDENCY [WAVES]: scores and tables of waves 1 to WAVES (4), then the archive
     local a b
-    extra=(); a=$(send score "$1" score.sbatch "${2:-3}"); b=$(send pack "afterany:$a" pack.sbatch)
+    extra=(); a=$(send score "$1" score.sbatch "${2:-4}"); b=$(send pack "afterany:$a" pack.sbatch)
     echo "scores and tables $a, archive $b"
 }
 
@@ -123,10 +123,10 @@ case "$phase" in
     setup) prepare;;
     start) prepare; wave1;;
     wave1) wave1;;
-    continue) rest "$rounds" 3; finish "$tables";;
-    all) prepare; wave1; rest "$rounds" 3; finish "$tables";;
-    more) rest 1 3; finish "$tables";;
-    extend) rest "$rounds" 4; studies "$tables"; finish "$tables" 4;;
+    continue) rest "$rounds" 4; finish "$tables";;
+    all) prepare; wave1; rest "$rounds" 4; finish "$tables";;
+    more) rest 1 4; finish "$tables";;
+    extend) rest "$rounds" 5; studies "$tables"; finish "$tables" 5;;
     score) finish "";;
 esac
 [ $go = 1 ] || echo "Nothing was submitted." >&2

@@ -2,7 +2,7 @@
 
     preflight  settings, encoders, stores, devices, and one model of every arm; computes nothing. Exit code 1 if something is missing
     fixture    made-up tools from the first fit to the scored forecast, on the processor
-    manifest   the job lists: jobs.jsonl (everything, the main arm first), and the same rows as wave1 to wave4
+    manifest   the job lists: jobs.jsonl (everything, the main arm first), and the same rows as wave1 to wave5
     cache      frozen encoder outputs, activations in front of the last blocks, and the changed recordings of the circumstances
     train      every row up to the last fit of the arm that --row belongs to
     audit      gradient audit of the fitted arm that --row belongs to

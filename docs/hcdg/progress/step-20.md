@@ -39,11 +39,11 @@ Those with the greatest effect: training tools and forecast tool were described 
 
 ## The campaign
 
-Fewer fits, all on the ten real tools, in three waves; a fourth with made-up tools and everything else is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
+Four waves: the main question first, then its other seeds, what II.7 requires, and what II.2 to II.6 compare, with the simulations of known truth at the end. A fifth with further seeds, arms and pairs is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
 
 ## What comes next
 
 1. The owner reviews the job files in `jobs/research/a/v4`, copies the package and sends `start`.
 2. Pilot and wave 1: one seed, all ten tools, the main question.
-3. `continue`: other seeds, required arms, bad data, numerics.
-4. Scores, audits, report, hand-over. Without wave 4 the null control on made-up tools stays open, and the report says so.
+3. `continue`: other seeds, required arms, bad data, numerics, the comparisons of part II, simulations.
+4. Scores, audits, report, hand-over. Without wave 5 a single change is judged by one seed, and the report says so.
