@@ -72,3 +72,6 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
   can be judged. New table `recovery.csv`: true, realized and predicted gains side by side.
 - **B-038 (31 Dec 2026).** The audit of the formulas found two places where V3 does something else than the wording of the plan. Both stay, and are written down now: a field that never varies in training is divided by 1 instead of 1e-6, and the loss of the next
   recording is averaged over recordings and not over coordinates. The reasons are in `v5/DECISIONS.md`, B5-059 and B5-060.
+- **B-039 (31 Dec 2026).** Numbers of V3 and of the evidence field that the plan leaves open and that were only in the code. The field learns informativeness with a weight of 0.25 and the variance between populations of teachers with 0.1, both times the weight
+  of the gain loss. Numbers of a calibration are drawn towards "no change" with a weight of 0.05 on their squared distance, because a fold has few validation assets. The linear probes have a ridge penalty of 0.01. The strength of the local correction in the arm
+  `field` is learned in 200 episodes at a rate of 0.05. None of them was chosen by looking at a result.
