@@ -254,3 +254,62 @@ def test_an_encoder_that_is_not_there_is_named(tmp_path, capsys):
     assert "WRONG  mantis" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         fetch_encoders.main(["--check", "--only", "resnet"])
+
+
+# a step that was killed
+
+def half_done(folder, names):
+    """What an attempt leaves behind that ended between its results and its last word"""
+    for n in names:
+        path = folder / n
+        path.mkdir(parents=True) if "." not in n else path.write_text("first")
+        if "." not in n:
+            (path / "numbers").write_text("first")
+    (folder / "work").mkdir()
+    (folder / "work" / "resume.pt").write_text("training goes on from here")
+
+
+def test_a_step_that_was_killed_after_its_results_can_be_done_again(tmp_path):
+    """A teacher writes its weights and then forecasts for minutes. A job that ended in between could never be finished: the second attempt refused to replace the weights, and all that needs it stood still"""
+    from types import SimpleNamespace as Bag
+
+    from wp13_evidence import common, jobs, teacher
+
+    class Step(jobs.Job):
+        def __init__(self, folder):
+            self.folder, self.row, self.device = folder, Bag(run_id="r", stage="teacher"), "cpu"
+
+        def run_teacher(self):
+            about = dict(scope="s", config_digest="c", code="k", schema=common.contracts.SCHEMA_VERSION)
+            d = common.checkpoint(self.folder / "checkpoint", {"weights.pt": b"second"}, about)
+            teacher.write_shard(self.folder / "shard", [], about, {})
+            assert (self.folder / "work" / "resume.pt").exists(), "training has to go on from where it was"
+            return dict(checkpoint=d)
+    folder = tmp_path / "teacher" / "r"
+    half_done(folder, jobs.ONCE)
+    common.status(folder, "RUNNING", run_id="r", stage="teacher")
+    assert Step(folder).run()["status"] == "SUCCEEDED"
+    assert (folder / "checkpoint" / "weights.pt").read_bytes() == b"second"
+    left = list((folder / "left").iterdir())
+    assert len(left) == 1 and {p.name for p in left[0].iterdir()} == set(jobs.ONCE), "nothing is deleted"
+    assert all((p if p.is_file() else p / "numbers").read_text() == "first" for p in left[0].iterdir())
+    # a finished step is left alone, and one that has nothing to put away gets no such folder
+    assert Step(folder).run()["status"] == "SUCCEEDED" and len(list((folder / "left").iterdir())) == 1
+    new = tmp_path / "teacher" / "n"
+    (new / "work").mkdir(parents=True)
+    (new / "work" / "resume.pt").write_text("")
+    assert Step(new).run()["status"] == "SUCCEEDED" and not (new / "left").exists()
+
+
+def test_everything_that_is_written_only_once_can_be_put_away():
+    """The list of names is compared with what the steps of both models really write"""
+    import re
+    from pathlib import Path
+
+    import wp13_evidence
+    from wp13_evidence import jobs
+    root = Path(wp13_evidence.__file__).parent
+    source = "".join((root / n).read_text(encoding="utf-8") for n in ("jobs.py", "v5/jobs.py"))
+    once = set(re.findall(r"(?:checkpoint|save_model|write_shard|seal)\((?:[^\n\"]*, )?self\.folder / \"(\w+)\"", source))
+    assert once == {"checkpoint", "shard", "table", "seal"}
+    assert set(jobs.ONCE) == once | {"again", "gradient_audit.json", "gradient_audit.parquet"}  # the audit and the copy that a new process reads

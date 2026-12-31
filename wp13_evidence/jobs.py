@@ -160,6 +160,9 @@ def plan(config, world, code):
 
 # running one of them
 
+ONCE = ("checkpoint", "shard", "table", "seal", "again", "gradient_audit.json", "gradient_audit.parquet")  # results that are never replaced
+
+
 class Job:
     def __init__(self, config, rows, row, world, device="cpu", stop_after=None):
         self.config, self.rows, self.row, self.world, self.device, self.stop_after = config, {r.run_id: r for r in rows}, row, world, device, stop_after
@@ -405,6 +408,16 @@ class Job:
                 n += 1
         return dict(tables=n)
 
+    def clear(self):
+        """Results of an earlier attempt that was killed before its last word, or failed, go into `left/<time>`. Nobody has read them, because the job never succeeded. The state of the training stays
+        in `work`, and the new attempt goes on from there."""
+        old = [self.folder / n for n in ONCE if (self.folder / n).exists()]
+        if old:
+            to = self.folder / "left" / str(time.time_ns())
+            to.mkdir(parents=True)
+            for p in old:
+                common.patient(p.rename, to / p.name)
+
     def run(self):
         """Run the job once. A finished one is left alone; a failure is recorded with its reason and raised."""
         have = common.manifests.get_status(self.folder)
@@ -412,6 +425,7 @@ class Job:
             return have
         start = time.time()
         machine = dict(device=self.device, gpu=torch.cuda.get_device_name() if self.device.startswith("cuda") else None, threads=torch.get_num_threads())
+        self.clear()
         common.status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, **machine)
         try:
             out = getattr(self, f"run_{self.row.stage}")()

@@ -75,3 +75,4 @@ Numbers B-001... are local to this track. Entries for the central ledger are in 
 - **B-039 (31 Dec 2026).** Numbers of V3 and of the evidence field that the plan leaves open and that were only in the code. The field learns informativeness with a weight of 0.25 and the variance between populations of teachers with 0.1, both times the weight
   of the gain loss. Numbers of a calibration are drawn towards "no change" with a weight of 0.05 on their squared distance, because a fold has few validation assets. The linear probes have a ridge penalty of 0.01. The strength of the local correction in the arm
   `field` is learned in 200 episodes at a rate of 0.05. None of them was chosen by looking at a result.
+- **B-040.** A step whose attempt was killed or failed puts away what that attempt had finished, in `left/<time>` of its own folder, and begins again; the state of the training stays (B5-067 says why).

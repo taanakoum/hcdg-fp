@@ -188,6 +188,7 @@ It shows the jobs, a table of all rows by wave and stage, the use of the GPUs in
 |---|---|---|
 | `waiting`, `later` | needs a fit that is not finished, or belongs to a later wave | nothing |
 | `failed`, kind `oom` | out of memory three times | raise `reserve_gb` for its size, forget the failure as below, submit again |
+| `failed`, kind `killed` | a process was ended from outside three times, for example at the time limit of the job | forget the failure as below and submit again. Training goes on from its last saved epoch. What the ended attempt had finished lies in `left/` inside the folder of the fit; nothing has to be moved or deleted by hand |
 | `failed`, kind `device` or `BAD GPU NODE` in a log | the node is broken | submit again with `submit.sh … --exclude <node>` |
 | `failed`, kind `code` | an error in the program; it is not tried again | read `$OUT/b-v5/farm/logs/<run>.log`, correct it, write a new list (finished fits keep their place only if the code digest is the same) |
 | `blocked` | stands on something that failed | repairs itself after the cause is gone |

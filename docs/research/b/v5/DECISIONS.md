@@ -147,3 +147,6 @@ The other direction, from the code to the plan: every number in the code that de
   asked the first data set of the alphabet, CWRU, which has one source and no lifetime: pairs, bins and horizons could not matter there, and no view concealed anything. Where every query lies before the event by definition, the head of V3 for the mass at zero is
   unused and the audit gives that as the reason.
 - **B5-066.** In an episode the audit counts the labels of the queries that are judged, and no longer those of the support. A loss that looks at no lifetime cannot teach its heads; the task loss, which is asked in the same audit, has to.
+- **B5-067.** A step whose attempt was killed, or failed, begins again with a clean folder: results that are never replaced (weights, shards, labels, sealed forecasts, audits) move to `left/<time>` inside the folder of the step. Nobody has read them, because
+  a step is read only after it has succeeded, and nothing is deleted. The state of the training stays, so a fit goes on from its last saved epoch. Until now a teacher that was killed between its weights and its forecasts could never be finished, and
+  everything that needs it stood still.
