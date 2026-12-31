@@ -44,7 +44,7 @@ The login node copies, installs and submits; it computes nothing. Compute nodes 
 
 ## 3. Setup, once
 
-**Code.** The branch exists on the laptop only. It travels as a file (39 MB with the submodule), so nothing has to be pushed. On the laptop, in PowerShell, from the root of the clone; replace `<…>`:
+**Code.** The branch and the submodule travel as two files (39 MB), so the cluster needs no access to GitHub, and the commit that runs is exactly the one on the laptop. On the laptop, in PowerShell, from the root of the clone; replace `<…>`:
 
 ```powershell
 $env:RUCHE = "<login>@ruche.mesocentre.universite-paris-saclay.fr"; $env:RUCHE_STATE = "/workdir/<login>/p14-b/state"
