@@ -22,7 +22,7 @@ from ..model import subset
 from ..packing import FitTransform
 from ..study import Sampler, Tally, ledger, microbatches, replay_of
 from ..targets import TaskFit
-from ..train import _plain, dump, undump
+from ..train import _plain, chosen_replay, dump, undump
 from . import experts, model as models, native, objectives, teachers, tuning
 from .backbone import History
 
@@ -76,8 +76,9 @@ def _weights(study, draws, known=None):
 
 
 def _gain_weights(study, draws, table, replays):
-    of = {a: r for (a, _), r in zip(draws, replays)}
-    return ledger(_ids(study, draws), study.supervision.tasks, lambda t, q: table.known(t.name, q, of[common.splits.asset("/".join(q.split("/")[:2]))]))
+    ids = _ids(study, draws)
+    of = chosen_replay(ids, replays)
+    return ledger(ids, study.supervision.tasks, lambda t, q: table.known(t.name, q, of[q]))
 
 
 def _replayed(study, draws, seed, numbers):

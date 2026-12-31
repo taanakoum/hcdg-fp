@@ -34,7 +34,7 @@ from .. import train as plain
 from ..config import ARMS as OLD_ARMS
 from ..encoders import Reader
 from ..study import Study
-from . import design, explain, model as models, native as encoders, scoring, teachers, train, transfer
+from . import alerts, design, explain, model as models, native as encoders, scoring, teachers, train, transfer
 from .config import Config
 
 SMALL, BASE, LARGE = "small", "base", "large"
@@ -410,6 +410,7 @@ class Job(old.Job):
         facts = train.facts_of(s, self.world.readers)
         t = teachers.join(self.shards(), s.supervision, self.asks(facts), facts, self.row.seed, self.scope.digest, self.config.losses["drawn"], self.row.budget.get("censoring", self.config.losses["censoring"]), s.training,
                           1 if self.config.fixture_run or self.config.folds["teachers"]["held"] == 1 and self.config.folds["teachers"]["design"] == "nested" else 2)  # the profile asks for one
+        t.log["covered"] = teachers.covered(t, s.supervision, s.training)  # {data set: assets and queries with a label}; refuses an asset that lost all of them
         d = common.checkpoint(self.folder / "table", {"table.pkl": pickle.dumps(t, protocol=5)}, self.about(scope=self.scope.digest, log=plain._plain(t.log)))
         self.write("disagreement.json", t.spread())
         return dict(table=d, **{k: v for k, v in t.log.items() if isinstance(v, int)})
@@ -588,7 +589,10 @@ class Job(old.Job):
             for a in self.compatible(law.fits):
                 found += controls.predictions(law, s, a, self.scope, common.contracts.digest([name, self.scope.digest]), self.row.config_digest)
         else:
-            found, seconds = self.forecasts(*self.deployed())
+            net, s, digest, means = self.deployed()
+            if self.row.scenario == "natural":  # what fixes the threshold of an alarm: other assets, and before any outcome is opened
+                self.write("watch.json", alerts.watch(net, s, self.scope, self.row.seed, digest, self.row.config_digest, self.device))
+            found, seconds = self.forecasts(net, s, digest, means)
         return self.sealed(found, seconds)
 
     def forecasts(self, net, s, digest, means=None):
@@ -790,6 +794,9 @@ class Job(old.Job):
         found = scoring.score_seal(self.world, sealed, scope, row.stage == "predict" and (row.scenario == "natural" or row.scenario.startswith("silent")))
         for name, (summary, table) in found.items():
             scoring.save(base / path.name, name, summary, table, **about)
+        if (path / "watch.json").exists():
+            said = alerts.judge(self.world, sealed, scope, json.loads((path / "watch.json").read_text(encoding="utf-8")))
+            common.write(base / path.name / "alarms" / "rows.json", json.dumps([dict(v, arm=row.candidate, seed=row.seed, fold=row.scope["fold"]) for v in said]))
         common.write(done, json.dumps(dict(seal=r["digest"], arm=row.candidate, seed=row.seed, scenario=row.scenario, fold=row.scope["fold"])))
         return len(found)
 

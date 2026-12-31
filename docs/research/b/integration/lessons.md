@@ -19,3 +19,10 @@
 12. **An edit can remove a function that only a late stage calls.** No test of the edited file failed. Rule: one test that every name taken from another module exists.
 13. **`max` can hide a broken number.** `max(0.0, nan)` is 0.0. The GPU check and the audit compared the largest difference with a limit and would have passed on forecasts that were not finite. Rule: every check that takes a largest
     difference uses `common.largest`, and has a test with a NaN in it.
+14. **Passed tests do not show that the plan was built.** 81 of 237 demands were built smaller or were missing while every suite passed, because the tests had been written from the code. Rule: before a campaign go through the plan line by line and look
+    for the code that the campaign itself will run; somebody who did not write it judges.
+15. **A control has to be closed at every door.** Networks that should see only clocks were blind in the history and read the recordings in four later modules. Rule: test a control by changing what it must not see and comparing its forecast, not its settings.
+16. **Synthetic assets hide what real ones lack.** One clock in minutes, a data set without published settings and two without a common task stopped the campaign, and none exists in the synthetic world. Rule: run every stage once on real recordings with tiny
+    networks before the long fits.
+17. **What teaches the student also selects it.** Teachers were kept from the test assets but not from the validation assets. Rule: write down for every number which assets have reached it, and do so for the choice of epochs and settings too.
+18. **One long run stops a team.** Several agents shared one queue, and a run of 25 minutes blocked it. Rule: short runs while others work, long ones at the end; watch free memory before the processor.

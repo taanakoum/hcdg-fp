@@ -70,7 +70,7 @@ def cross_fitted(shards, supervision, task, replay=0):
             keep = np.flatnonzero((y.code.numpy() != NONE) & (view >= 0))
             if len(keep):
                 y = y.at(keep)
-                out.append(("/".join(row["query"][0].split("/")[:2]), s["fits"][task.name], torch.from_numpy(row[name][keep, view[keep]]), y))
+                out.append((row["asset"], s["fits"][task.name], torch.from_numpy(row[name][keep, view[keep]]), y))
     return out
 
 
@@ -198,7 +198,7 @@ def fit_alpha(shards, supervision, task, source):
                 p = torch.from_numpy(row[name][keep])
                 n = torch.arange(len(keep))
                 l = tempered(task, s["fits"][task.name], p[n, torch.from_numpy(view[keep] & ~(1 << source))], p[n, torch.from_numpy(view[keep])], y)
-                by["/".join(row["query"][0].split("/")[:2])].append(l.mean(0))
+                by[row["asset"]].append(l.mean(0))
     if not by:
         return None
     curve = torch.stack([torch.stack(v).mean(0) for v in by.values()]).mean(0)

@@ -25,6 +25,9 @@ Parameters without the pretrained encoders, with heads for all real tasks:
 | `v5-plain` (ordinary attention) | 384, 8 | 26.5 |
 | `v5-dense` (ordinary attention, matched size) | 384, 17 | 42.5 |
 | `v5-large` | 512, 12 | 109.5 |
+| `v5-latent` (stochastic evidence) | 384, 8 | 44.4 |
+| `v5-nograph` | 384, 8 | 35.3 |
+| `v5-cde` (neural differential equation as history) | 384 | 30.5 |
 
 Pretrained encoders: Mantis-8M (MIT), DINOv2-small and Qwen3-Embedding-0.6B (Apache-2.0), at the revisions and digests in `configs/research/b/encoder_registry.yaml`. They are frozen, except in the three arms `v5-native-…`.
 

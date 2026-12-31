@@ -16,6 +16,7 @@ import torch
 from .. import common, registry, scores
 from ..heads import divergence, law, losses
 from ..scores import discrete_kl
+from ..teacher import covered
 from ..targets import CENSORED, NONE, reference_losses
 from ..views import EDGES, FACES, MASKS
 from . import evidence_graph as graphs
@@ -113,6 +114,7 @@ class Labels:
     teachers: tuple  # (family, seed, excluded part) of every row
     loss: np.ndarray | None = None  # [J, G, 8] raw score of every view in the unit of the task, before the division; None for a control that has no scores of its own
     scale: np.ndarray | None = None  # [G] the common divisor R of an ask
+    asset: str = ""  # whose recording this is; an ID does not say it in the same way for every data set
 
 
 @dataclass
@@ -189,7 +191,7 @@ class Table:
         by = defaultdict(lambda: defaultdict(list))
         for (q, replay), r in self.rows.items():
             if replay == 0:
-                by[q.split("/")[0]]["/".join(q.split("/")[:2])].append(_mean(r.gain[:, :len(self.reported[q.split("/")[0]])]))
+                by[q.split("/")[0]][r.asset].append(_mean(r.gain[:, :len(self.reported[q.split("/")[0]])]))
         return {d: _mean(np.stack([_mean(np.stack(v)) for v in own.values()])) if (own := by.get(d)) else np.full((len(a), 12), np.nan) for d, a in self.reported.items()}
 
     def shapley(self):
@@ -209,12 +211,12 @@ class Table:
                 share = np.where(np.isfinite(g), g * weight, 0.0).sum(-1)
                 complete = np.where(np.isfinite(g), weight, 0.0).sum(-1) > 1 - 1e-9
                 gain = np.where(here & complete[..., None], share[..., None], gain)
-            rows[k] = Labels(gain, np.full_like(r.effect, np.nan), r.inform, np.zeros_like(r.tie), r.seconds, r.weight, r.teachers)
+            rows[k] = Labels(gain, np.full_like(r.effect, np.nan), r.inform, np.zeros_like(r.tie), r.seconds, r.weight, r.teachers, asset=r.asset)
         return dataclasses.replace(self, rows=rows, log=dict(self.log, shapley=True))
 
     def shuffled(self, seed):
         """Control: every ask of a data set gets the labels of another query. What a query looks like then says nothing about its gains."""
-        out = {k: Labels(r.gain.copy(), r.effect.copy(), r.inform.copy(), r.tie.copy(), r.seconds, r.weight.copy(), r.teachers) for k, r in self.rows.items()}
+        out = {k: Labels(r.gain.copy(), r.effect.copy(), r.inform.copy(), r.tie.copy(), r.seconds, r.weight.copy(), r.teachers, asset=r.asset) for k, r in self.rows.items()}
         by = defaultdict(list)
         for k in sorted(self.rows):
             by[k[0].split("/")[0], len(self.rows[k].gain)].append(k)
@@ -293,7 +295,10 @@ def legal(shards, scope, validation=()):
             raise common.contracts.ContractError([f"teacher {about['checkpoint'][:12]} has seen {sorted(known - fit)[0]}, which this fold holds out"])
         if known & judges:
             raise common.contracts.ContractError([f"teacher {about['checkpoint'][:12]} has seen {sorted(known & judges)[0]}, which validates this fold"])
-        rows = [r for r in s["rows"] if "/".join(r["query"][0].split("/")[:2]) in fit]
+        lost = [r["asset"] for r in s["rows"] if r["asset"] not in held]
+        if lost:
+            raise common.contracts.ContractError([f"{lost[0]} was not held out from the teacher that forecasts it"])
+        rows = [r for r in s["rows"] if r["asset"] in fit]
         if rows:
             out.append(dict(s, rows=rows, about=dict(about, parent=scope.digest, excluded=sorted(held & fit), population=",".join(sorted(held)))))
     return out
@@ -333,7 +338,8 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
     query that some teachers of its asset forecast and others do not. training: the assets behind the censoring weights, default all of the scope. censoring: the
     training uses these weights; they are reported in any case. least: populations that have to stand behind every labelled query. A task may still have fewer, where the assets of
     a population have no label of it: `alone` counts these queries per task."""
-    found, seen, ids_of = defaultdict(list), set(), defaultdict(set)
+    found, seen, ids_of, whose = defaultdict(list), set(), defaultdict(set), {}
+    owner = {q: r[0].key for rows in supervision.rows.values() for q, r in rows.items()}
     survival = {d: [t for t in registry.tasks_of(d, tuple(facts.fits)) if t.head == "survival" and t.name in facts.ranges] for d in reported}
     left = {t.name: Censoring([r for r in supervision.rows[t.name].values() if training is None or r[0] in training]) for ts in survival.values() for t in ts}
     whole, worst, inexact = 0, 0.0, defaultdict(list)
@@ -345,11 +351,14 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
             raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
         who = (about.get("family", FAMILIES[0]), about["seed"], about.get("population") or ",".join(sorted(about["excluded"])))
         for row in s["rows"]:
-            asset, ids = "/".join(row["query"][0].split("/")[:2]), row["query"]
+            asset, ids = row["asset"], row["query"]
             if any(len(v) != len(ids) for k, v in row.items() if k.startswith("params/") or k in ("edge_valid", "mask_valid")):
                 raise common.contracts.ContractError([f"{about['checkpoint'][:12]}: a row of {asset} holds another number of forecasts than of queries"])
             if asset not in about["excluded"]:
                 raise common.contracts.ContractError([f"{asset} was not held out from the teacher that forecasts it"])
+            other = next((q for q in ids if owner.get(q, asset) != asset), None)
+            if other:
+                raise common.contracts.ContractError([f"{other} belongs to {owner[other]}, not to {asset}"])
             key = (about["checkpoint"], asset, row["replay"])
             if key in seen:
                 raise common.contracts.ContractError([f"two shards hold the same forecast {key}"])
@@ -364,6 +373,7 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
             for n, labels in enumerate(made):
                 if labels is not None:
                     found[ids[n], row["replay"]].append((who, labels))
+                    whose[ids[n]] = asset
     torn = [k for k, v in ids_of.items() if len(v) > 1]
     if torn:
         raise common.contracts.ContractError([f"the teachers of {torn[0][0]} forecast different queries: a paired record is missing"])
@@ -374,7 +384,7 @@ def join(shards, supervision, reported, facts, seed, parent=None, drawn=DRAWN, c
     rows = {}
     for k, v in found.items():
         stack = lambda i: np.stack([x[i] for _, x in v])
-        rows[k] = Labels(stack(0), stack(1), stack(2), stack(3), v[0][1][4], v[0][1][5], tuple(w for w, _ in v), stack(6), v[0][1][7])
+        rows[k] = Labels(stack(0), stack(1), stack(2), stack(3), v[0][1][4], v[0][1][5], tuple(w for w, _ in v), stack(6), v[0][1][7], whose[k[0]])
     log = dict(shards=len(shards), labelled=len(rows), teachers=max((len(r.gain) for r in rows.values()), default=0), families=sorted({t[0] for r in rows.values() for t in r.teachers}),
                ties=int(sum(r.tie.sum() for r in rows.values())), edges=int(sum(np.isfinite(r.gain).sum() for r in rows.values())), weighted=bool(censoring), complete=whole, identities=worst,
                integration={k: dict(mean=float(np.concatenate(v).mean()), largest=float(np.concatenate(v).max())) for k, v in inexact.items() if sum(map(len, v))})

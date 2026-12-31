@@ -17,7 +17,7 @@ from . import common, registry
 from .gains import contrasts
 from .heads import divergence, losses
 from .study import replay_of
-from .targets import TaskFit
+from .targets import NONE, TaskFit
 from .views import EDGES, FACES, MASKS
 
 
@@ -58,7 +58,7 @@ def forecast(model, study, asset, seed, replays=(0,), numbers=None, device="cpu"
                 for k in ("mask_valid", "edge_valid", "face_valid"):
                     parts[k].append(getattr(b, k).cpu().numpy())
                 parts["query"] += b.query_ids
-            out.append(dict({k: v if k == "query" else np.concatenate(v) for k, v in parts.items()}, replay=r, scenario=replay[0]))
+            out.append(dict({k: v if k == "query" else np.concatenate(v) for k, v in parts.items()}, asset=asset.key, replay=r, scenario=replay[0]))
     return out
 
 
@@ -74,7 +74,7 @@ def write_shard(folder, forecasts, about, fits):
     arrays, rows = {}, []
     for i, f in enumerate(forecasts):
         arrays |= {f"{i}/{k}": v for k, v in f.items() if isinstance(v, np.ndarray)}
-        rows.append(dict(query=f["query"], replay=f["replay"], scenario=f["scenario"]))
+        rows.append(dict(asset=f["asset"], query=f["query"], replay=f["replay"], scenario=f["scenario"]))
     np.savez_compressed(part / "forecasts.npz", **arrays)
     body = dict(about=about, rows=rows, fits={k: dataclasses.asdict(v) for k, v in fits.items()}, boundary="fresh release group", forecasts=common.manifests.file_digest(part / "forecasts.npz"))
     body = json.loads(json.dumps(body, allow_nan=False))
@@ -105,6 +105,7 @@ class Row:
     inform: np.ndarray
     spread: np.ndarray
     df: int
+    asset: str = ""  # whose recording this is; an ID does not say it in the same way for every data set
 
 
 @dataclass
@@ -127,7 +128,7 @@ class GainTable:
         by, out = defaultdict(lambda: defaultdict(list)), {}
         for (q, replay), r in self.rows.items():
             if replay == 0:
-                by[q.split("/")[0]]["/".join(q.split("/")[:2])].append(r.gain)
+                by[q.split("/")[0]][r.asset].append(r.gain)
         mean = lambda x: np.nansum(x, 0) / np.where(np.isfinite(x).any(0), np.isfinite(x).sum(0), np.nan)
         for d, assets in by.items():
             out[d] = mean(np.stack([mean(np.stack(v)) for _, v in sorted(assets.items())]))
@@ -140,7 +141,7 @@ class GainTable:
             by[k[0].split("/")[0]].append(k)
         for d, keys in by.items():
             g = self.rows[keys[0]].gain.shape[0]
-            new = {k: Row(*(getattr(self.rows[k], n).copy() for n in ("gain", "pair", "inform", "spread")), self.rows[k].df) for k in keys}
+            new = {k: Row(*(getattr(self.rows[k], n).copy() for n in ("gain", "pair", "inform", "spread")), self.rows[k].df, self.rows[k].asset) for k in keys}
             for j in range(g):
                 order = common.manifests.stream(seed, what="shuffled gains", dataset=d, ask=j).permutation(len(keys))
                 for k, o in zip(keys, order):
@@ -161,7 +162,7 @@ def join(shards, supervision, asks, reference, expected=None):
     asks: {data set: gain asks of the student's plan}; reference: {task: TaskFit of the parent}: one positive scale per task for both arms.
     expected: {"parent": digest of the parent scope}. A forecast of an asset that its teacher was trained on is refused, and so is a duplicate.
     """
-    found, seen, log = defaultdict(list), set(), dict(shards=len(shards), invalid_edges=0, valid_edges=0)
+    found, seen, whose, log = defaultdict(list), set(), {}, dict(shards=len(shards), invalid_edges=0, valid_edges=0)
     for s in shards:
         about = s["about"]
         if expected and about["parent"] != expected["parent"]:
@@ -169,7 +170,7 @@ def join(shards, supervision, asks, reference, expected=None):
         if set(about["excluded"]) & set(about["fit"]):
             raise common.contracts.ContractError(["a teacher labels an asset that it was trained on"])
         for row in s["rows"]:
-            asset = "/".join(row["query"][0].split("/")[:2])
+            asset = row["asset"]
             if asset not in about["excluded"]:
                 raise common.contracts.ContractError([f"{asset} was not held out from the teacher that forecasts it"])
             key = (about["checkpoint"], asset, row["replay"])
@@ -199,9 +200,27 @@ def join(shards, supervision, asks, reference, expected=None):
             for n, q in enumerate(row["query"]):
                 if np.isfinite(gain[n]).any():
                     found[q, row["replay"]].append((gain[n], pair[n], inform[n]))
+                    whose[q] = asset
     rows = {}
     for k, v in found.items():
         g, p, i = (np.stack(x) for x in zip(*v))
         df = len(v) - 1
-        rows[k] = Row(g.mean(0), p.mean(0), i.mean(0), g.var(0, ddof=1) if df else np.full_like(g[0], np.nan), df)
+        rows[k] = Row(g.mean(0), p.mean(0), i.mean(0), g.var(0, ddof=1) if df else np.full_like(g[0], np.nan), df, whose[k[0]])
     return GainTable({d: tuple(a) for d, a in asks.items()}, rows, dict(log, labelled=len(rows), teachers={k: len(v) for k, v in found.items()} and max(len(v) for v in found.values())))
+
+
+def covered(table, supervision, training):
+    """{data set: {assets, queries}} with a gain label. An empty table looks like a full one to every later stage, so a training asset whose outcomes are known and about which no
+    teacher said anything stops the campaign here. For the tables of V3 and of V5."""
+    told, out = defaultdict(set), defaultdict(lambda: dict(assets=0, queries=0))
+    for (q, _), r in table.rows.items():
+        if np.isfinite(r.gain).any():
+            told[r.asset].add(q)
+    wanted = {r[0].key for rows in supervision.rows.values() for r in rows.values() if r[1] != NONE} & {a.key for a in training}
+    lost = sorted(wanted - set(told))
+    if lost:
+        raise common.contracts.ContractError([f"no gain label for {len(lost)} of {len(wanted)} training assets with outcomes: {', '.join(lost[:6])}"])
+    for a in sorted(wanted):
+        d = out[a.split("/")[0]]
+        d["assets"], d["queries"] = d["assets"] + 1, d["queries"] + len(told[a])
+    return dict(out)

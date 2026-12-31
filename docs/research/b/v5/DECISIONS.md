@@ -109,3 +109,10 @@ Four audits compared every demand of the plan with the code. Many parts were bui
 - **B5-052.** Fewer fits than registered at first, on the owner's request of 30 December: 4,490 in the main campaign instead of 6,180. Wave 0 (three seeds) answers V5-H1 and V5-H2. The controls of V5-H3 to V5-H7 have three seeds as well (waves 1 and 2).
   All other named comparisons have seed 17 only, although the plan speaks of three seeds; a report names the number of seeds beside each comparison, and two more seeds are one line in `arms.yaml`. No arm that the plan names was left out.
 - **B5-053.** After a passed check on the cluster only `hardware.yaml` and `arms.yaml` may change, because the profile fills in the workers and the depth of `v5-dense-flops`. Every other change of the code needs a new check.
+
+## After the second audit against the plan (31 December)
+
+- **B5-054.** Whose recording a query belongs to is written into every row of a teacher's forecasts. Before, V3 and V5 cut the asset out of the query ID, which is right for four data sets and wrong for Nonastreda (`nonastreda/T1R2B1/end` belongs
+  to `nonastreda/T1`): all of its gain labels were dropped without a word, for two of the five primary tasks. An asset with outcomes and without a label now stops the campaign, and a test forbids to read an asset out of an ID.
+- **B5-055.** The transfer, setting, device and synthetic campaigns have three seeds of teachers like the main one; they had one, which no decision had said.
+- **B5-056.** V5 reports false alarms per hour, missed events and the delay of a warning at the budget of the validation assets, as V3 does. No data set of recordings has an annotated onset, so for them the table holds the reason.

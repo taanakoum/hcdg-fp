@@ -17,11 +17,12 @@ Registered, not started; each needs a GPU and the owner's approval. The sizes co
 | Campaign | Config (`configs/research/b/`) | Rows |
 |---|---|---|
 | V3 against the evidence field | `full.yaml` | 6,382 |
-| B V5, 61 arms, 3 seeds, 10 folds | `v5/full.yaml` | 11,040 |
+| B V5, 78 arms, 10 folds; three seeds for the arms of the hypotheses, one for the others | `v5/full.yaml` | 8,055 with `v5-dense-flops`, whose depth the profile has to count first |
+| Rehearsal of B V5 on real recordings, tiny networks | `v5/rehearsal.yaml`, `v5/rehearsal-transfer.yaml` | 538 and 43 |
 | V5 on a new data set | `v5/transfer.yaml` | 6,299 |
 | V5 on a new setting | `v5/setting.yaml` | 1,339 |
 | V5 on a new device | `v5/device.yaml` | 360 |
-| V5 in four worlds with a stated truth | `v5/synthetic-*.yaml` | 138 each |
+| V5 in four worlds with a stated truth; optional, last | `v5/synthetic-*.yaml` | 138 each |
 | Time and memory | `v5/profile.yaml` | 102 |
 
 Questions about the data that needed no fit are answered in `docs/research/b/FINDINGS.md` (F-1 to F-6).

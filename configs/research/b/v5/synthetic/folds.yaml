@@ -6,4 +6,4 @@ only: [0, 1]
 validation: 1
 strict: true
 domains: device
-teachers: {design: triples, parts: 10, seeds: [17], concat: 1, replays: [0, 1, 2, -1], domains: false}
+teachers: {design: triples, parts: 10, seeds: [17, 43, 101], concat: 1, replays: [0, 1, 2, -1], domains: false}

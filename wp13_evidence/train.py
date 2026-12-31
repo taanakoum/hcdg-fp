@@ -220,7 +220,8 @@ def gain(model, study, table, schedule, seed, replays=(0,), folder=None, device=
 
     def losses(draws, chosen, tally):
         for (a, numbers), r in zip(draws, chosen):
-            w = ledger(_ids(study, draws), s.tasks, lambda t, q: known(t, q, dict(zip([d[0] for d in draws], chosen))[_asset(study, q)]))
+            at = chosen_replay(_ids(study, draws), chosen)
+            w = ledger(_ids(study, draws), s.tasks, lambda t, q: known(t, q, at[q]))
             reveals = study.reveals(a, numbers, replay_of(study.cohorts[a.dataset], a, seed, r))
             b = study.pack(reveals).to(device)
             yield gain_loss(model, utility_only(model, b), b, table, r, w, tally, squared)
@@ -243,8 +244,9 @@ def gain(model, study, table, schedule, seed, replays=(0,), folder=None, device=
     return result, tally.record()
 
 
-def _asset(study, query_id):
-    return common.splits.asset("/".join(query_id.split("/")[:2]))
+def chosen_replay(ids, replays):
+    """{query: replay that was drawn for its asset}. ids: [(asset, its queries)]"""
+    return {q: r for (_, own), r in zip(ids, replays) for q in own}
 
 
 # stage: joint adaptation

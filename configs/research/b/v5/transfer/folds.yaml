@@ -6,4 +6,4 @@ folds: null
 validation: 1
 strict: true
 domains: dataset
-teachers: {design: nested, groups: 4, held: 2, seeds: [17], concat: 1, replays: [0, 1, 2, -1], domains: false}
+teachers: {design: nested, groups: 4, held: 2, seeds: [17, 43, 101], concat: 1, replays: [0, 1, 2, -1], domains: false}

@@ -262,6 +262,7 @@ class Job:
         asks = {d: train.asks_of(model, d) for d in self.world.cohorts}
         reference = {n: f for n, f in s.supervision.fits.items()}
         t = teacher.join(self.shards(), s.supervision, asks, reference, dict(parent=self.scope.digest))
+        t.log["covered"] = teacher.covered(t, s.supervision, s.training)
         return t.shuffled(self.row.seed) if ARMS[self.row.candidate].get("shuffled") else t
 
     def run_gain(self):

@@ -17,6 +17,7 @@
     outages       cost of a scenario against the natural forecast of the same arm                calibration   foretold against happened: quantiles, risks, classes
     support       what the outcomes can say: status, known horizons, units      censoring     risks at the horizons, unweighted and with weights 1 / G of at most 10
     subgroups     losses by device and setting                                  latent        what the posterior of stochastic evidence holds beyond its prior
+    alarms        false alarms per hour, missed events and delay, with thresholds of the validation assets; without an annotated onset the reason
     labels        error of the integrals behind the gain labels, and how many queries have a known status at a horizon
 
 Every asset has the same weight inside a data set, every data set the same weight inside a task, and seeds are averaged first. All tools of nonastreda were used while
@@ -34,7 +35,7 @@ import torch
 from .. import common, explanations, registry
 from .. import report as old
 from ..views import EDGES, MASKS
-from . import design, explain, latent, scoring, transfer, worth
+from . import alerts, design, explain, latent, scoring, transfer, worth
 
 ABOVE = (("positive", 0.0), ("beyond10", 0.1), ("beyond25", 0.25))
 PLAIN = "v5-plain"
@@ -487,7 +488,8 @@ def hypotheses(rows, gains, faces, per=None):
                     out.append(dict(found, control_value=scoring.even(u), candidate_value=scoring.even(v), improvement=c["improvement"], low=c["low"], high=c["high"], assets=len(both), seeds=min(map(len, both.values())),
                                     verdict="lower" if c["improvement"] > 0 else "not lower"))
                 if not a and b:
-                    out.append(dict(id=h, statement=statement, control=control, candidate=candidate, task="", measure=f"{kind}: {name}", verdict="the control makes no such prediction"))
+                    ran = any(r["control"] == control or r["candidate"] == control for r in rows)  # an arm that did not run yet is something else than one that says nothing
+                    out.append(dict(id=h, statement=statement, control=control, candidate=candidate, task="", measure=f"{kind}: {name}", verdict="the control makes no such prediction" if ran else "the control was not scored"))
     return out
 
 
@@ -506,7 +508,7 @@ def write(config, l):
     put = lambda name, rows: common.write(folder / f"{name}.csv", old.table(rows) if rows else "")
     per = [dict(task=t, arm=a, scenario=s, asset=k, loss=v, exploratory=scoring.dataset_of(k) in HISTORICAL) for (t, a, s), r in results.items() for k, v in r["summary"].get("loss", dict(per_asset={}))["per_asset"].items()]
     for name, rows in dict(overview=old.overview(results), comparisons=main, robustness=compared(cells, primary, scenarios), hypotheses=tested, per_asset=per, access=access(results), conflicts=worth.conflicts(results), **of, teachers=teachers, audits=audits, fits=fits, failures=failures,
-                           paired=paired(cells), domains=domains(results, pairs()), outages=outages(results), support=supported(results), censoring=censored(results), supports=supports, labels=labels(l)).items():
+                           paired=paired(cells), domains=domains(results, pairs()), outages=outages(results), support=supported(results), censoring=censored(results), supports=supports, labels=labels(l), alarms=alarms(l.folder / "scores")).items():
         put(name, rows)
     moved, probes = adapted(l.folder / "scores")
     if moved:
@@ -528,6 +530,10 @@ def write(config, l):
     common.write(folder / "summary.json", json.dumps(done, indent=1) + "\n")
     common.write(folder / "summary.md", words(done, tested, main, primary))
     return folder
+
+
+def alarms(folder):
+    return alerts.table([r for p in sorted(Path(folder).glob("*/alarms/rows.json")) for r in json.loads(p.read_text(encoding="utf-8"))])
 
 
 def truth(config, results):

@@ -8,7 +8,8 @@ For whoever continues or merges this work. Why it is built this way is in [DECIS
 |---|---|
 | Every part of the specification that is marked `FIXTURE_PASSED` in [requirements.csv](requirements.csv) exists as code and has the test named there | true on a laptop CPU, with networks of width 32 and synthetic recordings |
 | The networks of registered size can be built and have the registered number of parameters | tested |
-| A campaign runs from the first fit to the report, survives interruptions and names what failed | tested with tiny campaigns |
+| A campaign runs from the first fit to the report, survives interruptions and names what failed | tested with tiny campaigns, on synthetic assets and on recordings of NASA and CWRU |
+| Every demand of the plan is met by code that the campaign really runs | audited demand by demand, repaired where it was not so (DECISIONS B5-043 to B5-053). The repairs have module tests; the complete suites and every arm run in the first job on the cluster |
 | The networks run on a GPU, in the stated precision and memory | **not known.** No GPU was available |
 | `v5` forecasts better than a control on any machine | **not known.** No V5 network was trained on real recordings, and no number in this folder says anything about that |
 
@@ -16,7 +17,7 @@ For whoever continues or merges this work. Why it is built this way is in [DECIS
 
 | | |
 |---|---|
-| Branch | `step-21-b-v5`, on top of `step-19-b-evidence`; local, nothing pushed |
+| Branch | `step-21-b-v5`, on top of `step-19-b-evidence`; pushed, not merged |
 | Foundation | `p14_common` at `def7d33`, unchanged |
 | Control | V3 and the evidence field run under their own configurations and by their own code |
 | Owned paths | those of track B, and `docs/hcdg/progress/step-21.md` |
@@ -51,10 +52,10 @@ A new arm is one line in `design.ARMS` and one in `configs/research/b/v5/arms.ya
 
 ## 5. Missing
 
-- **Everything that needs a GPU:** the profile, precision in bf16, memory, and every campaign. The job files wait for the owner's approval.
+- **Everything that needs a GPU:** the check with the rehearsal on real recordings, the profile, precision in bf16, memory, and every campaign. The job files wait for the owner's approval.
 - **The text encoder does not learn** in any arm (B5-036). It was also never run here, because the laptop had too little free memory; the tests use another reader for text.
 - **Annotation of onset and fault, and an untouched cohort.** As for V3: onset has no result on real recordings, and everything is development evidence.
-- **Lives that end.** Lifetime is known on Nonastreda only; `life-matching` needs complete lives and says so where there is none.
+- **Lives that end.** Lifetimes have labels on Nonastreda, NASA and XJTU-SY only; `life-matching` needs complete lives and says so where there is none.
 
 ## 6. Traps
 

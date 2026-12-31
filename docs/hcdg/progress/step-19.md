@@ -19,7 +19,7 @@ before scoring, reports, job files and synthetic worlds with a stated truth.
 | Labels of held-out assets | changing them changes no fit and no forecast |
 | Interrupted fit against an uninterrupted one | equal weights |
 | GPU check, rehearsed on the CPU with the registered network | passed; says nothing about a GPU |
-| Tests | pending: runs in a clean clone of this commit, entered with the next one |
+| Tests | all suites passed in a clean clone of `78bdfd3`. Later changes were tested module by module; the complete suites run in the first job on the cluster |
 
 ## Results about the data, without any model
 
