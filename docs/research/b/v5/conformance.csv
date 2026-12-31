@@ -122,10 +122,11 @@ P151.2,151,test,the density of the flow,v5/test_b_v5_formulas.py::test_l151_the_
 P151.3,151,test,the spline,v5/test_b_v5_plan.py::test_l151_the_spline
 P155.1,155,test,a code is the mean over assets,v5/test_b_v5_formulas.py::test_l155_a_code_is_the_mean_over_assets
 P155.2,155,test,"a separate protocol may see target recordings without labels, and says so",v5/test_b_v5_transfer.py::test_an_asset_does_not_describe_itself; v5/test_b_v5_transfer.py::test_every_way_changes_what_it_says_and_nothing_else
-P155.3,155,test,"domain KL in the objective once, with the ramp",v5/test_b_v5_training.py::test_the_objective_has_the_registered_weights
-P155.4,155,test,scale and shift,v5/test_b_v5_plan.py::test_l155_scale_and_shift
-P155.5,155,test,the divergence and the draws of the domain code,v5/test_b_v5_formulas.py::test_l155_the_divergence_and_the_draws_of_the_domain_code
-P155.6,155,test,the domain code,v5/test_b_v5_plan.py::test_l155_the_domain_code
+P155.3,155,test,an asset is the mean of all its legal states,v5/test_b_v5_formulas.py::test_l155_an_asset_is_the_mean_of_all_its_legal_states
+P155.4,155,test,"domain KL in the objective once, with the ramp",v5/test_b_v5_training.py::test_the_objective_has_the_registered_weights
+P155.5,155,test,scale and shift,v5/test_b_v5_plan.py::test_l155_scale_and_shift
+P155.6,155,test,the divergence and the draws of the domain code,v5/test_b_v5_formulas.py::test_l155_the_divergence_and_the_draws_of_the_domain_code
+P155.7,155,test,the domain code,v5/test_b_v5_plan.py::test_l155_the_domain_code
 P157.1,157,test,"local correction 160-64-15 with a gate, exactly zero without support; no borrowing as an option",v5/test_b_v5_transfer.py::test_to_borrow_or_not_is_decided_inside_the_support
 P157.2,157,test,the gate of the local correction,v5/test_b_v5_formulas.py::test_l157_the_gate_of_the_local_correction
 P157.3,157,test,the local correction,v5/test_b_v5_plan.py::test_l157_the_local_correction
@@ -364,6 +365,7 @@ P626.1,626,test,"conditional tail, restricted mean, first crossing",test_b_plan.
 P630.1,630,test,forecasts of whole assets that no part of the teacher has seen,test_b_training.py::test_folds_leave_out_what_they_forecast; v5/test_b_v5_training.py::test_a_teacher_that_knew_a_validation_asset_has_no_say; test_b_training.py::test_a_changed_shard_is_refused
 P632.1,632;634,test,scale of a gain,test_b_plan.py::test_l632_the_scale_of_a_gain; test_b_training.py::test_labels_are_the_loss_differences_of_the_stored_forecasts
 P632.2,632,test,the scale of a gain,test_b_plan.py::test_l632_the_scale_of_a_gain
+P632.3,632,test,the scale of every horizon,v5/test_b_v5_formulas.py::test_l632_the_scale_of_every_horizon
 P635.1,635-639,test,formulas of gain and interaction,test_b_plan.py::test_l635_to_639_gains_and_interactions
 P635.2,635-639,test,gains and interactions,test_b_plan.py::test_l635_to_639_gains_and_interactions
 P640.1,640,test,sizes of the networks of gain and pair,test_b_plan.py::test_l641_to_644_the_network_of_the_gain; test_b_plan.py::test_l649_the_network_of_the_pairs

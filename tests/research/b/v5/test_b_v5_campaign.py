@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -617,7 +618,10 @@ def test_the_requirement_table_points_to_real_code_tests_and_arms():
     rows = list(csv.DictReader(open(ROOT / "docs/research/b/v5/requirements.csv", encoding="utf-8")))
     assert len({r["id"] for r in rows}) == len(rows) >= 60
     arms = {*design.ARMS, *design.VARIANTS}
+    proofs = {r["id"]: r["proof"] for r in csv.DictReader(open(ROOT / "docs/research/b/v5/conformance.csv", encoding="utf-8"))}
     for r in rows:
+        for said in re.findall(r"\bP\d+\.\d+", r["evidence"]):  # a line of the plan that names the same test
+            assert r["fixture"].replace("::", ".py::") in proofs[said], (r["id"], said)
         assert not r["module"] or (ROOT / r["module"]).exists(), r["id"]
         assert r["status"] in ("PLANNED", "IMPLEMENTED", "FIXTURE_PASSED", "GPU_CHECKED", "EMPIRICALLY_EVALUATED", "BLOCKED"), r["id"]
         assert r["fixture"] or r["status"] != "FIXTURE_PASSED", r["id"]
@@ -630,7 +634,6 @@ def test_the_requirement_table_points_to_real_code_tests_and_arms():
 
 def test_the_runbook_counts_the_same_rows_everywhere():
     """The waves add up to the campaign, for rows, fits and forecasts, and the entry for the shared list of experiments has the same totals"""
-    import re
     text, entry = ((ROOT / "docs/research/b" / f).read_text(encoding="utf-8") for f in ("v5/RUNBOOK-RUCHE.md", "integration/experiments.md"))
     number = lambda v: int(v.replace(",", ""))
     total = {name: [number(v) for v in n] for name, *n in re.findall(r"^\| [^|]+ \| `([\w{},-]+)\.yaml`[^|]* \| [^|]+ \| (?:[^|]*\. )?([\d,]+) rows: ([\d,]+) fits(?:, ([\d,]+) sets of forecasts)?", text, re.M)}
@@ -643,7 +646,6 @@ def test_the_runbook_counts_the_same_rows_everywhere():
 
 def test_the_runbook_names_only_what_exists():
     """Files, stages and options of the commands in the runbook for the cluster"""
-    import re
     text = (ROOT / "docs/research/b/v5/RUNBOOK-RUCHE.md").read_text(encoding="utf-8")
     assert "@@" not in text and not re.search(r"--(?:config|out|manifest|profile) +(?:--|\n)|`/(?:checks|reports|rehearsal)|OUT=/", text)  # a variable that got lost
     for path in set(re.findall(r"(?<![\w/$])((?:configs|jobs|scripts|envs|docs)/[\w./-]+\.(?:yaml|sh|sbatch|py|ps1|txt|md))", text)):

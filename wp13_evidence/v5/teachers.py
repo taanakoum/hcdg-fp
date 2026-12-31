@@ -16,14 +16,14 @@ import torch
 from .. import common, registry, scores
 from ..heads import divergence, law, losses
 from ..scores import discrete_kl
-from ..teacher import covered
-from ..targets import CENSORED, NONE, reference_losses
+from ..teacher import covered  # noqa: F401  called as teachers.covered by the stage that writes the labels
+from ..targets import CENSORED, FLOOR, NONE, reference_losses
 from ..views import EDGES, FACES, MASKS
 from . import evidence_graph as graphs
 from .views import drawn_horizons
 
 FAMILIES = ("attention", "concat")
-DRAWN, FLOOR, CAP = 8, 0.1, 10.0  # horizons per query; least share of the largest reference; largest censoring weight
+DRAWN, CAP = 8, 10.0  # horizons per query; largest censoring weight
 _BEFORE, _AFTER = (torch.tensor([e[i] for e in EDGES]) for i in (1, 2))
 
 
@@ -31,7 +31,7 @@ _BEFORE, _AFTER = (torch.tensor([e[i] for e in EDGES]) for i in (1, 2))
 
 def horizon_facts(supervision, training):
     """({survival task: (shortest, longest)}, {survival task: [[seconds, loss of the reference law]]}). The range ends where the training queries no longer hold
-    both answers; the reference is cross-fitted over assets like that of the whole law, and never below a tenth of its largest value."""
+    both answers; the reference is cross-fitted over assets like that of the whole law, with the same least value."""
     ranges, references, keep = {}, {}, set(training)
     for t in supervision.tasks:
         if t.head != "survival":
@@ -53,8 +53,7 @@ def horizon_facts(supervision, training):
                 if l:
                     per[h].append(float(np.mean(l)))
         table = [[h, float(np.mean(per[h]))] for h in both if per[h]]
-        top = max(v for _, v in table)
-        references[t.name] = [[h, max(v, FLOOR * top)] for h, v in table]
+        references[t.name] = [[h, max(FLOOR, v)] for h, v in table]
     return ranges, references
 
 

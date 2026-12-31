@@ -134,3 +134,11 @@ Every formula of the plan is computed a second time, from its wording, in `test_
 - **B5-061.** The laws of onset are combined inside the intensity and not as chances of an interval: the weights of the experts multiply their rates, and the sum is integrated once. The plan allows this for weights that change with time, and only so do
   intervals of different length agree with each other.
 
+The other direction, from the code to the plan: every number in the code that decides something was looked up in the plan and in this list. Two had no source and were wrong, the others are written down here.
+
+- **B5-062.** The gain of an event by a drawn horizon is divided by its own reference loss with the least value of the plan, 0.0001. Until now the least value was a tenth of the largest reference of that lifetime, which made gains at early horizons too small and
+  which nobody had written down; the fixed horizons followed the plan all along.
+- **B5-063.** The domain code of a support asset is made from the mean of all its states, as the plan says, wherever a forecast is made or judged. Until now it was the mean of eight states spread over the asset. Inside an update it still is, because the states of
+  up to eight assets are computed again with every step of the joint stage.
+- **B5-064.** Numbers that the plan leaves open. The subset selector (B5-018 names the other comparators) learns the excess loss with a Huber loss on values limited to +-5 reference losses, and on the validation assets it takes the largest tolerance of a fixed grid
+  that costs at most 0.01 reference losses on average. Stochastic evidence counts as collapsed below 0.01 nats per coordinate; this is only reported. Standard deviations of embeddings are at least 0.001 before a division.

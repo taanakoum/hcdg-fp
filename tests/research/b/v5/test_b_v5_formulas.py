@@ -120,6 +120,24 @@ def test_l123_weights_against_censoring():
     assert float(teachers.Censoring(many).weight(Bag(code=torch.tensor([OBSERVED]), upper=torch.tensor([100.0], dtype=F64)), torch.tensor([200.0], dtype=F64))) == 10
 
 
+def test_l632_the_scale_of_every_horizon():
+    """"R_k=max(0.0001,mean absolute fit-only reference loss for task k) using a cross-fitted ... unconditional survival reference": for an event by a horizon the same rule as for any other task.
+    One event among 200 assets makes the reference at the first horizons much smaller than at the last"""
+    from wp13_evidence import targets
+    rows = [("early", OBSERVED, 70.0, 70.0, 70.0)] + [(f"a{i}", OBSERVED, 600.0 + 3 * i, 600.0 + 3 * i, 600.0 + 3 * i) for i in range(199)]
+    task, fit = Bag(name="life", head="survival", width=60.0), Bag(bins=20)
+    _, found = teachers.horizon_facts(Bag(tasks=[task], rows={"life": dict(enumerate(rows))}, fits={"life": fit}), [r[0] for r in rows])
+    R = dict((h, v) for h, v in found["life"])
+    assert min(R.values()) < 0.1 * max(R.values()) and len(R) > 10
+    for h, v in R.items():
+        losses = []
+        for r in rows:
+            law = scores.SurvivalLaw(*(lambda z, p0: (z, task.width, p0))(*targets._hazard([o for o in rows if o is not r], task.width, fit.bins)))
+            p = float(law.risk(h))
+            losses.append(-math.log(p if r[4] <= h else 1 - p))
+        assert v == pytest.approx(max(0.0001, np.mean(losses))), h
+
+
 # II.4 coalitions
 
 def test_l130_coefficients_and_their_sum():
@@ -188,6 +206,23 @@ def test_l155_a_code_is_the_mean_over_assets():
     m, s = d.posterior(z).chunk(2, -1)
     c = d.infer(h, k)
     assert torch.allclose(c.mean, m) and torch.allclose(c.log_sd, s.clamp(-6, 2)) and c.count == 3
+
+
+def test_l155_an_asset_is_the_mean_of_all_its_legal_states(small):
+    """"Map each asset's mean legal representation": the mean over every state that the asset has been in, not over some of them"""
+    from b_small import World
+
+    from wp13_evidence.v5 import train
+    s = World("task", assets=3, passes=12).study
+    net, a = small.net(stir=0.05).eval(), next(iter(s.cohorts["synthetic"].assets))
+    n = len(s.timeline(a).queries)
+    assert n > 8
+    with torch.no_grad():
+        looks = [s.pack(s.reveals(a, [i])) for i in range(n)]
+        states = [net.represent(net.encode(b)).mean(0) for b in looks]
+        got, settings = train.support_row(net, s, a)
+    assert torch.allclose(got, torch.stack(states).mean(0), atol=1e-5)
+    assert torch.allclose(settings, torch.stack([b.q_context[0] for b in looks]).to(settings).mean(0), atol=1e-5)
 
 
 def test_l157_the_gate_of_the_local_correction():

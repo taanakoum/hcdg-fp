@@ -28,6 +28,7 @@ from .backbone import History
 
 EPOCHS = dict(ssl=100, task=40, utility=30, route=20, joint=30, domain=20)
 SIZES = (0, 1, 2, 4, 8)  # support assets of an episode
+LOOKS = 8  # states per support asset in an update; a forecast takes all of them
 REFINED = 2  # epochs that every cell of the grid of V4 is refined before the choice, as in V3 (B-021)
 GRID = dict(beta=(0.0, 0.5, 1.0, 2.0), lam=(0.0, 0.25, 1.0), tau=(0.25, 1.0, 2.0))
 NEW = ("queries", "graph", "utility", "effects", "domain", "latent", "memory", "experts", "router", "heads")
@@ -273,15 +274,20 @@ def residual(model, study, table, seed, replays, device):
 
 # stage: domain
 
-def support_row(model, study, asset, device="cpu", limit=8, replay=None):
-    """(mean state [d], mean settings) of one support asset, from a few looks spread over what is known of it. No label is read."""
+def support_row(model, study, asset, device="cpu", limit=None, replay=None, chunk=32):
+    """(mean state [d], mean settings) of one support asset over all its looks. limit: over so many of them, spread evenly, where every update needs the states again. No label is read."""
     n = len(study.timeline(asset).queries)
-    b = study.pack(study.reveals(asset, sorted({int(i) for i in torch.linspace(0, n - 1, min(limit, n)).round()}), replay)).to(device)
-    state = model.represent(model.encode(b)).mean(0)
-    return state, b.q_context.to(state.dtype).mean(0)
+    looks = list(range(n)) if limit is None else sorted({int(i) for i in torch.linspace(0, n - 1, min(limit, n)).round()})
+    states, settings = [], []
+    for i in range(0, len(looks), chunk):
+        b = study.pack(study.reveals(asset, looks[i:i + chunk], replay)).to(device)
+        states.append(model.represent(model.encode(b)))
+        settings.append(b.q_context)
+    state = torch.cat(states).mean(0)
+    return state, torch.cat(settings).to(state.dtype).mean(0)
 
 
-def support_code(model, study, assets, device="cpu", limit=8, replay=None):
+def support_code(model, study, assets, device="cpu", limit=None, replay=None):
     """Code of a set of support assets from their visible histories and settings. No label is read; an empty set is the prior."""
     if model.domain is None:
         return None
@@ -315,7 +321,7 @@ def episode(model, study, domains, rng, seed, table=None, replays=(0,), queries=
     a = sorted(asked, key=lambda v: v.key)[int(rng.integers(len(asked)))]
     numbers = sorted(int(asked[a][i]) for i in rng.choice(len(asked[a]), min(queries, len(asked[a])), replace=False))
     r = int(replays[int(rng.integers(len(replays)))])
-    draws, code = [(a, numbers)], support_code(model, study, support, device)
+    draws, code = [(a, numbers)], support_code(model, study, support, device, LOOKS)
     b = study.pack(study.reveals(a, numbers, replay_of(study.cohorts[a.dataset], a, seed, r))).to(device)
     floating = None if table is None else table.floating(b.dataset, b.query_ids, r)
     out = model(b, code=code, floating=floating)
