@@ -217,6 +217,26 @@ def test_a_part_has_to_matter_on_one_data_set_and_not_on_all():
     assert found["held out", "second"] == ("expected zero", "nothing to read here") and found["held out", "dormant"][0] == "no effect"
 
 
+def test_labels_of_the_support_are_no_labels_of_an_episode(small, facts, fixture, monkeypatch):
+    """The loss of an episode belongs to the queries that are asked. A lifetime that is known for the support alone teaches no head, and that is no fault"""
+    from wp13_evidence import registry
+    net, asked, rows = stirred(facts), [], small.study.supervision.rows
+    hook = net.register_forward_hook(lambda module, args, result: asked.append(args[0]))
+    before = audit.losses(net, fixture)[1]["episode"]
+    hook.remove()
+    batch = asked[-1]  # the episode comes last
+    task = next(t for t in sorted(before["tasks"]) if registry.task(t).head == "survival")
+    name = f"heads.0.{task.replace('.', '_')}.body.weight"
+    assert before["lifetimes"] and audit.excuse(net, name, "episode", dict(episode=before)) is None
+    own = next(rows[task][q][0] for q in batch.query_ids if q in rows[task])
+    for t in list(rows):
+        if registry.task(t).head == "survival":
+            monkeypatch.setitem(rows, t, {q: r for q, r in rows[t].items() if r[0] != own})
+    after = audit.losses(net, fixture)[1]["episode"]
+    assert rows[task] and task not in after["tasks"] and not after["lifetimes"]
+    assert audit.excuse(net, name, "episode", dict(episode=after)).startswith("no labelled query of") and audit.excuse(net, "router.horizon.weight", "episode", dict(episode=after)) == "no lifetime in this update"
+
+
 def test_a_lifetime_that_starts_before_every_event_has_no_mass_at_zero_to_learn(small, monkeypatch):
     """V3 builds that head for every lifetime; where the endpoint promises queries before the event it is fixed at zero, and the audit says so. On another lifetime the same silence is an error"""
     import dataclasses

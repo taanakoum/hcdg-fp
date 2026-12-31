@@ -146,3 +146,4 @@ The other direction, from the code to the plan: every number in the code that de
 - **B5-065.** The audit of a finished network disturbs its parts, and looks for leaks, on every data set of its campaign, the one with the most views first. A part has to matter on one of them; where it matters on none and should, that is an error. Until now it
   asked the first data set of the alphabet, CWRU, which has one source and no lifetime: pairs, bins and horizons could not matter there, and no view concealed anything. Where every query lies before the event by definition, the head of V3 for the mass at zero is
   unused and the audit gives that as the reason.
+- **B5-066.** In an episode the audit counts the labels of the queries that are judged, and no longer those of the support. A loss that looks at no lifetime cannot teach its heads; the task loss, which is asked in the same audit, has to.

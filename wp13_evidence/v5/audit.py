@@ -216,11 +216,12 @@ def quiet(net, draws=2):
 
 def losses(net, fixture, device="cpu", pretext=None):
     """({loss: scalar with its graph}, {phase: what its batches hold}), each loss the sum of its microbatches. Equal calls give equal numbers."""
-    out, facts, draws, study, chosen = {}, {}, fixture.draws, Recorder(fixture.study), set()
+    out, facts, draws, study, chosen, asked = {}, {}, fixture.draws, Recorder(fixture.study), set(), set()
     rows = fixture.study.supervision.rows
 
     def note(module, args, result):
-        """(task, expert) pairs with any weight on a labelled query"""
+        """The queries that are forecast, and (task, expert) pairs with any weight on a labelled one"""
+        asked.update(args[0].query_ids if result.forecasts else ())
         for d in result.draws if result.forecasts else ():
             on = torch.exp(d.log_weight.detach()).amax(1) > 1e-200  # [Q, T, K]
             for t, task in enumerate(result.forecasts):
@@ -230,8 +231,11 @@ def losses(net, fixture, device="cpu", pretext=None):
 
     def close(phase):
         facts[phase] = dict(seen_in(study.packs, net, fixture.study.supervision), chosen=set(chosen)) if study.packs else None
+        if study.packs and asked:  # the support of an episode is read as well, but no loss looks at its labels
+            tasks = {t for t, r in rows.items() if any(q in r for q in asked)}
+            facts[phase] |= dict(tasks=tasks, lifetimes=any(registry.task(t).head == "survival" for t in tasks))
         study.packs = []
-        chosen.clear()
+        chosen.clear(), asked.clear()
     stream = lambda part: common.manifests.stream(fixture.seed, what="gradient audit", part=part)
     for _, parts in train.composite(net, study, draws, fixture.table, fixture.replays[:1], fixture.seed, stream("views"), 10 ** 6, device, None, None, None, objectives.WEIGHTS):
         for k, v in parts.items():
