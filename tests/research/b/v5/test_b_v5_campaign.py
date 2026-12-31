@@ -535,7 +535,7 @@ def test_tables_compare_the_same_assets_and_sources():
     assert use[0]["in_use"] == pytest.approx(2.0)
     tested = report.hypotheses(main, [], [])
     assert next(v for v in tested if v["id"] == "V5-H1")["verdict"] == "holds"
-    text = report.words(dict(name="x", code="c", config="d" * 20, fixture=True, synthetic=True, failed_jobs=0, missing_arms=[]), tested, main, {t})
+    text = report.words(dict(name="x", code="c", config="d" * 20, fixture=True, synthetic=True, failed_jobs=0, unfinished_jobs=0, missing_arms=[]), tested, main, {t})
     assert "say nothing" in text and "V5-H1" in text
 
 

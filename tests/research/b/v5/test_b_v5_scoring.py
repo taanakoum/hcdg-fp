@@ -449,6 +449,21 @@ def test_an_audit_with_problems_is_in_the_table_of_audits(tmp_path):
     assert (audits[0]["problems"], audits[0]["first"], audits[0]["status"]) == (1, "gain: no gradient", "FAILED") and failures[0]["run_id"] == "a"
 
 
+def test_a_fit_that_crashed_is_in_the_table_of_failures(tmp_path):
+    """Regression, seen on XJTU-SY: an audit died below Python, its folder still said RUNNING, and the report said that no job had failed"""
+    from wp13_evidence.v5 import farm
+    rows = [SimpleNamespace(run_id=i, stage=stage, candidate="v5", seed=17, scope=dict(fold=0), output=f"c/{stage}/{i}", budget={}, depends_on=needs)
+            for i, stage, needs in (("crashed", "teacher", ()), ("child", "labels", ("crashed",)), ("ended", "teacher", ()), ("twice", "teacher", ()), ("later", "teacher", ()), ("seal", "seal", ("child",)))]
+    board = farm.Board(tmp_path / "c" / "farm", "test")
+    for i, state in (("crashed", "RUNNING"), ("ended", "RUNNING"), ("twice", "SUCCEEDED")):
+        common.status(tmp_path / f"c/teacher/{i}", state, run_id=i)
+    board.fail("crashed", "code", "Fatal\naccess violation")
+    board.fail("twice", "killed", "the first attempt was ended")
+    failures = report.jobs_tables(ledger(tmp_path, rows)[1])[3]
+    assert {r["run_id"]: (r["state"], r["reason"]) for r in failures} == {
+        "crashed": ("failed", "access violation"), "child": ("needs something that failed", ""), "seal": ("needs something that failed", ""), "ended": ("began and did not end", "")}
+
+
 def test_a_law_of_gains_is_compared_asset_by_asset():
     gains = [dict(arm=a, task="wear.nasa", horizon=0, source="all", log_score=v) for a, v in (("v5-gaussian", 2.0), ("v5", 1.5))]
     per = {("gains", "wear.nasa", "v5-gaussian"): {17: dict(a=2.0, b=2.0, c=2.0)}, ("gains", "wear.nasa", "v5"): {17: dict(a=1.0, b=1.5, c=2.0), 43: dict(a=9.0, b=9.0, c=9.0)}}  # the control has one seed

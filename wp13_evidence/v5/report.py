@@ -35,7 +35,7 @@ import torch
 from .. import common, explanations, registry
 from .. import report as old
 from ..views import EDGES, MASKS
-from . import alerts, design, explain, latent, scoring, transfer, worth
+from . import alerts, design, explain, farm, latent, scoring, transfer, worth
 
 ABOVE = (("positive", 0.0), ("beyond10", 0.1), ("beyond25", 0.25))
 PLAIN = "v5-plain"
@@ -400,12 +400,18 @@ def usage(t):
 def jobs_tables(l):
     """(teachers, audits, fits, failures, supports) from the files beside the results"""
     teachers, audits, fits, failures, supports = [], [], [], [], []
+    board = farm.Board(l.folder / "farm", "report") if (l.folder / "farm").exists() else None
+    known = {} if board is None else farm.states(l.rows, board, l.root)
     for r in l.rows:
         folder = l.root / r.output
         s = common.manifests.get_status(folder)
         about = dict(run_id=r.run_id, stage=r.stage, fold=r.scope.get("fold"), seed=r.seed, arm=r.candidate)
-        if s["status"] in ("FAILED", "BLOCKED"):
-            failures.append(dict(about, state="failed" if s["status"] == "FAILED" else "no answer in the data", reason=(s.get("reason") or "")[:300]))
+        state, reason = dict(FAILED="failed", BLOCKED="no answer in the data").get(s["status"]), s.get("reason") or ""
+        if state is None and s["status"] != "SUCCEEDED":  # a fit that crashed, or was ended from outside, has no last word of its own; one that needs it never began
+            state = dict(failed="failed", blocked="needs something that failed").get(known.get(r.run_id), "began and did not end" if s["status"] == "RUNNING" else None)
+            reason = farm.why(board, r.run_id) if state == "failed" else ""
+        if state is not None:
+            failures.append(dict(about, state=state, reason=reason[:300]))
         if r.stage == "audit" and (folder / "gradient_audit.json").exists():  # one that found problems ends as a failed job, and is the one that must be seen here
             a = json.loads((folder / "gradient_audit.json").read_text(encoding="utf-8"))
             audits.append(dict(about, status=s["status"], rows=a["rows"], problems=len(a["problems"]), first="" if not a["problems"] else str(a["problems"][0])[:300], reproduced=a.get("reproduced"), absent=" ".join(a.get("absent") or ())))
@@ -525,7 +531,8 @@ def write(config, l):
     arms = {a for _, a, _ in results} | {r["arm"] for r in moved}
     answered = {k for k, *_ in results} | {r["task"] for r in moved}
     done = dict(name=config.name, config=config.digest, code=l.book["code"], synthetic=synthetic, fixture=config.fixture_run, arms=sorted(arms), missing_arms=sorted({a["arm"] for a in l.book["arms"]} - arms),
-                scores=sum(r.queries for r in results.values()), failed_jobs=sum(f["state"] == "failed" for f in failures), unsupported_jobs=sum(f["state"] != "failed" for f in failures), audits_with_problems=sum(a["problems"] > 0 for a in audits),
+                scores=sum(r.queries for r in results.values()), failed_jobs=sum(f["state"] == "failed" for f in failures), unsupported_jobs=sum(f["state"] == "no answer in the data" for f in failures),
+                unfinished_jobs=sum(f["state"] in ("needs something that failed", "began and did not end") for f in failures), audits_with_problems=sum(a["problems"] > 0 for a in audits),
                 unsupported={d: registry.unsupported(d, {registry.task(k).type for k in answered if registry.task(k).covers(d)}) for d in config.data["datasets"]})
     common.write(folder / "summary.json", json.dumps(done, indent=1) + "\n")
     common.write(folder / "summary.md", words(done, tested, main, primary))
@@ -577,8 +584,8 @@ def borrowing(rows):
 
 def words(done, tested, main, primary):
     say = lambda v: "" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v)
-    out = [f"# {done['name']}", "", f"Code `{done['code']}`, configuration `{done['config'][:12]}`. " + ("**Tiny synthetic run: these numbers say nothing.** " if done["fixture"] else "**Synthetic world.** " if done["synthetic"] else "")
-           + f"{done['failed_jobs']} jobs failed. Arms without a score: {', '.join(done['missing_arms']) or 'none'}.", "",
+    out = [f"# {done['name']}", "", f"Code `{done['code']}`, configuration `{done['config'][:12]}`. " + ("**Tiny run: these numbers say nothing.** " if done["fixture"] else "**Synthetic world.** " if done["synthetic"] else "")
+           + f"{done['failed_jobs']} jobs failed, {done['unfinished_jobs']} others did not end or never began. Arms without a score: {', '.join(done['missing_arms']) or 'none'}.", "",
            "Improvement is the loss of the control minus that of the candidate, averaged over the assets of a data set, then over data sets. An interval that holds zero shows nothing.", "",
            "Development results: no untouched cohort exists. All tools of nonastreda were used before, so its rows are exploratory.", "",
            "| Hypothesis | Control | Candidate | Task | Improvement | 95 % interval | Holm | Verdict |", "|---|---|---|---|---|---|---|---|"]
