@@ -16,6 +16,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .bounds import note
 from .dynamics import UNIT
 from .splines import mlp
 from .state import B, CONTEXT, HISTORY
@@ -181,7 +182,9 @@ class DirectSurvival(nn.Module):
         fine = torch.linspace(0, float(t.max()), 4 * len(t) - 3, dtype=torch.float64, device=h.device)
         i = (torch.searchsorted(self.at, fine, right=True) - 1).clamp(0, len(self.at) - 2)
         u = (fine - self.at[i]) / (self.at[i + 1] - self.at[i])
-        rate = torch.exp((log[:, i] * (1 - u) + log[:, i + 1] * u).clamp(-12, 8))
+        raw = log[:, i] * (1 - u) + log[:, i + 1] * u
+        note("hazard of the direct model", (raw <= -12) | (raw >= 8))
+        rate = torch.exp(raw.clamp(-12, 8))
         H = torch.cat([torch.zeros_like(rate[:, :1]), torch.cumsum((rate[:, 1:] + rate[:, :-1]) / 2 * fine.diff(), -1)], -1)
         j = torch.searchsorted(fine, t).clamp_max(len(fine) - 1)
         return H[:, j]

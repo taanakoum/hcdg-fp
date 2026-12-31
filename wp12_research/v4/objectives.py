@@ -1,6 +1,6 @@
 """Every loss of V4 (II.6), one function per term, so that each can be differentiated alone.
 
-    L = L_gen + L_energy + L_event + 0.5 L_resid + 0.1 L_rank + 0.1 L_align + 0.2 L_ssl + 0.1 L_transfer
+    L = L_gen + L_energy + L_event + 0.5 L_resid + 0.1 L_rank + 0.1 L_align + 0.2 L_ssl + 0.1 L_transfer  (one data set: cross_tool in its place)
 
 L_gen is one of two estimators of the same evidence: the mean of Q - L over reparameterised paths (variational) or the negative sum of the
 log normalisers (particle). It already holds the density of the grouped readings; no other term repeats it. Energy, event, residual and rank
@@ -21,11 +21,12 @@ from ..conditional_innovations import log_t, submatrix_cholesky
 from ..path_scores import energy as energy_score
 from ..path_scores import graded_changes
 from ..process import NumericsError
+from .bounds import note
 from .emissions import SCALE
 from .splines import mlp
 from .state import B, M, Z
 
-COMPONENTS = ("gen", "energy", "event", "resid", "rank", "align", "ssl", "transfer", "resolution")
+COMPONENTS = ("gen", "energy", "event", "resid", "rank", "align", "ssl", "cross_tool", "resolution")
 CHANGE = SCALE[1:]  # um, of the 200, 400 and 800 s changes
 
 
@@ -84,12 +85,6 @@ def variational(result, baseline=None):
 def particle(result):
     """Negative sum of the log normalisers, mean over tools."""
     return -result.log_z.mean()
-
-
-def per_reading(loss, tl):
-    """The same per release group, so that long histories do not drown the other terms."""
-    n = tl.there.any(-1).double().sum() / len(tl.s) + tl.graded.double().sum() / len(tl.s)
-    return loss / n.clamp_min(1)
 
 
 # forecasts of future wear
@@ -191,7 +186,9 @@ def residual(out, y, valid, sigma, tool):
     if not bool(some.any()):
         return out.sum() * 0
     s = torch.tensor(CHANGE, dtype=torch.float64, device=out.device)
-    mean, sd = out[some, :3].double() * s, s * torch.exp(out[some, 3:].double().clamp(-3, 2))
+    raw = out[some, 3:].double()
+    note("spread of the predicted change", (raw <= -3) | (raw >= 2))
+    mean, sd = out[some, :3].double() * s, s * torch.exp(raw.clamp(-3, 2))
     S = torch.diag_embed(sd ** 2) + sigma ** 2 * (torch.eye(3, dtype=torch.float64, device=out.device) + 1)
     ok = valid[some]
     low, _ = submatrix_cholesky(S, ok)

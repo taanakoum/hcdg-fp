@@ -2,13 +2,14 @@
 
     synthetic     made-up lives with known paths: can the model find a process again that made its data
     observation   readings and graded wear of the training tools as joint evidence, and the damage and progression branches of the history
-    proposal      cross-entropy of the learned proposal against the weighted particles of a filter that proposes from the transition
+    proposal      cross-entropy of the learned proposal against the weighted particles of a filter that proposes from the transition, and the latent
+                  warm-up: L_gen of the readings alone moves dynamics and observation law under that proposal, on a history that stands still
     joint         L_gen + L_energy + L_event + 0.5 L_resid + 0.1 L_rank + 0.1 L_align + 0.2 L_ssl + 0.1 L_transfer from sensor evidence alone
     final         the native last blocks of the encoders, in the end-to-end arm only (end_to_end.py)
 
-Graded wear is evidence in the first two stages, where the process is learned. In the joint stage it is the target of the forecast scores and
-no longer evidence, so that no reading is charged twice. Every stage has its own optimiser, its own keys for random numbers and its own
-checkpoint. How many epochs a stage gets is decided by the trajectory score on two training tools left out. In that round nothing has seen these two:
+Graded wear is evidence in the first two stages, where the process is learned. From the third on it is no longer evidence, and in the joint stage it
+is the target of the forecast scores, so that no reading is charged twice. Every stage has its own optimiser, its own keys for random numbers and its own
+checkpoint. How many epochs a stage gets, at least those of its warm-up, is decided by the trajectory score on two training tools left out. In that round nothing has seen these two:
 readers, scales, physical process and references are fitted without them too (pipeline.nested). Then all training tools are used for that number of
 epochs, on what was fitted on all of them. The tool that is forecast has no part in any of this.
 """
@@ -22,6 +23,7 @@ from torch import nn
 
 from p14_common.contracts import ContractError, digest
 
+from ..observations import CONTENT
 from ..process import Noise, NumericsError
 from ..smc import log_grade, systematic
 from . import objectives as O
@@ -38,10 +40,8 @@ STAGES = ("synthetic", "observation", "proposal", "joint", "final")
 BODY = ("history", "branches", "dynamics", "emission")
 PHYSICAL = tuple("emission." + n for n in ("slope", "shift", "log_width", "trend", "load", "raw", "factor", "down", "up")) + ("dynamics.prior.w0_mean", "dynamics.prior.w0_raw_sd")
 CALIBRATION = tuple("emission." + n for n in ("slope", "shift", "log_width", "trend"))
-FLOORS = dict(gen=1.0)  # smallest size a term is divided by; all others 0.1
 
 
-PRETEXTS = dict(masked=1.0, retrieval=0.5, next=0.5)  # weights inside L_ssl (V3.1, 1.3)
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,7 @@ OWN = {"branches.damage": ("align",), "branches.progression": ("resid", "rank"),
        "long_step": ("resolution",)}  # parts that only these terms reach; without them a part would move by weight decay alone, so it is left out
 PLANS = dict(synthetic=Plan(True, False, ("gen", "energy", "event", "resid", "rank", "align", "ssl")),
              observation=Plan(True, False, ("gen", "resid", "rank", "align", "ssl")),
+             proposal=Plan(False, True, ("gen",), ("dynamics", "emission", "proposal", "critic"), None),
              joint=Plan(False, True, O.COMPONENTS, (*BODY, "proposal", "critic", "long_step"), None),
              final=Plan(False, True, O.COMPONENTS, (*BODY, "proposal", "critic", "long_step"), None))
 
@@ -126,7 +127,7 @@ class Trainer:
         self.train, self.taught = list(range(len(tools.events))), None
         self.readings = sum(len(e.ids) for e in tools.events)
         self.tail = {}  # of the last event term: how many of its passages were rare or kept finite by the numerical floor
-        self.stage, self.skipped, self.unsupported = "", 0, dict(transfer="one data set: cross-domain episodes have no second domain; cross-tool episodes stand under this name")
+        self.stage, self.skipped, self.unsupported = "", 0, dict(transfer="one data set, so no cross-domain training; the cross-tool episodes are the term cross_tool")
 
     # a batch
 
@@ -158,7 +159,8 @@ class Trainer:
             on = torch.where(there, on, torch.zeros_like(on))
             inputs = inputs.with_readings(on, None, SCALE)
         lo, hi = self.model.history(inputs)
-        return ev, px, lo, hi, group(ev, px, lo, self.model.history.guided(inputs, hi), self.model.sources, [T.grades(t) for t in picked], device=self.device, live=on)
+        tl = group(ev, px, lo, self.model.history.guided(inputs, hi), self.model.sources, [T.grades(t) for t in picked], device=self.device, live=on)
+        return ev, px, lo, hi, tl.hide((1, 2, 3)) if self.model.history.levels_only else tl
 
     def lend(self, T, picked, rng=None, lent=None):
         """The support set of the adapter: training tools that are not in the batch, by the context after their last reading (arm support_adapter).
@@ -211,14 +213,14 @@ class Trainer:
             out = self.filter(plan.guided, particles, record=record).run(replace(tl, graded=silent.graded), noise.at(task="forecast"), wanted=sorted({m.g for m in marks or ()}))
             facts["run"], facts["seen"] = sizes(out), (out, tl)
         if one:
-            parts["gen"] = O.per_reading(O.particle(out), silent)
+            parts["gen"] = O.particle(out)
         elif "gen" in plan.terms and estimator == "particle":
             g = self.filter(plan.guided, particles, grades=plan.grades).run(fixed, noise.at(task="gen"))
-            parts["gen"] = O.per_reading(O.particle(g), fixed if plan.grades else silent)
+            parts["gen"] = O.particle(g)
         elif "gen" in plan.terms:
-            g = self.filter(True, self.s["gen_paths"], resample=False, how=How(self.model.proposal is not None, True, True)).run(silent, noise.at(task="gen"))
+            g = self.filter(True, particles, resample=False, how=How(self.model.proposal is not None, True, True)).run(silent, noise.at(task="gen"))
             value, facts["critic"] = O.variational(g, self.model.critic)
-            parts["gen"] = O.per_reading(value, silent)
+            parts["gen"] = value
         if far:
             parts |= self.futures(T, marks, out, tl, noise, tau, far)
         if {"resid", "rank", "align"} & set(plan.terms):
@@ -230,7 +232,7 @@ class Trainer:
                 goal = group(ev, first, None, None, self.model.sources, device=self.device).y
             got, facts["pretexts"] = self.pretexts(T, picked, views, tl, goal, rng)
             if got:
-                parts["ssl"] = sum(PRETEXTS[n] * v for n, v in got.items())
+                parts["ssl"] = sum(self.s["pretexts"][n] * v for n, v in got.items())
         if "resolution" in plan.terms and self.model.long_step is not None and marks:
             parts["resolution"] = self.resolution(marks, out, tl, noise)
         return parts, facts
@@ -253,7 +255,7 @@ class Trainer:
         if T.imagined:
             return parts, count
         ev, px = [v[0] for v in views], [v[1] for v in views]
-        inputs = Inputs.of(ev, px, self.scaler, SCALE, self.device, model.dynamics.dtype)
+        inputs = model.history.admitted(Inputs.of(ev, px, self.scaler, SCALE, self.device, model.dynamics.dtype))
         family = np.array(model.sources.families)
         gone = np.zeros(inputs.real.shape, bool)
         for a, e in enumerate(ev):
@@ -262,8 +264,9 @@ class Trainer:
         if len(a):
             cut = torch.as_tensor(gone, device=self.device)[..., None]
             told = torch.zeros(inputs.features.shape[-1], dtype=torch.bool, device=self.device)  # what a hidden recording would tell: all but the metadata of its delivery
-            told[:12], told[WIDTH:] = True, True
-            hi = model.history(replace(inputs, features=torch.where(cut & told, torch.zeros_like(inputs.features), inputs.features)))[1]
+            told[:12], told[[12 + k for k in CONTENT]], told[WIDTH:] = True, True, True
+            drop = lambda x, which: torch.where(cut & which, torch.zeros_like(x), x)
+            hi = model.history(replace(inputs, features=drop(inputs.features, told), meta=drop(inputs.meta, told[12:WIDTH])))[1]
             parts["masked"], count["masked"] = O.filled(model.branches.fill(hi[a, i]), torch.stack([self.teacher(picked[t], views[t], n) for t, n in zip(a, i)]), tools[torch.as_tensor(a, device=self.device)]), len(a)
         pairs = [(t, p, q) for t, e in enumerate(ev) for p, q in aligned(family[e.src], e.at, np.isfinite(px[t].z).any(1))]
         if len(pairs) > 1:
@@ -287,7 +290,10 @@ class Trainer:
         p, j = self.tools.proxies[t], view[2][n]
         k = int(self.tools.events[t].src[j])
         mean, sd = self.taught.get(k, (0.0, 1.0))
-        return torch.as_tensor(np.nan_to_num((np.concatenate([p.z[j] / SCALE, p.vector[j]]) - mean) / sd), device=self.device)
+        out = np.nan_to_num((np.concatenate([p.z[j] / SCALE, p.vector[j]]) - mean) / sd)
+        if self.model.history.levels_only:
+            out[1:] = 0  # nor is it taught what it may not read
+        return torch.as_tensor(out, device=self.device)
 
     def states(self, T, marks, out, tl, noise, M):
         """(M equal draws of the state at every mark, [R, M] log weights of value zero that carry the gradient of the filter, rows)."""
@@ -328,7 +334,7 @@ class Trainer:
                 E = min(M, self.s["event_paths"])
                 y, w = x.rows(j).map(lambda t: t[:, :E]), lw[j, :E]
                 off = torch.stack([f(low - here), f(high - here)], 1)[j]
-                u = rollout(dyn, y, ctx[j], s0[j], off, noise.at(use="life"), longest=None if dyn.design.law == "flow" else self.s["event_step"], recompute=self.recompute)
+                u = rollout(dyn, y, ctx[j], s0[j], off, noise.at(use="life"), recompute=self.recompute)
                 parts["event"] = O.event(u.wear[..., 0], u.wear[..., 1], y.W[..., 0], self.limit, f(status)[j], tool[j], tau, weight(w, u), self.tail)
         return parts
 
@@ -339,14 +345,15 @@ class Trainer:
             i = np.flatnonzero(np.isfinite(p.z[:, 0]))
             k = np.searchsorted(e.passes, e.at[i])
             view = replace(T, events=[e], proxies=[p], targets=[T.targets[t]])
-            rows.append((np.full(len(i), a), i, np.full(len(i), t), p.z[i, 0], e.s[e.at[i]], residuals(view, 0, self.baseline)[i], T.targets[t].change[k, 1], np.asarray(T.wear[t])[k]))
-        a, i, t, level, s, residual, later, graded = (np.concatenate([r[j] for r in rows]) for j in range(8))
+            b = self.baseline if T.imagined else self.baseline.without(T.names[t])  # cross-fitted (plan, II.6 and 3.1)
+            rows.append((np.full(len(i), a), i, np.full(len(i), t), p.z[i, 0], e.s[e.at[i]], residuals(view, 0, b)[i], T.targets[t].change[k, 1], np.asarray(T.wear[t])[k], b(p.z[i, 0], e.s[e.at[i]])[:, 1]))
+        a, i, t, level, s, residual, later, graded, usual = (np.concatenate([r[j] for r in rows]) for j in range(9))
         if not len(a):
             return {}
         g = lambda v: torch.as_tensor(np.nan_to_num(v), device=self.device)
         tool, ok = g(t).long(), torch.as_tensor(np.isfinite(residual), device=self.device)
         damage, change = self.model.branches(hi[g(a).long(), g(i).long()], g(level), g(s))
-        rate = change[:, 1].double() * O.CHANGE[1] + g(self.baseline(level, s)[:, 1])
+        rate = change[:, 1].double() * O.CHANGE[1] + g(usual)
         known = torch.as_tensor(np.isfinite(graded), device=self.device)
         return dict(resid=O.residual(change, g(residual), ok, self.sigma, tool), rank=O.rank(rate, g(later), g(graded), torch.as_tensor(np.isfinite(later), device=self.device) & known, tool, self.sigma),
                     align=O.align(damage, g(graded), known, tool))
@@ -404,7 +411,7 @@ class Trainer:
         """(trajectory loss on one tool after the calibration was fitted to others, its first-order gradients). The queries of the episode are of a
         tool that the calibration did not see, and the support adapter, where the arm has one, reads the same support tools and no other (II.6). The
         parameters are back to the last bit when this returns."""
-        t = self.s["transfer"]
+        t = self.s["cross_tool"]
         p = dict(self.model.named_parameters())
         inner = [p[n] for n in CALIBRATION if n in p and p[n].requires_grad]
         if not inner or len(picked) < 2:
@@ -432,8 +439,8 @@ class Trainer:
     def groups(self, parts, lr):
         """Parameter groups of the stage: new blocks, and the few numbers with a unit. No weight decay on the latter: they have declared priors."""
         s, w = self.s, self.arm["losses"]["weights"]
-        idle = tuple(k + "." for k, terms in OWN.items() if not any(w[t] for t in terms)) + (("branches.fill.", "branches.match.") if self.stage == "synthetic" else ("proposal.path.tilt.",) if self.stage == "proposal" else ())
-        # made-up lives have no recordings, and the cross-entropy of the proposal says nothing about the increment, whose tilt learns with the whole model
+        idle = tuple(k + "." for k, terms in OWN.items() if not any(w[t] for t in terms)) + (("branches.fill.", "branches.match.") if self.stage == "synthetic" else ("proposal.path.tilt.",) if self.stage == "proposal" and self.arm["estimator"] == "particle" else ())
+        # made-up lives have no recordings, and the cross-entropy of the proposal says nothing about the increment, whose tilt learns from the bound
         part = lambda n: "proposal" if n.startswith("history.other.") else n.split(".")[0]  # another guide is read by the proposal alone
         named = [(n, p) for n, p in self.model.named_parameters() if part(n) in parts and n in self.trainable and not n.startswith(idle)]
         use = {n for n, _ in named}
@@ -444,52 +451,80 @@ class Trainer:
         return [g for g in (dict(params=rest, lr=lr, top=lr, weight_decay=s["weight_decay"]), dict(params=units, lr=s["lr_physical"], top=s["lr_physical"], weight_decay=0.0)) if g["params"]]
 
     def penalty(self):
-        return (self.model.emission.penalty() + self.model.dynamics.penalty()) / self.readings
+        return (self.model.emission.penalty(self.s["shrinkage"], self.s["priors"]) + self.model.dynamics.penalty(self.s["shrinkage"])) / self.readings
+
+    def drawn(self, stage, train, k, stream=40):
+        """(random numbers, tools) of batch k of a stage."""
+        rng = np.random.default_rng([self.seed, stream + STAGES.index(stage), k])
+        torch.manual_seed(int(rng.integers(2 ** 31)))  # dropout of the history
+        return rng, sorted(rng.choice(train, min(self.s["tools"], len(train)), replace=False).tolist())
+
+    def scheduled(self, stage, plan, T, picked, rng, noise, epoch, epochs):
+        """The terms at the temperature and the number of particles of this epoch: 32 paths of the posterior until the joint stage, where they grow to 128."""
+        s = self.s
+        first, last, ended = s["particles"]["first"], s["particles"]["last"], stage == "final"  # which goes on where the joint stage ended
+        tau = O.temperature(epoch + ended * s["temperature"]["epochs"], **s["temperature"])
+        P = last if ended else first * 2 ** min(int(3 * epoch / max(epochs, 1)), round(math.log2(last / first))) if stage == "joint" else first
+        record = stage in ("joint", "final") and self.arm["estimator"] == "particle" and self.model.proposal is not None
+        return self.terms(plan, T, picked, rng, noise, tau, P, record=record)
+
+    def episodic(self, stage, k):
+        return stage in ("joint", "final") and self.arm["losses"]["weights"]["cross_tool"] and k % self.s["cross_tool"]["every"] == 0
+
+    def magnitudes(self, stage, plan, epochs, train, batches=None):
+        """{term: mean absolute size over fixed batches of the training tools before the first update of the stage, at least `floor`}: what the term is
+        divided by from then on (plan, 4.2). The batches are not those of the updates. A term without support in all of them gets the size of its
+        first value later."""
+        found, count, T = {}, batches or self.s["reference_batches"], self.lives(stage, 0)
+        for j in range(count):
+            rng, picked = self.drawn(stage, train, j, 60)
+            noise = self.noise(stage, reference=j)
+            try:
+                with torch.no_grad():
+                    parts, _ = self.scheduled(stage, plan, T, picked, rng, noise, 0, epochs)
+                got = self.episode(T, picked, rng, noise.at(episode=True)) if self.episodic(stage, j) else None
+            except NumericsError as e:
+                self.log(f"{stage}, reference batch {j} left out: {e}")
+                continue
+            for n, v in (parts | (dict(cross_tool=got[0]) if got is not None else {})).items():
+                if math.isfinite(float(v)):
+                    found.setdefault(n, []).append(abs(float(v)))
+        return {n: max(float(np.mean(v)), self.s["floor"]) for n, v in found.items()}
 
     def update(self, stage, plan, opt, k, epoch, epochs, train, reference, watch=None):
-        """One optimiser step. Returns the raw terms, or None where nothing finite came out. watch: called with every term that is differentiated and the
-        total before the backward pass, and with the gradients of the cross-tool episode after it, for the audit."""
+        """One optimiser step. reference: what every term is divided by (magnitudes). Returns the raw terms, or None where nothing finite came out. watch:
+        called with every term that is differentiated and the total before the backward pass, and with the gradients of the cross-tool episode after it,
+        for the audit."""
         s, w = self.s, self.arm["losses"]["weights"]
-        rng = np.random.default_rng([self.seed, 40 + STAGES.index(stage), k])
-        torch.manual_seed(int(rng.integers(2 ** 31)))  # dropout of the history
+        rng, picked = self.drawn(stage, train, k)
         T, noise = self.lives(stage, epoch), self.noise(stage, update=k)
-        picked = sorted(rng.choice(train, min(s["tools"], len(train)), replace=False).tolist())
+        size = lambda n, v: reference.setdefault(n, max(abs(float(v.detach())), s["floor"])) if s["normalise"] else 1.0
         body = [p for g in opt.param_groups for p in g["params"]]
         opt.zero_grad(set_to_none=True)
         self.tail = {}
         try:
-            if stage == "proposal":
-                loss, parts, facts = self.lesson(T, picked, noise, rng), {}, {}
-                parts["proposal"] = loss
-                extra = {}
-            else:
-                first, last, ended = s["particles"]["first"], s["particles"]["last"], stage == "final"  # which goes on where the joint stage ended
-                tau = O.temperature(epoch + ended * s["temperature"]["epochs"], **s["temperature"])
-                P = last if ended else first * 2 ** min(int(3 * epoch / max(epochs, 1)), round(math.log2(last / first))) if stage == "joint" else first
-                parts, facts = self.terms(plan, T, picked, rng, noise, tau, P, record=plan.estimator is None and self.arm["estimator"] == "particle" and self.model.proposal is not None)
-                for n, v in parts.items():
-                    reference.setdefault(n, max(abs(float(v.detach())), FLOORS.get(n, 0.1)))
-                size = lambda n: reference[n] if s["normalise"] else 1.0
-                loss, extra = sum(w[n] * v / size(n) for n, v in parts.items() if w[n]) + self.penalty(), {}
-                if "critic" in facts and facts["critic"].requires_grad:
-                    extra["critic"] = facts["critic"]  # reaches the baseline alone
-                if self.arm["estimator"] == "particle" and "seen" in facts and facts["seen"][0].records and stage in ("joint", "final"):
-                    extra["proposal"] = self.cross_entropy(*facts["seen"], noise.at(task="lesson"))  # with fixed draws the proposal has no other gradient
-                loss = loss + sum(extra.values())
+            parts, facts = self.scheduled(stage, plan, T, picked, rng, noise, epoch, epochs)
+            loss, extra = sum(w[n] * v / size(n, v) for n, v in parts.items() if w[n]) + self.penalty(), {}
+            if "critic" in facts and facts["critic"].requires_grad:
+                extra["critic"] = facts["critic"]  # reaches the baseline alone
+            if stage == "proposal" and self.model.proposal is not None:
+                extra["proposal"] = self.lesson(T, picked, noise, rng)
+            elif "seen" in facts and facts["seen"][0].records:
+                extra["proposal"] = self.cross_entropy(*facts["seen"], noise.at(task="lesson"))  # with fixed draws the proposal has no other gradient
+            loss = loss + sum(extra.values())
             if watch is not None:
-                watch({n: v for n, v in parts.items() if stage == "proposal" or w[n]} | extra, loss)
+                watch({n: v for n, v in parts.items() if w[n]} | extra, loss)
             if not bool(torch.isfinite(loss)):
                 raise NumericsError("the loss is not finite")
             loss.backward()
             tail = self.tail  # of the update itself, not of the episode below
-            if stage in ("joint", "final") and w["transfer"] and k % s["transfer"]["every"] == 0:
+            if self.episodic(stage, k):
                 got = self.episode(T, picked, rng, noise.at(episode=True))
                 if got is not None:
                     if watch is not None:
                         watch(got[1], None)
-                    parts["transfer"] = got[0]
-                    reference.setdefault("transfer", max(abs(float(got[0])), 0.1))
-                    f = w["transfer"] * s["transfer"]["every"] / (reference["transfer"] if s["normalise"] else 1.0)
+                    parts["cross_tool"] = got[0]
+                    f = w["cross_tool"] * s["cross_tool"]["every"] / size("cross_tool", got[0])
                     for p in body:
                         g = got[1].get(id(p))
                         if g is not None:
@@ -505,7 +540,7 @@ class Trainer:
                 raise
             return None
         opt.step()
-        return {n: round(float(v.detach()), 4) for n, v in parts.items()} | dict(gradient=round(norm, 4)) | tail
+        return {n: round(float(v.detach()), 4) for n, v in (parts | extra).items()} | dict(gradient=round(norm, 4)) | tail
 
     @torch.no_grad()
     def validate(self, held, guided, marks=24, paths=128):
@@ -528,26 +563,28 @@ class Trainer:
     def run(self, stage, train, held=(), epochs=None, part=None):
         """Train one stage on `train`. held: tools that choose the epoch. epochs: exactly so many instead. part: claims.Part, where the unfinished
         stage is kept; every update has its own random numbers, so a stage that goes on from there gives what an uninterrupted one gives.
-        Returns the report; the model is left at the chosen epoch."""
+        Returns the report; the model is left at the chosen epoch, which is never one before the warm-up is over: a stage that is not trained is not
+        part of the model any more. The report says where its start had the better score."""
         s, how, self.train = self.s, self.s["stages"][stage], list(train)
         self.readings, self.taught = sum(len(self.tools.events[t].ids) for t in train), None
         most, self.stage = how["epochs"], stage
-        plan = PLANS.get(stage)
-        if stage == "proposal" and self.model.proposal is None or most == 0 or epochs == 0:
+        plan = PLANS[stage]
+        if most == 0 or epochs == 0:
             return dict(stage=stage, epochs=0, history=[], watch=[])
-        opt = torch.optim.AdamW(self.groups(("proposal",) if stage == "proposal" else plan.parts, how["lr"]))
-        warm = max(1, min(s["warmup"], round(0.1 * most)) * s["updates"])
+        opt = torch.optim.AdamW(self.groups(plan.parts, how["lr"]))
+        least = max(1, min(s["warmup"], round(0.1 * most)))
+        warm = least * s["updates"]
         history, watch, reference, kept, best = [], [], {}, None, math.inf
-        guided = stage in ("joint", "final") and self.model.proposal is not None
+        guided = stage in ("proposal", "joint", "final") and self.model.proposal is not None
 
         def look():
-            if stage != "proposal":
-                return self.validate(held, guided)
-            self.model.eval()
-            with torch.no_grad():
-                v = float(self.lesson(self.tools, list(held), self.noise("watch")))
-            self.model.train()
-            return dict(energy=v)
+            seen = self.validate(held, guided)
+            if stage == "proposal" and guided:  # reported beside the trajectory score, which chooses the epoch of every stage
+                self.model.eval()
+                with torch.no_grad():
+                    seen["proposal"] = float(self.lesson(self.tools, list(held), self.noise("watch")))
+                self.model.train()
+            return seen
         self.model.train()
         first, last = 0, most if epochs is None else epochs
         old = part.load() if part is not None else None
@@ -556,14 +593,16 @@ class Trainer:
             opt.load_state_dict(old["optimizer"])
             first, history, watch, reference, kept, best, self.skipped = (old[k] for k in ("epoch", "history", "watch", "reference", "kept", "best", "skipped"))
             self.log(f"{stage} goes on after epoch {first}")
+        else:
+            reference = self.magnitudes(stage, plan, most, train) if s["normalise"] else {}
         for epoch in range(first, last + 1):
             if len(held) and len(watch) <= epoch:
                 watch.append(look())
                 if not math.isfinite(watch[-1]["energy"]):
                     raise NumericsError(f"{stage}: nonfinite held-out score at epoch {epoch}")
-                if watch[-1]["energy"] < best:
+                if epoch >= least and watch[-1]["energy"] < best:
                     best, kept = watch[-1]["energy"], (epoch, {k: v.detach().cpu().clone() for k, v in self.whole.state_dict().items()})
-                if epoch - kept[0] >= s["patience"]:
+                if kept is not None and epoch - kept[0] >= s["patience"]:
                     break
             if epoch == last:
                 break
@@ -582,7 +621,9 @@ class Trainer:
             self.whole.load_state_dict(kept[1])
         self.whole.requires_grad_(False)
         self.model.eval()
-        return dict(stage=stage, epochs=kept[0] if kept else epochs if epochs is not None else most, history=history, watch=watch, reference=reference, skipped=self.skipped)
+        w = self.arm["losses"]["weights"]
+        return dict(stage=stage, epochs=kept[0] if kept else epochs if epochs is not None else most, least=least, most=most, better_at_start=bool(kept and watch[0]["energy"] <= best),
+                    history=history, watch=watch, reference=reference, coefficients={n: w[n] / v for n, v in reference.items() if w[n]}, support={n: sum(n in h for h in history) for n in reference}, skipped=self.skipped)
 
 
 def held_out(T, monitor, seed):
@@ -597,13 +638,13 @@ def held_out(T, monitor, seed):
 
 def key_of(settings, stage):
     """The settings that a stage depends on beside the stage before it, so that arms share what they have in common."""
-    s, late = settings["losses"], ("transfer", "resolution")
+    s, late = settings["losses"], ("cross_tool", "resolution")
     own = dict(model=settings["model"], history=settings["history"], emission=settings["emission"],
-               losses={k: v for k, v in s.items() if k not in ("stages", "transfer", "rival", "adapters", "lr_adapter", "lr_native")} | dict(weights={k: v for k, v in s["weights"].items() if k not in late}, stage=s["stages"][stage]))
+               losses={k: v for k, v in s.items() if k not in ("stages", "cross_tool", "rival", "adapters", "lr_adapter", "lr_native")} | dict(weights={k: v for k, v in s["weights"].items() if k not in late}, stage=s["stages"][stage]))
     if stage in ("proposal", "joint", "final"):
-        own |= dict(posterior=settings["posterior"], filter=settings["filter"])
+        own |= dict(posterior=settings["posterior"], filter=settings["filter"], estimator=settings["estimator"])
     if stage in ("joint", "final"):
-        own |= dict(estimator=settings["estimator"], transfer=s["transfer"], late={k: s["weights"][k] for k in late})
+        own |= dict(cross_tool=s["cross_tool"], late={k: s["weights"][k] for k in late})
     return digest(own)
 
 

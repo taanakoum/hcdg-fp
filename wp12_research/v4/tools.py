@@ -12,6 +12,7 @@ import torch
 from scipy import stats
 
 from .. import progression_targets as pt
+from ..availability import disturbed, select, waiting  # noqa: F401  the views that both models train on
 
 HORIZONS = np.array([0.2, 0.4, 0.8])  # ks
 
@@ -34,40 +35,6 @@ class Tools:
     def supported(self, t):
         """Passes from which at least one horizon can be judged."""
         return np.flatnonzero((self.targets[t].index >= 0).any(1))
-
-
-def select(e, p, i):
-    """The readings i of one tool, in the order that the compiler gives them."""
-    i = np.asarray(i, int)
-    i = i[np.lexsort((e.src[i], e.release[i], e.at[i]))]
-    cut = {k: tuple(getattr(e, k)[j] for j in i) for k in ("ids", "digests")}
-    return replace(e, **cut, **{k: getattr(e, k)[i] for k in ("src", "begin", "at", "release", "place", "wall", "meta")}), p.take(i), i
-
-
-def waiting(e, g):
-    """Whether a reading made before position g has not arrived when the forecast of g is made."""
-    return bool(((e.at < g) & (e.release > e.end_release[g])).any())
-
-
-def disturbed(e, p, rng, share):
-    """One view of a tool for training (V3.1, 4.2): as it is, or with readings deleted, a source out for a while, late, or with a wrong level.
-    The history encoder sees the same view, so nothing that was taken away can come back through it. Returns (events, proxies, kept rows)."""
-    every = np.arange(len(e.ids))
-    if not len(every) or rng.random() >= share:
-        return e, p, every
-    kind, k = rng.choice(4, p=(0.4, 0.3, 0.2, 0.1)), rng.choice(np.unique(e.src))
-    a, n = int(rng.integers(1, len(e.s))), int(rng.choice((1, 3, 5)))
-    block = (e.src == k) & (e.at >= a) & (e.at < a + n)
-    if kind == 0:
-        return select(e, p, every[rng.random(len(every)) > 0.3])
-    if kind == 1:
-        return select(e, p, every[~block])
-    if kind == 2:  # these recordings reach the forecaster n passes later and stay dated where they were made
-        due = np.minimum(np.searchsorted(e.passes, e.at) + n, len(e.passes) - 1)
-        return select(replace(e, release=np.where(block, np.maximum(e.release, e.end_release[e.passes[due]]), e.release)), p, every)
-    z = p.z.copy()
-    z[int(rng.choice(every)), 0] += rng.normal(0, 15)
-    return e, replace(p, z=z), every
 
 
 def brackets(events, wear, limit, sigma, nu=5.0, sure=0.9):

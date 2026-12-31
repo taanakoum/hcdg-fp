@@ -1,7 +1,20 @@
 # II.6. Initial coefficients and caps; a change is a new version of this file, made before the runs that use it.
 schema: p14-a/4-losses
-weights: {gen: 1.0, energy: 1.0, event: 1.0, resid: 0.5, rank: 0.1, align: 0.1, ssl: 0.2, transfer: 0.1, resolution: 0.0}
-normalise: true             # every term is divided by the size it has at the start of the stage
+weights: {gen: 1.0, energy: 1.0, event: 1.0, resid: 0.5, rank: 0.1, align: 0.1, ssl: 0.2, cross_tool: 0.1, resolution: 0.0}
+normalise: true             # every term is divided by its mean absolute size on training tools before the stage, at least `floor`
+reference_batches: 8        # that this mean is taken over
+floor: 1.0e-4               # smallest size that a term is divided by
+pretexts: {masked: 1.0, retrieval: 0.5, next: 0.5}   # inside ssl, as in V3.1
+shrinkage: 1.0e-3           # normal prior on the last layers of drift, memory and learned densities
+priors:                     # normal priors on the numbers of the readings, in units of their scales (20, 10, 15 and 25 um for level and the three changes)
+  slope_level: {mean: 1.0, spread: 0.3}     # a level follows the wear
+  slope_change: {mean: 0.5, spread: 0.5}    # what a change says beyond the ordinary has to be shown by the data
+  shift: {mean: 0.0, spread: 1.0}
+  log_width: {mean: 0.0, spread: 0.5}       # views differ little
+  trend: {mean: 0.0, spread: 3.0}
+  load: {mean: 0.0, spread: 1.0}            # of the lasting error
+  history: {mean: 0.0, spread: 0.5}         # map from the history to the reading, Student-t law only
+long_step: {updates: 600, lr: 3.0e-4, states: 24, paths: 48}   # the fine-to-coarse operator that is trained apart (D18)
 stages:                     # epochs at most
   synthetic: {epochs: 20, lr: 1.0e-4}
   observation: {epochs: 40, lr: 1.0e-4}
@@ -15,18 +28,16 @@ weight_decay: 1.0e-3
 clip: 1.0
 warmup: 5                   # epochs, or a tenth of a shorter stage
 patience: 10                # epochs without a better trajectory score on the monitor tools
-updates: 8                  # per epoch; with four tools and four landmarks each a stage meets every landmark several times
+updates: 8                  # per epoch
 tools: 4                    # of one update
-landmarks: 4                # per tool and update
+landmarks: 8                # per tool and update
 anchored: 0.5               # share of the landmarks at which the wear is measured
 paths: 64                   # simulated futures per landmark
 event_paths: 64
 event_target: readings      # where the limit was passed: from the wear readings alone, or `imputed` by the process of V3.1 (arm imputed_event)
-event_step: 0.1             # ks, on the way to the limit; A4.2 keeps its mesh
-gen_paths: 16               # of the variational bound
 reference_particles: 256    # of the posterior that teaches the proposal
 temperature: {first: 2.0, last: 0.25, epochs: 20}   # um
-particles: {first: 32, last: 128}
+particles: {first: 32, last: 128}      # of the filter and of the variational bound; they grow in the joint stage
 robust: 0.5                 # share of the tools of an update whose record loses readings
 adapters: {rank: 8, live: 16, groups: 2}    # end_to_end: low-rank maps in the last two blocks of the encoders, readings per source and update that carry a gradient, cross-fitting
 rival:                      # II.7: made-up paths first, then imputed ones, then the readings through generated samples
@@ -37,4 +48,4 @@ rival:                      # II.7: made-up paths first, then imputed ones, then
   each: 8                   # paths per landmark
   tuned: {landmarks: 8, paths: 32, updates: 10}
   reverse: {train: 25, forecast: 100}   # reverse steps of the diffusion; forecasts with 25 are scored beside them
-transfer: {every: 4, support: 2, steps: 2, lr: 0.05, particles: 32}    # cross-tool episodes: one data set gives no second domain
+cross_tool: {every: 4, support: 2, steps: 2, lr: 0.05, particles: 32}  # II.6 L_transfer: with one data set cross-domain training is unsupported, episodes over tools take its place

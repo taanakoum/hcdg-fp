@@ -60,7 +60,7 @@ class Model(nn.Module):
         self.settings, self.fit_registry = settings, fit
         s, e, h = SOURCES[fit.dataset], settings["emission"], settings["history"]
         self.sources, self.scale = s, SCALE
-        self.history = History(fit.dataset, fit.width, fit.contexts, h["encoder"], h["guide"], h["window"], h["dropout"])
+        self.history = History(fit.dataset, fit.width, fit.contexts, h["encoder"], h["guide"], h["window"], h["dropout"], levels_only=not e["rate_evidence"])
         self.dynamics = Dynamics(Design(contexts=fit.contexts, **settings["model"]), fit.scales, fit.w0)
         self.emission = Emission(e["kind"], len(s.names), s.families, fit.baseline, e["components"], e["rank"], e["nu"], e["floor"], e["lasting"], e["rate_evidence"], e["calibration"])
         self.branches = Branches(self.emission.size, fit.width - WIDTH + 4, self.emission.families)
@@ -76,7 +76,7 @@ class Model(nn.Module):
     def final(self, particles=None, **more):
         """The filter of a forecast: joint mixture proposal, resampling, no gradient."""
         f = self.settings["filter"]
-        return self.filter(Settings(particles or f["particles"], f["threshold"], how=How(), **more))
+        return self.filter(Settings(particles or f["particles"], f["threshold"], **dict(how=How()) | more))
 
     def parts(self):
         return {n: m for n in self.PARTS if (m := getattr(self, n)) is not None}

@@ -121,6 +121,6 @@ def test_one_long_step_that_does_what_many_do_costs_nothing():
 
 def test_the_weights_of_the_specification_make_the_total(small):
     w = small.config.arm("a43")["losses"]["weights"]
-    assert w == dict(gen=1.0, energy=1.0, event=1.0, resid=0.5, rank=0.1, align=0.1, ssl=0.2, transfer=0.1, resolution=0.0)
+    assert w == dict(gen=1.0, energy=1.0, event=1.0, resid=0.5, rank=0.1, align=0.1, ssl=0.2, cross_tool=0.1, resolution=0.0)
     parts = {k: torch.tensor(1.0) for k in O.COMPONENTS}
     assert float(O.total(parts, w)) == pytest.approx(4.0) and float(O.total(dict(parts, event=None), w)) == pytest.approx(3.0)  # a term without support is left out

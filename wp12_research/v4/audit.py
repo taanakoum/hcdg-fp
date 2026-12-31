@@ -9,6 +9,7 @@
     6. what the proposal is worth: effective sample size and spread of the log normaliser over independent runs, and its density at draws of a
        reference posterior, all against the transition
     7. which arm of the job list was trained again without the part (REMOVED). That comparison is made by the scores, not here
+    8. steps 1 to 5 once more for the joint stage of the model from the round that left tools out, read on just these tools: nothing in it has seen them
 
 What may learn is what the design of the arm says, taken from a new model: a number that the arm fixes stays fixed in the audit as in the training, and
 the fitted model has to hold it at its first value. The end-to-end arm is audited twice, once as the model that forecasts and once as the copy that
@@ -37,6 +38,7 @@ from p14_common.contracts import ContractError
 
 from ..process import Noise
 from . import objectives as O
+from .bounds import watching
 from .filter import sizes
 from .history import Released
 from .model import FitRegistry, build_model, content, restore
@@ -51,8 +53,8 @@ EXPECTED = {  # (loss, first part of the module) -> why no gradient is right
     **{("critic", p): "the squared error of the baseline reaches the baseline alone" for p in REACH if p != "critic"},
     **{(n, "critic"): "fits its own squared error" for n in (*O.COMPONENTS, "proposal")},
     **{(n, "long_step"): "only the resolution term trains the long step" for n in (*O.COMPONENTS, "proposal") if n != "resolution"},
-    **{(n, "proposal"): HELD for n in ("energy", "event", "resolution", "transfer")},
-    **{(n, "branches"): "reads the history, not the branches" for n in ("gen", "energy", "event", "resolution", "transfer")},
+    **{(n, "proposal"): HELD for n in ("energy", "event", "resolution", "cross_tool")},
+    **{(n, "branches"): "reads the history, not the branches" for n in ("gen", "energy", "event", "resolution", "cross_tool")},
     **{(n, "proposal"): "a target of the history branches" for n in ("resid", "rank", "align", "ssl")},
     **{(n, p): "a target of the history branches" for n in ("resid", "rank", "align", "ssl") for p in ("dynamics", "emission")},
     **{("proposal", p): "cross-entropy trains the proposal alone" for p in ("history", "branches", "dynamics", "emission")},
@@ -60,13 +62,13 @@ EXPECTED = {  # (loss, first part of the module) -> why no gradient is right
     **{("resolution", f"dynamics.{p}"): "the long step stands in for this part, and the short steps are its target, which is held fixed" for p in ("drift", "spread", "generator", "memory", "increment", "adapter", "prior")},
     **{(n, f"branches.{p}"): "another branch of the history: it has its own loss" for own, ps in ((("align",), ("damage",)), (("resid", "rank"), ("progression", "change")), (("ssl",), ("guess", "fill", "match")))
        for p in ps for n in ("resid", "rank", "align", "ssl") if n not in own},
-    **{(n, "history.other"): "context of the proposal alone, which is not used in this stage or whose draws are held" for n in ("gen", "energy", "event", "transfer", "resid", "rank", "align", "ssl")},
-    ("transfer", "dynamics.prior"): "the tool that is asked was resampled before the marks, which ends the gradient through the weights"}
+    **{(n, "history.other"): "context of the proposal alone, which is not used in this stage or whose draws are held" for n in ("gen", "energy", "event", "cross_tool", "resid", "rank", "align", "ssl")},
+    ("cross_tool", "dynamics.prior"): "the tool that is asked was resampled before the marks, which ends the gradient through the weights"}
 
 
 ENCODERS = ("encoder", "tails")  # first part of the modules in front of the readings: heads of the reader, low-rank maps and native blocks
 CLOSED = dict(gen="the density of the readings may not train what makes them: it is highest when all readings are the same", proposal="cross-entropy trains the proposal alone",
-              critic="the squared error of the baseline reaches the baseline alone", resolution="the states are drawn from the filter without gradient", transfer="the cross-tool episode differentiates the model alone")
+              critic="the squared error of the baseline reaches the baseline alone", resolution="the states are drawn from the filter without gradient", cross_tool="the cross-tool episode differentiates the model alone")
 READINGS = 1e-3  # um by which a reading may differ in a new process: networks of single precision, about a thousandth of the reading error
 
 
@@ -123,6 +125,12 @@ def probe(model, tl, states=False, seed=5):
     level = torch.quantile(torch.cat([y.W, u.wear], -1), q, dim=1).permute(1, 2, 0)  # [N, 5, 19]
     got = dict(wear=level, crossing=torch.isfinite(u.high[0]).double().mean(1), log_z=out.log_z, ess=torch.stack(out.ess).mean(0))
     return (got, y, ctx) if states else got
+
+
+def regimes(dyn, x, ctx):
+    """Per regime: share of the belief, and the mean wear rate (um/ks) that the same states would have in it. The labels of two fits need not agree, so tables
+    over fits go by the order of the rates (V4, II.3: permutation of the labels)."""
+    return [dict(share=float((x.k == j).double().mean()), rate=float(dyn.speed(dyn.heads(replace(x, k=torch.full_like(x.k, j)), ctx)).mean())) for j in range(dyn.design.regimes)]
 
 
 def whole_probe(trainer, T, picked):
@@ -208,16 +216,18 @@ def compared(before, whole, optimizer, lines, reached, allowed, updated=True):
 
 def step(trainer, stage, seed, train, number=0):
     """One update of a stage from the present parameters on the tools `train`. Returns (lines, facts)."""
-    plan, trainer.stage, whole, allowed = PLANS.get(stage), stage, trainer.whole, designed(trainer)
+    plan, trainer.stage, whole, allowed = PLANS[stage], stage, trainer.whole, designed(trainer)
     trainer.train = list(train)
-    optimizer = torch.optim.AdamW(trainer.groups(("proposal",) if stage == "proposal" else plan.parts, trainer.s["stages"][stage]["lr"]))
+    optimizer = torch.optim.AdamW(trainer.groups(plan.parts, trainer.s["stages"][stage]["lr"]))
+    most = trainer.s["stages"][stage]["epochs"]
     before, lines, reached = {n: p.detach().clone() for n, p in whole.named_parameters()}, [], {}
 
     def watch(parts, total):
-        got, norms = gradients(parts | dict(total=total) if total is not None else dict(transfer=parts), whole, optimizer, stage, dict(seed=seed, step=number), allowed, lambda n, m: reason(n, m, trainer.arm))
+        got, norms = gradients(parts | dict(total=total) if total is not None else dict(cross_tool=parts), whole, optimizer, stage, dict(seed=seed, step=number), allowed, lambda n, m: reason(n, m, trainer.arm))
         lines.extend(got)
         reached.update({n: reached.get(n, 0.0) + v for n, v in norms.items()})
-    done = trainer.update(stage, plan, optimizer, number, 0, trainer.s["stages"][stage]["epochs"], trainer.train, {}, watch)
+    reference = trainer.magnitudes(stage, plan, most, trainer.train, 1) if trainer.s["normalise"] else {}
+    done = trainer.update(stage, plan, optimizer, number, 0, most, trainer.train, reference, watch)
     return lines, compared(before, whole, optimizer, lines, reached, allowed, done is not None)
 
 
@@ -434,17 +444,19 @@ def audit(model, tools, settings, seed, about, where, log=print, stages=None, di
         p.requires_grad_(n in learns)
     off = sorted(n for n, p in model.named_parameters() if n not in learns and not torch.equal(p.detach().cpu(), first[n].detach().to(p.dtype)))
     trainer = Trainer(model, tools, settings, seed, recompute=False, log=log, **data)
-    return examine(trainer, about, where, log, stages or [s for s in STAGES[:4] if s != "proposal" or model.proposal is not None], disturb, [f"fixed by the design of the arm, but the fitted model has moved it: {off}"] if off else [], whole=stages is None)
+    return examine(trainer, about, where, log, stages or STAGES[:4], disturb, [f"fixed by the design of the arm, but the fitted model has moved it: {off}"] if off else [], whole=stages is None)
 
 
-def examine(trainer, about, where, log, stages, disturb=None, problems=(), whole=True):
-    """The audit of what a trainer trains. whole: the stages are all that it goes through, so everything has to learn in one of them."""
+def examine(trainer, about, where, log, stages, disturb=None, problems=(), whole=True, unseen=()):
+    """The audit of what a trainer trains. whole: the stages are all that it goes through, so everything has to learn in one of them. unseen: numbers of the
+    tools on which the effect is read, which nothing in the model has seen; without them two of the training tools take that place."""
     where, seed, tools, model, every = Path(where), trainer.seed, trainer.tools, trainer.model, list(range(len(trainer.tools.events)))
     where.mkdir(parents=True, exist_ok=True)
-    chosen, trainer.train = every[:2], every[2:]  # the step learns on some tools, its effect is read on two others
+    chosen = list(unseen) or every[:2]  # the step learns on some tools, its effect is read on others
+    trainer.train = [t for t in every if t not in chosen]
     trainer.readings = sum(len(tools.events[t].ids) for t in trainer.train)
     start, allowed = {k: v.detach().clone() for k, v in trainer.whole.state_dict().items()}, designed(trainer)
-    lines, member, report = [], set(), dict(about, stages={}, problems=list(problems), tools=dict(trained_on=len(every) - len(chosen), compared_on=len(chosen)))
+    lines, member, report = [], set(), dict(about, stages={}, problems=list(problems), tools=dict(trained_on=len(every) - len(chosen), compared_on=len(chosen), seen_by_the_model=not len(unseen)))
     look = lambda: whole_probe(trainer, tools, chosen)
     base = look()
     if not same(base, look()):
@@ -482,8 +494,10 @@ def examine(trainer, about, where, log, stages, disturb=None, problems=(), whole
         *_, tl = trainer.see(tools, chosen)
         tl = replace(tl, graded=torch.zeros_like(tl.graded))
         report["proposal"] = worth(trainer, tl)
-        got, x, ctx = probe(model, tl, states=True)
-        report["saturation"] = model.dynamics.saturation(x, ctx)  # at states that the model believes in
+        with watching() as at_bound:
+            got, x, ctx = probe(model, tl, states=True)
+        report["saturation"], report["bounds"] = model.dynamics.saturation(x, ctx), at_bound  # at states that the model believes in
+        report["regimes"] = regimes(model.dynamics, x, ctx)
         reader = None
         if trainer.whole is not model:
             reader, data = trainer.packaged(), trainer.objective.data
@@ -505,29 +519,45 @@ def audit_arm(row, world, device, log, wait, where):
         by = settings["rival"].get("imputer", world.config.main)
         imputer = None if settings["rival"]["kind"] == "direct_survival" or by is None else world.fit(row, by, device, log, wait)
         return dict(audit=short(rival(fitted, imputer, settings, row.seed, about, where, log, device)))
-    data = fitted.up.data
-    got = audit(fitted.model, fitted.tools, settings, row.seed, about, where, log, baseline=data.baseline, scaler=data.scaler, width=data.scale, sigma=data.sigma, limit=data.limit,
-                source=(Errors.of(fitted.tools, data.baseline, fitted.train), fitted.up.process), device=device)
+    beside = lambda f: dict(baseline=f.up.data.baseline, scaler=f.up.data.scaler, width=f.up.data.scale, sigma=f.up.data.sigma, limit=f.up.data.limit,
+                            source=(Errors.of(f.tools, f.up.data.baseline, f.train), f.up.process), device=device)
+    got = audit(fitted.model, fitted.tools, settings, row.seed, about, where, log, **beside(fitted))
+    f = fitted.watched
+    if f is not None and f.held:
+        with torch.enable_grad():
+            trainer = Trainer(learning(copy.deepcopy(f.model), build_model(f.model.settings, f.model.fit_registry)), f.tools, settings, row.seed, recompute=False, log=log, **beside(f))
+            got = both(got, examine(trainer, about, where / "unseen", log, ["joint"], whole=False, unseen=f.held), where, "unseen")
     if settings["route"] == "end_to_end":
         trainer = world.fit(row, row.candidate, device, log, wait, until="copies")["copies"].ready("all")
-        got = both(got, examine(trainer, about, where / "encoders", log, ["joint", "final"]), where)
+        got = both(got, examine(trainer, about, where / "encoders", log, ["joint", "final"]), where, "encoders")
     return dict(audit=short(got))
 
 
-def both(model, encoders, where):
-    """One result from the audit of the model that forecasts and that of the copy that tuned the encoders; one table and one audit.json."""
+def learning(model, fresh):
+    """The model with those numbers trainable that a new model of its design trains."""
+    learns = {n for n, p in fresh.named_parameters() if p.requires_grad}
+    for n, p in model.eval().named_parameters():
+        p.requires_grad_(n in learns)
+    return model
+
+
+def both(model, other, where, name):
+    """One result, one table and one audit.json from the audit of the model that forecasts and another one beside it: `unseen`, the model of the round without
+    some tools, read on these, or `encoders`, the copy that tuned the encoders."""
     import pyarrow as pa
     import pyarrow.parquet as pq
-    a, b = (pq.read_table(p / "gradient_audit.parquet") for p in (where, where / "encoders"))
-    pq.write_table(pa.concat_tables([a.append_column("part", pa.array(["model"] * len(a))), b.append_column("part", pa.array(["encoders"] * len(b)))]), where / "gradient_audit.parquet")
-    out = dict(model, encoders=encoders, problems=model["problems"] + [f"encoders: {p}" for p in encoders["problems"]], passed=model["passed"] and encoders["passed"], removed_in=encoders["removed_in"])
-    out["new_process"] = dict(code=model["new_process"]["code"] or encoders["new_process"]["code"], largest_difference=model["new_process"]["largest_difference"], encoders=encoders["new_process"]["largest_difference"])
+    a, b = (pq.read_table(p / "gradient_audit.parquet") for p in (where, where / name))
+    if "part" not in a.column_names:
+        a = a.append_column("part", pa.array(["model"] * len(a)))
+    pq.write_table(pa.concat_tables([a, b.append_column("part", pa.array([name] * len(b)))]), where / "gradient_audit.parquet")
+    out = dict(model, problems=model["problems"] + [f"{name}: {p}" for p in other["problems"]], passed=model["passed"] and other["passed"], removed_in=model["removed_in"] | other["removed_in"], **{name: other})
+    out["new_process"] = dict(model["new_process"], code=model["new_process"]["code"] or other["new_process"]["code"], **{name: other["new_process"]["largest_difference"]})
     (where / "audit.json").write_text(json.dumps(out, indent=1, default=float) + "\n", encoding="utf-8", newline="\n")
     return out
 
 
 def short(got):
-    return {k: got[k] for k in ("passed", "problems", "flow", "proposal", "new_process", "saturation", "removed_in", "never_trained", "stages") if k in got}
+    return {k: got[k] for k in ("passed", "problems", "flow", "proposal", "new_process", "saturation", "bounds", "regimes", "removed_in", "never_trained", "stages") if k in got} | {k: short(got[k]) for k in ("unseen", "encoders") if k in got}
 
 
 # rivals

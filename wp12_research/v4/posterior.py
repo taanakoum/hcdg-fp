@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
+from .bounds import bounded
 from .dynamics import Choice, Dynamics
 from .increments import Tilt
 from .splines import Flow, log_normal, mlp
@@ -36,7 +37,7 @@ def tilted(log_p, raw, bound=4.0):
     """Log probabilities that the learned logits can move but never create: an entry without support stays without."""
     if log_p.shape[-1] == 1:
         return log_p
-    return torch.log_softmax(log_p + bound * torch.tanh(raw.double() / bound), -1)
+    return torch.log_softmax(log_p + bounded(raw.double() / bound, bound, "tilt of the regimes"), -1)
 
 
 def pick(log_p, u):
@@ -152,7 +153,8 @@ class PathProposal(nn.Module):
     def tilts(self, c):
         a, b = self.tilt(c).double().unbind(-1)
         # shape within e^1 and scale within e^2 either way; the normal draw within three spreads; the intensity within e^3
-        return dict(gamma=lambda: (torch.tanh(a), 2 * torch.tanh(b)), flow=lambda: (3 * torch.tanh(a), torch.tanh(b)), jumps=lambda: (3 * torch.tanh(a), None))[self.law]()
+        tilt = lambda v, most: bounded(v, most, "tilt of the increments")
+        return dict(gamma=lambda: (tilt(a, 1), tilt(b, 2)), flow=lambda: (tilt(a, 3), tilt(b, 1)), jumps=lambda: (tilt(a, 3), None))[self.law]()
 
     def log_prob(self, xi, k, b, log_k, h, meta):
         """Log density of the pure learned law of (k', xi)."""

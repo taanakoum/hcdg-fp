@@ -165,23 +165,30 @@ class History(nn.Module):
     """(h-, h+) [T, E, 128] of every reading. guide: the network whose h+ the proposal reads in place of this one (II.2). Nothing else reads it, so the
     arms with another guide change the proposal and leave the branches, the emission and the masked readings on the same history as the main arm."""
 
-    def __init__(self, dataset, features, contexts=0, encoder="graph", guide="graph", window=16, dropout=0.1):
+    def __init__(self, dataset, features, contexts=0, encoder="graph", guide="graph", window=16, dropout=0.1, levels_only=False):
+        """levels_only: the control without rate evidence. Whatever a reading says beyond the present wear is zero before any network sees it."""
         super().__init__()
+        self.levels_only = levels_only
         if encoder not in ENCODERS or guide not in GUIDES:
             raise ValueError(f"unknown history encoder {encoder!r} or guide {guide!r}")
         n = len(SOURCES[dataset].names)
         self.encoder, self.guide = histories.make(encoder, n, features, contexts, window, dropout), guide
         self.other = dict(graph=lambda: None, cde=CDEHistory, gru_d=lambda: histories.make("gru_d", n, features, contexts, window, dropout))[guide]()
 
+    def admitted(self, x):
+        """Inputs as this arm may read them. Every way into the history goes through here."""
+        from ..evaluate import levels_alone
+        return replace(x, **dict(zip(("features", "meta"), levels_alone(x.features, x.meta)))) if self.levels_only else x
+
     def forward(self, events, features=None, meta=None, context=None):
         """events: Inputs, or compiled events with features, metadata and context."""
-        if isinstance(events, Inputs):
-            events, features, meta, context = list(events.events), events.features, events.meta, events.context
-        return self.encoder(events, features, meta, context)
+        x = self.admitted(events if isinstance(events, Inputs) else Inputs(tuple(events), features, meta, context, None))
+        return self.encoder(list(x.events), x.features, x.meta, x.context)
 
     def guided(self, x, hi):
         """What the proposal reads after every reading. x: Inputs; hi: h+ of the encoder on them."""
         if self.guide == "gru_d":
+            x = self.admitted(x)
             return self.other(list(x.events), x.features, x.meta, x.context)[1]
         return self.follow(list(x.events), hi) if self.guide == "cde" else hi
 

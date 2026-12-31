@@ -290,10 +290,11 @@ class Dynamics(nn.Module):
                 out["regime_row_sum_error"] = float((torch.matrix_exp(self.generator_matrix(x, ctx) * self.design.max_step).sum(-1) - 1).abs().max())
         return out
 
-    def penalty(self):
-        """Declared shrinkage: small weights of the last layers, few jumps, an ordinary start (V4, II.6, fit-only priors)."""
-        out = 1e-3 * sum((net[-1].weight ** 2).sum() for net in (self.drift, self.memory.drift if self.memory.kind != "none" else self.drift))
-        return out.double()
+    def penalty(self, weight):
+        """Shrinkage used in the fit only (V4, II.6): weight times the squared weights of the last layers of drift and memory. That is a normal prior on
+        them with precision 2 weight; jumps, regimes and the start have none beside their first values."""
+        nets = [self.drift] + ([self.memory.drift] if self.memory.kind != "none" else [])
+        return weight * sum((net[-1].weight ** 2).sum() for net in nets).double()
 
 
 def log_innovations(xi):

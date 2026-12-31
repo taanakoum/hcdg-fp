@@ -93,9 +93,13 @@ def test_the_pretexts_hide_what_they_ask_for(small, monkeypatch):
     monkeypatch.setattr(t.model.history, "forward", lambda x, *a, **k: seen.append(x) or first(x, *a, **k))
     parts, count = t.pretexts(T, picked, t.views, tl, tl.y.detach(), rng)
     assert set(parts) == {"masked", "retrieval", "next"} and min(count.values()) > 0
-    clean, cut = pipeline.Inputs.of(ev, px, t.scaler, training.SCALE).features, seen[0].features
+    whole = pipeline.Inputs.of(ev, px, t.scaler, training.SCALE)
+    clean, cut = whole.features, seen[0].features
     gone = (cut[..., :12] == 0).all(-1) & (clean[..., :12] != 0).any(-1)
-    assert int(gone.sum()) == count["masked"] and bool((cut[gone][:, training.WIDTH:] == 0).all()) and torch.equal(cut[gone][:, 12:training.WIDTH], clean[gone][:, 12:training.WIDTH].to(cut))
+    assert int(gone.sum()) == count["masked"] and bool((cut[gone][:, training.WIDTH:] == 0).all())
+    for m, was in ((cut[gone][:, 12:training.WIDTH], clean[gone][:, 12:training.WIDTH]), (seen[0].meta[gone], whole.meta[gone])):  # of a hidden recording the delivery is
+        assert torch.equal(m[:, :8], was[:, :8].to(m)) and bool((was[:, 8:] != 0).any()) and bool((m[:, 8:] == 0).all())  # known, its blur and clipping are not (plan 1416)
+    assert torch.equal(seen[0].meta[~gone], whole.meta[~gone].to(cut))
     assert torch.equal(cut[~gone], clean[~gone].to(cut))
     family = np.array(t.model.sources.families)
     for a, e in enumerate(ev):  # nothing of the same family and pass is left beside a hidden recording: a sentence would tell it

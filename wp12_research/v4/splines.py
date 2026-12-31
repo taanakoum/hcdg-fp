@@ -10,6 +10,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .bounds import note
+
 BINS, BOUND, LEAST = 8, 5.0, 1e-3
 NUMBERS = 3 * BINS - 1  # 8 widths, 8 heights, 7 slopes inside
 _ONE = math.log(math.expm1(1 - LEAST))  # makes the slope one where the network says zero
@@ -44,6 +46,7 @@ def spline(x, raw, inverse=False, bins=BINS, bound=BOUND, least=LEAST):
     x = x.double()
     X, Y, D = knots(raw, bins, bound, least)
     inside = (x > -bound) & (x < bound)
+    note("tails of the splines", ~inside)
     v = torch.where(inside, x, torch.zeros_like(x))
     grid = Y if inverse else X
     i = (torch.searchsorted(grid.contiguous(), v[..., None].contiguous(), right=True) - 1).clamp(0, bins - 1)
@@ -148,3 +151,4 @@ class Flow(nn.Module):
 def outside(x, bound=BOUND):
     """Share of the values on which a spline does nothing: they lie in its identity tails."""
     return float((x.abs() >= bound).double().mean())
+

@@ -112,7 +112,7 @@ def fixture(config):
     out = copy.deepcopy(config)
     out.full.update(dataset="synthetic-positive", upstream="../v4-fixture.yaml", seeds=[17], draws=64, filter=dict(particles=48, threshold=0.5))
     out.folds.update(monitor=1, splits="fixture", folds={})
-    out.losses.update(updates=2, paths=12, event_paths=6, gen_paths=3, reference_particles=24, tools=2, landmarks=2, particles=dict(first=12, last=12), stages={k: dict(v, epochs=SHORT[k]) for k, v in out.losses["stages"].items()})
+    out.losses.update(updates=2, paths=12, event_paths=6, reference_batches=1, reference_particles=24, tools=2, landmarks=2, particles=dict(first=12, last=12), stages={k: dict(v, epochs=SHORT[k]) for k, v in out.losses["stages"].items()})
     out.losses["rival"].update(epochs=dict(synthetic=1, imputed=1, tuned=1, survival=2), updates=2, batch=8, each=2, tuned=dict(landmarks=2, paths=4, updates=1), reverse=dict(train=2, forecast=2))
     out.hardware.update(device="cpu", checkpoint_gradients=False)
     return out

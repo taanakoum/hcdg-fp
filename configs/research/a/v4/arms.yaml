@@ -22,7 +22,7 @@ arms:
   wide_bounds: {version: "4", change: {model: {bound: 2.0}}, against: a43, group: ablation, says: "twice the stability bounds"}
   no_graph: {version: "4", change: {history: {encoder: transformer}}, against: a43, group: ablation, says: "the same readings without relations, places or overlaps"}
   shuffled_graph: {version: "4", change: {history: {encoder: graph_shuffled}}, against: a43, group: ablation, says: "as many neighbours, chosen at random"}
-  no_rate_evidence: {version: "4", change: {emission: {rate_evidence: false}}, against: a43, group: ablation, says: "levels only; no predicted change is read"}
+  no_rate_evidence: {version: "4", change: {emission: {rate_evidence: false}}, against: a43, group: ablation, says: "levels only: neither the likelihood nor the history reads a predicted change or the description of a recording"}
   shuffled_rate: {version: "4", change: {emission: {shuffled_rate: true}}, against: a43, group: ablation, says: "predicted changes exchanged between tools of equal damage"}
   # posterior and observation law
   tilted_increments: {version: "4", change: {posterior: {tilt: true}}, against: a43, group: inference, says: "the increment law is proposed too"}

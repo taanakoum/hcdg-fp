@@ -17,6 +17,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from ..process import NumericsError
+from .bounds import bounded
 from .splines import mlp
 from .state import B, HISTORY, M
 
@@ -91,7 +92,7 @@ class BridgeMemory(nn.Module):
         w = self.raw_alpha.dtype
         more = [] if not self.contexts else [C[..., None, :].expand(*x.W.shape, self.contexts).to(w)]
         h = self.blocks(self.enter(torch.cat([x.M, (x.W / 100.0)[..., None].to(w), x.v[..., None].to(w), *more], -1)))
-        f = torch.tanh(self.drift(h)) - x.M  # bounded, and pulled back at a rate of one per ks
+        f = bounded(self.drift(h), 1, "drift of the bridge memory") - x.M  # bounded, and pulled back at a rate of one per ks
         G = 0.5 * torch.tanh(self.spread(h)).unflatten(-1, (self.size, self.rank)) / math.sqrt(self.rank)
         xi = noise.at(part="memory").normal((*x.W.shape, self.rank)).to(w)
         d = d.to(w)[..., None]
@@ -122,7 +123,7 @@ class CDEHistory(nn.Module):
             self.field[-1].weight.mul_(0.1)
 
     def slope(self, H, dX):
-        F_ = torch.tanh(self.field(H)).unflatten(-1, (HISTORY, self.CHANNELS + 2)) / math.sqrt(self.CHANNELS + 2)
+        F_ = bounded(self.field(H), 1, "field of the neural CDE").unflatten(-1, (HISTORY, self.CHANNELS + 2)) / math.sqrt(self.CHANNELS + 2)
         return (F_ @ dX[..., None])[..., 0]
 
     def piece(self, H, dX):

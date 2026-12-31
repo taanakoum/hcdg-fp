@@ -26,6 +26,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from ..process import NumericsError
+from .bounds import bounded, note
 from .splines import HALF_LOG_2PI, NUMBERS, mlp, spline
 from .state import B, HISTORY
 
@@ -194,7 +195,9 @@ class Emission(nn.Module):
         """(log weights [N, P, 5], locations and spreads [N, P, 5, D], factors [N, P, 5, D, 2]) of the mixture: 5 (1 + 2 D + 2 D) numbers."""
         D, w = self.size, self.net[0].weight.dtype
         out = self.net(torch.cat([b.to(w), h.to(w)[:, None].expand(*b.shape[:2], HISTORY)], -1)).double().unflatten(-1, (self.components, 1 + 4 * D))
-        return torch.log_softmax(out[..., 0], -1), out[..., 1:1 + D], F.softplus(out[..., 1 + D:1 + 2 * D]) + self.floor, out[..., 1 + 2 * D:].unflatten(-1, (D, 2))
+        sd = F.softplus(out[..., 1 + D:1 + 2 * D])
+        note("floor of a reading's spread (mixture)", sd < 0.01 * self.floor)
+        return torch.log_softmax(out[..., 0], -1), out[..., 1:1 + D], sd + self.floor, out[..., 1 + 2 * D:].unflatten(-1, (D, 2))
 
     def _mixture(self, e, there, used, b, h, bias, noise, width):
         N, P = e.shape[:2]
@@ -223,7 +226,8 @@ class Emission(nn.Module):
         for j in used.tolist():  # the order of the coordinates is fixed; a law for every pattern of presence is trained, none is derived
             which = F.one_hot(torch.tensor(j, device=e.device), D).to(w).expand(N, P, D)
             out = self.net(torch.cat([same, seen, which], -1)).double()
-            log_sd = 2 * torch.tanh(out[..., 1] / 2)
+            log_sd = bounded(out[..., 1] / 2, 2, "spread of a reading (flow)")
+            note("earlier reading beyond 8 units (flow)", (e[..., j].abs() > 8) & there[:, None, j])
             v = (e[..., j] - out[..., 0]) * torch.exp(-log_sd)
             eps, slope = spline(v, out[..., 2:], inverse=True)
             ok = there[:, None, j]
@@ -231,10 +235,11 @@ class Emission(nn.Module):
             seen = torch.where(torch.arange(D, device=e.device) == j, (e[..., j:j + 1] * ok[..., None]).clamp(-8, 8).to(w), seen)
         return ll, bias, torch.zeros_like(ll)
 
-    def penalty(self):
-        """Weak: a level follows the wear, a change says nothing beyond the ordinary until the data show it, views differ little."""
-        out = ((self.slope[:, 0] - 1) ** 2).sum() / (2 * 0.3 ** 2) + ((self.slope[:, 1:] - 0.5) ** 2).sum() / (2 * 0.5 ** 2) + (self.shift ** 2).sum() / 2
-        out = out + (self.log_width ** 2).sum() / (2 * 0.5 ** 2) + (self.trend ** 2).sum() / (2 * 3.0 ** 2) + (self.load ** 2).sum() / 2
+    def penalty(self, weight, priors):
+        """priors: {name: mean and spread} of the numbers of the readings (losses.yaml). weight: of the squared last layer of the learned densities, as in the
+        dynamics."""
+        of = lambda name, v: ((v - priors[name]["mean"]) ** 2).sum() / (2 * priors[name]["spread"] ** 2)
+        out = of("slope_level", self.slope[:, 0]) + of("slope_change", self.slope[:, 1:]) + of("shift", self.shift) + of("log_width", self.log_width) + of("trend", self.trend) + of("load", self.load)
         if self.kind == "student":
-            return out + 2.0 * (self.up ** 2).sum()
-        return out + 1e-3 * (self.net[-1].weight ** 2).sum().double()
+            return out + of("history", self.up)
+        return out + weight * (self.net[-1].weight ** 2).sum().double()

@@ -15,7 +15,7 @@ def small(tmp_path_factory):
     from wp12_research.v4.training import Trainer
     records, scope, store, labels, _ = fixture.setting("positive", tools=6)
     c = config.read("configs/research/a/v4/full.yaml")
-    c.losses.update(updates=2, paths=12, event_paths=6, gen_paths=3, reference_particles=24, tools=2, landmarks=2, particles=dict(first=12, last=12))
+    c.losses.update(updates=2, paths=12, event_paths=6, reference_batches=1, reference_particles=24, tools=2, landmarks=2, particles=dict(first=12, last=12))
     c.folds.update(monitor=1)
     c.full["filter"] = dict(particles=48, threshold=0.5)
     root = tmp_path_factory.mktemp("v4")

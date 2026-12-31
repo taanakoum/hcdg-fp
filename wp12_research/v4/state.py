@@ -13,6 +13,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from ..process import NumericsError
+from .bounds import bounded
 from .splines import HALF_LOG_2PI, mlp
 
 Z, M, E, K_WIDTH, CONTEXT, REGIMES = 64, 32, 16, 16, 64, 4
@@ -140,7 +141,7 @@ class Prior(nn.Module):
         mean, sd = [self.w0_mean.expand(n, 1)], [(F.softplus(self.w0_raw_sd) + 1e-4).expand(n, 1)]
         for net in (self.z0, self.e0) if self.individual else (self.z0,):
             m, s = net(ctx).double().chunk(2, -1)
-            mean, sd = [*mean, m], [*sd, torch.exp(2 * torch.tanh(s / 2))]  # between 1/7 and 7
+            mean, sd = [*mean, m], [*sd, torch.exp(bounded(s / 2, 2, "spread of the start"))]  # between 1/7 and 7
         return torch.cat(mean, -1), torch.cat(sd, -1)
 
     def log_prob(self, x, mean, sd):
@@ -177,7 +178,7 @@ class IndividualEncoder(nn.Module):
     def forward(self, h):
         """(shift in units of the population sd, log factor on the sd), both [N, 16]."""
         a, b = self.net(h.to(self.net[0].weight.dtype)).double().chunk(2, -1)
-        return 5 * torch.tanh(a / 5), 2 * torch.tanh(b / 2)
+        return bounded(a / 5, 5, "shift of the individual effect"), bounded(b / 2, 2, "spread of the individual effect")
 
 
 class SupportAdapter(nn.Module):
@@ -195,7 +196,7 @@ class SupportAdapter(nn.Module):
         if support is None or len(support) == 0:
             return None
         a, b = self.net(support.mean(0)).chunk(2, -1)
-        return 1 + torch.tanh(a), b
+        return 1 + a, b
 
 
 def strata(upper, step=0.5):
