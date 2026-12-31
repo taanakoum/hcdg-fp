@@ -1,5 +1,6 @@
 #!/bin/bash
-# First job of a commit, after the tokens: does the GPU compute what the CPU computes, do all tests pass, and does the whole campaign run in small on the real recordings, with every arm and
+# First job of a commit, after the tokens: does the GPU compute what the CPU computes, do all tests pass, is every line of the plan answered by one of them (`plan`: a skipped test is no answer),
+# and does the whole campaign run in small on the real recordings, with every arm and
 # every stage up to the audits and the tables? Only if all of it is so the commit gets its mark, and without a mark no later job starts (`checked_or_stop`).
 # The rehearsal belongs to the commit: submitted again, it goes on where it stopped and tries what had failed once more.
 #SBATCH --job-name=p14-b-v5-check
@@ -26,13 +27,15 @@ export SLURM_JOB_END_TIME="${SLURM_JOB_END_TIME:-$(date -d "$(squeue -h -j "$SLU
 names=() codes=()
 step() { local name=$1 code; shift; echo "== $name, $(date)"; "$@" > "$LOG/$name.log" 2>&1; code=$?; names+=("$name"); codes+=("$code"); echo "   exit $code"; }
 tests() {   # on the CPU, every file in a process of its own, six at a time; the exit code is not 0 if one of them fails
-    find tests/research/b -name 'test_*.py' | sort | CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 xargs -P 6 -I{} bash -c 'python -B -m pytest -q --import-mode=importlib -p no:cacheprovider "$1" > "$2/$(basename "$1" .py).log" 2>&1; e=$?; echo "$1: exit $e"; exit $((e > 0))' _ {} "$LOG/tests"
+    find tests/research/b -name 'test_*.py' | sort | CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 xargs -P 6 -I{} bash -c 'python -B -m pytest -q --import-mode=importlib -p no:cacheprovider --junitxml "$2/$(basename "$1" .py).xml" "$1" > "$2/$(basename "$1" .py).log" 2>&1; e=$?; echo "$1: exit $e"; exit $((e > 0))' _ {} "$LOG/tests"
 }
 rehearse() { python -B -m wp13_evidence.run --config "configs/research/b/v5/$1.yaml" --stage "$2" --out "$OUT" --device cuda --require-cuda "${@:3}"; }
 
 step gpu python -B -m scripts.research.b.gpu_check --out "$LOG/gpu"
 if [ "${codes[0]}" = 0 ]; then
+    step gpu_v5 python -B -m scripts.research.b.gpu_check_v5 --out "$LOG/gpu"
     step tests tests
+    step plan python -B -m scripts.research.b.plan_check --results "$LOG/tests"
     near
     step preflight rehearse rehearsal preflight
     step rehearsal rehearse rehearsal fixture --workers 8 --threads 1 --retry
@@ -44,6 +47,6 @@ for i in "${!names[@]}"; do
     [ "${codes[i]}" = 0 ] || { bad=1; tail -n 40 "$LOG/${names[i]}.log"; }
 done
 [ -f "$LOG/tests.log" ] && grep -v ': exit 0$' "$LOG/tests.log"
-if [ "$bad" = 0 ] && [ "${#names[@]}" = 5 ]; then echo "job $SLURM_JOB_ID, $(date), $LOG" > "$MARKS/$commit"; echo "PASSED: commit $commit may be used"; else echo "NOT PASSED: read the logs in $LOG. No later job starts with this commit"; bad=1; fi
+if [ "$bad" = 0 ] && [ "${#names[@]}" = 7 ]; then echo "job $SLURM_JOB_ID, $(date), $LOG" > "$MARKS/$commit"; echo "PASSED: commit $commit may be used"; else echo "NOT PASSED: read the logs in $LOG. No later job starts with this commit"; bad=1; fi
 echo "finished $(date)"
 exit "$bad"

@@ -1,0 +1,404 @@
+id,lines,kind,demand,proof
+P3.1,3-5,context,title and table of contents,
+P9.1,9,test,"the whole extension, including the arms for comparison",v5/test_b_v5_plan.py::test_l207_every_mandatory_comparison_is_an_arm; v5/test_b_v5_plan.py::test_l191_the_order_of_the_stages
+P11.1,11,context,the values are decisions to be tested and no results,
+P17.1,17,file,state of the branches at the start,docs/research/b/BRANCHES.md
+P19.1,19,test,works without the foundation and without the other track,test_b_run.py::test_the_package_imports_without_the_foundation_and_without_the_other_track
+P19.2,19,file,"own clone, reserved branches, handoff, ownership of files",docs/research/b/HANDOFF.md; docs/hcdg/progress/step-21.md
+P21.1,21,context,head of a table,
+P23.1,23,file,modules of V5,wp13_evidence/v5/model.py
+P24.1,24,test,"dispatch by version and arm, old commands unchanged",v5/test_b_v5_campaign.py::test_old_configurations_keep_their_commands
+P25.1,25,test,five files and a schema that refuses unknown fields,v5/test_b_v5_campaign.py::test_a_wrong_file_is_refused; v5/test_b_v5_campaign.py::test_every_campaign_file_is_complete_and_shares_the_tokens
+P26.1,26-28,file,"tests, jobs and documents of V5",tests/research/b/v5/test_b_v5_card.py; jobs/research/b/v5/validate.py; docs/research/b/v5/MIGRATION.md; docs/research/b/v5/requirements.csv; docs/research/b/v5/RUNBOOK-RUCHE.md; docs/research/b/v5/HANDOFF.md
+P32.1,32,test,"build_model(config, fits); refuses missing arm, partial checkpoint, foreign units, unverified features",v5/test_b_v5_network.py::test_the_factory_refuses_what_it_cannot_vouch_for
+P32.2,32,test,"older checkpoint only by an explicit list of names and shapes, same scope, with a report",v5/test_b_v5_network.py::test_an_older_checkpoint_starts_only_what_is_listed
+P33.1,33,test,no cached tokens behind an encoder that learns,v5/test_b_v5_native.py::test_the_forecast_starts_where_the_frozen_network_was
+P34.1,34,test,two clocks; a view without fresh evidence keeps the history; fallback without evidence,v5/test_b_v5_network.py::test_without_evidence_only_the_clock_speaks
+P35.1,35,test,"encode(visible), predict(visible, scenario, rng), separate training step, no outcome store",v5/test_b_v5_network.py::test_the_future_cannot_change_an_earlier_forecast_and_no_label_is_read
+P36.1,36,test,"one job row per fold, arm, stage, budget, intervention, seed; parents by digest, scope, output, status; never overwritten",v5/test_b_v5_campaign.py::test_ids_of_a_list_are_those_of_the_foundation; v5/test_b_v5_campaign.py::test_the_list_is_ordered_shared_and_complete
+P38.1,38-50,test,"CLI preflight, fixture, manifest, train, audit; an ignored option fails",v5/test_b_v5_campaign.py::test_an_option_that_does_nothing_is_an_error
+P55.1,55,file,the primary question and its hypotheses,docs/research/b/v5/PLAN.md
+P58.1,58-68,test,the way from recordings to the law of a lifetime,v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own; v5/test_b_v5_network.py::test_one_set_of_weights_per_lifetime_keeps_survival_falling
+P73.1,73,context,head of a table,
+P75.1,75,test,"backbone.py: source pooling, time features, continuous attention, neural CDE",v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own
+P76.1,76,test,"views.py: re-encoding per subset, release, delay and root ancestry",v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own
+P77.1,77,test,"nested teachers, seals, tables of gains and disagreement",v5/test_b_v5_formulas.py::test_l111_the_gain_of_one_teacher; v5/test_b_v5_training.py::test_teachers_that_knew_the_asset_or_miss_a_query_are_refused
+P78.1,78,test,"evidence_graph.py: directed pair messages, features of subsets",v5/test_b_v5_network.py::test_a_message_needs_a_sender_that_was_there
+P79.1,79,test,"law of the gain, informativeness, uncertainty, interactions",v5/test_b_v5_plan.py::test_l141_the_utility_network; v5/test_b_v5_formulas.py::test_l137_and_l141_the_losses_of_the_utility_network
+P80.1,80,test,domain code and hypernetwork,v5/test_b_v5_plan.py::test_l155_the_domain_code; v5/test_b_v5_network.py::test_a_domain_code_is_neutral_at_the_start_and_an_empty_support_corrects_nothing
+P81.1,81,test,"experts.py: parallel experts, soft routing, sparse controls",v5/test_b_v5_network.py::test_sparse_routing_uses_two_experts_and_still_teaches_all
+P82.1,82,test,"hazard, flow and grid of a lifetime",v5/test_b_v5_plan.py::test_l183_three_decoders_of_a_lifetime
+P83.1,83,test,"status, episode, grade, wear, fault, location and rejection",v5/test_b_v5_formulas.py::test_l169_mixtures_of_whole_laws; v5/test_b_v5_formulas.py::test_l185_onset_by_a_neural_intensity; test_b_transfer.py::test_a_fault_that_nobody_showed_is_rejected_and_the_threshold_never_sees_it
+P84.1,84,test,"proper scores, density of the gain, contrasts, episodes",v5/test_b_v5_formulas.py::test_l196_the_sum_of_all_losses; v5/test_b_v5_training.py::test_support_and_query_of_an_episode_are_different_assets
+P85.1,85,test,"exact deletion, places, uncertainty, realized gain",v5/test_b_v5_explain.py::test_every_change_is_a_rerun_without_the_recording; v5/test_b_v5_explain.py::test_every_region_is_also_covered_by_another_part_of_the_recording
+P87.1,87-92,test,the table of capacities,v5/test_b_v5_plan.py::test_l87_to_92_the_table_of_capacities
+P89.1,89,test,v3 keeps its own configuration,v5/test_b_v5_plan.py::test_l89_v3_keeps_its_own_configuration
+P90.1,90,test,"V4 256/6/8/1024, decoder 2, graph 3, one law",v5/test_b_v5_network.py::test_the_registered_capacities
+P91.1,91,test,"V5 Base 384/8/8/1536, decoder 3, graph 3, 4 experts",v5/test_b_v5_network.py::test_the_registered_capacities
+P92.1,92,test,"V5 Large 512/12/8/2048, decoder 4, graph 4, 8 experts",v5/test_b_v5_network.py::test_the_registered_capacities
+P94.1,94,test,"actual parameter counts are logged; backbones near 4.74, 14.2, 37.8 million",v5/test_b_v5_network.py::test_the_registered_capacities
+P94.2,94,test,"actual parameter counts of the arms (million, heads of all real tasks)",v5/test_b_v5_network.py::test_the_registered_capacities
+P94.3,94,test,backbone sizes,v5/test_b_v5_plan.py::test_l94_backbone_sizes
+P94.4,94,test,bank of source-local values before fusion; zero null value; start token; no fully masked softmax,v5/test_b_v5_network.py::test_a_concealed_source_changes_nothing_in_a_view_without_it
+P94.5,94,test,tokens bottleneck and normalization,v5/test_b_v5_plan.py::test_l94_tokens_bottleneck_and_normalization
+P94.6,94,test,"width d instead of 256, heads of d/8, bottleneck d/4, 8/16/8 local tokens, 4 pooled tokens",v5/test_b_v5_network.py::test_the_registered_capacities
+P98.1,98,test,"CDE: 32+2 channels, 128 states, 128-256-4352, rectilinear, RK4 with 4 steps, no future interpolation",v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own
+P98.2,98,test,a time is ten numbers,v5/test_b_v5_plan.py::test_l98_a_time_is_ten_numbers
+P98.3,98,test,bias per head from exposure and release gaps 20-64-8 in every block,v5/test_b_v5_network.py::test_recordings_that_arrive_together_have_no_order
+P98.4,98,test,four clocks and the bias of every block,v5/test_b_v5_plan.py::test_l98_four_clocks_and_the_bias_of_every_block
+P98.5,98,test,nothing that comes later is read,v5/test_b_v5_network.py::test_the_future_cannot_change_an_earlier_forecast_and_no_label_is_read
+P98.6,98,test,release order as comparison,v5/test_b_v5_plan.py::test_l98_release_order_as_comparison
+P98.7,98,test,release-order transformer as comparison,v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own
+P98.8,98,test,the controlled differential equation,v5/test_b_v5_plan.py::test_l98_the_controlled_differential_equation
+P98.9,98,test,"time s as 10 numbers; four clocks, 40-128-d; unavailable ones marked",v5/test_b_v5_reference.py::test_a_clock_is_ten_numbers_and_an_unknown_one_only_its_bit
+P100.1,100,test,"4 draws in training, 32 in evaluation, 64 as a check",v5/test_b_v5_plan.py::test_l100_stochastic_evidence
+P100.2,100,test,KL ramp 0 to 0.001 over ten epochs,v5/test_b_v5_network.py::test_a_missing_source_has_no_latent_draw
+P100.3,100,test,collapse and spread of the evidence draws,v5/test_b_v5_scoring.py::test_a_posterior_that_says_nothing_new_has_collapsed
+P100.4,100,test,posterior collapse and variability between draws are reported,v5/test_b_v5_network.py::test_a_draw_of_the_evidence_reaches_the_router_and_its_use_is_reported
+P100.5,100,test,"query of task, endpoint and horizon; first block on the common history, middle blocks on the graph, last on local evidence",v5/test_b_v5_network.py::test_every_view_of_a_batch_equals_a_replay_of_its_own
+P100.6,100,test,stochastic evidence,v5/test_b_v5_plan.py::test_l100_stochastic_evidence
+P100.7,100,test,"stochastic evidence 3d-256-128, log SD in [-6, 2], prior without the source",v5/test_b_v5_network.py::test_a_missing_source_has_no_latent_draw
+P100.8,100,test,the divergence and the draw of latent evidence,v5/test_b_v5_formulas.py::test_l100_the_divergence_and_the_draw_of_latent_evidence
+P100.9,100,test,the draw is concatenated to the source by a residual map of width d,v5/test_b_v5_network.py::test_a_draw_of_the_evidence_reaches_the_router_and_its_use_is_reported
+P100.10,100,test,the number of decoder layers is the one that is declared,v5/test_b_v5_network.py::test_the_factory_refuses_what_it_cannot_vouch_for
+P100.11,100,test,the source with its draw is the source embedding of the arm,v5/test_b_v5_network.py::test_a_draw_of_the_evidence_reaches_the_router_and_its_use_is_reported
+P104.1,104,test,"eight views, identical cutoff, labels and endpoint",v5/test_b_v5_training.py::test_teachers_that_knew_the_asset_or_miss_a_query_are_refused
+P104.2,104,test,number of truly independent groups; a report of a concealed recording is no third witness,v5/test_b_v5_network.py::test_every_source_group_is_an_independent_witness
+P106.1,106,test,all processes exclude the held-out asset; complete cross-fit inside model selection,v5/test_b_v5_training.py::test_a_teacher_that_knew_a_validation_asset_has_no_say; v5/test_b_v5_training.py::test_no_teacher_of_a_fold_knows_what_it_tests_or_selects_on
+P106.2,106,test,"no teacher, SSL or selection has seen the asset that is held out",v5/test_b_v5_campaign.py::test_no_teacher_knows_what_its_fold_holds_out; v5/test_b_v5_campaign.py::test_the_teachers_of_a_fold_miss_the_part_that_judges_it
+P106.3,106,test,"outputs sealed first, scored afterwards; a test forecast is never a target",v5/test_b_v5_training.py::test_teachers_that_knew_the_asset_or_miss_a_query_are_refused
+P106.4,106,test,three seeds and a second family,v5/test_b_v5_plan.py::test_l106_three_seeds_and_a_second_family
+P106.5,106,test,"three seeds of plain teachers and a second family, inner asset holdouts",v5/test_b_v5_training.py::test_teachers_that_knew_the_asset_or_miss_a_query_are_refused
+P108.1,108,test,gain divided by the common fit-only scale R,test_b_training.py::test_labels_are_the_loss_differences_of_the_stored_forecasts; v5/test_b_v5_training.py::test_labels_are_the_loss_differences_of_every_single_teacher
+P108.2,108,test,store raw scores too,v5/test_b_v5_training.py::test_a_label_keeps_its_raw_scores_and_adds_up_along_every_order
+P110.1,110-113,test,"formula of the gain, U and V",v5/test_b_v5_formulas.py::test_l111_the_gain_of_one_teacher; v5/test_b_v5_formulas.py::test_l112_the_variance_between_teachers_is_the_sample_variance
+P111.1,111,test,the gain of one teacher,v5/test_b_v5_formulas.py::test_l111_the_gain_of_one_teacher
+P112.1,112,test,the variance between teachers is the sample variance,v5/test_b_v5_formulas.py::test_l112_the_variance_between_teachers_is_the_sample_variance
+P113.1,113,test,variance between teachers,v5/test_b_v5_formulas.py::test_l112_the_variance_between_teachers_is_the_sample_variance
+P115.1,115,test,"disagreement across held-out source domains, apart from seeds",v5/test_b_v5_campaign.py::test_the_same_teacher_has_no_domain_effect
+P115.2,115,test,disagreement between source domains apart from seeds,v5/test_b_v5_training.py::test_disagreement_is_split_into_populations_and_seeds
+P115.3,115,test,"sample variance with two teachers or more, else unsupported",v5/test_b_v5_training.py::test_a_query_counts_once_however_many_teachers_and_horizons_it_has
+P117.1,117-119,test,formula of the informativeness,v5/test_b_v5_formulas.py::test_l118_divergence_of_finite_outcomes; v5/test_b_v5_formulas.py::test_l121_divergence_of_wear; v5/test_b_v5_formulas.py::test_l121_divergence_of_lifetimes
+P118.1,118,test,KL(p with m || p without) in nats,v5/test_b_v5_training.py::test_informativeness_is_a_divergence_in_nats_and_a_tie_is_the_same_forecast
+P118.2,118,test,divergence of finite outcomes,v5/test_b_v5_formulas.py::test_l118_divergence_of_finite_outcomes
+P121.1,121,test,divergence of lifetimes,v5/test_b_v5_formulas.py::test_l121_divergence_of_lifetimes
+P121.2,121,test,divergence of wear,v5/test_b_v5_formulas.py::test_l121_divergence_of_wear
+P121.3,121,test,record the integration error,v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
+P121.4,121,test,the draws behind the divergence of wear,v5/test_b_v5_plan.py::test_l121_the_draws_behind_the_divergence_of_wear
+P121.5,121,test,wear KL from 256 common samples; lifetime over common bins and a tail,v5/test_b_v5_training.py::test_informativeness_is_a_divergence_in_nats_and_a_tie_is_the_same_forecast
+P121.6,121,decision,256 samples of the revealed density are its mid-quantiles,B5-060
+P123.1,123,test,"binary score at h only for a known status; 300/600 s, look and eight drawn horizons",v5/test_b_v5_training.py::test_a_drawn_horizon_is_scored_only_where_its_answer_is_known
+P123.2,123,test,censoring curve fitted on training assets,v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
+P123.3,123,test,horizons and the cap of the censoring weights,v5/test_b_v5_plan.py::test_l123_horizons_and_the_cap_of_the_censoring_weights
+P123.4,123,test,report censoring sensitivity,v5/test_b_v5_campaign.py::test_no_teacher_knows_what_its_fold_holds_out
+P123.5,123,test,"report censoring support, IPCW capped at 10 and unweighted",v5/test_b_v5_training.py::test_the_table_reports_its_integration_error_and_what_censoring_hides
+P123.6,123,test,weights against censoring,v5/test_b_v5_formulas.py::test_l123_weights_against_censoring
+P127.1,127,test,identical histories are one observation; impossible contrasts are not supervised,v5/test_b_v5_network.py::test_every_source_group_is_an_independent_witness
+P129.1,129-131,test,formula of the coefficients,v5/test_b_v5_formulas.py::test_l130_coefficients_and_their_sum
+P130.1,130,test,coefficients and their sum,v5/test_b_v5_formulas.py::test_l130_coefficients_and_their_sum
+P133.1,133,test,conditional pairs the triple and shapley,v5/test_b_v5_formulas.py::test_l133_conditional_pairs_the_triple_and_shapley
+P135.1,135,test,messages,v5/test_b_v5_plan.py::test_l135_messages
+P135.2,135,test,messages only from what was there; bits of origin; permutation of simultaneous recordings,v5/test_b_v5_network.py::test_a_message_needs_a_sender_that_was_there; v5/test_b_v5_network.py::test_recordings_that_arrive_together_have_no_order
+P135.3,135,test,nodes with source and quality projections; all nodes in the exact reference,v5/test_b_v5_network.py::test_a_message_needs_a_sender_that_was_there
+P135.4,135,test,the four graphs,v5/test_b_v5_plan.py::test_l135_the_four_graphs
+P135.5,135,test,the sum is divided by at least one,v5/test_b_v5_plan.py::test_l135_the_sum_is_divided_by_at_least_one
+P137.1,137,test,"graph effects NLL with log variance in [-6, 4] plus 0.1 squared error, faces, reconstruction",v5/test_b_v5_training.py::test_a_query_counts_once_however_many_teachers_and_horizons_it_has
+P137.2,137,test,"readout d-128-64; sum, product, maximum, query, context, size: 195+2d-256-128-2; log variance in [-6, 4]",v5/test_b_v5_order.py::test_the_readout_learns_pairs_triples_duplicates_and_noise
+P137.3,137;141,test,the losses of the utility network,v5/test_b_v5_formulas.py::test_l137_and_l141_the_losses_of_the_utility_network
+P137.4,137,test,the readout of pairs and triples,v5/test_b_v5_plan.py::test_l137_the_readout_of_pairs_and_triples
+P137.5,137,test,"two-way XOR, three-way parity, duplicates, noise, adverse shift; parity has no lower-order benefit",v5/test_b_v5_order.py::test_the_readout_learns_pairs_triples_duplicates_and_noise
+P141.1,141,test,"15 outputs, five parts, softplus + 0.001, logsumexp, equal weight per teacher",v5/test_b_v5_laws.py::test_every_teacher_is_one_observation_and_a_missing_one_is_none; v5/test_b_v5_laws.py::test_moments_chances_and_quantiles_of_a_mixture_match_its_density
+P141.2,141,test,five components with a floor,v5/test_b_v5_plan.py::test_l141_five_components_with_a_floor
+P141.3,141,test,"input 3d+120, context 24 to 64, LayerNorm 512, 256, 128",v5/test_b_v5_laws.py::test_the_laws_of_gains_are_the_same_under_mixed_precision
+P141.4,141,test,"second head log(1+V), log(1+mean I), squared error",v5/test_b_v5_training.py::test_every_stage_moves_its_own_parts_and_nothing_else
+P141.5,141,test,the utility network,v5/test_b_v5_plan.py::test_l141_the_utility_network
+P143.1,143-147,test,"density, mean and chance of an adverse gain",v5/test_b_v5_plan.py::test_l141_five_components_with_a_floor
+P149.1,149,test,"Gaussian, MSE, spline flow and hurdle; ties by identical forecasts only",v5/test_b_v5_laws.py::test_ties_are_a_mass_only_where_the_forecasts_are_identical
+P149.2,149,test,"P(g>0), SD, quantiles by bracketing and bisection, eps 0.1",v5/test_b_v5_laws.py::test_a_quantile_has_the_gradient_of_the_implicit_function; v5/test_b_v5_laws.py::test_moments_chances_and_quantiles_of_a_mixture_match_its_density
+P149.3,149,test,the hurdle,v5/test_b_v5_formulas.py::test_l149_the_hurdle
+P149.4,149,test,the laws that are compared,v5/test_b_v5_plan.py::test_l149_the_laws_that_are_compared
+P151.1,151,test,"six spline transforms, 128-128-23, tails, minima, location and scale",v5/test_b_v5_laws.py::test_the_flow_density_is_one_in_total_and_starts_standard_normal; v5/test_b_v5_laws.py::test_the_spline_can_be_undone_and_its_slope_is_the_derivative
+P151.2,151,test,the density of the flow,v5/test_b_v5_formulas.py::test_l151_the_density_of_the_flow
+P151.3,151,test,the spline,v5/test_b_v5_plan.py::test_l151_the_spline
+P155.1,155,test,a code is the mean over assets,v5/test_b_v5_formulas.py::test_l155_a_code_is_the_mean_over_assets
+P155.2,155,test,"a separate protocol may see target recordings without labels, and says so",v5/test_b_v5_transfer.py::test_an_asset_does_not_describe_itself; v5/test_b_v5_transfer.py::test_every_way_changes_what_it_says_and_nothing_else
+P155.3,155,test,"domain KL in the objective once, with the ramp",v5/test_b_v5_training.py::test_the_objective_has_the_registered_weights
+P155.4,155,test,scale and shift,v5/test_b_v5_plan.py::test_l155_scale_and_shift
+P155.5,155,test,the divergence and the draws of the domain code,v5/test_b_v5_formulas.py::test_l155_the_divergence_and_the_draws_of_the_domain_code
+P155.6,155,test,the domain code,v5/test_b_v5_plan.py::test_l155_the_domain_code
+P157.1,157,test,"local correction 160-64-15 with a gate, exactly zero without support; no borrowing as an option",v5/test_b_v5_transfer.py::test_to_borrow_or_not_is_decided_inside_the_support
+P157.2,157,test,the gate of the local correction,v5/test_b_v5_formulas.py::test_l157_the_gate_of_the_local_correction
+P157.3,157,test,the local correction,v5/test_b_v5_plan.py::test_l157_the_local_correction
+P159.1,159,test,"episodes: a domain leaves the shared step, disjoint support and query, sizes 0/1/2/4/8, rotation",v5/test_b_v5_training.py::test_support_and_query_of_an_episode_are_different_assets; v5/test_b_v5_training.py::test_two_domains_rotate_and_a_single_one_is_no_domain
+P159.2,159,test,sizes of an episode,v5/test_b_v5_plan.py::test_l159_sizes_of_an_episode
+P161.1,161,test,"V4 grid beta, lambda, tau on inner groups only",v5/test_b_v5_training.py::test_v4_takes_the_weakest_of_equal_routers_and_only_changes_its_configuration
+P161.2,161,test,formula of the attention of V4,v5/test_b_v5_formulas.py::test_l161_the_modifier_of_v4; test_b_plan.py::test_l651_to_657_the_router
+P161.3,161,test,the modifier of v4,v5/test_b_v5_formulas.py::test_l161_the_modifier_of_v4
+P161.4,161,test,v4,v5/test_b_v5_plan.py::test_l161_v4
+P165.1,165,test,12 numbers and two support bits per source; unsupported interactions zero,v5/test_b_v5_network.py::test_an_effect_that_is_not_learned_is_not_called_supported
+P165.2,165,test,dense first then the two best,v5/test_b_v5_plan.py::test_l165_dense_first_then_the_two_best
+P165.3,165,test,"dense routing first, then top-two",v5/test_b_v5_campaign.py::test_sparse_routing_comes_after_dense_routing
+P165.4,165,test,mean and maximum over visible sources,v5/test_b_v5_formulas.py::test_l165_mean_and_maximum_over_visible_sources
+P165.5,165,test,"router d+14-256-128, mean and maximum, empty bit, 2d+289-256-K, temperature 1",v5/test_b_v5_training.py::test_every_stage_moves_its_own_parts_and_nothing_else
+P165.6,165,test,the fourteen numbers of a source,v5/test_b_v5_formulas.py::test_l165_the_fourteen_numbers_of_a_source
+P165.7,165,test,the router,v5/test_b_v5_plan.py::test_l165_the_router
+P165.8,165,test,the two best renormalized,v5/test_b_v5_formulas.py::test_l165_the_two_best_renormalized
+P165.9,165,test,top two with renormalization and straight-through; dense reference,v5/test_b_v5_network.py::test_sparse_routing_uses_two_experts_and_still_teaches_all
+P165.10,165,decision,"informativeness and variance enter the router as log(1 + x), all numbers limited",B5-060
+P167.1,167,test,an expert,v5/test_b_v5_plan.py::test_l167_an_expert
+P167.2,167,test,an expert always survives,v5/test_b_v5_plan.py::test_l167_an_expert_always_survives
+P167.3,167;207,test,"dense transformer at matched parameters and, separately, at matched FLOPs",v5/test_b_v5_campaign.py::test_a_farm_does_not_start_a_wave_without_the_counted_arm; v5/test_b_v5_campaign.py::test_the_other_matched_transformer_is_counted_and_never_guessed
+P167.4,167,test,dense transformers at equal parameters and at equal computation,v5/test_b_v5_campaign.py::test_the_matched_transformer_has_as_many_parameters_as_v5; v5/test_b_v5_campaign.py::test_the_other_matched_transformer_is_counted_and_never_guessed
+P167.5,167,test,equal weights; dense transformer at equal parameters,v5/test_b_v5_campaign.py::test_the_matched_transformer_has_as_many_parameters_as_v5
+P167.6,167,test,"experts: one block of eight heads, utility in the keys, graph summary in the query, null key, dropout 0.1 with a survivor",v5/test_b_v5_network.py::test_a_concealed_source_changes_nothing_in_a_view_without_it
+P167.7,167,test,the attention of an expert,v5/test_b_v5_formulas.py::test_l167_the_attention_of_an_expert
+P167.8,167,report,use of the experts by task and domain,experts
+P169.1,169,test,a mixture is scored as one law,v5/test_b_v5_plan.py::test_l169_a_mixture_is_scored_as_one_law
+P169.2,169,test,"mixture of laws per head, -logsumexp",v5/test_b_v5_laws.py::test_a_mixture_lets_two_faults_depend_on_each_other; v5/test_b_v5_laws.py::test_the_common_scorer_gives_a_mixture_the_score_that_trained_it
+P169.3,169,test,mixtures of whole laws,v5/test_b_v5_formulas.py::test_l169_mixtures_of_whole_laws
+P169.4,169,test,"onset: interval hazards combined first, then survival factors in time",v5/test_b_v5_laws.py::test_onset_combines_the_hazards_of_an_interval_before_time_multiplies_them
+P169.5,169,decision,the laws of onset are combined inside the intensity,B5-061
+P171.1,171,test,one set of weights per cutoff and endpoint; hazard continuous in h,v5/test_b_v5_laws.py::test_quantiles_come_from_the_final_law_and_not_from_the_experts
+P171.2,171,test,"one set of weights per lifetime from horizons 0, 60, 300, 600 and eight quantiles, with a shared projection",v5/test_b_v5_network.py::test_one_set_of_weights_per_lifetime_keeps_survival_falling
+P171.3,171,test,the surface of a lifetime,v5/test_b_v5_plan.py::test_l171_the_surface_of_a_lifetime
+P175.1,175,test,"hazard MLP d+10, 128, 64, 1, softplus + 1e-6; mass at zero",v5/test_b_v5_laws.py::test_survival_density_and_mass_at_zero_make_one
+P175.2,175,test,the hazard network,v5/test_b_v5_plan.py::test_l175_the_hazard_network
+P177.1,177-179,test,"integral, survival and density",v5/test_b_v5_formulas.py::test_l178_to_181_survival_density_and_every_score
+P178.1,178-181,test,survival density and every score,v5/test_b_v5_formulas.py::test_l178_to_181_survival_density_and_every_score
+P181.1,181,test,"0.06 ks boundaries, 16 Gauss-Legendre points, float64, convergence",v5/test_b_v5_laws.py::test_the_integral_of_the_hazard_has_converged
+P181.2,181,test,"exact, zero, interval and censored labels, left entry, S(0-)=1, factor of ks",v5/test_b_v5_laws.py::test_a_late_entry_conditions_the_law_in_training_and_in_scoring; v5/test_b_v5_laws.py::test_scores_of_every_kind_of_label
+P181.3,181,test,the integral,v5/test_b_v5_plan.py::test_l181_the_integral
+P181.4,181,decision,parts of a cell until the integral has converged,B5-057
+P183.1,183,test,lifetime flow t = 1000 exp T; quantiles of the final mixture,v5/test_b_v5_laws.py::test_quantiles_come_from_the_final_law_and_not_from_the_experts; v5/test_b_v5_laws.py::test_survival_density_and_mass_at_zero_make_one
+P183.2,183,test,the flow of a lifetime with a mass at zero,v5/test_b_v5_formulas.py::test_l183_the_flow_of_a_lifetime_with_a_mass_at_zero
+P183.3,183,test,three decoders of a lifetime,v5/test_b_v5_plan.py::test_l183_three_decoders_of_a_lifetime
+P185.1,185,test,"detection budget, misses and delay of an alarm; held-out fault family",test_b_detection.py::test_the_threshold_comes_from_the_validation_assets; test_b_transfer.py::test_a_fault_that_nobody_showed_is_rejected_and_the_threshold_never_sees_it
+P185.2,185,test,exact events: integrated intensity minus log intensity,v5/test_b_v5_laws.py::test_an_onset_that_is_known_to_the_second_has_a_density
+P185.3,185,test,exact onset: integrated intensity minus log intensity,test_b_scores.py::test_an_onset_known_to_the_second_is_scored_by_its_density
+P185.4,185,test,integration error and censoring of the labels,v5/test_b_v5_scoring.py::test_a_target_that_only_transfers_still_has_a_report
+P185.5,185,test,onset by a neural intensity,v5/test_b_v5_formulas.py::test_l185_onset_by_a_neural_intensity
+P185.6,185,test,uncertain onset by interval survival,v5/test_b_v5_laws.py::test_onset_combines_the_hazards_of_an_interval_before_time_multiplies_them
+P189.1,189,test,independent SSL per partition; single-task and joint models; native controls,v5/test_b_v5_campaign.py::test_the_list_is_ordered_shared_and_complete
+P189.2,189,decision,single-task models for the five primary tasks,B5-021
+P190.1,190,test,"labels keyed by teacher, asset, cutoff, mask, task and horizon; fail on missing pairs",v5/test_b_v5_training.py::test_teachers_that_knew_the_asset_or_miss_a_query_are_refused
+P190.2,190,test,"nested teachers, sealed subsets, labels joined in the scoring process, fail on missing pairs",v5/test_b_v5_campaign.py::test_teachers_of_other_folds_are_refused_and_foreign_assets_left_out
+P190.3,190,test,validate the twelve-edge and six-face identities,v5/test_b_v5_training.py::test_a_label_keeps_its_raw_scores_and_adds_up_along_every_order
+P191.1,191,test,"freeze the utility for the first routing study, then end to end; compare detached and unrestricted",v5/test_b_v5_campaign.py::test_nothing_that_was_learned_gets_lost
+P191.2,191,test,the order of the stages,v5/test_b_v5_plan.py::test_l191_the_order_of_the_stages
+P191.3,191,test,"utility heads on detached teachers, frozen in the faithful study; then joint with fixed targets; free gradients as another arm",v5/test_b_v5_training.py::test_every_stage_moves_its_own_parts_and_nothing_else; v5/test_b_v5_training.py::test_the_joint_stage_moves_everything_and_keeps_its_labels
+P192.1,192,test,"caps 100/40/30/20/30/20, patience 8, rates 3e-4/3e-5/1e-5",v5/test_b_v5_training.py::test_the_objective_has_the_registered_weights
+P192.2,192,test,"caps 100/40/30/20/30/20, patience 8, rates 3e-4/3e-5/1e-5; frozen, LoRA 8/16, final block",v5/test_b_v5_campaign.py::test_the_files_say_what_was_registered
+P192.3,192,test,caps patience and rates,v5/test_b_v5_plan.py::test_l192_caps_patience_and_rates
+P192.4,192,test,every way of tuning is a fit of its own,v5/test_b_v5_plan.py::test_l192_every_way_of_tuning_is_a_fit_of_its_own
+P192.5,192,test,"frozen, LoRA 8/16 and final block as independent fits",v5/test_b_v5_training.py::test_every_stage_moves_its_own_parts_and_nothing_else
+P192.6,192,test,"frozen, rank 8, rank 16 and last block of the history; rates 3e-4, 3e-5, 1e-5",v5/test_b_v5_transfer.py::test_maps_of_low_rank_start_at_zero_and_end_in_the_weights
+P192.7,192,test,log every task's result even when the average improves,v5/test_b_v5_training.py::test_every_stage_keeps_the_loss_of_every_task_on_the_validation_assets
+P192.8,192,decision,the native encoders learn in arms of their own,B5-036; B5-058
+P193.1,193-199,test,weights of the composite; both penalties off and separately,v5/test_b_v5_campaign.py::test_the_files_say_what_was_registered
+P196.1,196,test,the composite,v5/test_b_v5_plan.py::test_l196_the_composite
+P196.2,196,test,the sum of all losses,v5/test_b_v5_formulas.py::test_l196_the_sum_of_all_losses
+P196.3,196,test,"weights 1, .5, .125, .1, .1, .1, .2, .2, .001, .01, .001",v5/test_b_v5_training.py::test_the_objective_has_the_registered_weights
+P198.1,198,test,L_SSL in the joint step,v5/test_b_v5_training.py::test_the_joint_stage_moves_everything_and_keeps_its_labels
+P201.1,201,test,L_balance = K sum (mean batch weight - 1/K)^2,v5/test_b_v5_training.py::test_equal_use_is_asked_of_an_update_and_not_of_every_asset
+P201.2,201,test,L_diversity: squared cosine of expert residuals,v5/test_b_v5_training.py::test_equal_weights_keep_the_penalty_on_experts_that_are_alike
+P201.3,201,test,L_latent applied once,v5/test_b_v5_training.py::test_the_divergence_of_the_evidence_is_paid_once_in_an_update
+P201.4,201,test,"average per asset, then per domain; censored outcomes stay",v5/test_b_v5_training.py::test_a_query_counts_once_however_many_teachers_and_horizons_it_has
+P201.5,201,test,balance,v5/test_b_v5_formulas.py::test_l201_balance
+P201.6,201,test,balance and diversity,v5/test_b_v5_plan.py::test_l201_balance_and_diversity
+P201.7,201,test,diversity,v5/test_b_v5_formulas.py::test_l201_diversity
+P203.1,203,test,every arm changes the computation that it names,v5/test_b_v5_plan.py::test_l207_every_mandatory_comparison_is_an_arm; v5/test_b_v5_campaign.py::test_registered_names
+P205.1,205,test,diffusion,v5/test_b_v5_formulas.py::test_l205_diffusion
+P205.2,205,test,"diffusion (100 cosine steps) and flow matching (32 Heun), 4 blocks of 512, 64 time features, 16 draws",v5/test_b_v5_tops.py::test_diffusion_and_flow_recover_a_normal_law; v5/test_b_v5_tops.py::test_schedule_and_time_code
+P205.3,205,test,diffusion and flow matching,v5/test_b_v5_plan.py::test_l205_diffusion_and_flow_matching
+P205.4,205,test,"diffusion, flow matching, lifetime matching as controls",v5/test_b_v5_campaign.py::test_registered_names
+P205.5,205,test,flow matching,v5/test_b_v5_formulas.py::test_l205_flow_matching
+P205.6,205,test,imputations are no observations,v5/test_b_v5_tops.py::test_a_draw_changes_the_forecast_and_is_no_observation
+P205.7,205,test,"lifetime by flow matching on complete lives, selection reported",v5/test_b_v5_tops.py::test_the_comparator_of_lives_keeps_everything_but_the_lives
+P207.1,207,test,COVA-MTL-like subset selector,v5/test_b_v5_tops.py::test_the_selector_reads_only_what_it_chose; v5/test_b_v5_tops.py::test_the_smallest_subset_within_the_tolerance_is_chosen
+P207.2,207,test,"Shapley, unconditional attention, reliability, quality, shuffled, V3, V4, Large, no graph, no higher-order terms, three decoders",v5/test_b_v5_training.py::test_shuffled_labels_keep_their_values_and_lose_their_queries
+P207.3,207,test,every mandatory comparison,v5/test_b_v5_campaign.py::test_every_arm_is_compared_with_the_one_it_was_registered_against
+P207.4,207,test,every mandatory comparison is an arm,v5/test_b_v5_plan.py::test_l207_every_mandatory_comparison_is_an_arm
+P207.5,207,test,single against multiple teachers,v5/test_b_v5_training.py::test_the_control_with_one_teacher_has_one_per_query
+P207.6,207,test,the smallest subset within tolerance,v5/test_b_v5_formulas.py::test_l207_the_smallest_subset_within_tolerance
+P209.1,209,test,opposite gains of tasks: a fault shared by two data sets,v5/test_b_v5_worth.py::test_a_task_of_two_data_sets_meets_the_tasks_of_each
+P209.2,209,test,subgroup errors,v5/test_b_v5_scoring.py::test_groups_and_support_come_with_the_scores
+P209.3,209,test,the two regrets,v5/test_b_v5_formulas.py::test_l209_two_regrets
+P209.4,209,test,two regrets,v5/test_b_v5_formulas.py::test_l209_two_regrets
+P209.5,209,report,places against matched random places,paired
+P209.6,209,report,"predicted against realized gains, sign and tails, subgroups, regrets",gains; exceedance; routing; subgroups; conflicts
+P217.1,217-228,test,"every component loss alone, incl. SSL; frozen invariance; fresh process; disturb and restore; held-out fixture",v5/test_b_v5_audit.py::test_a_frozen_part_neither_learns_nor_moves; v5/test_b_v5_audit.py::test_every_loss_moves_what_it_should_and_leaves_no_trace
+P217.2,217,test,gradient audit for every arm,v5/test_b_v5_campaign.py::test_the_list_is_ordered_shared_and_complete
+P217.3,217;433,test,gradient audit of the controls of the inputs,v5/test_b_v5_audit.py::test_a_control_of_the_inputs_is_silent_for_a_reason_that_was_tried
+P217.4,217,test,the columns of the gradient audit,v5/test_b_v5_plan.py::test_l217_the_columns_of_the_gradient_audit
+P228.1,228,test,a removal control is a fit of its own,v5/test_b_v5_plan.py::test_l207_every_mandatory_comparison_is_an_arm
+P231.1,231,test,break a gradient on purpose; flow into withheld or frozen information is a hard failure,v5/test_b_v5_audit.py::test_a_broken_gradient_is_noticed; v5/test_b_v5_campaign.py::test_nothing_is_sealed_while_an_audit_says_leak
+P233.1,233,test,precision-sensitive parts outside mixed precision: utility law and hazard integral,v5/test_b_v5_laws.py::test_the_hazard_is_the_same_under_mixed_precision; v5/test_b_v5_laws.py::test_the_laws_of_gains_are_the_same_under_mixed_precision
+P235.1,235,test,"approval, quotas, own environment",v5/test_b_v5_ruche.py::test_the_job_files_respect_the_cluster; v5/test_b_v5_ruche.py::test_without_the_word_nothing_is_submitted
+P235.2,235,test,data near the GPU,v5/test_b_v5_ruche.py::test_the_data_come_to_the_node_without_what_no_loader_opens
+P235.3,235,test,dependency graph audit > preprocessing > pretraining > ... > reporting,v5/test_b_v5_ruche.py::test_the_check_marks_a_commit_only_if_every_step_has_passed
+P235.4,235,test,"log weights, effects, evidence and domain laws outside reduced precision",v5/test_b_v5_network.py::test_probabilities_and_small_differences_are_computed_outside_mixed_precision
+P235.5,235,test,numerical integration of the CDE outside reduced precision,v5/test_b_v5_network.py::test_probabilities_and_small_differences_are_computed_outside_mixed_precision
+P235.6,235;483,test,rehearsal of the whole campaign before any fit; no job without a passed check of its commit,v5/test_b_v5_ruche.py::test_no_job_starts_without_a_passed_check_of_its_code; v5/test_b_v5_ruche.py::test_the_check_marks_a_commit_only_if_every_step_has_passed
+P235.7,235,test,second farm refused,v5/test_b_v5_ruche.py::test_a_second_farm_is_never_submitted
+P235.8,235;483,test,"seeds 17, 43, 101",v5/test_b_v5_campaign.py::test_the_files_say_what_was_registered
+P235.9,235,test,the tolerance between two devices,v5/test_b_v5_plan.py::test_l235_the_tolerance_between_two_devices
+P235.10,235,decision,one seed for the comparisons that decide no hypothesis,B5-052
+P235.11,235,job,the two devices agree in float64 before mixed precision is used,gpu; gpu_v5
+P235.12,235,job,"time, memory and use of the GPU",rehearsal
+P236.1,236,test,all eight masks with the root mask that is really left,v5/test_b_v5_scoring.py::test_every_view_has_a_loss_and_says_what_is_really_left
+P236.2,236,test,all-absent runs: clock baseline apart from abstention,v5/test_b_v5_scoring.py::test_without_any_recording_the_clock_speaks_and_no_finding_is_named
+P236.3,236,test,"contiguous failures, simultaneous outages, clock jitter",test_b_views.py::test_a_wrong_clock_changes_stamps_and_nothing_else; test_b_views.py::test_outages_at_the_same_time_and_in_blocks
+P236.4,236,test,distributional calibration; coverage with width of interval outcomes,v5/test_b_v5_scoring.py::test_a_bracket_is_covered_surely_or_perhaps; v5/test_b_v5_scoring.py::test_calibration_judges_what_is_known
+P236.5,236,test,"exact support, event counts, units, censoring",v5/test_b_v5_scoring.py::test_the_status_of_every_outcome_is_counted; v5/test_b_v5_scoring.py::test_weights_for_censoring_stand_beside_the_unweighted_score
+P236.6,236,test,inference cost and failed jobs; audits with problems,v5/test_b_v5_scoring.py::test_an_audit_with_problems_is_in_the_table_of_audits
+P236.7,236,test,paired individual results; worst domain,v5/test_b_v5_scoring.py::test_every_single_difference_and_what_a_scenario_costs
+P237.1,237,test,"contiguous failures, severity, jitter, delay, simultaneous outages",v5/test_b_v5_campaign.py::test_the_rehearsal_is_the_whole_campaign_in_small
+P237.2,237,test,seeds,v5/test_b_v5_plan.py::test_l237_seeds
+P237.3,237,test,the interventions,v5/test_b_v5_plan.py::test_l237_the_interventions
+P237.4,237,report,"asset by asset, worst domain, one asset left out, support, censoring, width, cost, failures",paired; domains; comparisons; support; censoring; calibration; fits
+P239.1,239,job,a clean release repeats the fixture,rehearsal
+P245.1,245,test,reference checks copied and executed,v5/test_b_v5_reference.py::test_the_checks_of_the_document; v5/test_b_v5_reference.py::test_the_code_has_these_conventions
+P248.1,248-275,test,the reference checks of the document,v5/test_b_v5_reference.py::test_the_checks_of_the_document; v5/test_b_v5_reference.py::test_the_code_has_these_conventions
+P282.1,282-291,context,"origin and digest of the inherited text, assignment of the track, question",
+P295.1,295-297,context,reference to the longer specification; its sections are embedded below,
+P301.1,301-329,context,"how the clone, the branch and the state folder are made; done once, recorded in docs/research/b/BRANCHES.md",
+P333.1,333-337,test,nothing outside the own folders is changed,test_b_run.py::test_scripts_and_tests_of_this_track_change_no_import_path
+P335.1,335,file,wishes for shared files as entries for one integrator,docs/research/b/integration/README.md
+P341.1,341-346,file,"order of the work: audit, requirements, contracts, arms, runs, clean clone",docs/research/b/requirements.csv; docs/research/b/v5/requirements.csv; docs/research/b/HANDOFF.md; docs/research/b/v5/HANDOFF.md
+P346.1,346,job,a small whole campaign from recordings to tables in a clean clone,rehearsal
+P350.1,350-363,context,state of the repository on 25 December and the commands that show it,
+P366.1,366-378,context,"reading list, protected files and commands of the historical tests; the digest of the protected files is compared before every commit",
+P368.1,368,file,protected files stay as they are,docs/research/b/HANDOFF.md
+P381.1,381-388,context,"observations of earlier steps, never thresholds",
+P389.1,389,test,T10 is never tuned to; all historical tools are exploratory,v5/test_b_v5_scoring.py::test_groups_and_support_come_with_the_scores
+P390.1,390,context,observation about MATWI and generated text,
+P395.1,395-403,context,"files of the foundation, owned by the other track",
+P406.1,406-414,file,"the foundation, seen by its consumer",docs/research/b/integration/foundation.md
+P410.1,410,test,no label reaches a forecast,test_b_training.py::test_a_teacher_forecast_reads_no_label; v5/test_b_v5_network.py::test_the_future_cannot_change_an_earlier_forecast_and_no_label_is_read
+P412.1,412,test,a split holds out whole physical units,test_b_training.py::test_folds_leave_out_what_they_forecast; v5/test_b_v5_campaign.py::test_no_teacher_knows_what_its_fold_holds_out
+P414.1,414,test,"later payloads, labels, references, duplicates and hidden descendants change nothing",test_b_views.py::test_the_future_cannot_change_an_earlier_forecast; test_b_views.py::test_removing_a_recording_removes_what_was_derived_from_it; test_b_views.py::test_a_wrong_clock_changes_stamps_and_nothing_else
+P421.1,421,context,where to read; scheduling is retired,
+P423.1,423-425,file,"table of data set, asset, modality and task with units, labels, onset, missingness and endpoint",docs/research/b/support/SUPPORT.md; docs/research/b/support/matrix.csv
+P427.1,427,test,no dummy label; every unsupported question has its reason,test_b_scores.py::test_every_question_without_an_answer_has_its_reason
+P427.2,427,file,blinded templates for onset and fault,docs/research/b/annotation/README.md; docs/research/b/annotation/onset.csv; docs/research/b/annotation/fault.csv
+P431.1,431,test,"sizes of V3, tokens, start and pooling",test_b_plan.py::test_l553_pooling_of_a_source; test_b_plan.py::test_l580_to_582_the_backbone
+P433.1,433,test,a control stays a control in the joint step,test_b_training.py::test_every_source_can_learn_for_itself
+P433.2,433,test,"controls that see only clocks, only metadata, or no exposure (B-002) are closed behind the history",v5/test_b_v5_network.py::test_a_control_of_the_inputs_is_blind_behind_the_history_too
+P433.3,433,test,"masked features, next event, retrieval with matched negatives, EMA teacher; hide roots after dependants",test_b_training.py::test_hidden_content_cannot_reach_the_prediction_of_itself
+P433.4,433,test,one frozen checkpoint serves every task,test_b_training.py::test_a_frozen_backbone_stays_bit_identical; v5/test_b_v5_network.py::test_an_older_checkpoint_starts_only_what_is_listed
+P433.5,433,test,"timestamps-only, metadata-only, single-source and shuffled-pair controls: V3",test_b_scores.py::test_controls_of_pretraining_are_in_the_report
+P433.6,433;554,test,"timestamps-only, metadata-only, single-source, shuffled-pair controls; source-specific and no SSL",v5/test_b_v5_campaign.py::test_an_arm_without_pretraining_never_sees_a_pretext_task
+P437.1,437,test,interval-censored onset; recurrent episodes; reset only where verified,test_b_detection.py::test_every_episode_is_scored_once_with_its_own_entry
+P437.2,437,test,"surprise of a recording against normal ones, alarms, delay",test_b_detection.py::test_surprise_reads_the_past_only_and_its_scale_comes_from_normal_looks; test_b_detection.py::test_the_threshold_comes_from_the_validation_assets
+P437.3,437,test,"wear, grades, faults, prototypes, unknown faults and one law of survival",test_b_plan.py::test_l608_to_614_wear; test_b_plan.py::test_l616_ordered_grades; test_b_plan.py::test_l618_faults_and_unknown_classes; test_b_plan.py::test_l620_to_628_lifetime_on_bins
+P441.1,441,test,"views of one moment, made again without what is concealed; teachers that never saw the asset",test_b_views.py::test_eight_views_equal_a_replay_without_the_recordings; test_b_training.py::test_a_teacher_that_knew_the_asset_is_refused
+P444.1,444-456,test,"order of teachers, seals, labels, utility, student and paired gains",test_b_training.py::test_labels_are_the_loss_differences_of_the_stored_forecasts; test_b_training.py::test_gain_fitting_moves_only_the_utility_network; test_b_training.py::test_refining_keeps_the_utility_and_the_extractor
+P459.1,459,test,"signed gain, its variance, beta tanh(gain / tau), null, XOR and duplicate",test_b_plan.py::test_l641_to_644_the_network_of_the_gain; test_b_plan.py::test_l651_to_657_the_router; test_b_synthetic.py::test_every_world_keeps_its_promise
+P461.1,461,test,controls of V3 and structured records of evidence,test_b_run.py::test_the_registered_configurations_are_valid; test_b_run.py::test_report_ablation_explanations_and_transfer
+P461.2,461,test,the utility is judged on the student's own deletions,v5/test_b_v5_worth.py::test_a_forecast_that_promises_more_than_it_gets_is_told_so
+P465.1,465,test,a budget that exhausts the pool is reported as unsupported,v5/test_b_v5_transfer.py::test_a_budget_that_the_target_cannot_give_is_named
+P465.2,465,test,a report exists when every direct forecast is blocked,v5/test_b_v5_scoring.py::test_a_target_that_only_transfers_still_has_a_report
+P465.3,465,test,"budgets 0/1/2/4/8, ten nested draws, same evaluation assets",v5/test_b_v5_transfer.py::test_support_sets_are_shared_and_never_judged
+P465.4,465,test,"coverage, width and accuracy after a transfer, not only the loss",v5/test_b_v5_scoring.py::test_a_target_that_only_transfers_still_has_a_report
+P465.5,465,test,"frozen, adapted, local, random and supervised under the same support",v5/test_b_v5_transfer.py::test_every_way_changes_what_it_says_and_nothing_else; v5/test_b_v5_transfer.py::test_support_sets_are_shared_and_never_judged
+P465.6,465,test,support per class and by asset,v5/test_b_v5_transfer.py::test_the_support_of_every_class_is_counted_in_assets
+P470.1,470-476,test,"commands of preflight, manifest, training and audit",v5/test_b_v5_campaign.py::test_an_option_that_does_nothing_is_an_error; v5/test_b_v5_campaign.py::test_old_configurations_keep_their_commands
+P479.1,479,test,"every job has an immutable row, digests and a status",test_b_run.py::test_a_finished_job_is_not_repeated_and_a_wrong_row_is_refused; v5/test_b_v5_campaign.py::test_the_list_is_ordered_shared_and_complete
+P481.1,481,test,"never p14, no compute on the login node, no silent CPU",v5/test_b_v5_ruche.py::test_the_job_files_respect_the_cluster
+P487.1,487,file,"hypothesis, data, direction, control, rule and failure before a run",docs/research/b/v5/PLAN.md; docs/research/b/FINDINGS.md
+P489.1,489-497,file,"audit, packages, tables, matrix of requirements, handoff",docs/research/b/support/SUPPORT.md; docs/research/b/MODEL-CARDS.md; docs/research/b/v5/MODEL-CARD.md; docs/research/b/v5/requirements.csv; docs/research/b/v5/HANDOFF.md; envs/research/b/requirements-cpu.lock
+P494.1,494,test,"the matrix names code, tests and arms that exist",v5/test_b_v5_campaign.py::test_the_requirement_table_points_to_real_code_tests_and_arms
+P500.1,500,file,the handoff of the track,docs/research/b/HANDOFF.md
+P504.1,504,context,how the shared sections are to be read,
+P512.1,512-524,context,where the historical tables lie and what each may be used for,
+P519.1,519-522,test,outcomes only for scoped training and scoring,test_b_training.py::test_labels_of_other_assets_never_enter_a_fit; test_b_transfer.py::test_support_labels_and_evaluation_labels_are_read_by_different_scopes
+P526.1,526,test,"order by release, shared roots, admissible events at a cutoff",test_b_views.py::test_fast_sights_equal_the_event_tables; test_b_views.py::test_a_clause_that_comes_before_its_late_photo
+P528.1,528,test,a missing recording takes its descendants along; a report may stand in for a lost feed,test_b_views.py::test_removing_a_recording_removes_what_was_derived_from_it; test_b_views.py::test_a_lost_feed_leaves_the_clause_and_a_missing_recording_does_not
+P530.1,530,test,a stored recording can be replaced for a control without loading the others,test_b_detection.py::test_a_changed_recording_stands_before_the_prepared_files
+P530.2,530,test,"validity per channel, robust scaling, nothing about a held-out life",test_b_training.py::test_a_missing_channel_is_marked_and_its_content_is_never_read; test_b_views.py::test_an_unusable_channel_reaches_neither_the_values_nor_the_quality; test_b_plan.py::test_l544_median_and_quartiles
+P532.1,532-542,test,"shapes, masks and records of a batch",test_b_views.py::test_batched_views_equal_independent_passes; test_b_plan.py::test_l539_metadata_are_sixteen_numbers
+P539.1,539,test,metadata are sixteen numbers,test_b_plan.py::test_l539_metadata_are_sixteen_numbers
+P544.1,544,test,median and quartiles,test_b_plan.py::test_l544_median_and_quartiles
+P544.2,544,decision,a field without any spread is divided by 1,B5-059
+P548.1,548,test,a missing encoder is an error,v5/test_b_v5_ruche.py::test_an_encoder_that_is_not_there_is_named
+P548.2,548,file,"identity, size, licence and digest of every encoder",configs/research/b/encoder_registry.yaml
+P550.1,550,test,multiscale patches against Mantis,v5/test_b_v5_campaign.py::test_an_arm_with_another_encoder_reads_with_it_and_its_teachers_do_not
+P550.2,550,test,patches of a signal,test_b_plan.py::test_l550_patches_of_a_signal
+P551.1,551,test,images,test_b_plan.py::test_l551_images
+P552.1,552,test,"arms without text, with settings only, with numbers only",v5/test_b_v5_campaign.py::test_an_arm_that_is_told_less_of_a_clause
+P552.2,552,test,chunks of a clause,test_b_plan.py::test_l552_chunks_of_a_clause
+P552.3,552,test,text arms: no label from a source that the student does not get,v5/test_b_v5_training.py::test_a_gain_from_a_source_that_the_student_does_not_get_is_no_label
+P552.4,552,test,"text: settings-only, parser-only, generated, independent note, none",v5/test_b_v5_campaign.py::test_an_arm_that_is_told_less_of_a_clause
+P553.1,553,test,pooling of a source,test_b_plan.py::test_l553_pooling_of_a_source
+P554.1,554,test,constants of pretraining,test_b_plan.py::test_l554_constants_of_pretraining
+P554.2,554,test,no SSL as a comparison,v5/test_b_v5_training.py::test_the_control_without_pretraining_teaches_its_history_with_the_tasks
+P554.3,554,test,source-specific pretraining as comparison,test_b_training.py::test_every_source_can_learn_for_itself
+P554.4,554,test,the losses of pretraining,v5/test_b_v5_formulas.py::test_l554_the_losses_of_pretraining
+P554.5,554,test,what pretraining hides,test_b_plan.py::test_l554_what_pretraining_hides
+P554.6,554,decision,the loss of the next recording is a mean over recordings,B5-060
+P556.1,556,test,"forecast without outcomes, seal, then score",v5/test_b_v5_worth.py::test_a_seal_names_what_will_never_come_and_waits_for_the_rest; test_b_scores.py::test_every_question_without_an_answer_has_its_reason
+P560.1,560-568,test,"interfaces of prefix, encoding, targets, forecast, seal and score",test_b_training.py::test_a_teacher_forecast_reads_no_label; test_b_scores.py::test_every_question_without_an_answer_has_its_reason
+P574.1,574,test,"four slots, separate clocks, lives of any length",test_b_plan.py::test_l580_three_clocks_of_ten_numbers; v5/test_b_v5_transfer.py::test_every_clock_of_a_log_reaches_the_network
+P576.1,576,test,a package of its own that imports without the other track,test_b_run.py::test_the_package_imports_without_the_foundation_and_without_the_other_track
+P578.1,578,test,one event per acquisition; a late summary never enters it; bank of local tokens,test_b_views.py::test_a_clause_that_comes_before_its_late_photo; test_b_gains.py::test_a_concealed_source_cannot_be_read
+P580.1,580-582,test,the backbone,test_b_plan.py::test_l580_to_582_the_backbone
+P580.2,580,test,three clocks of ten numbers,test_b_plan.py::test_l580_three_clocks_of_ten_numbers
+P582.1,582,test,"earlier groups only, the whole legal history, no crop",test_b_views.py::test_the_future_cannot_change_an_earlier_forecast; test_b_views.py::test_batched_views_equal_independent_passes
+P584.1,584,test,"masked, next and paired tasks and their losses",v5/test_b_v5_formulas.py::test_l554_the_losses_of_pretraining; test_b_training.py::test_hidden_content_cannot_reach_the_prediction_of_itself; test_b_training.py::test_pairs_come_from_one_pass_and_negatives_from_other_tools
+P584.2,584,test,the pretext heads,test_b_plan.py::test_l584_the_pretext_heads
+P586.1,586,test,"common prefix first, fresh sources second; lost feed apart from lost source; abstention without evidence",test_b_training.py::test_no_evidence_gives_an_abstention_with_a_clock_forecast
+P588.1,588,test,"history before the reveal, subsets of the reveal, two parents",test_b_views.py::test_eight_views_equal_a_replay_without_the_recordings; test_b_views.py::test_a_lost_feed_leaves_the_clause_and_a_missing_recording_does_not
+P590.1,590,test,"two decoder layers, a neutral null, the same convention for teachers and students",test_b_plan.py::test_l651_to_657_the_router; v5/test_b_v5_network.py::test_without_evidence_only_the_clock_speaks
+P592.1,592,test,"without any recording the clock speaks, apart from an abstention",test_b_training.py::test_no_evidence_gives_an_abstention_with_a_clock_forecast; v5/test_b_v5_scoring.py::test_without_any_recording_the_clock_speaks_and_no_finding_is_named
+P596.1,596,test,heads,test_b_plan.py::test_l596_heads
+P598.1,598-604,test,which question a data set can answer,test_b_scores.py::test_every_question_without_an_answer_has_its_reason
+P606.1,606,test,status and onset,test_b_plan.py::test_l606_status_and_onset
+P608.1,608-614,test,wear,test_b_plan.py::test_l608_to_614_wear
+P610.1,610-612,test,density of wear,test_b_plan.py::test_l608_to_614_wear
+P616.1,616,test,ordered grades,test_b_plan.py::test_l616_ordered_grades
+P618.1,618,test,faults and unknown classes,test_b_plan.py::test_l618_faults_and_unknown_classes
+P620.1,620-628,test,lifetime on bins,test_b_plan.py::test_l620_to_628_lifetime_on_bins
+P620.2,620,decision,bins of 1800 s for the bearings of XJTU-SY,B5-048
+P622.1,622-624,test,survival on bins,test_b_plan.py::test_l620_to_628_lifetime_on_bins
+P626.1,626,test,"conditional tail, restricted mean, first crossing",test_b_plan.py::test_l620_to_628_lifetime_on_bins; test_b_scores.py::test_a_survival_law_is_one_distribution
+P630.1,630,test,forecasts of whole assets that no part of the teacher has seen,test_b_training.py::test_folds_leave_out_what_they_forecast; v5/test_b_v5_training.py::test_a_teacher_that_knew_a_validation_asset_has_no_say; test_b_training.py::test_a_changed_shard_is_refused
+P632.1,632;634,test,scale of a gain,test_b_plan.py::test_l632_the_scale_of_a_gain; test_b_training.py::test_labels_are_the_loss_differences_of_the_stored_forecasts
+P632.2,632,test,the scale of a gain,test_b_plan.py::test_l632_the_scale_of_a_gain
+P635.1,635-639,test,formulas of gain and interaction,test_b_plan.py::test_l635_to_639_gains_and_interactions
+P635.2,635-639,test,gains and interactions,test_b_plan.py::test_l635_to_639_gains_and_interactions
+P640.1,640,test,sizes of the networks of gain and pair,test_b_plan.py::test_l641_to_644_the_network_of_the_gain; test_b_plan.py::test_l649_the_network_of_the_pairs
+P641.1,641-644,test,the network of the gain,test_b_plan.py::test_l641_to_644_the_network_of_the_gain
+P643.1,643-645,test,quasi-likelihood,test_b_plan.py::test_l641_to_644_the_network_of_the_gain
+P647.1,647,test,"squared error, quality, unsupervised, shuffled and no modifier",test_b_run.py::test_the_registered_configurations_are_valid; test_b_gains.py::test_shuffled_labels_keep_their_values_and_lose_their_queries
+P649.1,649,test,the network of the pairs,test_b_plan.py::test_l649_the_network_of_the_pairs
+P651.1,651-657,test,the router,test_b_plan.py::test_l651_to_657_the_router
+P653.1,653-655,test,formula of the router,test_b_plan.py::test_l651_to_657_the_router
+P661.1,661,test,deletion test and agreement of seeds per data set,test_b_detection.py::test_deletions_of_two_data_sets_are_two_rows
+P661.2,661,test,random deletions to compare with,test_b_plan.py::test_l661_random_deletions_to_compare_with
+P661.3,661,test,separate masking artifacts with plausible replacements and sensor outage controls,test_b_detection.py::test_a_region_is_covered_by_another_part_of_the_same_recording; v5/test_b_v5_explain.py::test_every_region_is_also_covered_by_another_part_of_the_recording
+P661.4,661,decision,"a clause is one recording, so its place is the whole clause",B-008
+P669.1,669;699,test,"seeds paired across arms, averaged within an asset before inference",v5/test_b_v5_scoring.py::test_two_arms_are_compared_under_the_seeds_that_both_have
+P669.2,669,test,two arms are compared under the seeds that both have; a scenario against its own seed,v5/test_b_v5_scoring.py::test_two_arms_are_compared_under_the_seeds_that_both_have
+P671.1,671,test,"historical scoring, provenance, synthetic worlds, late replay",test_b_synthetic.py::test_every_world_keeps_its_promise; v5/test_b_v5_scoring.py::test_many_forecasts_score_like_one_and_like_the_foundation
+P671.2,671-673,context,milestones; the third belongs to the other track,
+P674.1,674,test,"4 x 8 per update, AdamW betas, decay 0.01, clip 1, 5% warmup, cosine to 1%",v5/test_b_v5_training.py::test_a_joint_fit_that_was_interrupted_ends_like_one_that_was_not
+P674.2,674,test,"best validation epoch, ties to the earlier; full resume state",v5/test_b_v5_training.py::test_a_joint_fit_that_was_interrupted_ends_like_one_that_was_not
+P674.3,674,test,decay except biases and normalization,v5/test_b_v5_training.py::test_only_biases_and_normalization_are_spared_the_decay
+P674.4,674,test,the optimizer,v5/test_b_v5_plan.py::test_l674_the_optimizer
+P674.5,674,test,the optimizer and its schedule,test_b_plan.py::test_l674_the_optimizer_and_its_schedule
+P675.1,675,test,"frozen checkpoint, plain teachers, labels, utility, then routed heads",test_b_training.py::test_gain_fitting_moves_only_the_utility_network; test_b_training.py::test_refining_keeps_the_utility_and_the_extractor; test_b_training.py::test_joint_adaptation_replays_the_labels_through_a_trainable_student
+P676.1,676,test,support draws,test_b_plan.py::test_l676_support_draws
+P677.1,677,job,"small jobs first, joins of complete shards, a job without forecasts fails",gpu; rehearsal; transfer
+P679.1,679;681,test,"views, queries, assets, data sets, then tasks",test_b_training.py::test_ledger_is_the_hierarchical_mean; v5/test_b_v5_training.py::test_a_query_counts_once_however_many_teachers_and_horizons_it_has
+P683.1,683,context,objective of the other track,
+P684.1,684,test,weights of the losses,test_b_plan.py::test_l684_weights_of_the_losses
+P685.1,685,test,scenarios of training,test_b_plan.py::test_l685_scenarios_of_training
+P685.2,685,test,the strength of a corruption,test_b_plan.py::test_l685_the_strength_of_a_corruption
+P689.1,689-692,context,findings of the other track,
+P693.1,693-697,report,"tools that wear fast, site, student gains, outages, tasks that lose",subgroups; gains; routing; outages; domains; transfer
+P699.1,699,test,Holm over all five primary tasks,v5/test_b_v5_scoring.py::test_a_task_with_25_assets_stays_in_its_family; v5/test_b_v5_scoring.py::test_random_signs_agree_with_all_signs
+P699.2,699,test,per data set and never pooled; assets equal inside,v5/test_b_v5_scoring.py::test_a_data_set_does_not_weigh_more_because_it_has_more_assets
+P699.3,699,test,the own report of V3 keeps data sets apart,test_b_scores.py::test_a_task_of_two_data_sets_has_a_row_for_each
+P699.4,699,report,"paired by asset, 10,000 draws, exact signs, one asset left out, Holm",comparisons; paired
+P701.1,701,file,what a release holds,docs/research/b/v5/MODEL-CARD.md; docs/research/b/v5/HANDOFF.md; envs/research/b/requirements-ruche.txt; scripts/research/b/collect_results.py
+P707.1,707-753,test,the inherited reference checks,test_b_scores.py::test_reference_checks_of_the_task_file

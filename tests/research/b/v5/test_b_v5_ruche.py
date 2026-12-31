@@ -4,6 +4,7 @@ Nothing here talks to a scheduler."""
 import importlib.util
 import io
 import json
+import re
 import shutil
 import subprocess
 import tarfile
@@ -206,14 +207,15 @@ def test_no_job_starts_without_a_passed_check_of_its_code(tmp_path):
 def test_the_check_marks_a_commit_only_if_every_step_has_passed(tmp_path):
     """The end of check.sbatch with made-up exit codes: all steps ran and gave 0, one failed, the GPU failed and nothing else ran"""
     text = (JOBS / "check.sbatch").read_text(encoding="utf-8")
-    end = text[text.index("echo; bad=0"):]
-    for names, codes, passed in (("gpu tests preflight rehearsal transfer", "0 0 0 0 0", True), ("gpu tests preflight rehearsal transfer", "0 0 0 1 0", False), ("gpu", "0", False), ("gpu", "1", False)):
+    end, every = text[text.index("echo; bad=0"):], "gpu gpu_v5 tests plan preflight rehearsal transfer"
+    assert re.findall(r"^ *step (\w+) ", text, re.M) == every.split()
+    for names, codes, passed in ((every, "0 0 0 0 0 0 0", True), (every, "0 0 0 0 0 1 0", False), (every, "0 0 0 1 0 0 0", False), ("gpu", "0", False), ("gpu", "1", False)):
         for n in names.split():
             (tmp_path / f"{n}.log").write_text("tests/a.py: exit 0\nwhy", encoding="utf-8")
         (tmp_path / "abc").unlink(missing_ok=True)
         r = shell(f'LOG=$(cd "$0" && pwd); MARKS=$LOG commit=abc SLURM_JOB_ID=1 names=({names}) codes=({codes})\n{end}', tmp_path)
         assert (r.returncode == 0, (tmp_path / "abc").exists(), "NOT PASSED" not in r.stdout) == (passed,) * 3, r
-    assert [n in text for n in ("scripts.research.b.gpu_check", "xargs", "rehearsal fixture", "rehearsal-transfer fixture")] == [True] * 4
+    assert [n in text for n in ("scripts.research.b.gpu_check ", "scripts.research.b.gpu_check_v5 ", "--junitxml", "plan_check --results", "xargs", "rehearsal fixture", "rehearsal-transfer fixture")] == [True] * 7
 
 
 # time and failures
