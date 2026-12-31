@@ -23,8 +23,7 @@ The Ruche registry scales wear by the median across fit tools of their 90th perc
 | | Choice | Reason |
 |---|---|---|
 | D9 (II.6) | An epoch is 8 updates, each with 4 tools and 4 landmarks per tool | the specification gives epochs but not their size; a stage then meets every landmark of eight tools several times |
-| D10 (superseded before the Ruche campaign) | The few numbers with a unit (start wear, slopes, widths of the readings) learn at 3e-3, networks at 1e-4 | Adam moves a number by about its learning rate per update; at 1e-4 a start wear in µm would hardly leave its first value in all updates together |
-| D10 revision (II.6) | Physical scalars and new networks both use 1e-4. Adapter and native rates retain their registered values. | Apply the specified base rate to all new parameters for the campaign. |
+| D10 (II.6) | The few numbers with a unit (start wear, slopes, shifts, widths and lasting errors of the readings) learn at 3e-3, new networks at 1e-4 | II.6 gives 1e-4 for new neural blocks; these are not blocks. Adam moves a number by at most the sum of its rates: 0.048 in all 960 updates at 1e-4, that is 1 µm of a shift and a tenth of the way from the first change slope (1) to its prior mean (0.5). The calibration would stay what it was, and zero, local and shared calibration would be one arm. At 3e-3 the sum is 1.45 |
 | D11 (II.6) | Every loss term is divided by the size it has at the start of its stage | the coefficients of II.6 then mean what they say |
 | D12 (II.6) | Two training tools choose the number of epochs in a round of its own, where they are left out of physical process, reader, scales and training. Then the arm is fitted on all eight for that number. No epoch at all is an allowed answer | found by an external audit: before, the two tools were still inside the readers |
 | D13 (II.6) | The passage of the limit is bracketed by the wear readings alone: below while a reading is clearly below, above from the first one that stays clearly above (90% quantile of the reading error). Open brackets count as censored. V3.1's imputed passage is the arm `imputed_event` | a target made by the older model would teach V4 to agree with it |
@@ -51,8 +50,11 @@ The Ruche registry scales wear by the median across fit tools of their 90th perc
 | D24 (III.2) | One row per stage instead of one per arm; arms that agree up to a stage share it | less work, and a lost job costs one stage |
 | D25 (III.2) | Several rows on one card. Their number is measured: the smallest within 5% of the best throughput that leaves a tenth of the memory free | the kernels are small |
 | D26 (III.2) | All rows of one comparison run on one kind of card | rounding differs between cards |
-| D27 (III.2) | Two tiers: everything with seed 17 and the main arms with all seeds, then the rest | if time ends early, every question has an answer and the report names the seeds |
+| D27 (III.2) | Four waves. 1: the main question once per tool. 2: its other seeds, and the main arm on the pairs of the earlier models. 3: what II.7 and III.2 require besides, the costly end-to-end route last. 4, optional: made-up tools, all further arms, seeds and pairs | every wave can be read alone; evidence comes from real tools first; the full plan stays one command away |
 | D28 (I.1) | A stage is stored under the digest of its settings, its inputs and the source files that made it | found by an external audit: old checkpoints were used after the code had changed |
+| D29 (II.6) | Readings of a training tool come from a reader whose whole fit, calibration included, excludes its group. The description that the history network sees comes from one encoder for all tools, after self-supervision without labels | no target may enter its own predictor. Encoders that are pretrained apart have different coordinates; training and forecast would not mean the same by one column |
+| D30 (II.5) | What a group of readings says of the lasting error of a source depends on a draw (component, tail). The parameters behind it also learn through the probability of that draw | without this term the gradient of the evidence is biased; checked against enumeration |
+| D31 (II.4) | A4.2 is generated on its declared mesh up to the last time asked for; every other time is read off its lines | II.4: an increment is never drawn again because another output time was asked for |
 
 ## Not met
 

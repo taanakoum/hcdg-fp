@@ -1,14 +1,15 @@
 # Project 14, track A on Ruche: runbook (V4 with V3.1 as its control)
 
-From the laptop to result tables you can open. One package goes up, one command installs it, one command submits everything, one archive comes back.
+From the laptop to result tables you can open. One package goes up, one command installs it, two commands run the campaign, one archive comes back.
 
 - **Part A** sets up once (about an hour, mostly copying).
-- **Part B** runs everything with one command.
+- **Part B** runs the campaign: `start`, then `continue`.
 - **Part C** covers watching, recovering, downloading and reading the results.
 
 Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powershell` are typed **on the laptop**.
 
-**Local rehearsal, 29 December 2026.** The offline installer and submission dry run were exercised on the laptop. The Ruche pilot measures throughput and memory on the selected partition.
+**What runs here and what does not.** All evidence comes from the ten real tools, on Ruche. The laptop only checked that every module does what it should. Nothing was trained on
+real tools there, so no result exists yet.
 
 ---
 
@@ -19,8 +20,8 @@ Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powers
 | Question | Does the recorded history of a tool improve the forecast of its next 200, 400 and 800 s of wear, and of its remaining life? |
 | Data | Nonastreda, ten tools; force, tool, chip and workpiece photos, and sentences made from them |
 | Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
-| Rows | V4: 1,152 upstream, 14,850 first tier, 18,960 second tier. V3.1: 7,858 |
-| Splits | 40 registered historical inner fold/tool pairs; eight training tools per pair and a sealed outer tool |
+| Campaign | three waves on real tools, 330 fits of V4. A fourth wave with made-up tools and all further arms, seeds and pairs is optional |
+| Splits | one registered pair per forecast tool, trained on eight others, the outer tool sealed; the main arm also on the other 30 registered pairs, on which the earlier models were scored |
 | Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
 
 ### The path at a glance
@@ -28,10 +29,13 @@ Blocks marked `bash` are typed **on Ruche** (SSH session). Blocks marked `powers
 ```text
 laptop       package (3 GB: code, submodule, raw data, weights, installer) ── scp ──> Ruche
 Ruche once   bash install.sh                      checks digests, unpacks, builds the Python environment
-Ruche run    bash jobs/research/a/v4/submit.sh --submit all
 
-  check ─> cache ─> lists ─┬─> pilot ──────────────┬─> readers ─> round 1 ─> round 2 ─> round 3 ─> studies ─> scores ─> archive
-  gpu_test  GPU     cpu     └─> physical processes ─┘   N GPUs     N GPUs + processors               cpu        cpu       cpu
+Ruche run    submit.sh --submit start
+  check ─> cache ─> lists ─┬─> pilot ─────────────┬─> wave 1 ─> forecasts of V3.1 ─> tables ─> archive
+  gpu_test  GPU     cpu    └─> physical processes ┘    N GPUs    cpu                  cpu       cpu
+
+Ruche run    submit.sh --submit continue
+  physical processes ─> round 1 ─> round 2 ─> round 3        waves 2 and 3 on N GPUs; tables after every round, then the archive
 
 laptop       scp the archive ─> verify ─> open v4/report/v4.md
 ```
@@ -67,18 +71,18 @@ laptop       scp the archive ─> verify ─> open v4/report/v4.md
 
 ## 2. Laptop: the package
 
-It exists already in `D:\Project14\p14-parallel\handoff-a\ruche-repair`. After a change of the code, commit and make it again; data and weights are not packed twice:
+It exists already in `D:\Project14\p14-parallel\handoff-a\ruche`. After a change of the code, commit and make it again; data and weights are not packed twice:
 
 ```powershell
-cd D:\Project14\p14-parallel\repo-a-ruche-repair
+cd D:\Project14\p14-parallel\repo-a
 $py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 git status --short                          # must print nothing
-& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche-repair
+& $py -B -m scripts.research.a.package_ruche --out D:\Project14\p14-parallel\handoff-a\ruche
 ```
 
 | File | Holds |
 |---|---|
-| `p14-a.bundle` | the code, branch `repair/a-v4-ruche-plan` with its history |
+| `p14-a.bundle` | the code, branch `step-20-a-neural-generative` with its history |
 | `hmm-model.bundle` | the read-only submodule at `af87d7f`, so no GitHub key is needed on Ruche |
 | `nonastreda.tar` | raw recordings and wear readings (1.3 GB) |
 | `weights.tar` | Mantis-8M, DINOv2-small, Qwen3-Embedding-0.6B (1.3 GB) |
@@ -92,7 +96,7 @@ Define both variables in every new PowerShell window:
 $RucheLogin = "your-ruche-login"
 $Ruche = "$RucheLogin@ruche.mesocentre.universite-paris-saclay.fr"
 ssh $Ruche "mkdir -p /workdir/$RucheLogin/p14-a/package"
-scp D:\Project14\p14-parallel\handoff-a\ruche-repair\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
+scp D:\Project14\p14-parallel\handoff-a\ruche\* "${Ruche}:/workdir/$RucheLogin/p14-a/package/"
 ssh $Ruche
 ```
 
@@ -136,15 +140,18 @@ If your project has to be named for `sbatch`, set `P14_ACCOUNT` in `~/p14-a-site
 
 # Part B: Run
 
-## 5. One command
+## 5. Two commands
 
 Read first, then send. Without `--submit` the script only prints.
 
 ```bash
 cd "$WORKDIR/p14-a/repo"
-bash jobs/research/a/v4/submit.sh all                       # prints every sbatch command
-bash jobs/research/a/v4/submit.sh --submit all              # submits the whole chain
+bash jobs/research/a/v4/submit.sh start                     # prints every sbatch command
+bash jobs/research/a/v4/submit.sh --submit start            # checks, features, lists, pilot, then wave 1 with its tables
+bash jobs/research/a/v4/submit.sh --submit continue         # waves 2 and 3; may be sent at once, it lines up behind `start`
 ```
+
+Send `continue` at once, or look at the hours in the log of the pilot and the tables of wave 1 first. The order of the work is fixed in the lists and reads no result.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -161,31 +168,33 @@ You can log out: Slurm keeps the chain. The job numbers are in `$WORKDIR/p14-a/s
 | `check` | `gpu_test`, 1 h limit | | GPU sound? Processor and GPU equal in double precision? A small complete run on made-up tools |
 | `cache` | GPU, 6 h | check | outputs of the frozen encoders for every recording, clean, with noise and shifted |
 | `lists` | `cpu_short` | cache | all job lists of this commit, and a check of them |
-| `pilot` | GPU, 4 h | lists | how many rows per card, with or without MPS; prints the estimated hours of everything |
-| `physics` | 2 × `cpu_med`, 40 processors | lists | 517 physical wear processes |
-| `readers` | N GPUs, 24 h | physics, pilot | 677 networks that turn a recording into a wear reading |
-| `rows-1` to `rows-3` | N GPUs, 24 h each | readers, then each other | all rows of V4: four training stages, forecasts, audits, studies |
-| `forecasts-v31-1` to `-3` | 4 × `cpu_med` | the same | forecasts of the V3.1 control |
-| `studies`, `studies-2` | `cpu_med` | last round | made-up worlds with a known truth, six studies of V3.1 |
-| `score` | `cpu_med` | studies | joins sealed forecasts with the outcomes, writes all tables. Loads no model |
-| `pack` | `cpu_short` | score | one archive with digests |
+| `pilot` | GPU, 4 h | lists | how many rows per card, with or without MPS; prints the estimated hours of every wave |
+| `physics-1` | `cpu_med`, 40 processors | lists | the physical wear processes under wave 1 |
+| `wave1` | N GPUs, 24 h | physics-1, pilot | readers, training, forecasts and audits of wave 1 |
+| `forecasts-v31-wave1` | `cpu_med` | wave1 | forecasts of the V3.1 control on the same tools |
+| `score`, `pack` | `cpu_med`, `cpu_short` | the forecasts | joins sealed forecasts with the outcomes, writes the tables (loads no model); one archive with digests |
+| with `continue`: `physics` | `cpu_med` | the queue | the other physical processes |
+| `rows-1` to `rows-3`, `forecasts-v31-1` to `-3`, `score-1`, `score-2` | GPUs, `cpu_med` | each other | what is left of waves 2 and 3, tables after every round |
 
 If `check`, `cache`, `lists` or `pilot` fails, the jobs that need it are cancelled or end within minutes. See section 8.
 
-### What the rows answer
+### What the waves answer
 
-| | Rows | Answers |
-|---:|---|---|
-| 1 | upstream: physical processes and readers | nothing by itself; every arm stands on them |
-| 2 | main arm `a43` and the control without rate evidence, seeds 17, 43, 101 | **H1:** does the past help at equal present wear? |
-| 3 | `a41`, `a42`, `a43_continuous`, V3.1, V3.2 | **H2 to H5:** is the neural process better, does it reach the life, do jumps and memory help? |
-| 4 | every other arm with seed 17: one part taken away or exchanged | **H6 to H12:** relations, proposal, observation law, gradients into the encoders, rivals, calibration |
-| 5 | circumstances: missing sources, outages, noise, wrong clocks, delays | how the main arm behaves when data are bad |
-| 6 | gradient audits, convergence, step length, known truth | may the answers be believed? |
-| 7 | second tier: the other arms with seeds 43 and 101 | how much depends on the seed |
+| Wave | Rows of V4 | Holds | Answers |
+|---:|---:|---|---|
+| 1 | 318 | main arm `a43`, the control without rate evidence, `a41`, `a42`, V3.1, V3.2; one pair per tool, seed 17 | **H1 to H3, H5** with one seed: does the past help at equal present wear, is the neural process better, does it reach the life? |
+| 2 | 901 | the same with seeds 43 and 101; the main arm on the other 30 registered pairs | how much depends on the seed; comparison with step 9 and Step 16 on their own pairs |
+| 3 | 1,621 | circumstances and numerics of the main arm, then the 18 other arms that the plan requires (II.7), last the end-to-end route | **H4, H6 to H8, H10 to H12:** which part earns its place, rivals, bad data |
+| 4, optional | 32,122 | made-up tools of known truth, the other arms, all further seeds and pairs | how firm the answers are |
 
-Lines 1 to 6 are the first tier. It goes first and is useful alone: if the time ends early, it answers every question with at least one seed. The second tier starts only
-where the first leaves a card idle. Within a tier the row with the longest chain behind it goes first.
+Each wave can be read alone; its page says what is missing. The first three are the campaign. The fourth is many times their work and never starts by itself:
+
+```bash
+bash jobs/research/a/v4/submit.sh --submit --cards 8 --rounds 6 extend
+```
+
+What stays open without it is written on the page: the null control on made-up tools has not run, so a gain from the history stands on the real tools and their shuffled
+control alone, and the jumps of the model are not shown as events.
 
 ### How the cards stay busy
 
@@ -194,24 +203,23 @@ where the first leaves a card idle. Within a tier the row with the longest chain
 | several rows side by side, in processes that stay alive | the networks are small; one process leaves most of the card idle |
 | their number comes from the pilot | the smallest within 5% of the best throughput that leaves a tenth of the memory free |
 | MPS only if it is at least 5% faster | processes that share a card through MPS also share its faults |
-| within a tier, the row with the longest chain behind it goes first | no card waits for one last chain at the end |
+| within a block of a wave, the row with the longest chain behind it goes first | no card waits for one last chain at the end |
 | features are copied to the local disk of the node | many small reads never reach the shared file system |
 | physics, V3.1 forecasts, scores and tables run on processors | they would hold a GPU without using it |
 | a pool without a ready row for 20 minutes ends | the card is given back |
 
-Not done to save time: fewer particles, draws, seeds, folds or arms.
+Fewer particles, draws or folds inside a fit are never used to save time. What is saved are repetitions: other arms run with one seed and one pair per tool.
 
-## 6. Step by step instead of all at once
+## 6. Other commands
 
 ```bash
-bash jobs/research/a/v4/submit.sh --submit setup                 # check, cache, lists, pilot
-bash jobs/research/a/v4/submit.sh --submit --cards 4 run         # after the pilot: physics, readers, rounds, scores, archive
-bash jobs/research/a/v4/submit.sh --submit studies               # when the V3.1 forecasts are finished
-bash jobs/research/a/v4/submit.sh --submit --cards 4 more        # one more round, then scores and archive
+bash jobs/research/a/v4/submit.sh --submit setup                 # check, cache, lists, pilot and nothing else
+bash jobs/research/a/v4/submit.sh --submit --cards 4 wave1       # after the pilot
+bash jobs/research/a/v4/submit.sh --submit --cards 4 more        # one more round for waves 1 to 3, then tables and archive
 bash jobs/research/a/v4/submit.sh --submit score                 # tables and archive of what is finished now
 ```
 
-Use this if you want to see the estimated hours before the long part, or to choose between V100 and A100 by the pilot.
+`setup` shows the estimated hours before the long part, and helps to choose between V100 and A100.
 
 ---
 
@@ -224,7 +232,7 @@ squeue -u "$USER"                                                 # PD waits, R 
 cd "$WORKDIR/p14-a/repo" && source jobs/research/a/v4/env.sh      # once per session: gives py, $V4, $LISTS, $P14_STATE
 
 tail -n 15 "$P14_STATE"/logs/p14-a-v4-pilot-*.out                 # rows per card, estimated hours
-py -m wp12_research.run --config "$V4" --stage status --manifest "$LISTS/upstream.jsonl,$LISTS/tier1.jsonl,$LISTS/tier2.jsonl"
+py -m wp12_research.run --config "$V4" --stage status --manifest "$LISTS/wave1.jsonl,$LISTS/wave2.jsonl,$LISTS/wave3.jsonl"
 tail -n 20 "$P14_STATE"/logs/p14-a-v4-gpu-*.out                   # what the pools say
 tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memory of each card, every 30 s
 ```
@@ -235,13 +243,13 @@ tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memo
 
 | You see | Meaning | Do |
 |---|---|---|
-| jobs disappear after `check`, `cache`, `lists` or `pilot` | that job failed; those that need it were cancelled | `tail -n 40` its log in `$P14_STATE/logs`; `scancel -u "$USER"` only if no other project of yours is in the queue, else by number; repair; send `all` again. What is done is skipped |
+| jobs disappear after `check`, `cache`, `lists` or `pilot` | that job failed; those that need it were cancelled | `tail -n 40` its log in `$P14_STATE/logs`; `scancel -u "$USER"` only if no other project of yours is in the queue, else by number; repair; send `start` again. What is done is skipped |
 | `BAD GPU NODE: ruche-gpuNN` | the node offers no working GPU | add it in `~/p14-a-site.sh`: `export P14_BAD_NODES=ruche-gpu13,ruche-gpu16,ruche-gpuNN`; send again |
-| `Jobs of track A are waiting or running already` | protection against a double chain | wait, or use `more` |
+| `Jobs of track A are waiting or running already` | protection against a double chain | wait, or use `continue` or `more` |
 | `Stopped. These jobs are in the queue ...` | `sbatch` refused in the middle, for example at a queue limit | the listed jobs are valid; send the rest later with `more` |
 | pending with `QOSMaxGRESPerUser` | your cards are all in use | wait, or fewer `--cards` |
 | rows are left after the last round | not enough time | `submit.sh --submit --cards 4 more`, as often as needed |
-| a worker ran out of GPU memory | its row goes back into the list; the pool goes on with one worker less | nothing; if it happens often, run the pilot again |
+| a worker ran out of GPU memory, or a card or disk failed | its row goes back into the list; the pool goes on, if needed with one worker less | nothing; if it happens often, run the pilot again |
 | `FAILED ... NumericsError` in `status` | a real failure of an arm | leave it. It is reported as a failed row; no setting is changed to make it pass |
 | `stuck` in `status` | its process died | nothing; the next pool takes the row after 15 minutes |
 | `the checkout has uncommitted changes` | a file was edited on Ruche | `git status`; bring the change through the laptop |
@@ -249,7 +257,7 @@ tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memo
 | `weights_missing`, `weights_differ` | incomplete or other weights | `bash install.sh` again |
 | `Disk quota exceeded` | `$WORKDIR` is full | `ruche-quota`; ask before deleting anything |
 
-After a code change, make the package again (section 2), transfer the updated checksum file and every changed file listed in it, then run `bash install.sh --no-environment`, then `submit.sh --submit all`.
+After a code change, make the package again (section 2), transfer the updated checksum file and every changed file listed in it, then run `bash install.sh --no-environment`, then `submit.sh --submit start`.
 Stages whose own code did not change are found again and not computed twice.
 
 A job sent by hand always gets `--output="$P14_STATE/logs/%x-%j.out"`. Without it Slurm writes its log into the checkout, and the next job stops there.
@@ -264,7 +272,7 @@ mkdir from-ruche -Force | Out-Null
 scp "${Ruche}:/workdir/$RucheLogin/p14-a/state/v4/packed/p14-a-v4-*.tar.gz*" from-ruche\
 dir from-ruche                                                    # note the name of the newest archive
 
-cd D:\Project14\p14-parallel\repo-a-ruche-repair
+cd D:\Project14\p14-parallel\repo-a
 $py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"
 $name = "p14-a-v4-..."                                            # without .tar.gz
 & $py -B -m scripts.research.a.pack_results --verify "..\state-a\from-ruche\$name.tar.gz" --unpack "..\state-a\from-ruche\$name"
@@ -277,9 +285,9 @@ It must print `every file is as it was packed`. A damaged archive is refused.
 | `v4/report/v4.md` | **start here:** all tables as one page |
 | `v4/report/v4.json` | the same with every detail |
 | `v4/report/tables/*.csv` | `arms`, `scores`, `comparisons`, `per_tool`, `overlap`: for a paper or a spreadsheet |
-| `v4/report/v31/` | tables of the V3.1 control |
+| `v4/report/wave1/`, `wave2/` | the same page for the first waves alone. `v4/report/v31/`, the tables of V3.1 by itself, exist after `extend` |
 | `runs/<row>/` | per row: `row.json` (what it was), `status.json`, `fit.json` (training, checkpoints, hardware, seconds), `scores/` |
-| `studies/`, `pools/`, `v4/pilot/` | known truth and studies; use of the cards; the pilot |
+| `pools/`, `v4/pilot/` | use of the cards, how every job ended (`slurm.txt`); the pilot |
 | `manifest.json` | commit, number of finished and failed rows, digest of every file |
 
 Checkpoints and sealed forecasts stay on Ruche, because they are large. If you want them:
@@ -293,8 +301,8 @@ sbatch --output="$P14_STATE/logs/%x-%j.out" jobs/research/a/v4/pack.sbatch --wei
 
 Read `v4.md` from top to bottom. The order is on purpose:
 
-1. **What can be asked:** how many queries have a wear reading near each horizon.
-2. **Known truth and audits:** if made-up tools without any effect of the past show a gain, H1 is not believed on real tools. If the other world shows no gain, a missing gain on real tools says nothing.
+1. **What is missing**, then **what can be asked:** how many queries have a wear reading near each horizon.
+2. **Audits**, and after `extend` **known truth:** if made-up tools without any effect of the past show a gain, H1 is not believed on real tools. If the other world shows no gain, a missing gain on real tools says nothing.
 3. **Main arm against its laws and predecessors**, then **from the same present wear**. Improvement is control minus candidate, so positive is better. It counts if the 95% interval lies above 0.
 4. **One change at a time:** negative means that taking the part away made the model worse, so the part earns its place.
 5. **Other circumstances, overlap, numerics, cost and failures.**
@@ -307,7 +315,7 @@ The tables can be made again from the scores, without the cluster:
 $env:PYTHONPATH = "."
 $env:P14_STATE = "D:\Project14\p14-parallel\state-a\from-ruche\$name"
 $L = "$env:P14_STATE\lists"
-& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\upstream.jsonl,$L\tier1.jsonl,$L\tier2.jsonl,$L\v31\primary.jsonl,$L\v31\extension.jsonl" --out "$env:P14_STATE\again"
+& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage report --manifest "$L\wave1.jsonl,$L\wave2.jsonl,$L\wave3.jsonl,$L\v31\wave1.jsonl,$L\v31\wave2.jsonl" --out "$env:P14_STATE\again"
 ```
 
 One table in Python:
@@ -329,10 +337,10 @@ Nothing on Ruche is backed up. Before anything is deleted there: the archive is 
 
 | Open | Answered by |
 |---|---|
-| hours of the whole list, rows per card, memory | the pilot |
+| hours of every wave, rows per card, memory | the pilot |
 | does MPS start in a job here? | the pilot goes on without it and says so |
 | does the lock install as it was resolved? | `install.sh`, step 5 |
-| is there a limit on waiting jobs below the 40 elements of the chain? | `sbatch`; the script then lists what was accepted |
+| is there a limit on waiting jobs below the elements of the chain? | `sbatch`; the script then lists what was accepted |
 
 Limits used by the scripts, from the [partition guide](https://mesocentre.pages.centralesupelec.fr/user_doc/ruche/07_slurm_partitions_description/): `gpu` V100 32 GB, 24 h, 8 GPUs per user, 10 processors
 per GPU; `gpua100` A100 40 GB, 24 h, 4 GPUs per user, 8 processors per GPU; `gpu_test` 1 h; `cpu_short` 1 h; `cpu_med` 4 h.

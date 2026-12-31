@@ -26,6 +26,11 @@ All corrected before any row of a real tool was fitted.
 | The audit used a wrong width of the state | some checks did not check | corrected; a gradient broken on purpose is found |
 | A stopped row kept training inside a block without gradients | the convergence study would have failed on the cluster | gradients are switched on where fitting starts |
 | A queue counted a row as done by two workers, and waited for rows whose predecessor had failed | wrong use of the card in the pilot; idle cards | counted once; such rows are `LOST` and named |
+| Averages were taken over the answered queries | an arm that fails on hard queries would have looked better | a missing answer leaves the average undefined |
+| Training and forecast described a recording by different encoders | a history network without meaning on the forecast tool | one encoder without labels for all tools |
+| The path of A4.2 changed with the times asked for | two questions, two models | read off one mesh |
+
+The full lists of both audits: [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md).
 
 ## Known limits that no training removes
 

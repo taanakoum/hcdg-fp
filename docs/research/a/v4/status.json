@@ -8,327 +8,327 @@
  "requirements": {
   "V4-01": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-02": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-03": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "late-2;late-8",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-04": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "feeds-000;outage-everything",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-05": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-06": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "fixture",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-07": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "v31;v32;step16",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-08": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-09": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-10": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-11": {
    "status": "FIXTURE_PASSED",
    "experiment": "V4",
-   "evidence": "",
-   "blocker": ""
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-12": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "scenario matched of every arm",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-13": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "v32 against v31",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-14": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "no_memory; optional steady_memory;cde_guide;grud_guide",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-15": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "constant_diffusion; optional wide_bounds",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-16": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "one_regime; optional rate_experts",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-17": {
    "status": "FIXTURE_PASSED",
    "experiment": "refine",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-18": {
    "status": "FIXTURE_PASSED",
    "experiment": "laws",
-   "evidence": "",
-   "blocker": ""
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-19": {
    "status": "FIXTURE_PASSED",
    "experiment": "laws",
-   "evidence": "",
-   "blocker": ""
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-20": {
    "status": "FIXTURE_PASSED",
    "experiment": "laws",
-   "evidence": "",
-   "blocker": ""
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-21": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43 against baseline_posterior",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-22": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "converge; optional tilted_increments",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-23": {
    "status": "FIXTURE_PASSED",
    "experiment": "converge",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-24": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "gaussian_observation;flow_observation; optional student_observation",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-25": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-26": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "no_rate_evidence;shuffled_rate",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-27": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43;particle_training",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-28": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-29": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-30": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43; optional no_event;imputed_event",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-31": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43; optional no_branches",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-32": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "a43; optional no_ssl",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-33": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
+   "experiment": "a43; optional support_adapter",
    "evidence": "one data set gives no second domain (DECISIONS D15)",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-34": {
    "status": "FIXTURE_PASSED",
-   "experiment": "coarse",
+   "experiment": "coarse; optional long_step",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-35": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "every row of the campaign",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-36": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "end_to_end",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-37": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "flow_matching;diffusion; optional flow_matching_a41;flow_matching_none",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-38": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "direct_survival",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-39": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "report",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-40": {
    "status": "FIXTURE_PASSED",
    "experiment": "recovery",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-41": {
    "status": "FIXTURE_PASSED",
    "experiment": "all",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-42": {
    "status": "FIXTURE_PASSED",
    "experiment": "audit",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-43": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "audit",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-44": {
    "status": "GPU_CHECKED",
-   "experiment": "",
+   "experiment": "check",
    "evidence": "passed on an MX450, 27 December 2026; V100 and A100 by check.sbatch, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-45": {
    "status": "FIXTURE_PASSED",
    "experiment": "interventions",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-46": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "report",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-47": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
+   "experiment": "pilot",
    "evidence": "job files checked without Slurm; never submitted",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-48": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "check",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-49": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
-   "evidence": "",
-   "blocker": ""
+   "experiment": "tests",
+   "evidence": "tests of the column fixture; no run on real tools",
+   "blocker": "none"
   },
   "V4-50": {
    "status": "BLOCKED",
-   "experiment": "all",
-   "evidence": "",
+   "experiment": "pilot;waves 1 to 3",
+   "evidence": "no run yet",
    "blocker": "needs the owner's approval of the job files"
   },
   "V4-51": {
    "status": "FIXTURE_PASSED",
-   "experiment": "",
+   "experiment": "installation",
    "evidence": "Isolated clone passed offline package installation and 13-row synthetic A4.3 fixture; Linux environment and Slurm remain unverified",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-52": {
    "status": "BLOCKED",
-   "experiment": "",
-   "evidence": "",
+   "experiment": "none yet",
+   "evidence": "no new tools",
    "blocker": "no such tools here"
   },
   "V4-53": {
    "status": "FIXTURE_PASSED",
-   "experiment": "V4",
+   "experiment": "no_graph;shuffled_graph",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   },
   "V4-54": {
    "status": "FIXTURE_PASSED",
-   "experiment": "V4",
+   "experiment": "zero_calibration;shared_calibration; optional support_adapter",
    "evidence": "real tools: job rows prepared, not run",
-   "blocker": ""
+   "blocker": "none"
   }
  }
 }

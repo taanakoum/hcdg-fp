@@ -2,7 +2,7 @@
 
 Short, and rewritten at every stop. History is in [RESULTS.md](RESULTS.md) and `git log`; the rules are in [PROTOCOL.md](PROTOCOL.md) and [v4/PROTOCOL.md](v4/PROTOCOL.md).
 
-**Date:** 28 December 2026. **Branch:** `step-20-a-neural-generative`, from `step-18-a-progression`. The three branches of track A are on GitHub, in the public repository `taanakoum/hcdg-fp` (public by the decision of the owner, 28 December 2026); `main` is unchanged. **Nothing has been submitted to Ruche.**
+**Date:** 30 December 2026. **Branch:** `step-20-a-neural-generative`, which now holds `repair/a-v4-ruche-plan`. The repository `taanakoum/hcdg-fp` is public by the decision of the owner; `main` is unchanged. **Nothing has been submitted to Ruche.**
 
 | Part | State |
 |---|---|
@@ -16,10 +16,10 @@ No model of a real tool is fitted on the laptop.
 
 ## Next, in this order
 
-1. The owner reviews `jobs/research/a/v4` and allows the first submission.
-2. Copy the package `handoff-a/ruche`, `bash install.sh`, then `submit.sh --submit all`: one chain from the check to the archive.
-3. Made-up tools with a known truth are read **before** any score of a real tool.
-4. Scores and audits, then the report and the hand-over.
+1. The owner reviews `jobs/research/a/v4`.
+2. Copy the package `handoff-a/ruche`, `bash install.sh`, then `submit.sh --submit start`: check, features, lists, pilot, wave 1 and its tables.
+3. `submit.sh --submit continue`: waves 2 and 3, tables, archive.
+4. Read the tables in the order of section 8 of the runbook. Then decide whether the optional wave 4 with its made-up tools is worth its hours.
 
 ## Waiting for the owner
 

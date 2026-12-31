@@ -3,15 +3,16 @@
 Fits of real tools run on Ruche only: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md). This page holds what a laptop can do. PowerShell, from the folder of the repository:
 
 ```powershell
-$py = "D:\Project14\hcdg-fp\.venv\Scripts\python.exe"          # torch for processors
-$gpu = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"  # torch 2.7.1 with CUDA
-$env:PYTHONPATH = "."; $env:P14_STATE = "D:\Project14\p14-parallel\state-a"; $env:HF_HUB_OFFLINE = "1"; $env:OMP_NUM_THREADS = "2"
+$py = "D:\Project14\p14-parallel\state-a\venv\Scripts\python.exe"  # torch 2.7.1+cu118, the version of Ruche
+$env:PYTHONPATH = "."; $env:P14_STATE = "D:\Project14\p14-parallel\state-a"; $env:HF_HUB_OFFLINE = "1"; $env:OMP_NUM_THREADS = "1"
 ```
+
+Run one test file at a time, or a few beside each other. The whole suite at once takes the computer for itself.
 
 | What | Command | Takes |
 |---|---|---|
 | all V4 tests | `& $py -B -m pytest -p no:cacheprovider --import-mode=importlib -q tests/research/a/v4` | see [HANDOFF.md](HANDOFF.md) |
-| processor against GPU | `& $gpu -B -m pytest -p no:cacheprovider --import-mode=importlib -q tests/research/a/v4/test_a_v4_devices.py` | minutes |
+| processor against GPU | `& $py -B -m pytest -p no:cacheprovider --import-mode=importlib -q tests/research/a/v4/test_a_v4_devices.py` | minutes |
 | does everything named exist? | `& $py -B -m scripts.research.a.status --check` | seconds |
 | job files | `& $py -B -m scripts.research.a.check_jobs` | seconds |
 | is this folder ready for real rows? | `& $py -B -m wp12_research.run --config configs/research/a/v4/full.yaml --stage preflight` | seconds |

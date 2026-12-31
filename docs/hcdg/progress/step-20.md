@@ -4,7 +4,7 @@
 The model is built and tested on made-up tools. **No real tool has been fitted or scored with it**; those runs need the cluster and the owner's approval.
 
 **Hypothesis:** at the same present wear, the recorded history of a tool improves the joint forecast of its next 200, 400 and 800 s of wear.
-**Falsified if** the matched comparison with the arm that hides every predicted change shows no gain over the ten development splits, or the gain is gone with narrower strata.
+**Falsified if** the matched comparison with the arm that hides every predicted change shows no gain over the ten tools, or the gain is gone with narrower strata.
 
 ## What was built
 
@@ -34,9 +34,16 @@ An audit of an unfinished commit named twelve faults. All were accepted and corr
 tests found, are in [NEGATIVE_RESULTS.md](../../research/a/v4/NEGATIVE_RESULTS.md). The most serious: tools that choose the length of the training were still inside the readers, and equal
 present wear was made by replacing ranks.
 
+**A second audit, 29 and 30 December.** Twelve more faults, all true, all corrected, and ten that were found while correcting them: [REPAIR_VERIFICATION.md](../../research/a/v4/REPAIR_VERIFICATION.md).
+Those with the greatest effect: training tools and forecast tool were described by different encoders, failed forecasts were left out of the averages, and the calibration of the readings could hardly move.
+
+## The campaign
+
+Fewer fits, all on the ten real tools, in three waves; a fourth with made-up tools and everything else is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
+
 ## What comes next
 
-1. The owner reviews the job files in `jobs/research/a/v4`.
-2. Ruche: check, cache, job lists, pilot, then the runs ([RUCHE_RUNBOOK.md](../../research/a/v4/RUCHE_RUNBOOK.md)).
-3. Made-up tools with known truth are read before any score of a real tool.
-4. Scores, audits, report, hand-over.
+1. The owner reviews the job files in `jobs/research/a/v4`, copies the package and sends `start`.
+2. Pilot and wave 1: one seed, all ten tools, the main question.
+3. `continue`: other seeds, required arms, bad data, numerics.
+4. Scores, audits, report, hand-over. Without wave 4 the null control on made-up tools stays open, and the report says so.

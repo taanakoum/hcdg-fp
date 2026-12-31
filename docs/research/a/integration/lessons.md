@@ -43,3 +43,19 @@ Found while building V4 (step 20):
     run a check that opens every input under the environment of the job, not of the laptop.
 57. **Work done twice was counted twice** (step 20: two workers reported the same row). Rule: a queue is tested with at least two workers, and the sum of what they report is compared
     with the list.
+58. **An average over the answered questions rewards failures** (step 20: failed forecasts were left out). Rule: a missing answer leaves the average undefined. Test: an arm that fails
+    where its control is bad must not win.
+59. **Models that read the same recording did not speak the same language** (step 20: each training tool was described by an encoder of its own, the forecast by another). Rule: a
+    feature that a later network sees comes from one encoder. Test: training and forecast give the same numbers for one recording.
+60. **Asking for one more time changed the path** (step 20: random numbers were named by the asked times). Rule: random numbers are named by the grid of the process. Test: more
+    output times, same path.
+61. **Tests passed with another PyTorch than that of the cluster** (step 20). Rule: tests run with the versions of the lock file.
+62. **`a && b` does not stop a script under `set -e` when `a` fails** (step 20: the installer said INSTALLED after a failed check). Rule: `a || fail`, and a test that breaks each step.
+63. **Nested fits ran out of tools** (step 20: a split inside a split left two tools for a fit that needs three). Rule: count the tools of the innermost fit for the real number of
+    tools, not for that of the fixture.
+64. **Comparisons with unequal numbers of splits** (step 20: the main arm had four pairs per tool, the others one). Rule: the lists decide which splits two arms share; what lies
+    outside does not count, not even as a failure.
+65. **A damaged model was copied, and the copy was damaged in another way** (step 20: a replaced `forward` still ran the weights of the original). Rule: a test that breaks a part checks
+    that the fault is reported for the right reason. Damage by a hook, which goes along with a copy.
+66. **The submission script was only ever read, never run** (step 20: its second phase refused to start while the first was waiting). Rule: imitate `sbatch` and `squeue` in a few lines and
+    run every phase, in the order in which a person would send them.

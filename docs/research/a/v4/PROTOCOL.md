@@ -13,7 +13,9 @@ that turns out better; such an arm is reported as what it is.
 
 ## Data and their limits
 
-Ten Nonastreda tools that have been scored many times. The original development protocol forecast each once. Before Ruche execution the campaign was expanded to the 40 registered inner fold/tool pairs in data/folds.json. Each fit uses eight other tools and seals the outer test tool. Repeated predictions are paired by fold and query and aggregated within tool before inference. The 90-pair inner protocol is available for historical reconstructions.
+Ten Nonastreda tools that have been scored many times. The campaign uses one registered inner pair of fold and tool per tool from `data/folds.json`: eight other tools train, the outer tool of the fold stays
+sealed. Which pair is fixed by the folds (`run.one_per_tool`), never by a result. The main arm is also forecast on the other 30 registered pairs with seed 17, because the earlier models were scored on all 40.
+Two arms are compared on the pairs that both were asked for, paired by fold and query, averaged within a tool first.
 Everything found here is exploratory, whatever its p-value. Only new tools can confirm it. T10 is shown on its own and with every main result without it; nothing is chosen on it.
 
 The number of queries with support is counted again from the times of the readings (tolerance: the smaller of a fifth of the horizon and 75 s) and
@@ -38,28 +40,32 @@ Improvement is control minus candidate in a score that is better when lower. Eac
 | H11 | A process that carries wear forward beats direct forecasts | `flow_matching`, `diffusion`, `direct_survival` | energy score; Brier score at 300, 600 and 1,200 s | a rival is better |
 | H12 | Calibration of each view helps | `zero_calibration`, `shared_calibration`, `support_adapter` | log score of the life, `natural` | the interval includes 0 |
 
+Some controls run in the optional wave only: `steady_memory` (H5), `student_observation` (H9), `support_adapter` (H12), and the second and third seed of all controls but the main ones. Until then the report judges
+the hypothesis by the controls that ran and names the others.
+
 Every arm of `arms.yaml` changes one thing against the arm it names. All of them are reported, also when they lose or fail.
 
 ## Null controls
 
 | Control | Must show |
 |---|---|
-| made-up tools whose past has no effect (`recovery`, world `null`) | no gain from the past; otherwise H1 is not believed on real tools |
-| made-up tools whose past has an effect | a gain; otherwise a missing gain on real tools says nothing |
+| made-up tools whose past has no effect (`recovery`, world `null`; optional wave 4) | no gain from the past; otherwise H1 is not believed on real tools. Until it has run, the report says that this control is open |
+| made-up tools whose past has an effect (wave 4) | a gain; otherwise a missing gain on real tools says nothing |
 | `shuffled_rate` | the loss of a gain that was real |
-| gradient audit of every arm | every part that is meant to learn gets a finite gradient that is not zero, frozen parts do not move, a gradient broken on purpose is found |
+| gradient audit of every fitted arm, readers of the end-to-end route and rivals among them | every part that is meant to learn gets a finite gradient that is not zero, frozen parts do not move, a gradient broken on purpose is found |
+| made-up tools with rare jumps, noise spikes, standstills, fast smooth wear and no jumps (`sudden`, wave 4) | at most 5% false jumps, at least half of the true ones found, 90% intervals that hold 80 to 97% of the truth. Unless all three hold, jumps are not shown as events on real tools |
 
 Whether the hidden numbers themselves are found is reported apart from whether the forecast is right.
 
 ## Choice of settings
 
 Numbers of epochs come from two training tools left out of everything (`monitor: 2`), by the path score, in a round of its own; then the arm is fitted again on all eight. The tool that
-is forecast takes no part. Loss weights, widths, learning rates and caps are those of the specification and are not tuned. Seeds 17, 43 and 101: the main arms and the
-matched control get all three, the others 17 first and the rest in the second tier. The order of the jobs was fixed before any score.
+is forecast takes no part. Loss weights, widths, learning rates and caps are those of the specification and are not tuned. Seeds 17, 43 and 101 for the main arm, A4.1, A4.2 and the
+matched control; seed 17 for the other arms, their other seeds in the optional wave. The order of the jobs was fixed before any score.
 
 ## Statistics
 
-Queries are averaged within a tool, then seeds, then tools. Two arms are compared on the queries that both answered; the others are counted and named. Intervals resample
+Queries are averaged within a tool, then seeds, then tools. A forecast that failed or is missing leaves the average of its tool undefined, and so the comparison; what the answered queries say stands beside it and is not a result. Intervals resample
 tools (95%). Sign-flip p-values; Holm's correction within each family for each question. The families stand in `wp12_research/v4/scoring.py` (`QUESTIONS`):
 main (five controls), matched (four), laws, and one for each group of `arms.yaml`. Every table shows the tools one by one, the result without the most influential tool and
 the result without T10.
@@ -82,3 +88,12 @@ A tolerance is not raised after a result is seen.
 
 A row that ends with a numerical error stays failed and is reported with its reason. Settings are not changed to make it pass. A bug is fixed with a test that fails before, under a new commit
 and with new job lists; the affected rows run again for every arm that used the code. An arm that loses completes its experiment.
+
+## Additions before the first run
+
+| Date | What | Why |
+|---|---|---|
+| 30 December 2026 | Four waves instead of two tiers. Waves 1 to 3 hold the main question and everything that II.7 and III.2 require, on real tools only. Wave 4, with made-up tools and all further arms, seeds and pairs, is optional and has a command of its own | the owner asked for fewer runs and for evidence from real tools. No row had run and no score existed |
+| 30 December 2026 | A failed or missing forecast leaves an average undefined | an external audit: averages over the answered queries reward an arm that fails on hard ones |
+| 30 December 2026 | Demands for the study of sudden wear, in the table of null controls | II.4 asks for false jump rates and coverage; a demand has to stand before the result |
+| 30 December 2026 | The solver study repeats every step comparison with four sets of random numbers | II.3 |

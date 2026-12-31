@@ -23,12 +23,14 @@ The review starts at `741767c`. Commit `cf8fd33` captures the edits already pres
 | F11 | Rival training saves intermediate optimizer, model and training progress for resume. | `v4/rivals.py`, `test_a_v4_rivals.py` |
 | F12 | The CUDA guard checks availability and a positive device count before accessing a device. | `hardware.py`, `run.py`, `v4/cli.py` |
 | F13 | The coarse operator uses four width-128 residual blocks and duration-scaled softplus wear increments. Independent training freezes the fine dynamics. The joint comparison uses detached fine targets. | `v4/objectives.py`, `v4/studies.py`, `test_a_v4_studies.py` |
-| F14 | The campaign uses the historical 40 fold/tool rotations for every new arm and seed. The 90-pair setting is available. The historical ten-pair V3.1 configuration is preserved. | `run.py`, `v4/jobs.py`, `registered.yaml`, `compare_earlier.py` |
+| F14 | Every registered fold/tool pair can be run. The campaign takes one pair per forecast tool for all arms, and all 40 for the main arm, on which the earlier models were scored (decision D27). The historical ten-pair V3.1 configuration is preserved. | `run.py`, `v4/jobs.py`, `registered.yaml`, `compare_earlier.py` |
 | F15 | Per-regime exports count time at risk, observed grid exits and their ratio in ks per exit. Right-censored intervals contribute time. An unobserved short regime excursion inside a solver step cannot be identified from these diagnostics. | `v4/paths.py`, `v4/pipeline.py`, `test_a_v4_paths.py` |
 
 ## Release checks and scope
 
-The 40-rotation V4 graph has 1,152 upstream rows, 14,850 first-tier rows and 18,960 second-tier rows. The inherited graph has 7,858 rows. These totals describe the registered workload. The historical report preserves both the 16-pass wear error in µm and the remaining-life error in cutting seconds.
+Waves 1 to 3 of V4 have 318, 901 and 1,621 rows, with 330 complete fits. The optional wave 4 has 32,122 rows. The inherited control adds 60 and 120 rows in waves 1 and 2, and 7,678 in wave 4. A row is one stage of one fit, forecast, study or audit.
+
+The historical report preserves both the 16-pass wear error in µm and the remaining-life error in cutting seconds.
 
 The inherited scorer averages complete rotations within each tool. Its decision analysis evaluates consecutive alarms separately for each seed and fold, then weights the tools equally. V4 requires the registered fold, tool and seed combinations and successful activity audits before assigning the empirical evaluation status.
 
@@ -42,3 +44,26 @@ The local release rehearsal uses the raw archive, 13 registered encoder files, a
 | `14f2fe9` | Offline installation, CUDA pre-cache validation with the packaged inputs, and the submission dry run passed locally. The two-arm synthetic rehearsal completed 12 of 16 jobs before it was stopped for laptop resource pressure. |
 | Local verification reports | `repair-root.xml` records 337 passes. `repair-exclusions.xml` records the held-label mutation check. `repair-neural-study.xml` records two trained synthetic checks. `repair-report-final.xml` records 13 reporting checks. These reports come from the repair sequence. |
 | `b74ea0c` | Adds rotation-aware reporting and activity probes for sparse reader inputs. The earlier rehearsal package pins `14f2fe9`. Verification of the updated end-to-end route and packaging of the updated branch are pending. |
+
+## Second pass, 30 December 2026
+
+The repair branch was merged and read again, part by part, against the specification. All twelve claims of the audit were true at `741767c`; the table above says what was done. The second pass found
+the following besides. Each has a test.
+
+| Fault | Would have done | Now |
+|---|---|---|
+| The path of A4.2 depended on the times asked for, and a step longer than the mesh lost wear | the same model, other answers | the path is made once on its mesh and read off; longer steps are refused |
+| Counts of jumps at the end of the table of the Poisson law | 401 jumps in rare draws | the tail is cut where the probability ends |
+| Each training tool was described by an encoder of its own, the forecast by another | the history network would have met other coordinates than it was trained on | one encoder without labels describes all tools; readings still come from readers that never saw the tool |
+| Inner copies of a reader could be left with two tools for a fit that needs three | jobs would have stopped on the cluster | the innermost split keeps enough tools |
+| The calibration of the readings learned at 1e-4 | it could move by 1 µm in the whole training: the arms of H12 would have been the same model | 3e-3 for numbers with a unit (D10) |
+| The draw behind the lasting error of a source had no term in the gradient | a biased gradient of the evidence | the term is there; checked by enumeration (D30) |
+| The last stage began again with a soft event time | the event loss was easier at the end than before | it goes on with 0.25 ks |
+| The solver study took its reading error from a constant | a wrong bar for the acceptance | from the fitted model; four sets of random numbers per step |
+| A dormant or unmoved part was judged by one batch | false alarms, failed jobs | judged over all batches of the audit |
+| `submit.sh continue`, sent right after `start`, asked for lists that a waiting job was still to write | the second half of the campaign refused | it lines up behind that job; every phase is tested against an imitated Slurm |
+| Two tests of the gradient audit damaged a model that the audit then copied, and the copy used the weights of the original | they passed or failed for another reason than the damage | the damage is a hook, which is copied too |
+| Arms with other numbers of pairs were compared as they were | missing pairs would have counted as failures | the lists decide which pairs two arms share |
+
+**Checked here:** every module on small made-up fixtures with the PyTorch of the cluster (2.7.1), job files, lists, installer and dry run. **Not checked here:** the Linux environment on
+Ruche, hours and memory on its cards, and everything that needs a fitted model.

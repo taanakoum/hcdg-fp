@@ -1,6 +1,7 @@
 # Hand-over of track A: V4 with V3.1 as its control
 
-**Ruche repair branch, 29 December 2026.** The 40-rotation development campaign is prepared. Local verification and outstanding cluster measurements are recorded in [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md).
+**30 December 2026.** Architecture, audits and jobs are complete and checked on small made-up fixtures. No fit on real tools exists; all of them are for Ruche. What two audits found and what was repaired:
+[REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md), [NEGATIVE_RESULTS.md](NEGATIVE_RESULTS.md).
 
 ## What it is
 
@@ -9,7 +10,7 @@
 | Base | `84d27d49522115567f1bcd8944e8901c12624db5` |
 | Foundation, frozen | `def7d333f0213a8a073ee45fcebb5b33e7119052`, `step-17-foundation`, contract `p14-common/1.0`, bundle SHA-256 `0e412fb0...` in `handoff-a/foundation-ready` |
 | V3.1 (control) | `step-18-a-progression` at `1a66a5f5795c8f88e138d4d23b9977f4a18fc01a` |
-| V4 | `repair/a-v4-ruche-plan` from audited `741767c`. The offline handoff pins the packaged commit. |
+| V4 | `step-20-a-neural-generative`; it holds the repair branch. The package names its commit |
 | Paths of track A | `wp12_research/`, `configs/research/a/`, `tests/research/a/`, `scripts/research/a/`, `docs/research/a/`, `envs/research/a/`, `jobs/research/a/`, `docs/hcdg/progress/step-18.md`, `step-20.md` |
 | Status for programs | [status.json](status.json), [../status.json](../status.json), [ARMS.csv](ARMS.csv) |
 
@@ -28,7 +29,11 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 ## Tests
 
-Historical checks, before the repair branch. In a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
+31 December 2026, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file: all 52 test files of track A and `tests/test_repository.py`, **565 passed, none skipped or
+failed**, the four that compare processor and GPU on the laptop card among them. Four tests failed in the first pass, were corrected and then run again on their own: three of `test_a_v4_audit.py`,
+one of `test_a_v4_end_to_end.py`. The code that they test did not change after that.
+
+Before the repairs, in a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
 
 | Command | Result |
 |---|---|
@@ -49,9 +54,9 @@ The check of protected files names 12 files of the submodule: they have other li
 | | |
 |---|---|
 | Registered on Ruche | none; the scripts wait for the owner's approval |
-| Rows prepared | V4: 1,152 upstream, 14,850 first tier, 18,960 second tier. V3.1: 7,858 |
+| Rows prepared | V4: 318, 901 and 1,621 in waves 1 to 3 (330 fits), 32,122 in the optional wave 4. V3.1: 60 and 120 in waves 1 and 2, 7,678 in wave 4 |
 | Failed or stopped | V3.1 pretraining on the laptop, stopped on purpose: fits run on Ruche only. Its lists are replaced |
-| Package for Ruche | `handoff-a/ruche-repair`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit all` |
+| Package for Ruche | `handoff-a/ruche`, made by `python -B -m scripts.research.a.package_ruche`; installed by its `install.sh`; started by `submit.sh --submit start`, then `continue` |
 | Go on after a stop | send `submit.sh more` again: finished rows are skipped, interrupted ones continue |
 
 ## What is missing
