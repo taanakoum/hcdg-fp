@@ -11,8 +11,8 @@ HERE = Path(__file__).parent
 class Siblings:
     @staticmethod
     def find_spec(name, path=None, target=None):
-        if path is None and name.startswith(("test_a_", "v4_")):
-            for folder in (HERE, HERE / "v4"):
+        if path is None and name.startswith(("test_a_", "v4_", "plan_")):
+            for folder in (HERE, HERE / "v4", HERE / "plan"):
                 if (folder / f"{name}.py").exists():
                     return importlib.util.spec_from_file_location(name, folder / f"{name}.py")
 
