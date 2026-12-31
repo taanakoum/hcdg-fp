@@ -91,6 +91,20 @@ def test_a_frozen_part_neither_learns_nor_moves(facts, fixture):
     total = {r["module"]: r for r in rows if r["loss"] == "total"}
     assert all(not r["optimizer"] and r["reason"] == "frozen in this stage" for k, r in total.items() if k.split(".")[0] in ("backbone", "ask", "graph", "utility"))
     assert any(r["verdict"] == "learns" for k, r in total.items() if k.startswith("router"))
+    idle = {r["loss"]: r for r in rows if r["module"] == r["loss"] != "ssl"}  # this step has no pretext losses, which is another reason
+    assert {"gain", "info", "variance"} <= set(idle) and all((r["reason"], r["verdict"]) == ("every part that it moves is frozen in this stage", "expected zero") for r in idle.values())
+
+
+def test_a_loss_that_lost_its_gradient_is_an_error_though_it_was_computed(facts, fixture, monkeypatch):
+    """Nothing is frozen, and still the loss of the gains is cut off from the network: this is no expected zero"""
+    whole = audit.losses
+
+    def cut(*args, **more):
+        found, about = whole(*args, **more)
+        return {k: v.detach() if k == "gain" else v for k, v in found.items()}, about
+    monkeypatch.setattr(audit, "losses", cut)
+    _, note = audit.audit(stirred(facts), fixture, perturb=False)
+    assert ("gain", "never computed") in {(p["loss"], p["verdict"]) for p in note["problems"]}
 
 
 def test_a_new_process_repeats_the_forecast_of_the_saved_weights(small, facts, tmp_path):

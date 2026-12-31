@@ -242,7 +242,7 @@ def losses(net, fixture, device="cpu", pretext=None):
             out["ssl"] = l
     close("ssl")
     hook.remove()
-    return {k: v for k, v in out.items() if v.requires_grad}, facts
+    return out, facts
 
 
 def forecast(net, batch, study, support, seed, device="cpu"):
@@ -349,8 +349,10 @@ def _ask(net, loss, value, learn, names, want, why, base, part_of, member, tampe
     return rows, got
 
 
-def silent(loss, labelled, pretext, facts):
-    """Why a loss of the objective may not exist for this network and these batches, or an empty string"""
+def silent(loss, labelled, pretext, facts, frozen=False):
+    """Why a loss of the objective may not exist for this network and these batches, or an empty string. frozen: it was computed, and every part that it moves is frozen"""
+    if frozen:
+        return "every part that it moves is frozen in this stage"
     if loss in ("gain", "interaction", "reconstruction", "info", "variance") and not labelled:
         return "this step has no labels of gains"
     if loss in ("interaction", "reconstruction") and not (facts["composite"] or {}).get("faces"):
@@ -382,6 +384,8 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
     part_of = {id(p): k for k, v in net.groups().items() for m in v for p in m.parameters()}
     base = dict(stage=stage, seed=fixture.seed, fold=fold, step=step, fixture="training")
     found, facts = losses(net, fixture, device, pretext)
+    still = {k for k, v in found.items() if not v.requires_grad and not any(_within(n, tuple(want.get(k, ()))) for n, _ in learn)}  # rightly without a gradient; without one for another reason is an error
+    found = {k: v for k, v in found.items() if v.requires_grad}
     for loss in LOSSES:
         if loss not in found:
             continue
@@ -392,7 +396,7 @@ def audit(net, fixture, stage="joint", fold="", step=0, device="cpu", pretext=No
                 total[n] = weights[loss] * v if total[n] is None else total[n] + weights[loss] * v
     absent = [k for k in want if k not in found]
     for loss in absent:  # a loss that was never computed says nothing about the parts that it should move
-        reason = silent(loss, fixture.table is not None, pretext is not None, facts)
+        reason = silent(loss, fixture.table is not None, pretext is not None, facts, loss in still)
         rows.append(dict(base, module=loss, part="", loss=loss, intended=not reason, parameters=0, optimizer=False, finite=1.0, gradient=0.0, reason=reason, verdict="expected zero" if reason else "never computed"))
     del found
     rows += _update(net, names, total, groups, member, part_of, base, schedule)
