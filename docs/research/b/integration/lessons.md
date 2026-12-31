@@ -26,3 +26,10 @@
     networks before the long fits.
 17. **What teaches the student also selects it.** Teachers were kept from the test assets but not from the validation assets. Rule: write down for every number which assets have reached it, and do so for the choice of epochs and settings too.
 18. **One long run stops a team.** Several agents shared one queue, and a run of 25 minutes blocked it. Rule: short runs while others work, long ones at the end; watch free memory before the processor.
+19. **Judge the wording, not a summary of it.** The second pass gave every binding line of the plan a row with its demand and its proof (`v5/conformance.csv`), and calculated every formula again without the code of the model. Rule: expected values are typed from the
+    plan; the first job on the cluster refuses a commit if a named test has failed, was skipped or never ran (`scripts/research/b/plan_check.py`).
+20. **A run that ended by its time limit has shown nothing.** The audit called a loss of frozen parts an error, and its test had only timed out the day before. Rule: exit 124 is an open point, not a pass; split the file and run the rest.
+21. **A check of the control is no check of the model.** Two devices were compared for the networks of V3 only, with a wider tolerance than the plan's. Rule: a check lists the kinds of arithmetic that it has seen, and the new model comes first.
+22. **An audit from the plan to the code sees only what the plan names.** A least value of a tenth stood in the code, in no plan and in no decision; the plan test had read another constant. Rule: look up every number of the code as well, and let a test call the function
+    that the campaign calls.
+23. **A total that is typed goes stale.** The runbook kept the size of an older campaign in one table while its own table of waves was right. Rule: test that totals in a document agree with their parts.

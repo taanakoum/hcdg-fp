@@ -63,4 +63,5 @@ A new arm is one line in `design.ARMS` and one in `configs/research/b/v5/arms.ya
 - `hardware.yaml` and the list of arms are outside the digest on purpose, except for the precision.
 - A row that is `BLOCKED` with a reason is an answer (the data cannot say), not an error. Rows that failed stay failed until `--stage status --retry`.
 - Two equal fits on a CPU differ in the sixth digit when two threads add in another order. Compare with a tolerance.
+- Every binding line of the plan has a row in `conformance.csv`. Who renames or removes a test that is named there changes the row too; `python -B -m scripts.research.b.plan_check` says what is missing, and `--plan <file>` compares with the text itself.
 - The arms `v5-native-…` read recordings during training. They need the data package on the node, not only the tokens.
