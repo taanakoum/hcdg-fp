@@ -60,12 +60,13 @@ What this pass changed:
 - **The domain code read eight states of a support asset** and not the mean of all (B5-063).
 - **All labels of gains of Nonastreda were lost**, because the asset was read out of the ID of the query (B5-054).
 - **The audit of a finished network looked at one data set**, CWRU, and called parts for pairs, bins and horizons dead that cannot matter there. On the cluster this would have failed the audit of every arm of V3. It now looks at every data set, for leaks too
-  (B5-065). It also counted labels of the support of an episode, which no loss judges (B5-066). A small campaign on the real recordings of Nonastreda and CWRU had shown both; its audits of V3 and V5 now find no problem, and a new process repeats the forecasts.
+  (B5-065). It also counted labels of the support of an episode, which no loss judges (B5-066). A small campaign on the real recordings of Nonastreda and CWRU had shown both; its audits of V3 and V5 now find no problem, and a new process repeats the forecasts. The audit of V5 finds none on MATWI, NASA and XJTU-SY either.
 - **A step that was killed after its results could never be finished** (B5-067). A teacher forecasts for minutes after its weights are written, so the time limit of a job would have hit this sooner or later. Seen in a second small campaign, on MATWI, NASA and
   XJTU-SY.
+- **The audit kept the graphs of all losses at once** and ran out of memory on the long histories of XJTU-SY (B5-068). Seen in the same campaign.
 
 The tests themselves were tested: 38 errors were put into the formulas of a clone, one at a time, and the plan tests had to notice them. They noticed 34. The other four formulas were right, but without a test of their own: cutpoints of grades in the heads, the
-divergence of wear flows, the mean divergence of the latent evidence and the binary score by a horizon. Each now has one.
+divergence of wear flows, the mean divergence of the latent evidence and the binary score by a horizon. Each now has one, and all 38 are noticed.
 
 Where the code departs from the wording, with the reason in `DECISIONS.md`: two decoder blocks where there is no graph (B5-047), bins of 1800 s for XJTU-SY in the tables of V3 (B5-048), the strength of the local correction in the arm `field` (B5-050), one seed for
 comparisons outside the hypotheses, on the owner's request (B5-052), no division by 1e-6 for a field without spread (B5-059), four numerical choices (B5-060), laws of onset that are combined in the intensity (B5-061), eight states per support asset inside an update (B5-063), and numbers that the plan leaves

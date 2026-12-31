@@ -39,3 +39,5 @@
     there without one, and write a test for every error that survives.
 26. **Kill it at every point, not at a good one.** Going on after an interruption was tested by stopping between two epochs. A time limit does not choose its moment: a teacher that was ended between its weights and its forecasts could never be finished. Rule: a test
     of interruption leaves behind everything that a step can write, and the step has to end well after it.
+27. **A check needs no more memory than what it checks.** The audit held every graph of an update at once and died on the longest histories, without a word, because the crash came from below Python. Rule: checks go through a batch in the same pieces as the training;
+    switch on `faulthandler` in long runs, and read a run without its last line as a crash, whatever its exit code says.
