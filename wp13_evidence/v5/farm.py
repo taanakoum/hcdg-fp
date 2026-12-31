@@ -16,6 +16,7 @@ save themselves after their epoch; the next supervisor goes on from there. The s
 """
 
 import csv
+import faulthandler
 import json
 import multiprocessing
 import os
@@ -311,6 +312,7 @@ def _child(run, index, log, leave, gigabytes):
     """Body of a process: one fit. Its exit code says how it ended; the reason is the end of its log."""
     out = open(log, "a", buffering=1, encoding="utf-8")
     os.dup2(out.fileno(), 1), os.dup2(out.fileno(), 2)
+    faulthandler.enable(out)  # a crash below Python is no exception; this names its place
     signal.signal(signal.SIGTERM, lambda *_: leave.set())
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     print(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {socket.gethostname()} pid {os.getpid()}", flush=True)

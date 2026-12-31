@@ -313,3 +313,13 @@ def test_everything_that_is_written_only_once_can_be_put_away():
     once = set(re.findall(r"(?:checkpoint|save_model|write_shard|seal)\((?:[^\n\"]*, )?self\.folder / \"(\w+)\"", source))
     assert once == {"checkpoint", "shard", "table", "seal"}
     assert set(jobs.ONCE) == once | {"again", "gradient_audit.json", "gradient_audit.parquet"}  # the audit and the copy that a new process reads
+
+
+def test_a_crash_below_python_names_its_place_in_the_log(tmp_path):
+    """An access violation leaves no exception. Without a word in the log nobody could tell it from a process that the system has ended"""
+    import sys
+    log = tmp_path / "r.log"
+    code = f"import faulthandler, threading\nfrom wp13_evidence.v5 import farm\ndef the_place(*a): faulthandler._sigsegv()\nfarm._child(the_place, 0, {str(log)!r}, threading.Event(), 1.0)"
+    r = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True, timeout=120)
+    said = log.read_text(encoding="utf-8", errors="replace")
+    assert r.returncode != 0 and "the_place" in said and re.search("atal", said)
