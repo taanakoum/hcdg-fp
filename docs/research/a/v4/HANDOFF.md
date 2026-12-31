@@ -29,10 +29,15 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 ## Tests
 
-31 December 2026, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file: all 52 test files of track A and `tests/test_repository.py`, **565 passed, none skipped or
-failed**, the four that compare processor and GPU on the laptop card among them. Six tests failed in the first pass: the files
-`test_a_v4_jobs.py` and `test_a_v4_scoring.py` were run again as a whole; in `test_a_v4_audit.py` (two, and one more that had passed for the wrong reason) and `test_a_v4_end_to_end.py` (one) only those tests.
-In all six the test was outdated or wrong, not the model.
+31 December 2026, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file:
+
+| What | Result |
+|---|---|
+| all 52 test files of track A and `tests/test_repository.py` | 566 passed, none skipped, the four that compare processor and GPU on the laptop card among them. Six failed in the first pass, each because the test was outdated or wrong, and were run again. After the last change of the code (`127299c`) the ten files that touch it were run again |
+| the full gradient audit of the 34 arms without a rival or an end-to-end route, at their first weights | 34 passed. It had found three faults: see [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md) |
+| the first job of Ruche without its GPU part: `--stage fixture` | 16 rows finished, both audits among them, 90 score files; the report was written from them |
+| one row of every kind through the job runner on made-up tools | main arm, 22 circumstances, convergence, solver and long-step studies (the last with 3 updates in place of 600), all three rivals with their audits: finished. Not run: noise and shift, whose features the job `cache` makes; the end-to-end route, which needs ten tools and has a test file of its own |
+| the package, installed into an empty folder with its real 3 GB, then `submit.sh start` without `--submit` | installed; nine jobs in the right order |
 
 Before the repairs, in a clean clone at `817aeb4` on 28 December 2026, Windows, Python 3.11, torch 2.14.1 for processors, without the package of track B:
 
