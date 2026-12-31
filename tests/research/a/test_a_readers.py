@@ -46,7 +46,7 @@ def test_readings_with_content_keep_it():
     assert np.mean(r) > 0.9
 
 
-def test_registered_reader_exports_exclude_each_tools_grade_from_all_fitted_steps(tmp_path):
+def test_registered_reader_exports_exclude_each_tools_grade_from_all_fitted_steps(tmp_path, monkeypatch):
     from p14_common.labels import LabelRegistry
     from wp12_research import fixture, run, train
 
@@ -56,20 +56,29 @@ def test_registered_reader_exports_exclude_each_tools_grade_from_all_fitted_step
     settings["reader"].update(kind="neural", strict_exports=True, epochs=1, pretrain_epochs=1, stop=False)
     assert run.settings(run.read_config("configs/research/a/registered.yaml"))["reader"]["strict_exports"]
 
-    def exported(changed):
+    def exported(changed, until="reader"):
         def load(kind, definition):
             rows = cohort.load(kind, definition)
             return tuple(replace(v, value=v.value + 11) if changed and v.asset == held and kind == "raw_wear" else v for v in rows)
-        got = train.fit(scope, settings, 17, train.Stages(tmp_path / str(changed), "fixture"), "synthetic", store,
-                        LabelRegistry(load), cohort.records, cohort.links, log=lambda m: None, until="reader").data
-        return got.fitted_reader
+        return train.fit(scope, settings, 17, train.Stages(tmp_path / str(changed), "fixture"), "synthetic", store,
+                         LabelRegistry(load), cohort.records, cohort.links, log=lambda m: None, until=until).data
 
-    before, after = exported(False), exported(True)
+    data = exported(False)
+    before, after = data.fitted_reader, exported(True).fitted_reader
     for name in ("z", "sd", "vector"):
         np.testing.assert_equal(before[name][held.key], after[name][held.key])
     assert np.isfinite(before["z"][held.key]).any()
     assert any(held.key in group["held"] for group in before["report"]["isolated_exports"])
     assert all(set(g["held"]).isdisjoint(g["fit"]) for g in before["report"]["isolated_exports"])
+    # The history network sees one basis: what stands beside a training tool is what the reader of the forecast says of the same recording.
+    reader = before["reader"]
+    reader.scaler = data.scaler
+    for e in data.events:
+        np.testing.assert_allclose(before["vector"][e.asset], reader(e, {i: data.store[i] for i in e.ids})[1], atol=1e-5)
+    assert np.std(before["vector"][held.key]) > 0.01
+    # A scope around this one asks for the same reader without the exports: it is taken from the store.
+    monkeypatch.setattr(train, "fit_reader", lambda *a: pytest.fail("an equal reader was fitted twice"))
+    assert exported(False, "applied_reader").fitted_reader["report"]["epochs"] == before["report"]["epochs"]
 
 
 def best_constant(rows, use, base):

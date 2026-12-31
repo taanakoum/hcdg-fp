@@ -175,18 +175,18 @@ def refine(row, world, device, log, wait, where, particles=512, duration=0.8):
     noise = Noise(row.seed, tl.s.device, stage="v4-refine")
     out = model.final().run(tl, noise, wanted=at)
     dyn, table = copy.deepcopy(model.dynamics).cpu().double(), []
-    for g in at:
-        y, _ = draws(replace(out.early[g][0], bias=None), out.early[g][1], particles, noise.at(use="pick", position=g))
+    for g, r in ((g, r) for g in at for r in range(RUNS)):  # starts and coupled random numbers anew in every repeat; `worst` covers them all
+        y, _ = draws(replace(out.early[g][0], bias=None), out.early[g][1], particles, noise.at(use="pick", position=g, repeat=r))
         y = replace(y, z=y.z.double(), m=y.m.double(), e=y.e.double()).map(lambda t: t.cpu())
         ctx, s = dyn.context(tl.C[:, g].cpu().double()), tl.s[:, g:g + 1].cpu()
         for bound in (30.0, 120.0, 480.0):
             try:
-                got = study(dyn, y, ctx, s, duration, Noise(row.seed, stage="v4-refine", position=g), jump_bound=bound, regime_bound=bound)
+                got = study(dyn, y, ctx, s, duration, Noise(row.seed, stage="v4-refine", position=g, repeat=r), jump_bound=bound, regime_bound=bound, resolution=float(model.fit_registry.grade[0]))
                 break
             except NumericsError as e:
                 got = dict(failed=str(e))
-        table.append(dict(position=g, bound=bound, steps={f"{k:g}" if isinstance(k, float) else k: v for k, v in got.items()}))
-        log(f"position {g}: {table[-1]}")
+        table.append(dict(position=g, repeat=r, bound=bound, steps={f"{k:g}" if isinstance(k, float) else k: v for k, v in got.items()}))
+        log(f"position {g}, repeat {r}: {table[-1]}")
     worst = {}
     for t in table:
         for k, v in t["steps"].items():
@@ -328,6 +328,12 @@ def cohort_scope():
     return FitScope("development", tuple(a[:TOOLS]), tuple(a[TOOLS:]))
 
 
+def settings_on(world, device):
+    """The settings of V3.1 with its networks on the device of this row; the configuration names a GPU."""
+    from ..train import configure
+    return configure(world.settings, {k: dict(device=device) for k in ("reader", "law", "joint")})
+
+
 def cohort(name, history, k):
     """The same seed gives the same tools, wear paths and wear readings with and without a history that shows them."""
     w = WORLDS[name]
@@ -342,7 +348,7 @@ def recovery(row, world, device, log, wait, where, epochs=None):
     name, history, k = row.scenario.rsplit("-", 2)
     c, scope = cohort(name, history, int(k)), cohort_scope()
     store, rooms = FixtureStore(c), where / "checkpoints"
-    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), world.settings, worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
+    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), settings_on(world, device), worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
     report = dict(synthetic=True, reader=world.settings["reader"]["kind"], world=name, history=history, cohort=int(k), epochs=fitted.report["v4"]["epochs"], **truth_known(fitted, c, scope, store, world.config.full["draws"]))
     if rooms.exists():
         shutil.rmtree(rooms)  # the stages of this row; it is finished and nobody else can use them
@@ -409,7 +415,7 @@ def sudden(row, world, device, log, wait, where, epochs=None):
     name, k = row.scenario.rsplit("-", 1)
     c, scope = worlds.build(SUDDEN[name], 300 + int(k), TOOLS, ASKED, truth_horizons=CHANGES), cohort_scope()
     store, rooms = FixtureStore(c), where / "checkpoints"
-    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), world.settings, worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
+    fitted = fit_arm(world.config, row.candidate, scope, row.seed, train.Stages(rooms, row.code), settings_on(world, device), worlds.DATASET, store, LabelRegistry(c.load), c.records, c.links, device, log, epochs)
     report = dict(synthetic=True, reader=world.settings["reader"]["kind"], world=name, cohort=int(k), epochs=fitted.report["v4"]["epochs"], rule=SEEN, tools=jumps_known(fitted, c, scope, store))
     if rooms.exists():
         shutil.rmtree(rooms)

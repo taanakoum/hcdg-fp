@@ -91,6 +91,16 @@ def test_it_forecasts_and_names_every_copy_it_was_made_from(tuned):
     assert {f"{k}/{d}" for k, v in made.items() for d in v} <= there and len(made["v4-copies"]) == 2 * (3 * len(tuned.out.up.data.fitted_reader["report"]["joint"]["copies"]) + 1) and len(made["v4-encoders"]) == 1
 
 
+def test_training_and_forecast_describe_a_recording_alike(tuned):
+    """The copies that read the parts are pretrained apart, each in a basis of its own; the history network must see that of the packaged reader."""
+    d = tuned.out.up.data
+    reader = copy.copy(d.fitted_reader["reader"])
+    reader.scaler = d.scaler
+    for e in d.events[:3]:
+        here = d.fitted_reader["vector"][e.asset]
+        assert np.std(here) > 0.01 and np.allclose(here, reader(e, {i: tuned.store[i] for i in e.ids})[1], atol=1e-4)
+
+
 def test_a_stopped_copy_goes_on_from_what_is_stored(tuned):
     n = len(list(tuned.stages.root.rglob("CHECKPOINT.json")))
     again = tuned.fit("end_to_end", "encoders")
@@ -118,10 +128,19 @@ def test_the_audit_reaches_heads_maps_and_native_blocks(tuned, tmp_path, monkeyp
     assert all(x["gradient_norm"] == 0 and x["reason"] for x in rows if x["loss"] == "gen" and x["module"].startswith(audit.ENCODERS))
     assert r["new_process"]["code"] == 0 and r["new_process"]["largest_difference"]["readings"] <= audit.READINGS and all(max(v.values()) > 0 for v in r["perturbation"].values())
 
+    trainer = tuned.fit("end_to_end", "copies")["copies"].ready("all")  # a head whose gradient is cut stays a finding, however many batches are tried
+    one = dict(x=torch.ones(1))
+    for m in trainer.encoder.level.values():
+        monkeypatch.setattr(m, "forward", lambda x, first=m.forward: first(x).detach())
+    for p in trainer.whole.parameters():
+        p.requires_grad_(True)
+    found = audit.audited_step(trainer, "joint", 17, {k: v.clone() for k, v in trainer.whole.state_dict().items()}, one, lambda: one)[2]
+    assert "encoder.level" in found["dormant"] and "encoder.level under total" in found["zero_without_reason"]
+
     first = training.Trainer.terms  # the mistake that the objective is written against: the density trains what makes the readings
 
-    def leaky(self, plan, T, picked, rng, *a, live=None, **k):
-        parts, facts = first(self, plan, T, picked, rng, *a, live=live, **k)
+    def leaky(self, plan, T, picked, rng, noise, tau, particles, marks=None, robust=True, live=None, record=False):
+        parts, facts = first(self, plan, T, picked, rng, noise, tau, particles, marks, robust, live, record)
         if live is not None and "gen" in parts and any(z.requires_grad for z in live):
             parts["gen"] = parts["gen"] + 1e-3 * sum((z ** 2).mean() for z in live)
         return parts, facts

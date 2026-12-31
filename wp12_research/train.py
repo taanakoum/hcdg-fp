@@ -59,7 +59,7 @@ SCHEMA = dict(
     joint=dict(mode="off", rank=8, steps=40, every=5, lr=1e-4, law_lr=5e-4, tools=2, landmarks=8, live=16, paths=64, particles=32, nodes=9, event=1.0, energy=1.0, proxy=0.5, rank_weight=0.1,
                align_weight=0.1, device="cpu"))  # off, frozen, lora, blocks: what of the encoders' last two blocks is trained with the whole objective
 
-VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=4, law=7, forecast=4, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=3)  # raised when the code of a stage changes its result; sources.py catches what this forgets
+VERSION = dict(static=1, relaxation=1, dynamics=3, memory=2, reader=5, law=7, forecast=4, proposal=2, bridge=3, life=1, gate=1, augment=1, joint=4)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 
 
 # Settings that came after the first stages were stored. They enter a name only where they are used, so that finished stages keep theirs.
@@ -1081,17 +1081,13 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     placed = [d_dyn, c["process"]] if strict else [] if data.offsets is None else [d_dyn]
     key = [scope.digest, seed, getattr(store, "digest", ""), c["reader"], data.sigma, *placed,
            *([getattr(store, "keys", None)] if {"encoder", "features"} & set(c["reader"]) else [])]
-    def make_reader():
-        # A three-tool inner fit still tunes its ridge by leaving whole tools out:
-        # two fit the calibration predictors, and each can validate the other's penalty.
-        min_tools = 2 if applied_only and len(scope.fit) == 3 else 3
-        rd = fit_reader(data, config["reader"], seed, min_tools)
-        if strict and not applied_only:
-            def applied(own):
-                return fit(own, config, seed, stages, dataset, store, labels, records, links, log, until="applied_reader")
-            isolated_readings(data, rd, config["reader"]["groups"], applied)
-        return rd
-    rd, d_reader = stage("reader", key + (["applied-only"] if applied_only else []), make_reader)
+    # A three-tool inner fit still tunes its ridge by leaving whole tools out: two fit the calibration predictors, and each can validate the other's penalty.
+    alone = lambda: stage("reader", key, lambda: fit_reader(data, config["reader"], seed, 2 if strict and len(scope.fit) == 3 else 3))
+    without = lambda until: lambda own: fit(own, config, seed, stages, dataset, store, labels, records, links, log, until=until)
+    if strict and not applied_only:  # the reader itself is a stage of its own: the scope around this one reads its left-out tools with the same fit
+        rd, d_reader = stage("reader", key + ["isolated"], lambda: isolated_readings(data, alone, config["reader"]["groups"], without("applied_reader")))
+    else:
+        rd, d_reader = alone()
     report["reader_fit"] = {k: rd["report"].get(k) for k in ("level_error_um", "damage_error_um", "epochs")}
     if "isolated_exports" in rd["report"]:
         report["reader_fit"]["isolated_exports"] = rd["report"]["isolated_exports"]
@@ -1103,15 +1099,12 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     if config["joint"]["mode"] != "off":  # tune the encoders under the law that was fitted on top of them, then fit the law again on what they say now
         from . import joint
         first, _ = fit_physical(scope, data, prox, rd, config, seed, stages, tell, "", d_reader)
-        def make_joint():
-            tuned = joint.fit(data, prox, first, rd, config["reader"], config["joint"], seed)
-            if strict and until != "applied_joint":
-                def applied(own):
-                    return fit(own, config, seed, stages, dataset, store, labels, records, links, log, until="applied_joint")
-                isolated_readings(data, tuned, config["reader"]["groups"], applied, min_fit=4)
-            return tuned
         key = [first.digest, d_reader, seed, c["joint"], joint.trunk_digest(data)]
-        rd, d_reader = stage("joint", key + (["applied-only"] if until == "applied_joint" else []), make_joint)
+        tuned = lambda now=rd: stage("joint", key, lambda: joint.fit(data, prox, first, now, config["reader"], config["joint"], seed))
+        if strict and until != "applied_joint":
+            rd, d_reader = stage("joint", key + ["isolated"], lambda: isolated_readings(data, tuned, config["reader"]["groups"], without("applied_joint"), min_fit=4))
+        else:
+            rd, d_reader = tuned()
         report["joint_fit"] = {k: rd["report"][k] for k in ("level_error_um", "joint", "isolated_exports") if k in rd["report"]}
         data.fitted_reader, data.reader_digest, prox = rd, d_reader, read()
         if until == "applied_joint":
@@ -1128,11 +1121,15 @@ def fit(scope, config, seed, stages, dataset, store, labels, records=None, links
     return out
 
 
-def isolated_readings(data, rd, size, applied, min_fit=3):
-    """Export each fit tool through a finished predictor whose entire fit excludes its group."""
+def isolated_readings(data, whole, size, applied, min_fit=3):
+    """The fitted reader with the readings of every training tool from a finished reader whose entire fit, calibration included, excludes its group.
+
+    whole: () -> (content of the reader fitted on all, digest). applied: FitScope -> Fitted of the same on fewer tools. The vectors stay those of the
+    encoder after self-supervision on all training tools. It uses no label, so nothing of a tool's own wear is in them, and it is the encoder that
+    describes the tool to be forecast. One pretrained without the group has another basis: numbers of two such encoders cannot stand in one column."""
     if len(data.assets) <= min_fit:
         raise ContractError(f"isolated feature exports need more than {min_fit} training tools")
-    ancestry, errors = [], {}
+    rd, ancestry, errors = whole()[0], [], {}
     for held in groups_of(len(data.assets), min(size, len(data.assets) - min_fit)):
         scope = replace(data.scope, role="nested", fit=tuple(a for i, a in enumerate(data.assets) if i not in held),
                         predict=tuple(data.assets[i] for i in held), sealed=(*data.scope.predict, *data.scope.sealed))
@@ -1142,10 +1139,9 @@ def isolated_readings(data, rd, size, applied, min_fit=3):
             reader.scaler = own.scaler
         for t in held:
             event = data.events[t]
-            raw, vec = reader(event, {i: data.store[i] for i in event.ids})
+            raw, _ = reader(event, {i: data.store[i] for i in event.ids})
             z, sd = cal(event.src, raw, data.sources)
-            rd["z"][event.asset] = without_offsets(z, event, own.offsets, data.sources)
-            rd["sd"][event.asset], rd["vector"][event.asset] = sd, vec
+            rd["z"][event.asset], rd["sd"][event.asset] = without_offsets(z, event, own.offsets, data.sources), sd
             grade = data.grades[t][np.searchsorted(event.passes, event.at)]
             for k in np.unique(event.src):
                 valid = (event.src == k) & np.isfinite(grade) & np.isfinite(z[:, 0])
@@ -1153,6 +1149,7 @@ def isolated_readings(data, rd, size, applied, min_fit=3):
                     errors.setdefault(data.sources.names[k], []).append(np.abs(z[valid, 0] - grade[valid]).mean())
         ancestry.append(dict(held=[a.key for a in scope.predict], fit=[a.key for a in scope.fit], reader=own.reader_digest))
     rd["report"].update(isolated_exports=ancestry, level_error_um={k: round(float(np.mean(v)), 3) for k, v in errors.items()})
+    return rd
 
 
 def prepared(data, s, min_tools=3):

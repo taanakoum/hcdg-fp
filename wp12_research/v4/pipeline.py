@@ -37,7 +37,7 @@ from .paths import draws, rollout
 from .state import Latent, Scales, conditioned, strata
 from .tools import Errors, real
 
-VERSIONS = dict(synthetic=3, observation=2, proposal=2, joint=3, final=3, bridge=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
+VERSIONS = dict(synthetic=4, observation=3, proposal=2, joint=4, final=4, bridge=1)  # raised when the code of a stage changes its result; sources.py catches what this forgets
 LIFE = 2  # paths simulated for the life curve per path that is stored
 MORE = (1, 2, 4, 8)  # times as many particles, one after the other, while strata of the matched regime are empty
 HORIZON = 15.0  # ks

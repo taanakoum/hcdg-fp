@@ -10,6 +10,7 @@ from v4_kit import D, FAMILIES, shake
 
 from wp12_research.process import Noise
 from wp12_research.v4 import emissions as em
+from wp12_research.v4.posterior import How, from_law
 
 VIEW = torch.tensor([[0, 2, 3, 5]])
 
@@ -91,33 +92,64 @@ def three_groups(e, values, P, bias=None):
     for i, v in enumerate(values):
         y = torch.zeros(1, 16, dtype=D)
         y[0, USED] = torch.tensor(v, dtype=D)
-        ll, after = ask(e, y, there, P, bias, n.at(i=i))
+        ll, after, _ = ask(e, y, there, P, bias, n.at(i=i))
         bias, total = after if known is None else known, total + ll
     return float(torch.logsumexp(total, 1) - math.log(P)), (torch.softmax(total, 1)[0, :, None] * bias[0, :, :8]).sum(0)
 
 
+def enumerated(e, values):
+    """The same by the sum over all 125 sequences of components, each one normal law of nine numbers that share the lasting errors."""
+    g = torch.Generator().manual_seed(1)
+    b, h = torch.randn(1, 1, 193, dtype=D, generator=g), torch.randn(1, 128, dtype=D, generator=g)
+    lw, mean, sd, U = (t[0, 0] for t in e.parameters_at(b, h))
+    mean, S = mean[:, USED], torch.diag_embed(sd[:, USED] ** 2) + U[:, USED] @ U[:, USED].transpose(-1, -2)
+    width, one = torch.exp(e.log_width[VIEW[0]]).flatten()[USED], torch.ones(1, 1, dtype=D)
+    base, H = e.base(50 * one, 60 * one, one, VIEW)[0, 0, USED], torch.cat([e.loading()[USED] / width[:, None]] * 3)
+    r, terms, means = [(torch.tensor(v, dtype=D) / e.scale[USED] - base) / width for v in values], [], []
+    for c in itertools.product(range(5), repeat=3):
+        A = torch.block_diag(*[S[k] for k in c]) + H @ H.T
+        z = torch.cat([r[i] - mean[k] for i, k in enumerate(c)])
+        terms.append(sum(lw[k] for k in c) + torch.distributions.MultivariateNormal(torch.zeros(9, dtype=D), A).log_prob(z))
+        means.append(H.T @ torch.linalg.solve(A, z))
+    return torch.logsumexp(torch.stack(terms), 0) - 3 * torch.log(width).sum(), torch.softmax(torch.stack(terms), 0) @ torch.stack(means)
+
+
 @pytest.mark.parametrize("values", [NEAR, FAR])
 def test_the_lasting_error_of_the_mixture_is_integrated_out_exactly(values):
-    """Against the sum over all 125 sequences of components, each one normal law of nine numbers that share the lasting errors."""
     e = law("mixture", 3)
     with torch.no_grad():
-        g = torch.Generator().manual_seed(1)
-        b, h = torch.randn(1, 1, 193, dtype=D, generator=g), torch.randn(1, 128, dtype=D, generator=g)
-        lw, mean, sd, U = (t[0, 0] for t in e.parameters_at(b, h))
-        mean, S = mean[:, USED], torch.diag_embed(sd[:, USED] ** 2) + U[:, USED] @ U[:, USED].transpose(-1, -2)
-        width, one = torch.exp(e.log_width[VIEW[0]]).flatten()[USED], torch.ones(1, 1, dtype=D)
-        base, H = e.base(50 * one, 60 * one, one, VIEW)[0, 0, USED], torch.cat([e.loading()[USED] / width[:, None]] * 3)
-        r, terms, means = [(torch.tensor(v, dtype=D) / e.scale[USED] - base) / width for v in values], [], []
-        for c in itertools.product(range(5), repeat=3):
-            A = torch.block_diag(*[S[k] for k in c]) + H @ H.T
-            z = torch.cat([r[i] - mean[k] for i, k in enumerate(c)])
-            terms.append(sum(lw[k] for k in c) + torch.distributions.MultivariateNormal(torch.zeros(9, dtype=D), A).log_prob(z))
-            means.append(H.T @ torch.linalg.solve(A, z))
-        exact = float(torch.logsumexp(torch.stack(terms), 0) - 3 * torch.log(width).sum())
-        want = torch.softmax(torch.stack(terms), 0) @ torch.stack(means)
-        got, known = three_groups(e, values, 4000)
+        (exact, want), (got, known) = enumerated(e, values), three_groups(e, values, 4000)
     assert abs(got - exact) < 0.02 and float((known - want).abs().max()) < 0.03
     assert float(want[:4].abs().max()) > 0.1 and float(known[4:].abs().max()) < 1e-9  # families that never spoke stay unknown
+
+
+@pytest.mark.parametrize("values", [NEAR, FAR])
+def test_the_component_behind_a_lasting_error_carries_its_gradient(values):
+    """Later groups meet the lasting error that the drawn component left. Without the probability of that draw the gradient is wrong by 9 to 15 percent."""
+    e, P, total = law("mixture", 3), 6000, 0.0
+    there, bias, n = torch.zeros(1, 16, dtype=torch.bool), e.start((1, P), Noise(1)), Noise(2)
+    there[0, USED] = True
+    for i, v in enumerate(values):
+        y = torch.zeros(1, 16, dtype=D)
+        y[0, USED] = torch.tensor(v, dtype=D)
+        ll, bias, drawn = ask(e, y, there, P, bias, n.at(i=i))
+        total = total + ll + from_law(drawn, How())
+    exact, sampled = (torch.autograd.grad(z, e.net[-1].bias)[0] for z in (enumerated(e, values)[0], torch.logsumexp(total, 1)[0]))
+    assert float((sampled - exact).norm() / exact.norm()) < 0.04
+
+
+def test_the_draw_behind_a_lasting_error_is_named_in_every_law():
+    """E[d log q] = 0 for the law that drew it; a law that draws nothing names nothing."""
+    there, y = torch.zeros(1, 16, dtype=torch.bool), torch.zeros(1, 16, dtype=D)
+    there[0, USED], y[0, USED] = True, torch.tensor(NEAR[0], dtype=D)
+    for kind in em.KINDS:
+        e = law(kind)
+        drawn = ask(e, y, there, 4000)[2][0]
+        if kind == "flow":
+            assert not drawn.any()
+            continue
+        g = torch.stack([torch.autograd.grad(drawn[a:a + 400].mean(), e.slope, retain_graph=True)[0] for a in range(0, 4000, 400)])
+        assert g.any() and bool((g.mean(0).abs() <= 5 * g.std(0) / math.sqrt(10) + 1e-9).all())
 
 
 def test_the_lasting_error_of_the_student_is_integrated_out():
@@ -135,7 +167,7 @@ def test_the_flow_draws_its_lasting_error_once_and_reads_in_a_fixed_order():
     assert b.shape == (2, 5, 8) and torch.equal(b, e.start((2, 5), Noise(1)))
     y, there = torch.randn(1, 16, dtype=D) * 10 + 40, torch.ones(1, 16, dtype=torch.bool)
     with torch.no_grad():
-        ll, after = ask(e, y, there, 5, b[:1])
+        ll, after, drawn = ask(e, y, there, 5, b[:1])
         assert torch.equal(after, b[:1]) and ll.shape == (1, 5)
         cut = there.clone()
         cut[0, 5:] = False  # the first five, with their own pattern of presence
@@ -150,7 +182,7 @@ def test_a_group_without_a_reading_adds_exactly_nothing():
         y, there = torch.zeros(2, 16, dtype=D), torch.zeros(2, 16, dtype=torch.bool)
         there[1, 3] = True
         with torch.no_grad():
-            ll, _ = ask(e, y, there, 4)
+            ll, _, drawn = ask(e, y, there, 4)
             assert (ll[0] == 0).all() and (ll[1] != 0).all()
 
 

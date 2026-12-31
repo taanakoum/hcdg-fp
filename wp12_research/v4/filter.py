@@ -151,8 +151,8 @@ class Filter:
         return x, ratio, discrete, records, lost, left, jumped
 
     def evidence(self, x, tl, g, ctx, noise):
-        """(gain from the groups the forecast may use, state then, gain from all groups, state then)."""
-        early = full = torch.zeros(x.shape, dtype=torch.float64, device=x.W.device)
+        """(gain from the groups the forecast may use, state then, gain from all groups, state then, [N, P] log probability of the draws behind the lasting error)."""
+        early = full = discrete = torch.zeros(x.shape, dtype=torch.float64, device=x.W.device)
         x_early = x
         if self.set.grades and bool(tl.graded[:, g].any()):
             ll = log_grade(tl.grade[:, g:g + 1], x.W[..., 0], self.grade[0], self.grade[1])
@@ -165,18 +165,19 @@ class Filter:
                 if not bool(there.any()):
                     continue
                 lo = None if tl.h_minus is None else tl.h_minus[:, g, n]
-                ll, bias = self.emission(tl.y[:, g, n], there, tl.view[:, g, n], x.W[..., 0], speed, tl.s[:, g:g + 1], h.b, lo, x.bias, noise.at(position=g, group=n))
+                ll, bias, drawn = self.emission(tl.y[:, g, n], there, tl.view[:, g, n], x.W[..., 0], speed, tl.s[:, g:g + 1], h.b, lo, x.bias, noise.at(position=g, group=n))
+                ll, discrete = ll + from_law(drawn, self.set.how), discrete + drawn
                 x, full, soon = replace(x, bias=bias), full + ll, tl.early[:, g, n][:, None]
                 early = early + torch.where(soon, ll, torch.zeros_like(ll))
                 x_early = Latent.where(soon, x, x_early)
-        return early, x_early, full, x
+        return early, x_early, full, x, discrete
 
     def interval(self, c, tl, g, noise):
         """One position: move, meet the readings. Pure apart from its arguments, so that the backward pass can repeat it."""
         ctx = self.context(tl, g)
         x, ratio, discrete, records, lost, left, jumped = self.move(c.x, tl, g, ctx, noise)
-        early, x_early, full, x = self.evidence(x, tl, g, ctx, noise)
-        return x, ratio + full, discrete, records, lost, left, ratio + early, x_early, jumped
+        early, x_early, full, x, drawn = self.evidence(x, tl, g, ctx, noise)
+        return x, ratio + full, discrete + drawn, records, lost, left, ratio + early, x_early, jumped
 
     def run(self, tl, noise, start=None, stop=None, wanted=()):
         """The filter over positions start + 1 .. stop. wanted: positions at which the state for a forecast is kept."""

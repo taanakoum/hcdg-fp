@@ -9,7 +9,7 @@ stages:                     # epochs at most
   joint: {epochs: 60, lr: 1.0e-4}
   final: {epochs: 20, lr: 1.0e-4}       # native final blocks, end_to_end only
 lr_adapter: 3.0e-5
-lr_physical: 1.0e-4         # the few numbers with a unit: start wear, slopes, shifts, widths and lasting errors of the readings
+lr_physical: 3.0e-3         # the few numbers with a unit: start wear, slopes, shifts, widths and lasting errors of the readings
 lr_native: 1.0e-5
 weight_decay: 1.0e-3
 clip: 1.0

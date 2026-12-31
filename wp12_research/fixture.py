@@ -41,7 +41,7 @@ class FixtureStore:
 
     def __init__(self, c, raw=False):
         """raw: with the recordings and plain measurements, as prepare.Extras."""
-        self.items = {k: tokens(v, raw) for k, v in c.payloads.items()}
+        self.items = {k: dict(v, tokens=v["tokens"].astype(np.float16)) for k, v in ((k, tokens(v, raw)) for k, v in c.payloads.items())}  # half precision, as in the caches
         content = hashlib.sha256()
         for k in sorted(self.items):  # cohorts name their tools alike, so the names say nothing
             content.update(k.encode())

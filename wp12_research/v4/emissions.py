@@ -14,6 +14,9 @@ damage and exposure would show. A learned reading that turns into a constant the
 
 A source errs in the same direction for a whole life. That lasting error has two numbers per family, one of the level and one of the changes.
 In the first two laws it is integrated out exactly (each particle carries its normal posterior); in the third it is drawn once per life.
+
+What a group says of the lasting error depends on a draw: which component spoke, or how far out the Student-t was. Every later group meets the
+consequence, so the parameters behind that draw also learn through its probability, which `forward` returns beside the density.
 """
 
 import math
@@ -144,20 +147,22 @@ class Emission(nn.Module):
     # densities
 
     def forward(self, y, there, view, W, speed, s, b, h, bias, noise):
-        """(log density [N, P] of the group, bias after it). y [N, D] um, there [N, D], h [N, 128]. A row without a coordinate gives exactly zero.
+        """(log density [N, P] of the group, bias after it, [N, P] log probability of the draw behind that bias under the law that drew it).
+        y [N, D] um, there [N, D], h [N, 128]. A row without a coordinate gives exactly zero.
 
         The density is that of y / SCALE, the same units for every law."""
         there = self.visible(there)
         used = torch.nonzero(there.any(0))[:, 0]
         if not len(used):
-            return torch.zeros_like(W), bias
+            return torch.zeros_like(W), bias, torch.zeros_like(W)
         width = torch.exp(self.log_width[self.row[view.clamp_min(0)]]).flatten(-2)  # [N, D], of the view that is there
         e = (torch.where(there, y, torch.zeros_like(y)) / self.scale)[:, None] - self.base(W, speed, s, view)
         e = e / width[:, None]
         turn = -(torch.log(width) * there).sum(-1)[:, None]
         h = torch.zeros(len(y), HISTORY, dtype=b.dtype, device=b.device) if h is None else h.to(b.dtype)
-        ll, bias = getattr(self, f"_{self.kind}")(e, there, used, b, h, bias, noise, width)
-        return torch.where(there.any(-1)[:, None], ll + turn, torch.zeros_like(ll)), bias
+        ll, bias, drawn = getattr(self, f"_{self.kind}")(e, there, used, b, h, bias, noise, width)
+        some, zero = there.any(-1)[:, None], torch.zeros_like(ll)
+        return torch.where(some, ll + turn, zero), bias, torch.where(some, drawn, zero)
 
     def _belief(self, bias):
         q = LASTING * self.families
@@ -171,16 +176,17 @@ class Emission(nn.Module):
         S = torch.diag((F.softplus(self.raw[used]) + self.floor) ** 2) + U @ U.T
         m, C = self._belief(bias)
         n, nu = ok.sum(-1).double(), torch.as_tensor(self.nu, dtype=torch.float64, device=e.device)
-        with torch.no_grad():  # the precision factor of the Student-t: 10 % from its prior, 90 % from its law given the residual
-            _, _, r = normal_logpdf(e - (H @ m[..., None])[..., 0], S + H @ C @ H.transpose(-1, -2), ok)
-            rate = (nu + (r ** 2).sum(-1)) / 2
+        # the precision factor of the Student-t: 10 % from its prior, 90 % from its law given the residual
+        _, _, r = normal_logpdf(e - (H @ m[..., None])[..., 0], S + H @ C @ H.transpose(-1, -2), ok)
+        rate = (nu + (r ** 2).sum(-1)) / 2
+        with torch.no_grad():
             free = noise.at(what="which").uniform((N, P)) < 0.1
             l = noise.at(what="factor").gamma(torch.where(free, nu / 2, (nu + n) / 2)) / torch.where(free, nu / 2, rate)
-            law = lambda k, c: k * torch.log(c) - torch.lgamma(k) + (k - 1) * torch.log(l) - c * l
-            prior = law(nu / 2, nu / 2)
-            ratio = prior - torch.logaddexp(math.log(0.1) + prior, math.log(0.9) + law((nu + n) / 2, rate))
+        law = lambda k, c: k * torch.log(c) - torch.lgamma(k) + (k - 1) * torch.log(l) - c * l
+        prior = law(nu / 2, nu / 2)
+        drawn = torch.logaddexp(math.log(0.1) + prior, math.log(0.9) + law((nu + n) / 2, rate))
         ll, m, C = kalman(e, S / l[..., None, None], H, ok, m, C)
-        return ll + ratio, torch.cat([m, C.flatten(-2)], -1)
+        return ll + prior - drawn, torch.cat([m, C.flatten(-2)], -1), drawn
 
     def parameters_at(self, b, h):
         """(log weights [N, P, 5], locations and spreads [N, P, 5, D], factors [N, P, 5, D, 2]) of the mixture: 5 (1 + 2 D + 2 D) numbers."""
@@ -204,7 +210,7 @@ class Emission(nn.Module):
             c = (noise.at(what="component").uniform((N, P))[..., None] * share[..., -1:] > share).sum(-1).clamp_max(self.components - 1)
         one = lambda t: torch.gather(t, 2, c.reshape(N, P, 1, *[1] * (t.dim() - 3)).expand(N, P, 1, *t.shape[3:]))[:, :, 0]
         _, m, C = kalman(one(r), one(S), H[:, 0], ok[:, :, 0], m, C)
-        return ll, torch.cat([m, C.flatten(-2)], -1)
+        return ll, torch.cat([m, C.flatten(-2)], -1), one(log_w + each) - ll
 
     def _flow(self, e, there, used, b, h, bias, noise, width):
         N, P, D = *e.shape[:2], self.size
@@ -221,7 +227,7 @@ class Emission(nn.Module):
             ok = there[:, None, j]
             ll = ll + torch.where(ok, -0.5 * eps ** 2 - HALF_LOG_2PI + slope - log_sd, torch.zeros_like(ll))
             seen = torch.where(torch.arange(D, device=e.device) == j, (e[..., j:j + 1] * ok[..., None]).clamp(-8, 8).to(w), seen)
-        return ll, bias
+        return ll, bias, torch.zeros_like(ll)
 
     def penalty(self):
         """Weak: a level follows the wear, a change says nothing beyond the ordinary until the data show it, views differ little."""

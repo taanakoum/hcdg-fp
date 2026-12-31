@@ -222,8 +222,10 @@ def step(trainer, stage, seed, train, number=0):
 
 
 def audited_step(trainer, stage, seed, start, base, look):
-    """Check individual batches against fixed weights. All observed numerical or forbidden gradients are retained."""
-    rows, findings, member, seen = [], {}, set(), {}
+    """The step of one stage. Where encoders learn, few readings of a batch carry a gradient, so a part may get none by chance: up to five batches are
+    taken, each from the same weights. What is wrong in any batch is wrong. Only that a part gets nothing has to hold in all of them, and a part that
+    got a gradient and stayed where it was is wrong at once."""
+    rows, findings, member, seen, idle = [], {}, set(), {}, dict(dormant=[], not_moved=[])
     silent, decay, change = None, set(), {}
     reader = getattr(trainer, "objective", None)
     old_settings = reader.s if reader is not None else None
@@ -240,8 +242,12 @@ def audited_step(trainer, stage, seed, start, base, look):
             member |= facts["member"]
             silent = set(facts["silent"]) if silent is None else silent.intersection(facts["silent"])
             decay.update(facts["only_decayed"])
+            pushed = {r["module"] for r in batch if r["loss"] == "total" and r["gradient_norm"] > 0}
             for key, failures in judged(batch, facts).items():
-                if key != "zero_without_reason":
+                if key in idle:
+                    idle[key].append(set(failures))
+                    findings.setdefault(key, set()).update(pushed.intersection(failures))
+                elif key != "zero_without_reason":
                     findings.setdefault(key, set()).update(failures)
             for row in batch:
                 pair = (row["module"], row["loss"])
@@ -258,6 +264,8 @@ def audited_step(trainer, stage, seed, start, base, look):
         key = (row["module"], row["loss"])
         if row["gradient_norm"] == 0 and row["reason"] is None and key in seen:
             row["reason"] = f"zero on this batch, positive gradient measured on step {seen[key]}"
+    for key, batches in idle.items():
+        findings[key] |= set.intersection(*batches)
     findings["zero_without_reason"] = {f"{m} under {loss}" for m, loss in absent}
     result = {k: sorted(v) for k, v in findings.items()}
     detail = dict(result, losses=sorted({r["loss"] for r in rows}), change=change, silent_tensors=sorted(silent), only_decayed=sorted(decay))

@@ -1,6 +1,7 @@
 """The audit finds what it is there to find (V4, III.1)."""
 
 import json
+from types import SimpleNamespace
 
 import pyarrow.parquet as pq
 import pytest
@@ -38,12 +39,38 @@ def test_a_sound_arm_passes_and_every_line_is_filled(small, tmp_path, quick):
 
 
 def test_a_broken_gradient_is_caught(small, tmp_path, quick):
-    def cut(model):
-        first = model.dynamics.drift.forward
-        model.dynamics.drift.forward = lambda b: first(b).detach()
-    # a copy of the model carries a patched forward along, as a mistake in the code would be
-    r = go(small, tmp_path, change=cut)
-    assert not r["passed"] and any("dormant" in p and "dynamics.drift" in p for p in r["problems"])
+    # a hook goes along when the audit copies the model; a replaced `forward` would run the weights of the original
+    r = go(small, tmp_path, change=lambda model: model.dynamics.drift.register_forward_hook(lambda m, x, y: y.detach()))
+    assert not r["passed"] and any("dormant" in p and "dynamics.drift" in p for p in r["problems"]) and not any("without any effect" in p for p in r["problems"]), r["problems"]
+
+
+def batches(monkeypatch, *script):
+    """The result of `audited_step` where every batch shows what the script says: {"norm": of module encoder.part under `event`, "move": its update, ...}."""
+    def step(trainer, stage, seed, train, number=0):
+        say = dict(norm=1.0, move=1.0, finite=1.0, density=0.0) | script[min(number, len(script) - 1)]
+        line = lambda loss, norm, why=None: dict(module="encoder.part", loss=loss, trainable=True, gradient_norm=norm, relative_update=say["move"], finite_fraction=say["finite"], in_optimizer=True, reason=None if norm > 0 else why)
+        return [line("event", say["norm"]), line("gen", say["density"], audit.CLOSED["gen"]), line("total", say["norm"])], dict(updated=True, frozen_moved=[], not_allowed=[], member=set(), silent=[], only_decayed=[])
+    monkeypatch.setattr(audit, "step", step)
+    trainer = SimpleNamespace(objective=SimpleNamespace(s=dict(live=16)), whole=torch.nn.Linear(1, 1), train=[0])
+    one = dict(x=torch.ones(1))
+    rows, _, found, _ = audit.audited_step(trainer, "joint", 17, trainer.whole.state_dict(), one, lambda: one)
+    assert trainer.objective.s == dict(live=16)
+    return rows, {k: v for k, v in found.items() if v}
+
+
+def test_a_part_that_one_batch_left_out_is_judged_by_the_others(monkeypatch):
+    nothing = dict(norm=0.0, move=0.0)
+    rows, found = batches(monkeypatch, nothing, nothing, {})
+    assert not found and len(rows) == 9 and all(r["gradient_norm"] > 0 or r["reason"] for r in rows)
+    rows, found = batches(monkeypatch, nothing)  # never: five batches, and it stays a finding
+    assert len(rows) == 15 and found == dict(dormant=["encoder.part"], not_moved=["encoder.part"], zero_without_reason=["encoder.part under event", "encoder.part under total"])
+
+
+def test_what_is_wrong_in_one_batch_is_not_made_good_by_another(monkeypatch):
+    nothing = dict(norm=0.0, move=0.0)
+    assert batches(monkeypatch, dict(nothing, finite=0.5), {})[1] == dict(not_finite=["encoder.part under event", "encoder.part under gen", "encoder.part under total"])
+    assert batches(monkeypatch, dict(nothing, density=1e-9), {})[1] == dict(reaches_what_is_closed_to_it=["encoder.part under gen"])
+    assert batches(monkeypatch, nothing, dict(move=0.0))[1] == dict(not_moved=["encoder.part"])
 
 
 def test_a_part_outside_the_optimizer_is_caught(small, tmp_path, quick, monkeypatch):
@@ -96,17 +123,12 @@ def test_a_fixed_part_that_has_moved_or_is_trained_is_caught(small, tmp_path, qu
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
 def test_a_gradient_that_is_not_finite_is_reported_and_not_hidden(small, tmp_path, quick, value):
-    def spoil(model):
-        first = model.dynamics.drift.forward
-
-        def forward(b):
-            y = first(b)
-            if y.requires_grad:
-                y.register_hook(lambda g: g * value)
-            return y
-        model.dynamics.drift.forward = forward
-    r = go(small, tmp_path, change=spoil)
-    assert not r["passed"] and any("not finite: ['dynamics.drift" in p for p in r["problems"]) and any("update left out" in p for p in r["problems"])
+    def spoil(m, x, y):
+        if y.requires_grad:
+            y.register_hook(lambda g: g * value)
+    r = go(small, tmp_path, change=lambda model: model.dynamics.drift.register_forward_hook(spoil))
+    assert not r["passed"] and any("not finite: " in p and "dynamics.drift under gen" in p for p in r["problems"]), r["problems"]
+    assert any("update left out" in p for p in r["problems"]), r["problems"]
 
 
 @pytest.fixture

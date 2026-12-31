@@ -457,9 +457,9 @@ class Trainer:
                 parts["proposal"] = loss
                 extra = {}
             else:
-                tau = O.temperature(epoch, **s["temperature"])
-                first, last = s["particles"]["first"], s["particles"]["last"]
-                P = first * 2 ** min(int(3 * epoch / max(epochs, 1)), round(math.log2(last / first))) if stage in ("joint", "final") else first
+                first, last, ended = s["particles"]["first"], s["particles"]["last"], stage == "final"  # which goes on where the joint stage ended
+                tau = O.temperature(epoch + ended * s["temperature"]["epochs"], **s["temperature"])
+                P = last if ended else first * 2 ** min(int(3 * epoch / max(epochs, 1)), round(math.log2(last / first))) if stage == "joint" else first
                 parts, facts = self.terms(plan, T, picked, rng, noise, tau, P, record=plan.estimator is None and self.arm["estimator"] == "particle" and self.model.proposal is not None)
                 for n, v in parts.items():
                     reference.setdefault(n, max(abs(float(v.detach())), FLOORS.get(n, 0.1)))

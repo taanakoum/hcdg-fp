@@ -194,26 +194,24 @@ class Copies:
         rows, _, _, baseline, damage = prepared(data, data.reader_settings)
         raw, report = np.full((len(rows.ids), 4), np.nan), []
         z, sd = np.full_like(raw, np.nan), np.full_like(raw, np.nan)
-        vec = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32)
-        place = {event: i for i, event in enumerate(rows.ids)}
         for k, g in enumerate(self.parts):
             t, held = self.ready(f"applied-{k}"), np.flatnonzero(np.isin(rows.tool, g))
             if list(t.objective.rows.ids) != list(rows.ids):
                 raise ContractError("the copies count the readings in another order")
             raw[held] = readers.predict(t.encoder, t.objective.batches, t.objective.losses, held)[0]
             z[held], sd[held] = t.objective.cal(rows.src[held], raw[held], data.sources)
-            for index in g:
-                events = data.events[index]
-                vectors = t.objective.data.fitted_reader["vector"][events.asset]
-                for i, event in enumerate(events.ids):
-                    if event in place:
-                        vec[place[event]] = vectors[i]
             report.append(dict(held=[int(v) for v in g], watched=self.one(f"watched-{k}")["epochs"], stopped_by=self.without(f"inner-{k}", self.parts)[1], used=self.one(f"applied-{k}")["epochs"]))
         t = self.ready("all")
         trained = sum(p.numel() for v in t.tails.values() for p in v.parameters())
         for m in (t.encoder, *t.tails.values()):
             m.to("cpu")
         reader = t.packaged()
+        # Readings from the copy that has not seen the tool, descriptions from the one encoder that also describes the tool to be forecast.
+        vec, place = np.zeros((len(rows.ids), en.SHARED + en.PRIVATE), np.float32), {n: i for i, n in enumerate(rows.ids)}
+        for e in data.events:
+            for n, v in zip(e.ids, rd["vector"][e.asset]):
+                if n in place:
+                    vec[place[n]] = v
         return exported(data, rows, raw, vec, reader, baseline, dict(epochs=rd["report"]["epochs"], damage_error_um=damage,
                                                                      joint=dict(mode="end_to_end", copies=report, epochs=self.one("all")["epochs"], native_parameters=trained)), calibrated=(z, sd))
 

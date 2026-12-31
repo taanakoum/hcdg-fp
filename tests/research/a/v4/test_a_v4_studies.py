@@ -60,6 +60,9 @@ def test_convergence_and_solver_studies_answer_every_question(small, asked, monk
     monkeypatch.setattr(studies, "draws", lambda x, lw, M, n, f=studies.draws: f(x, lw, min(M, 32), n))
     r = studies.refine(row, world, "cpu", lambda m: None, True, None, particles=32, duration=0.2)
     assert r["worst"] and all(v["wear_rms_um"] >= 0 for v in r["worst"].values())
+    one, two = r["refined"][:2]  # the same place with other random numbers, and errors against that of a wear reading of this fit
+    assert one["position"] == two["position"] and (one["repeat"], two["repeat"]) == (0, 1) and one["steps"] != two["steps"]
+    assert {v["reading_error_um"] for t in r["refined"] for v in t["steps"].values()} == {float(world.fit(row, "a43").model.fit_registry.grade[0])}
     assert r["same_law_as_the_forecasts"]["compared"] == sum(len(t["steps"]) for t in r["refined"]) > 0
 
 
