@@ -1,6 +1,6 @@
 """How fast one GPU works through V4 when several rows share it (V4, III.2: pilot, utilisation, peak memory, run times).
 
-    python -B -m wp12_research.v4.pilot --config configs/research/a/v4/full.yaml --manifest wave1.jsonl [--try 1 4 8 10 8+norecompute] [--window 60]
+    python -B -m wp12_research.v4.pilot --config configs/research/a/v4/full.yaml --manifest wave1.jsonl [--try 10 10+lives 10+norecompute] [--window 60]
 
 The first main-arm row of the list decides the split. Its physical process and reader are fitted as the list would fit them and stay in the store, so this
 part of the pilot is no waste. Then, for every entry of --try, that many processes train the main arm side by side, each on one CPU thread, all in
@@ -8,9 +8,12 @@ the same stage at the same time, for a window of seconds per stage, and forecast
 its last number of particles: the last one decides about the memory, both together about the time. Nothing of that is stored. What counts is how much all of
 them together get done: updates per minute of every stage, forecasts per minute, the use and the memory of the card.
 
-`+norecompute` keeps the activations instead of computing them again: faster, for more memory. MPS belongs to the job script; the pilot notes whether it runs.
+A GPU waits for the processors here: starting a kernel takes them as long as the kernel takes the card. So one process per processor is tried, and what differs is
+how much each of them has to start. Plain: every step is computed again in the backward pass. `+lives`: only the walks to the end of a life are. `+norecompute`: all
+activations stay in memory, a third to a half less work. An entry that does not fit is tried again with two processes fewer. All give the same numbers.
+MPS belongs to the job script; the pilot notes whether it runs.
 
---choose DIR prints what the job script needs from the pilots of one partition: processes, recompute (0 or 1), MPS (0 or 1).
+--choose DIR prints what the job script needs from the pilots of one partition: processes, recompute (pipeline.recompute: 0, 1 or 2), MPS (0 or 1).
 
 The recommendation is the smallest number of processes within 5 % of the best throughput that leaves a tenth of the memory free. Stage seconds are upper
 bounds: every stage up to its cap of epochs, in both rounds, with its looks at the tools left out. plan and submit.sh take them from pilot.json.
@@ -37,6 +40,8 @@ STAGES = ("synthetic", "observation", "proposal", "joint")
 GROWN = "joint-last"  # the joint stage as it is in its last third, slowest and largest
 PHASES = (*STAGES, GROWN, "forecast")
 FREE = 0.9  # largest share of the memory of the card
+HOW = {"": 1, "lives": 2, "norecompute": 0}  # what follows the + of an entry, as P14_RECOMPUTE
+LEAST = 4  # processes, below which an entry is given up
 
 
 class Enough(Exception):
@@ -187,7 +192,7 @@ def measure(what, a, where, particles):
     n, _, how = what.partition("+")
     n, room = int(n), where / what.replace("+", "-")
     room.mkdir(parents=True, exist_ok=False)
-    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", PYTHONDONTWRITEBYTECODE="1", **({"P14_RECOMPUTE": "0"} if how == "norecompute" else {}))
+    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", PYTHONDONTWRITEBYTECODE="1", P14_RECOMPUTE=str(HOW[how]))
     base = [sys.executable, "-B", "-m", "wp12_research.v4.pilot", "--config", a.config, "--manifest", a.manifest, "--device", a.device, "--window", str(a.window), "--room", str(room), *(["--fixture"] if a.fixture else [])]
     logs = [open(room / f"log-{i}.txt", "w", encoding="utf-8") for i in range(n)]
     all_ = [subprocess.Popen([*base, "--child", str(i)], cwd=run.ROOT, env=env, stdout=f, stderr=subprocess.STDOUT) for i, f in enumerate(logs)]
@@ -207,7 +212,7 @@ def measure(what, a, where, particles):
     codes = [p.returncode for p in all_]
     if any(codes):
         text = "\n".join((room / f"log-{i}.txt").read_text(encoding="utf-8", errors="replace")[-600:] for i, c in enumerate(codes) if c not in (0, -15, 1 if os.name == "nt" else 0))
-        return dict(tried=what, workers=n, recompute=how != "norecompute", failed="out of memory" if "OutOfMemory" in text else text[-900:] or f"codes {codes}")
+        return dict(tried=what, workers=n, recompute=HOW[how], failed="out of memory" if "OutOfMemory" in text or "out of memory" in text or -9 in codes else text[-900:] or f"codes {codes}")
     got = [json.loads((room / f"done-{i}.json").read_text(encoding="utf-8")) for i in range(n)]
     mean = lambda v: sum(v) / len(v)
     stages = {s: dict(seconds_per_update=mean([g["stages"][s]["seconds_per_update"] for g in got]), updates_per_minute=sum(60 / g["stages"][s]["seconds_per_update"] for g in got),
@@ -216,7 +221,7 @@ def measure(what, a, where, particles):
     whole = of_the_stage(joint["seconds_per_update"], last, particles)
     joint.update(seconds_per_update=whole, updates_per_minute=n * 60 / whole, with_first_particles=joint["seconds_per_update"], with_last_particles=last)
     column = lambda s, j: [u[j] for u in used.get(s, ()) if u[j] is not None]
-    return dict(tried=what, workers=n, recompute=how != "norecompute", stages=stages, forecast=dict(seconds_per_query=mean([g["forecast"]["seconds_per_query"] for g in got]), queries_per_minute=sum(60 / g["forecast"]["seconds_per_query"] for g in got)),
+    return dict(tried=what, workers=n, recompute=HOW[how], stages=stages, forecast=dict(seconds_per_query=mean([g["forecast"]["seconds_per_query"] for g in got]), queries_per_minute=sum(60 / g["forecast"]["seconds_per_query"] for g in got)),
                 host_mb_of_one=max((g["host_mb"] for g in got if "host_mb" in g), default=None), peak_mb_of_one=max((g.get("reserved_mb", 0) for g in got), default=0), card_mb=max((x for s in used for x in column(s, 1)), default=None), use={s: round(mean(column(s, 0)), 1) for s in used if column(s, 0)})
 
 
@@ -230,10 +235,22 @@ def seconds(m, config, queries_per_tool=40):
     return out
 
 
+def fits(t, total_mb, host_mb=None):
+    """Does this entry leave a tenth of the memory of the card and of the node free?"""
+    return "failed" not in t and (total_mb is None or t["card_mb"] is None or t["card_mb"] <= FREE * total_mb) and (host_mb is None or t.get("host_mb_of_one") is None or t["workers"] * t["host_mb_of_one"] <= FREE * host_mb)
+
+
+def smaller(t, total_mb, host_mb=None):
+    """What to try after an entry that did not fit: the same with two processes fewer. None where it did fit, failed for another reason or is small already."""
+    n, _, how = t["tried"].partition("+")
+    if fits(t, total_mb, host_mb) or t.get("failed", "out of memory") != "out of memory" or int(n) - 2 < LEAST:
+        return None
+    return f"{int(n) - 2}" + (f"+{how}" if how else "")
+
+
 def recommend(tried, config, total_mb, host_mb=None):
     """The entry to use, and all of them by the seconds that a card needs for one arm on one split."""
-    fits = lambda t: (total_mb is None or t["card_mb"] is None or t["card_mb"] <= FREE * total_mb) and (host_mb is None or t.get("host_mb_of_one") is None or t["workers"] * t["host_mb_of_one"] <= FREE * host_mb)
-    good = [dict(t, card_seconds_per_arm=sum(seconds(t, config).values()) / t["workers"]) for t in tried if "failed" not in t and fits(t)]
+    good = [dict(t, card_seconds_per_arm=sum(seconds(t, config).values()) / t["workers"]) for t in tried if fits(t, total_mb, host_mb)]
     if not good:
         raise ContractError("nothing that was tried fits on this card")
     best = min(t["card_seconds_per_arm"] for t in good)
@@ -259,7 +276,7 @@ def main(argv=None):
     p.add_argument("--config", required=True)
     p.add_argument("--manifest", required=True)
     p.add_argument("--device", default="cuda")
-    p.add_argument("--try", nargs="+", dest="tried", default=["1", "4", "8", "10", "8+norecompute"], metavar="N[+norecompute]")
+    p.add_argument("--try", nargs="+", dest="tried", default=["10", "10+lives", "10+norecompute"], metavar="N[+lives|+norecompute]")
     p.add_argument("--window", type=float, default=60.0, help="s per stage")
     p.add_argument("--minutes", type=float, help="start no further entry after this time")
     p.add_argument("--out", help="default: $P14_STATE/v4/pilot")
@@ -267,6 +284,8 @@ def main(argv=None):
     p.add_argument("--room", help=argparse.SUPPRESS)
     p.add_argument("--child", type=int, help=argparse.SUPPRESS)
     a = p.parse_args(argv)
+    if wrong := [t for t in a.tried if t.partition("+")[2] not in HOW or not t.partition("+")[0].isdigit()]:
+        p.error(f"not an entry of --try: {', '.join(wrong)}")
     import torch
     config, start = settings.read(a.config), time.time()
     config = settings.fixture(config) if a.fixture else config
@@ -285,14 +304,19 @@ def main(argv=None):
         torch.cuda.empty_cache()
     about = dict(run.hardware(a.device), upstream_seconds=round(time.time() - t), mps=bool(os.environ.get("CUDA_MPS_PIPE_DIRECTORY")), row=row.run_id, code=manifests.code_state(run.ROOT), window=a.window)
     total, tried = round(torch.cuda.get_device_properties(0).total_memory / 2 ** 20) if a.device.startswith("cuda") else None, []
-    for what in a.tried:
+    host = int(os.environ["SLURM_MEM_PER_CPU"]) * int(os.environ["SLURM_CPUS_PER_TASK"]) if {"SLURM_MEM_PER_CPU", "SLURM_CPUS_PER_TASK"} <= set(os.environ) else None  # MB of the job
+    left = list(dict.fromkeys(a.tried))
+    while left:
+        what = left.pop(0)
         if a.minutes and time.time() - start > 60 * a.minutes:
             print(f"{what} and what follows were not tried: the time is up", flush=True)
             break
         tried.append(measure(what, a, room, config.losses["particles"]))
         print(json.dumps(tried[-1], indent=1), flush=True)
+        less = smaller(tried[-1], total, host)
+        if less and less not in left and all(t["tried"] != less for t in tried):
+            left.insert(0, less)
         manifests.write_atomic(room / "tried.json", json.dumps(dict(about, tried=tried), indent=1) + "\n")
-    host = int(os.environ["SLURM_MEM_PER_CPU"]) * int(os.environ["SLURM_CPUS_PER_TASK"]) if {"SLURM_MEM_PER_CPU", "SLURM_CPUS_PER_TASK"} <= set(os.environ) else None  # MB of the job
     best, order = recommend(tried, config, total, host)
     out = dict(about, card=about.get("gpu"), total_mb=total, host_mb=host, tried=tried, card_seconds_per_arm=order, workers=best["workers"], recompute=best["recompute"], stage_seconds=seconds(best, config))
     manifests.write_atomic(room / "pilot.json", json.dumps(out, indent=1) + "\n")

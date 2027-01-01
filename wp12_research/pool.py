@@ -7,9 +7,15 @@ several rows at a time on one card, each in a process of its own with one CPU th
 torch and the start of CUDA are paid once.
 
 Every worker takes the ready row of the earliest wave and block, and there the one with the longest chain of rows behind it. A row is ready when the rows it names are finished; a claim keeps
-two workers, on this node or another, from doing the same. Any number of pools may work on the same lists. A worker that runs out of GPU
-memory gives its row back, and the pool goes on with one worker less. A row that a broken card or disk stopped goes back too. Ten minutes before the end of the job (SLURM_JOB_END_TIME, or --hours)
-stages in training store their state and rows stop; the next pool goes on from there.
+two workers, on this node or another, from doing the same. Any number of pools may work on the same lists. A row that does not
+fit beside the others begins again with every step recomputed in the backward pass: the same numbers for a fraction of the memory. If that is still too much it goes
+back, and its place stays empty for half an hour. A row that a broken card or disk stopped goes back too. Ten minutes before the end of the job
+(SLURM_JOB_END_TIME, or --hours) stages in training store their state and rows stop; the next pool goes on from there.
+
+--until CONFIG=LIST[,LIST]: these rows are what the pool is for, the others of --work fill the places that they leave empty. When nothing of them is open any more the
+others store their state as at the end of the time, and the pool ends. So a first wave with few rows still fills its cards, and its tables do not wait.
+
+Exit code 76: the card failed in every place, again and again. That is a fault of the node, and the job script treats it as one.
 
 Results go to $P14_STATE/pools/<job>/: one log per worker, gpu.csv with the use of the card every 30 s, summary.json.
 """
@@ -20,6 +26,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -34,6 +41,8 @@ MARGIN = 600.0  # s before the end of the job
 MEMORY = 75  # exit code of a worker that ran out of GPU memory
 BROKEN = 76  # and of one whose card or disk failed
 FRESH = 30.0  # s that a status read from disk is believed
+AGAIN = 1800.0  # s that the place of a row without room stays empty; a worker that lived longer than this did not fail at its start
+LOOK = 120.0  # s between two looks at the rows of --until
 
 
 class Source:
@@ -116,6 +125,31 @@ class Board:
         return None, waiting
 
 
+def obey(path):
+    """Ends the time of this process as soon as the pool says that what it is for is done: a stage in training then stores its state."""
+    while not path.exists():
+        time.sleep(10)
+    claims.deadline(time.time())
+
+
+def execute(source, row, device, say):
+    """One row. Where the activations do not fit beside the other processes it begins again with every step recomputed; the numbers are the same (pipeline.recompute)."""
+    import torch
+    how = os.environ.get("P14_RECOMPUTE", "1")
+    try:
+        try:
+            return source.execute(row, device, say)
+        except torch.cuda.OutOfMemoryError:
+            if how == "1":
+                raise
+        say("no room for the activations beside the others: once more with every step recomputed")
+        torch.cuda.empty_cache()
+        os.environ["P14_RECOMPUTE"] = "1"
+        return source.execute(row, device, say)
+    finally:
+        os.environ["P14_RECOMPUTE"] = how
+
+
 def worker(args):
     """The loop of one process. Exit codes: 0 nothing left or time up, 75 out of GPU memory, others are defects."""
     import torch
@@ -124,6 +158,8 @@ def worker(args):
     say = lambda m: print(time.strftime("%d %b %H:%M:%S"), m, flush=True)
     if args.end:
         claims.deadline(args.end)
+    if args.until:
+        threading.Thread(target=obey, args=(Path(args.child).with_name("over"),), daemon=True).start()
     from .run import state
     device = "cuda" if args.kind != "cpu" else "cpu"
     if device == "cuda" and not cuda_ready():
@@ -144,7 +180,7 @@ def worker(args):
         k = row.run_id
         say(f"{k} {row.stage} {row.candidate} {row.scope['predict'][0][1] if row.scope['predict'] else ''} seed {row.seed} {row.scenario}")
         try:
-            out = source.execute(row, device, lambda m: say(f"    {m}"))
+            out = execute(source, row, device, lambda m: say(f"    {m}"))
             say(f"{k} {out} after {time.time() - t:.0f} s")
             board.cache[k] = time.time(), "SUCCEEDED"
             if out != "finished before":  # by another worker, since this one last looked
@@ -191,16 +227,19 @@ def pool(args, argv):
     ends = [float(v) - MARGIN for v in [os.environ.get("SLURM_JOB_END_TIME")] if v] + ([time.time() + 3600 * args.hours] if args.hours else [])
     end, start = min(ends) if ends else None, time.time()
     env = dict(os.environ, OMP_NUM_THREADS=str(args.threads), MKL_NUM_THREADS=str(args.threads), PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
-    alive, want, lives, use, tries = {}, args.workers, 0, [], {}
+    alive, want, lives, use, tries, born, later = {}, args.workers, 0, [], {}, {}, {}
+    goal, over, looked = (Board([Source(w) for w in args.until], args.kind, state() / "runs", args.only) if args.until else None), where / "over", time.time()
+    over.unlink(missing_ok=True)  # of a job that Slurm started again under its old number
 
     def begin(i):
         nonlocal lives
         lives += 1
         log = open(where / f"worker-{i}.txt", "a", encoding="utf-8")
         command = [sys.executable, "-B", "-m", "wp12_research.pool", *argv, "--child", str(where / f"done-{i}-{lives}.json"), *(["--end", str(end)] if end else [])]
-        alive[i] = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        alive[i], born[i] = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT), time.time()
 
     def stop(*_):
+        later.clear()
         for p in alive.values():
             p.terminate()
     signal.signal(signal.SIGTERM, stop)
@@ -209,9 +248,19 @@ def pool(args, argv):
         begin(i)
         time.sleep(args.stagger)
     print(f"{want} workers, logs in {where}, end {time.strftime('%d %b %H:%M', time.localtime(end)) if end else 'when nothing is left'}", flush=True)
-    codes, last = [], 0.0
+    codes, last, lost = [], 0.0, set()
     while alive:
         time.sleep(2)
+        if goal and not over.exists() and time.time() - looked > LOOK:
+            looked = time.time()
+            if goal.next() == (None, 0):
+                over.touch()
+                later.clear()
+                print("what this pool is for is done; what fills the places stores its state", flush=True)
+        for i in [i for i, t in later.items() if time.time() > t]:
+            del later[i]
+            if end is None or time.time() < end:
+                begin(i)
         if args.kind != "cpu" and time.time() - last > 30:
             last, v = time.time(), use_of_card()
             if v:
@@ -224,20 +273,28 @@ def pool(args, argv):
                 continue
             del alive[i]
             codes.append(code)
+            if time.time() - born[i] > AGAIN:
+                tries.pop(i, None)
             if code == MEMORY and len(alive) > 0:
-                print(f"worker {i} ran out of memory; the pool goes on with {len(alive)}", flush=True)
+                later[i] = time.time() + AGAIN
+                print(f"worker {i} ran out of memory; the pool goes on with {len(alive)}, and with this place again in {AGAIN / 60:.0f} min", flush=True)
             elif code not in (0, 143, -15) and tries.get(i, 0) < 3 and (end is None or time.time() < end):
                 tries[i] = tries.get(i, 0) + 1
                 print(f"worker {i} ended with code {code}; started again", flush=True)
                 begin(i)
+            elif code == BROKEN:
+                lost.add(i)
     parts = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(where.glob("done-*.json"))]
     done, hours = sorted((d for p in parts for d in p["done"]), key=lambda d: d["ended"]), (time.time() - start) / 3600
     mean = lambda j: round(sum(u[j] for u in use if u[j] is not None) / max(1, sum(u[j] is not None for u in use)), 1) if use else None
-    body = dict(me, workers=args.workers, workers_at_end=args.workers - codes.count(MEMORY), kind=args.kind, hours=round(hours, 3), rows=len(done), failed=[d for d in done if "failed" in d],
+    body = dict(me, workers=args.workers, short_of_memory=codes.count(MEMORY), kind=args.kind, hours=round(hours, 3), rows=len(done), failed=[d for d in done if "failed" in d],
                 filled=round(sum(p["busy_seconds"] for p in parts) / max(1.0, 3600 * hours * args.workers), 3), gpu_use=mean(1), gpu_memory_mb=mean(2), gpu_power_w=mean(3),
                 gpu_memory_peak_mb=max((u[2] for u in use if u[2] is not None), default=None), codes=codes, done=done, work=args.work)
     manifests.write_atomic(where / "summary.json", json.dumps(body, indent=1) + "\n")
     print(json.dumps({k: v for k, v in body.items() if k not in ("done", "work")}, indent=1), flush=True)
+    if lost == set(range(want)):
+        print("the card failed in every place, again and again", flush=True)
+        return BROKEN
     return 1 if body["failed"] or any(c not in (0, 143, -15, MEMORY) for c in codes) else 0
 
 
@@ -245,6 +302,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     p = argparse.ArgumentParser(prog="wp12_research.pool", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--work", action="append", required=True, metavar="CONFIG=LIST[,LIST]")
+    p.add_argument("--until", action="append", default=[], metavar="CONFIG=LIST[,LIST]", help="end when nothing of these rows is open; the others of --work fill the places")
     p.add_argument("--kind", choices=("gpu", "cpu", "any"), required=True, help="which rows this pool takes")
     p.add_argument("--only", nargs="+", default=(), metavar="STAGE", help="take rows of these stages alone, and wait for no others")
     p.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 1)))

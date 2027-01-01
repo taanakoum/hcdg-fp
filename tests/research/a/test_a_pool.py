@@ -111,3 +111,66 @@ def test_two_workers_finish_a_list_in_order_and_a_second_pool_finds_nothing_to_d
     assert got["done"][0]["stage"] == "physics" and all(order[d] < order[r.run_id] for r in every for d in r.depends_on)
     again = call("wp12_research.pool", "--work", work, "--kind", "cpu", "--workers", 1, "--name", "again")
     assert again.returncode == 0 and json.loads((tmp_path / "pools/again/summary.json").read_text())["rows"] == 0
+
+
+def test_a_row_without_room_begins_again_with_less_in_memory(monkeypatch):
+    import torch
+    monkeypatch.setenv("P14_RECOMPUTE", "0")
+    seen, said = [], []
+
+    def work(row, device, log):
+        seen.append(os.environ["P14_RECOMPUTE"])
+        if row == "large" and seen[-1] != "1" or row == "too large":
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+        return "SUCCEEDED"
+    s = SimpleNamespace(execute=work)
+    assert pool.execute(s, "small", "cuda", said.append) == "SUCCEEDED" and seen == ["0"] and not said
+    assert pool.execute(s, "large", "cuda", said.append) == "SUCCEEDED" and seen == ["0", "0", "1"] and said
+    with pytest.raises(torch.cuda.OutOfMemoryError):
+        pool.execute(s, "too large", "cuda", said.append)
+    assert os.environ["P14_RECOMPUTE"] == "0"  # the next row gets the fast way again
+
+
+def test_a_pool_ends_with_the_rows_that_it_is_for(tmp_path, monkeypatch):
+    """What only fills its places keeps its state and waits for the next pool."""
+    env = dict(os.environ, P14_STATE=str(tmp_path), CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="1", PYTHONPATH=str(ROOT))
+    call = lambda *a: subprocess.run([sys.executable, "-B", "-m", *map(str, a)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
+    out = call("wp12_research.run", "--config", CONFIG, "--stage", "prepare", "--dirty", "--out", tmp_path / "jobs")
+    assert out.returncode == 0, out.stderr[-2000:]
+    first, every = tmp_path / "jobs/physics.jsonl", manifests.read_rows(tmp_path / "jobs/physics.jsonl")
+    for r in every:  # all that the pool is for is done
+        manifests.set_status(tmp_path / "runs" / r.run_id, "SUCCEEDED")
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    monkeypatch.setattr(pool, "LOOK", 0.0)
+    (tmp_path / "pools/p").mkdir(parents=True)
+
+    class Child:  # a worker in the middle of a long stage that fills a place
+        code = None
+        def __init__(self, *a, **k): pass
+        def poll(self): return 0 if (tmp_path / "pools/p/over").exists() else None
+        def terminate(self): raise AssertionError("nobody is killed")
+    monkeypatch.setattr(pool.subprocess, "Popen", Child)
+    monkeypatch.setattr(pool.signal, "signal", lambda *a: None)
+    work = ["--work", f"{CONFIG}={tmp_path / 'jobs/primary.jsonl'}", "--until", f"{CONFIG}={first}", "--kind", "cpu", "--workers", "1", "--stagger", "0", "--name", "p"]
+    assert pool.main(work) == 0 and (tmp_path / "pools/p/over").exists()
+    monkeypatch.setattr(pool.claims, "_end", None)
+    pool.obey(tmp_path / "pools/p/over")
+    assert pool.claims.deadline() <= time.time()
+
+
+def test_a_card_that_fails_in_every_place_is_a_fault_of_the_node(tmp_path, monkeypatch):
+    monkeypatch.setenv("P14_STATE", str(tmp_path))
+    codes = dict(all=[pool.BROKEN] * 8, one=[pool.BROKEN] * 4 + [0])
+
+    class Child:
+        left = []
+        def __init__(self, *a, **k): self.code = Child.left.pop(0)
+        def poll(self): return self.code
+        def terminate(self): pass
+    monkeypatch.setattr(pool.subprocess, "Popen", Child)
+    monkeypatch.setattr(pool.signal, "signal", lambda *a: None)
+    monkeypatch.setattr(pool.time, "sleep", lambda s: None)
+    monkeypatch.setattr(pool, "use_of_card", lambda: None)
+    for name, code in (("all", pool.BROKEN), ("one", 1)):
+        Child.left = [pool.BROKEN, *([0] if name == "one" else [pool.BROKEN]), *codes[name]]
+        assert pool.main(["--work", "x=y", "--kind", "gpu", "--workers", "2", "--stagger", "0", "--name", name]) == code, name

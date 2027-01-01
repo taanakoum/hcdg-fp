@@ -13,7 +13,7 @@ V4 = "configs/research/a/v4/full.yaml"
 
 def entry(tried, per_update, mb, per_query=1.0):
     n = int(tried.split("+")[0])
-    return dict(tried=tried, workers=n, recompute="+" not in tried, card_mb=mb, stages={s: dict(seconds_per_update=per_update, seconds_per_look=per_update) for s in pilot.STAGES}, forecast=dict(seconds_per_query=per_query))
+    return dict(tried=tried, workers=n, recompute=pilot.HOW[tried.partition("+")[2]], card_mb=mb, stages={s: dict(seconds_per_update=per_update, seconds_per_look=per_update) for s in pilot.STAGES}, forecast=dict(seconds_per_query=per_query))
 
 
 def test_the_smallest_number_within_five_percent_that_fits_is_recommended():
@@ -60,3 +60,15 @@ def test_two_processes_run_every_stage_together_and_store_nothing(tmp_path, monk
     rows = manifests.read_rows(tmp_path / "jobs.jsonl")
     h = jobs.plan([r for r in rows if r.stage != "physics"], dict(out["stage_seconds"], other=1.0), 1, 2)
     assert h["hours"] > 0
+
+
+def test_what_does_not_fit_is_tried_with_two_processes_fewer():
+    c, how = config.read(V4), lambda t: pilot.smaller(t, 32000, 40000)
+    full, none = entry("10+norecompute", 1.0, 31000), dict(tried="10+lives", workers=10, failed="out of memory")
+    assert how(full) == "8+norecompute" and how(none) == "8+lives" and how(entry("10", 1.0, 20000)) is None
+    assert how(dict(entry("10", 1.0, 20000), host_mb_of_one=4000)) == "8"  # the memory of the node counts too
+    assert how(dict(tried="10", workers=10, failed="ValueError")) is None and how(dict(tried="5", workers=5, failed="out of memory")) is None
+    fast = entry("6+norecompute", 1.0, 20000)
+    assert pilot.recommend([entry("10", 2.0, 9000), full, fast], c, 32000)[0]["tried"] == "6+norecompute"  # fewer processes that start half as much
+    with pytest.raises(SystemExit):
+        pilot.main(["--config", V4, "--manifest", "x", "--try", "10+half"])
