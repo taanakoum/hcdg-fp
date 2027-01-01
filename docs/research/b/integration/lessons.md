@@ -43,3 +43,7 @@
     switch on `faulthandler` in long runs, and read a run without its last line as a crash, whatever its exit code says.
 28. **Affected files are not all files.** For a day only the test files that a change seemed to touch were run, and three tests elsewhere had gone stale: they would have stopped the first job on the cluster. Rule: before a commit is released for the cluster, every test
     file runs once at that commit, and `plan_check.py --results` reads the outcome.
+29. **A job that holds a GPU is no job that uses it.** The token job asked for a GPU, checked it, and then computed on the processor: `device` was a parameter that nobody read. Rule: a parameter that is not used is an error, and the log of a GPU job says what ran where.
+30. **Measure the processor before packing the card.** More fits per GPU would have changed little: each of them spent its time opening, judging and converting recordings again. Rule: profile one batch first; what all fits share is done once, before they are forked.
+31. **A passed GPU test does not prove a sound GPU.** `ruche-gpu16` passed a short test and broke 20 minutes later under load, and every restart went back to it. Rule: test for a while and over most of the memory, count failures by node, and never submit again without
+    excluding the node. `SBATCH_EXCLUDE` in the environment had no effect there; `--exclude` works.

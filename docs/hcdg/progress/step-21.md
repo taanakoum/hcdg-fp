@@ -74,6 +74,18 @@ Where the code departs from the wording, with the reason in `DECISIONS.md`: two 
 comparisons outside the hypotheses, on the owner's request (B5-052), no division by 1e-6 for a field without spread (B5-059), four numerical choices (B5-060), laws of onset that are combined in the intensity (B5-061), eight states per support asset inside an update (B5-063), and numbers that the plan leaves
 open (B5-064).
 
+## Use of the GPUs on Ruche (1 January 2027)
+
+The owner asked to fill the GPUs, to save time, and to avoid the nodes that broke under the earlier project. No network, loss or registered setting changed; decisions B5-069 to B5-073, B-041 and B-042.
+
+- **The processor was the limit, not the GPU.** Every fit opened, judged and fingerprinted its recordings again for every batch. This is now done once per GPU for all fits. A batch of Nonastreda takes 133 ms of processor time instead of 387 ms, and is the same bit by bit.
+- **The token job computed on the processor** while it held a GPU. It now uses the GPU, 64 recordings at a time.
+- **A GPU is filled by what each kind of fit needs**, as measured by the profile, and no longer by a fixed number of fits. Several campaigns can share the GPUs, so none waits for the end of a wave.
+- **Broken nodes** `ruche-gpu13` and `ruche-gpu16` are excluded everywhere. Every job tests its GPU first, and a farm whose GPU breaks moves to another node by itself, once.
+- **One first job** instead of three: tokens, check and profile.
+
+How much of this reaches the cluster is not known yet: throughput and use of an A100 are what the profile measures.
+
 ## Open
 
 - Everything on a GPU: precision, memory, speed, and all campaigns. The job files wait for the owner.

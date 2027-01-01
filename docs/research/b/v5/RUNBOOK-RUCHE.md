@@ -2,7 +2,7 @@
 
 For the person who starts the jobs. It goes from an empty account to the tables on the laptop, in the order in which things have to happen. Every command is run from the root of the clone.
 
-**State of this package.** Nothing has been submitted. The code was tested on a laptop CPU, part by part; no V5 network has been trained on a GPU, and none at its real size on real recordings. Therefore the first job is a rehearsal of everything (section 4), and no run time is given here: section 5 measures it, section 6 turns it into hours, and only then is the campaign started. Every submission needs the owner's approval (`submit.sh` prints its commands and submits nothing without `--submit`).
+**State of this package.** Nothing has been submitted. The code was tested on a laptop CPU, part by part; no V5 network has been trained on a GPU, and none at its real size on real recordings. Therefore the first job rehearses everything (section 4) and measures it (section 5), and no run time is given here: section 6 turns the measurements into hours, and only then is the campaign started. Every submission needs the owner's approval (`submit.sh` prints its commands and submits nothing without `--submit`).
 
 ## 1. What will run
 
@@ -39,6 +39,8 @@ Two comparisons of the specification need a word. `v5-dense-flops` is as deep as
 | `gpua100` | all fits and forecasts | 24 h, four A100 per user, eight cores per GPU |
 | `cpu_med` | sealing, scoring, tables | 4 h |
 | `gpu` (V100) | only as a fallback, section 11 | 24 h, eight per user, no bf16 |
+
+**Broken nodes.** Two GPU nodes failed under earlier runs of Project 14, and no job of this track goes there: `ruche-gpu13` (the driver lost the GPU at the start of a job) and `ruche-gpu16` (all 16 fits of two jobs crashed 20 minutes after a passed test). The list with the reasons is `jobs/research/b/bad_nodes.txt`. Every GPU job names them in `--exclude`; the environment variable `SBATCH_EXCLUDE` had no effect on Ruche. A node that breaks under one of our own jobs is added by that job, as a file in `$P14_STATE/bad_nodes/`, and `submit.sh` excludes it from then on. To use a node again after its repair, delete its file there, or take it out of `bad_nodes.txt` and of the job files (`validate.py` compares them) and commit.
 
 The login node copies, installs and submits; it computes nothing. Compute nodes have no internet. The environment is `p14-b`; the existing `p14` is never touched. All jobs are called `p14-b-v5-…`, and no job stops another one.
 
@@ -85,15 +87,24 @@ Then on the login node, a comparison of every file:
 python -B -m scripts.research.b.pack_for_ruche --check $P14_STATE
 ```
 
-## 4. Tokens, and the check that everything else waits for
+## 4. The first job: tokens, check, profile
 
 ```bash
 python3 -B jobs/research/b/v5/validate.py             # reads the job files, starts nothing
-sbatch jobs/research/b/tokens.sbatch                  # native tokens of all recordings, once for all campaigns
-sbatch jobs/research/b/v5/check.sbatch                # after the tokens
+sbatch jobs/research/b/v5/start.sbatch                # one A100, at most 24 hours; needs the owner's approval
 ```
 
-`tokens` can be submitted again after an interruption and goes on with the first missing file. `check` runs on one GPU, in this order:
+It does three things on one GPU, so that one place in the queue is enough, and stops at the first that fails:
+
+1. `tokens.sbatch`: native tokens of all recordings, once for all campaigns. The pretrained encoders run on the GPU, 64 recordings at a time; before anything is written, one recording per encoder is compared with the CPU.
+2. `v5/check.sbatch`: the check that everything else waits for, below.
+3. `v5/profile.sbatch`: the measurements of section 5, and the hours of the main campaign.
+
+Submitted again after an interruption, every part goes on where it stopped, and a check that has passed for this commit is skipped. Each part can also be submitted alone, in this order.
+
+Every GPU job begins with a test of the card that lasts 20 seconds: 70 % of the memory is written and read back, and the same product and gradient are computed again and again and compared bit by bit. `BAD GPU NODE` in the log means that this test failed. Then submit the first job again with `sbatch --exclude=ruche-gpu13,ruche-gpu16,<node> …`; an option on the command line replaces the one in the file, so it has to name all three. The farms of section 7 do this by themselves.
+
+The check has these steps:
 
 | Step | What has to be seen |
 |---|---|
@@ -109,53 +120,51 @@ It ends with a table of exit codes and with `PASSED` or `NOT PASSED`. Only a pas
 
 If the rehearsal fails, its log names every row that failed with its reason; nothing hides behind the first one. Logs are in `$P14_STATE/reports/check-<job>/`, those of single fits in `$P14_STATE/rehearsal/<commit>/b-v5-rehearsal/farm/logs/`. `no answer in the data` is no failure. Submitted again for the same commit, the check goes on where it stopped and tries what had failed once more. Look at the memory of the node as well: `sacct -j <job> --format=JobID,Elapsed,MaxRSS,ReqMem`. The jobs ask for 32 GB for all processes of a farm, and nobody has measured that yet.
 
-Then, for the campaign itself:
+## 5. What was measured, and the two files it fills in
+
+The third part of the first job (alone: `sbatch jobs/research/b/v5/profile.sbatch`) runs the real networks on the real recordings for a few updates, one kind of fit after the other. Then it runs several copies of one fit at the same time, more and more of them until the throughput falls or the memory ends. It does this for each stage that a campaign has many of (pretraining, utility, routing, domain, joint training, forecasts), for a small teacher and for the large network. All of it happens with the NVIDIA Multi-Process Service (MPS), and the joint fit once more without. What is finished is not repeated if the job is submitted again.
+
+The better of the two ways becomes `$OUT/profile.json`. Its summary stands at the end of the log:
+
+| Entry | Meaning |
+|---|---|
+| `mps`, `updates_per_second` | which way was better, and by how much. The farm follows the profile; there is no option for it |
+| `fits_at_once` | for each stage, the number of fits beyond which the GPU does no more work per second |
+| `flop_layers` | depth at which `v5-dense-flops` needs as many operations as V5 |
+
+Write the measured values into the configuration and **commit them**, because the jobs run only what was committed:
 
 ```bash
-C=configs/research/b/v5/full.yaml OUT=$P14_STATE/v5
-python -B -m wp13_evidence.run --config $C --stage preflight --out $OUT
+C=configs/research/b/v5/full.yaml OUT=$P14_STATE/v5 P=$P14_STATE/v5/profile.json
+python -B -m scripts.research.b.choose_profile $OUT --write        # workers and reserve_gb in hardware.yaml, flop_layers in arms.yaml
+git diff && git -c user.name=ruche -c user.email=ruche@localhost commit -am "Measured values"
 ```
 
-It ends with an empty list of `problems`, or says what is missing. Before section 5 it names `v5-dense-flops` as `uncounted`; that is no problem yet.
-
-## 5. Measure
-
-```bash
-sbatch jobs/research/b/v5/profile.sbatch
-```
-
-It runs the real networks on the real recordings for a few updates, one kind of fit after the other, and then 1, 2, 3, 4, 6 and 8 copies of one fit at the same time. This is done twice, without and with the NVIDIA Multi-Process Service (MPS). Two files result: `$OUT/b-v5-profile.json` and `$OUT/b-v5-profile-mps.json`. If the four hours do not suffice, submit it again: what is finished is not repeated. Read in both:
-
-| Entry | Meaning | Goes to |
-|---|---|---|
-| `together` | updates per second of k fits at once, relative to one alone | – |
-| `workers` | the k with the largest value | `workers` in `configs/research/b/v5/hardware.yaml` |
-| `reserve_gb` | largest memory that was seen per size, plus a quarter | `reserve_gb` in the same file |
-| `flop_layers` | depth at which `v5-dense-flops` needs as many operations as V5 | `flop_layers` in `configs/research/b/v5/arms.yaml` |
-
-Take the file with the larger best value of `together`, and copy its entries; `flop_layers` is the same in both. These settings are outside the digest of the campaign, so they change no result. **Commit the change** (`git -c user.name=ruche -c user.email=ruche@localhost commit -am "Measured values"`): the jobs run only what was committed, and the mark of the check stays valid for these two files.
+These settings are outside the digest of the campaign, so they change no result, and the mark of the check stays valid for these two files.
 
 ## 6. List and cost
 
+The log of the first job already shows the hours of waves 0 to 3, but without `v5-dense-flops`, whose depth was not known then. With the committed values:
+
 ```bash
-P=$OUT/b-v5-profile-mps.json                          # or the one without MPS
+python -B -m wp13_evidence.run --config $C --stage preflight --out $OUT        # ends with an empty list of problems
 python -B -m wp13_evidence.run --config $C --stage manifest --out $OUT
 python3 -B jobs/research/b/v5/validate.py --list $OUT/jobs.jsonl
 for w in 0 1 2 3; do python -B -m wp13_evidence.run --config $C --stage cost --manifest $OUT/jobs.jsonl --profile $P --wave $w; done
 ```
 
-`cost` gives hours alone on a GPU per stage and wave, and hours on the wall for the GPUs and workers of `hardware.yaml`. The lower number assumes that every fit stops as soon as its patience allows, the upper one that every fit uses all its epochs. A kind of fit that was never measured is listed as `NOT COUNTED`. `--wave w` includes the waves before it.
+`cost` gives hours alone on a GPU per stage and wave, and hours on the wall for the GPUs and workers of `hardware.yaml`. The lower number assumes that every fit stops as soon as its patience allows, the upper one that every fit uses all its epochs. A kind of fit that was never measured is listed as `NOT COUNTED`. `--wave w` includes the waves before it. `GPUs filled to` is the share of the GPUs' time in which as many fits run as serve the card best. The rest is waiting for long chains of fits, and section 9 says how to fill it.
 
 **This is the moment to ask for approval**, with the printed hours. If wave 0 alone exceeds the budget, `v5-large` can be left out first. The folds and seeds of the registered comparison stay.
 
 ## 7. Start
 
 ```bash
-bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P --mps            # prints
-bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P --mps --submit   # submits
+bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P            # prints
+bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P --submit   # submits
 ```
 
-Leave out `--mps` if the profile without it was better. `--rounds` is the number of 24 h arrays in a row: the hours of `cost` divided by 24, rounded up, plus one. A round that finds nothing to do ends after a minute. The last job of the chain seals, scores and writes the tables on `cpu_med`.
+Every GPU gets a chain of `--rounds` jobs, one after the other. A round that finds nothing to do ends after a minute. Number of rounds: the hours of `cost` divided by 24, rounded up, plus one. `--hours 12` asks for shorter rounds, which the queue starts earlier; double the number of rounds then. The last job seals, scores and writes the tables on `cpu_med`.
 
 After wave 0 has been reported, the same command with `--wave 1`, then `--wave 2` and `--wave 3`. For wave 4 (teachers without one data set), leave `--wave` out.
 
@@ -164,10 +173,15 @@ After wave 0 has been reported, the same command with `--wave 1`, then `--wave 2
 | Measure | Effect |
 |---|---|
 | One farm per GPU instead of one job per fit | no queueing between fits; a fit starts seconds after another ends |
-| Several fits share a GPU | small networks (batches of 32 queries) do not fill an A100 alone; the profile finds the best number |
+| A GPU is filled by measured loads | the profile says for every kind of fit how much of a card and how much memory it takes. The farm starts fits until the card, its memory or its eight cores are used up: many forecasts side by side, or few large networks, or both mixed |
 | Memory is promised, not guessed | a fit starts only if its measured need still fits; one that runs out is repeated once or twice with twice the promise, its neighbours go on |
+| Several campaigns can share the GPUs | what the first list leaves free goes to the next one (`--also`, section 9), so no GPU waits at the end of a wave for the last long fit |
 | Longest remaining chain first, wave before wave | no GPU waits at the end for one long chain |
 | Four farms share one list | claims are files; a farm that dies loses its claims after ten minutes |
+| Every GPU has its own chain of jobs | the next round of a GPU does not wait for the GPU that came last out of the queue |
+| A GPU that breaks is left | two or more fits that lose the device within half an hour, or a failed test of the card, end the farm on this node. It is tested for two minutes; after a second failure, or a failed test, the node is remembered and the farm submits itself once more for another node. What failed there counts against no fit |
+| Recordings are opened once per GPU | all fits of a farm share the opened recordings, their fingerprints and their tokens; on the laptop this and the next line cut the processor time of a Nonastreda batch from 387 to 133 ms, with the same numbers in every batch |
+| Tokens stay in half precision until they are on the GPU | half of the copying, and the GPU widens them |
 | Data and tokens on the disk of the node | no small random reads over the network |
 | Pretrained encoders run once | fits read their tokens; only the arms `v5-native-…`, which train the end of these encoders, `v5-multiscale`, `v5-patches` and `v5-words`, which read with another one, and the explanations read the recordings again |
 | Every state is saved | five minutes before the end of a job all running fits save themselves; the next round goes on from there |
@@ -189,13 +203,14 @@ It shows the jobs, a table of all rows by wave and stage, the use of the GPUs in
 | `waiting`, `later` | needs a fit that is not finished, or belongs to a later wave | nothing |
 | `failed`, kind `oom` | out of memory three times | raise `reserve_gb` for its size, forget the failure as below, submit again |
 | `failed`, kind `killed` | a process was ended from outside three times, for example at the time limit of the job | forget the failure as below and submit again. Training goes on from its last saved epoch. What the ended attempt had finished lies in `left/` inside the folder of the fit; nothing has to be moved or deleted by hand |
-| `failed`, kind `device` or `BAD GPU NODE` in a log | the node is broken | submit again with `submit.sh … --exclude <node>` |
+| `BAD GPU NODE` in a log | the node is broken. It was remembered, and a farm has moved by itself: the log names the new job (`moved to job …`) | nothing, if it moved. Otherwise submit again: `submit.sh` leaves the node out. The last job of the chain does not wait for a farm that has moved: if its log says `WAITING`, submit `v5/finish.sbatch` again afterwards. Tell the administrators of the cluster |
+| `failed`, kind `device` | this fit lost the GPU three times, on nodes that passed their test | look at the log of the fit; `submit.sh … --exclude <node>` if it was always the same node |
 | `failed`, kind `code` | an error in the program; it is not tried again | read `$OUT/b-v5/farm/logs/<run>.log`, correct it, write a new list (finished fits keep their place only if the code digest is the same) |
 | `blocked` | stands on something that failed | repairs itself after the cause is gone. A seal, its scores and `between` are run at the end all the same, and name what is missing |
 | `unsupported` | the data have no answer, for example no complete life for `life-matching` | nothing: the seal and the report name it with its reason |
 | the job ends at once with `NOT CHECKED` or `tracked files differ` | no passed check of this commit, or a change that was not committed | section 4; commit or undo |
 | the seal says `nothing is sealed: audit … found … leaks` | an arm learns from something that it must not see | stop. The forecasts of that arm are worth nothing; correct the code, check again. Other findings of an audit are named in the seal and the report and stop nothing |
-| GPU use below 60 % with all workers running | too few fits at once, or slow reading | look at the memory column; raise `workers` for the next round |
+| GPU use below 60 % with all workers running | the cores are busy, or the profile does not fit this campaign | compare `top` on the node with the eight cores of the job. With free cores, measure again (`v5/profile.sbatch`) before the next round; the farm learns the memory of finished fits by itself |
 
 To forget old failures after their cause was removed (files only, so the login node may do it), and then submit again as in section 7:
 
@@ -212,15 +227,17 @@ One fit alone, for example to look at it: `--stage train --row <number or run ID
 The same three steps, each with its own configuration. They share data, tokens and the measured profile; `cost` counts what it knows and names the rest.
 
 ```bash
+MORE=()
 for n in transfer setting device; do
   python -B -m wp13_evidence.run --config configs/research/b/v5/$n.yaml --stage manifest --out $P14_STATE/v5-$n
-  bash jobs/research/b/v5/submit.sh configs/research/b/v5/$n.yaml $P14_STATE/v5-$n/jobs.jsonl --gpus 4 --rounds 2 --wave 0 --profile $P --mps
+  MORE+=(--also configs/research/b/v5/$n.yaml $P14_STATE/v5-$n/jobs.jsonl)
 done
+bash jobs/research/b/v5/submit.sh $C $OUT/jobs.jsonl "${MORE[@]}" --gpus 4 --rounds 4 --wave 0 --profile $P
 ```
 
-This only prints. Wave 0 of these campaigns has seed 17, `--wave 1` the seeds 43 and 101. Only one farm array can be queued at a time (`submit.sh` refuses a second one), because four GPUs are the limit of a user.
+This only prints. With `--also`, every GPU works on all named campaigns: a fit of the first is always preferred, and the others get what it leaves free. This is the best use of the GPUs near the end of a wave. Each campaign is still sealed, scored and reported by itself, by a job of its own. `--wave` counts for all of them. Wave 0 of these campaigns has seed 17, `--wave 1` the seeds 43 and 101. Only one set of farms can be queued at a time (`submit.sh` refuses a second one), because four GPUs are the limit of a user.
 
-Suggested order: main wave 0, transfer, main waves 1 and 2, setting and device, main waves 3 and 4.
+Suggested order: main wave 0 with transfer behind it, main waves 1 and 2 with setting and device behind them, main waves 3 and 4.
 
 **Optional, and last: recovery.** The four files `synthetic-*.yaml` go through the same steps (`for n in synthetic-task synthetic-redundant synthetic-xor synthetic-null`). They ask whether the method finds a value that is known, and help to read a result of the main campaign that surprises. They need no recordings and answer nothing about a machine.
 

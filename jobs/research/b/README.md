@@ -8,12 +8,14 @@ The jobs of the second generation (B V5) are in `v5/`, with a runbook of their o
 
 | File | What it does | Asks for |
 |---|---|---|
-| `env.sh` | Modules, the environment `p14-b` (never `p14`), folders below `$WORKDIR/p14-b` | - |
+| `env.sh` | Modules, the environment `p14-b` (never `p14`), folders below `$WORKDIR/p14-b`, the test of a GPU, the memory of broken nodes | - |
+| `bad_nodes.txt` | Nodes whose GPU broke under earlier runs, with the reason. Every GPU job excludes them, and `v5/validate.py` checks that | - |
 | `gpu_check.sbatch` | Small check before anything long: forward and backward pass of every head, all eight views, double precision against the CPU, mixed precision, memory, speed | 1 GPU, short |
-| `tokens.sbatch` | Native tokens of Mantis, DINOv2 and Qwen, once for all campaigns | 1 GPU, 4 h limit |
+| `tokens.sbatch` | Native tokens of Mantis, DINOv2 and Qwen, once for all campaigns, computed on the GPU | 1 GPU, 4 h limit |
 | `stage.sbatch` | One element of an array; four processes share one GPU | 1 GPU, 8 h limit |
 | `finish.sbatch` | List of seals, scoring in a new process, tables, alarms, ablations, explanations | 1 GPU, 8 h limit |
 | `v5/check.sbatch` | The check of a commit: GPU against CPU, all tests, a rehearsal of the whole V5 campaign on the real recordings. `stage.sbatch` and `finish.sbatch` start only if it has passed for their commit | 1 GPU, 12 h limit |
+| `v5/start.sbatch` | Tokens, check and profile in one job | 1 GPU, 24 h limit |
 | `submit.sh` | Prints the whole chain, each stage waiting for the one before it | - |
 
 **Before the first job**, on the login node (it only copies and installs; it starts no computation):

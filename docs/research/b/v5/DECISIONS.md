@@ -152,3 +152,17 @@ The other direction, from the code to the plan: every number in the code that de
   everything that needs it stood still.
 - **B5-068.** The audit takes the gradients of every loss microbatch by microbatch and adds them up, as the training does. Until now it kept the graphs of all losses of an update until the end. With the long histories of XJTU-SY the audit of a tiny network took
   16 GB and died; on the cluster every audit would have needed several times the memory that is reserved for its fit. The gradients are the same.
+
+## Use of the GPUs (1 January 2027)
+
+No entry below changes a network, a loss or a number in a batch.
+
+- **B5-069.** A farm fills its GPU by measured loads. The profile runs copies of one fit side by side for every stage that a campaign has many of, and for a small and a large network. From this each kind of fit gets a share of the card, which is one over the smallest
+  number of copies within 3 % of the best throughput, and a promise of memory. Until now every fit counted as one of `workers` places, as measured for the joint stage alone, although 3,340 of the 8,055 rows are forecasts, which keep no gradients. A kind that was
+  not measured borrows from its stage, then from the joint stage.
+- **B5-070.** One farm can work on several campaigns (`--also`). The first has precedence in everything; the next gets what it leaves free. Each keeps its own list, claims, failures, seal and report.
+- **B5-071.** Nodes whose GPU broke under earlier runs of Project 14 (`ruche-gpu13`, `ruche-gpu16`, both 8 December 2026) are excluded in every job file, with the reasons in `jobs/research/b/bad_nodes.txt`. On `ruche-gpu16` a GPU test had passed 20 minutes before
+  all fits crashed. So a job asks its GPU for 20 seconds and over 70 % of its memory, and a farm leaves a GPU on which two fits lost the device within 30 minutes. A second failure, or a failed test of two minutes, writes the node into `$P14_STATE/bad_nodes`, and the farm
+  submits itself once more for another node, once only. Failures on such a node count against no fit.
+- **B5-072.** `device-side assert triggered` is an error of the program and not of the card: it comes from an index out of range in our own code. It is not tried again, and it makes no node suspicious.
+- **B5-073.** Tokens, check and profile are one job (`start.sbatch`), because three jobs wait three times in the queue. The profile chooses between MPS and no MPS by itself; `choose_profile.py --write` fills in the two files that may change after a check.
