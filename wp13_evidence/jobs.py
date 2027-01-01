@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from . import calibration, common, controls, data, encoders, evaluate, history, optim, pretrain, registry, study, synthetic, teacher, train
+from . import calibration, common, controls, data, encoders, evaluate, history, optim, packing, pretrain, registry, study, synthetic, teacher, train
 from .backbone import Backbone
 from .config import ARMS, TRAINING
 
@@ -53,6 +53,17 @@ class World:
     @property
     def assets(self):
         return tuple(a for c in self.cohorts.values() for a in c.assets)
+
+    def warm(self):
+        """Opens every prepared recording and every file of tokens once. Processes that are forked from this one share what it keeps: no fit opens, judges or fingerprints a recording again."""
+        for r in self.readers.values():
+            if r.cache is not None:
+                r.cache.warm()
+        for c in self.cohorts.values():
+            for e in c.payloads.rows if isinstance(c.payloads, data.Prepared) else ():
+                encoders.content_digest(c.payloads[e])
+            for a in c.assets:
+                packing.raw_facts(c, a)
 
     def dims(self):
         d = {k: r.spec.dim for k, r in self.readers.items()}
@@ -188,7 +199,7 @@ class Job:
     def study(self, scope=None, fitted=None, validation=None):
         c, scope = self.config, scope or self.scope
         v = validation_of(c, scope, self.row.seed) if validation is None else validation
-        return study.Study(self.world.cohorts, scope, self.world.readers, c.tasks, v, fitted, c.data["derived"])
+        return study.Study(self.world.cohorts, scope, encoders.on(self.world.readers, self.device), c.tasks, v, fitted, c.data["derived"])
 
     def write(self, name, value):
         common.write(self.folder / name, json.dumps(train._plain(value), indent=1, allow_nan=False, default=float) + "\n")
@@ -435,8 +446,8 @@ class Job:
         if out is None:
             common.status(self.folder, "RUNNING", run_id=self.row.run_id, stage=self.row.stage, note="stopped after the wanted number of epochs; run it again to go on", **machine)
             return common.manifests.get_status(self.folder)
-        peak = torch.cuda.max_memory_allocated() if self.device.startswith("cuda") else None
-        common.status(self.folder, "SUCCEEDED", run_id=self.row.run_id, stage=self.row.stage, seconds=time.time() - start, peak_bytes=peak, versions=common.manifests.versions(), result=out, **machine)
+        peak, held = (torch.cuda.max_memory_allocated(), torch.cuda.max_memory_reserved()) if self.device.startswith("cuda") else (None, None)
+        common.status(self.folder, "SUCCEEDED", run_id=self.row.run_id, stage=self.row.stage, seconds=time.time() - start, peak_bytes=peak, held_bytes=held, versions=common.manifests.versions(), result=out, **machine)
         return common.manifests.get_status(self.folder)
 
 

@@ -109,7 +109,7 @@ def simulate(config):
 
 
 def cache(config, device):
-    """Native tokens of the pretrained encoders in every version that the campaign can read"""
+    """Native tokens of the pretrained encoders in every version that the campaign can read, computed on `device`"""
     from . import encoders, jobs, registry
     world = jobs.World(config)
     if config.encoders["cache"] is None:
@@ -118,6 +118,7 @@ def cache(config, device):
     for kind, reader in world.readers.items():
         if reader.raw or reader.spec.name in ("patches", "words"):
             continue
+        reader.device, asked = device, device == "cpu"
         for d, c in world.cohorts.items():
             layouts = {}
             for r in c.records:
@@ -125,6 +126,11 @@ def cache(config, device):
                 if r.acquisition.view != "clock" and m == kind and r.event_id in c.payloads:
                     layouts.setdefault(encoders.layout_key(c.payloads[r.event_id], reader), []).append(r.event_id)
             for n, (key, ids) in enumerate(sorted(layouts.items(), key=lambda kv: str(kv[0]))):
+                if not asked:  # once per encoder. Rounding in bf16 alone moves the tokens of Qwen by 2% of their size, two different texts are 106% apart
+                    asked, far = True, encoders.apart(reader, c.payloads[ids[0]])
+                    print(f"{reader.spec.name}: tokens on {device} and on the CPU differ by {far:.1e} of their size", flush=True)
+                    if not far < 0.1:
+                        raise SystemExit(f"{reader.spec.name} computes something else on {device}: no token was written")
                 for v in config.variants(kind):
                     store.build(f"{reader.spec.name}-{d}-{n}-{v}", reader, [lambda e=e: c.payloads[e] for e in ids], v)
         reader._net = None  # one encoder in memory at a time

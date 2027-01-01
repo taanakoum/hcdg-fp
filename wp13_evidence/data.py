@@ -171,14 +171,14 @@ def photo_payload(im):
 # prepared payloads on disk
 
 class Prepared(Store):
-    """Memory-mapped payloads written by `prepare`."""
+    """Memory-mapped payloads written by `prepare`. A recording is opened once and nobody can change it, so all batches of all fits that share this process's memory use the same one."""
 
     def __init__(self, folder, measured=True):
         """measured: False hides the conditions that were read from the recordings (ablation)"""
         self.folder, self.measured = Path(folder), measured
         head = json.loads((self.folder / "items.json").read_text(encoding="utf-8"))
         self.rows, self.about = head["items"], head["about"]
-        self._maps = {}
+        self._maps, self._made = {}, {}
 
     def _map(self, name):
         if name not in self._maps:
@@ -189,14 +189,23 @@ class Prepared(Store):
         return e in self.rows
 
     def __getitem__(self, e):
+        if e not in self._made:
+            p = self._made[e] = self._read(e)
+            for x in (p.values, p.quality, p.known, p.starts, p.valid):
+                if isinstance(x, np.ndarray):
+                    x.flags.writeable = False
+            p.__dict__["fixed"] = {}  # room for its fingerprint; a changed copy of a payload does not inherit it
+        return self._made[e]
+
+    def _read(self, e):
         r = self.rows[e]
         q, k = np.array(r["quality"], np.float32), np.array(r["known"], bool)
         if r["kind"] == "text":
             return Payload("text", r["text"], q, k)
-        x = np.array(self._map(r["file"])[r["row"]])
-        if r["kind"] == "image":
+        x = np.asarray(self._map(r["file"])[r["row"]])
+        if r["kind"] == "image":  # stays on the disk until somebody looks at the pixels
             return Payload("image", x, q, k, valid=np.array(r["valid"], bool))
-        x, ok = x[:, r["columns"]], np.array(r["valid"], bool)
+        x, ok = np.array(x)[:, r["columns"]], np.array(r["valid"], bool)
         if not ok.all():  # what stands in an unusable channel (up to 1e34 in NASA) reaches no network and no quality number
             x[:, ~ok] = 0
             q, k = signal_quality(x, ok)

@@ -96,34 +96,47 @@ def _robust(rows, known):
     return [m, [v if v > 1e-6 else 1.0 for v in s]]
 
 
+def raw_facts(cohort, asset):
+    """(unit, times, shares, quality, settings, passes, levels) that the recordings of one asset bring to the scales. Nothing is fitted here and no other asset enters, so it is done once per
+    asset and not once per fit."""
+    known = cohort.__dict__.setdefault("raw_facts", {})
+    if asset not in known:
+        from .history import Timeline, _exposure
+        t = Timeline(cohort, asset)
+        if not t.queries:
+            known[asset] = None
+            return None
+        s, before, times, shares, quality, context, passes, level = t.sight(len(t.queries) - 1), 0.0, [], [], [], [], [], []
+        for e in s.events:
+            p = s.prefix.payload(cohort.payloads, e.event_id)
+            x, k, y, l = raw_meta(e, p)
+            times.append((x, k))
+            shares.append((y, l))
+            quality.append(raw_quality(e, p))
+            context.append(raw_context({**cohort.context.get(asset, {}), **p.measured}))
+            if p.kind == "signal":
+                level += [(name, float(size)) for name, size, ok in zip(p.channels, p.values.std(axis=(0, 2)), p.valid if p.valid is not None else [True] * len(p.channels)) if ok]
+        for q in t.queries:
+            now = _exposure(q)[0]
+            passes.append(now - before)
+            before = now
+        known[asset] = s.unit, times, shares, quality, context, passes, level
+    return known[asset]
+
+
 def fit_transform(scope, cohorts):
     """From the training assets of `scope` only."""
-    from .history import Timeline
     meta, shares, quality, context, passes, level = defaultdict(list), [], [], [], defaultdict(list), defaultdict(list)
     for c in cohorts:
         for a in scope.fit:
-            if a not in c.by_asset:
+            found = raw_facts(c, a) if a in c.by_asset else None
+            if found is None:
                 continue
-            t = Timeline(c, a)
-            if not t.queries:
-                continue
-            s, before = t.sight(len(t.queries) - 1), 0.0
-            for e in s.events:
-                p = s.prefix.payload(c.payloads, e.event_id)
-                x, k, y, l = raw_meta(e, p)
-                meta[s.unit].append((x, k))
-                shares.append((y, l))
-                quality.append(raw_quality(e, p))
-                context.append(raw_context({**c.context.get(a, {}), **p.measured}))
-                if p.kind == "signal":
-                    for name, size, ok in zip(p.channels, p.values.std(axis=(0, 2)), p.valid if p.valid is not None else [True] * len(p.channels)):
-                        if ok:
-                            level[name].append(float(size))
-            from .history import _exposure
-            for q in t.queries:
-                now = _exposure(q)[0]
-                passes[s.unit].append(now - before)
-                before = now
+            unit, *rows, steps, sizes = found
+            for to, new in zip((meta[unit], shares, quality, context, passes[unit]), (*rows, steps)):
+                to += new
+            for name, size in sizes:
+                level[name].append(size)
     if not shares:
         raise ValueError("no training recording in this scope")
     stats = lambda rows: _robust([r[0] for r in rows], [r[1] for r in rows])
@@ -241,7 +254,7 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
     pretraining; hidden: {event ID: positions to hide}, for localization. Payloads are fetched through the prefix of a query that sees them.
     """
     sights = [r.sight for r in reveals]
-    rows, items, index = _rows(sights), {k: [] for k in KINDS}, {}
+    rows, items, index, opened = _rows(sights), {k: [] for k in KINDS}, {}, {}
     events, ev_items, event_index = [], [], {}
 
     def item(sight, e):
@@ -249,7 +262,9 @@ def pack(reveals, cohorts, readers, fitted, variant_of=None, hidden=None):
         key = (e.event_id, variant)
         if key not in index:
             c = cohorts[sight.dataset]
-            p = sight.prefix.payload(c.payloads, e.event_id)
+            if id(sight) not in opened:  # what this query may see, asked once; anything else still goes to the prefix, which refuses it
+                opened[id(sight)] = sight.prefix.event_ids
+            p = c.payloads[e.event_id] if e.event_id in opened[id(sight)] else sight.prefix.payload(c.payloads, e.event_id)
             h = None if hidden is None else hidden.get(e.event_id)
             n = readers[p.kind].read(p, variant, h)
             index[key] = (p.kind, len(items[p.kind]), p)

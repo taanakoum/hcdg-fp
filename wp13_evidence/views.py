@@ -50,10 +50,9 @@ class Reveal:
         return all(self.edge(e) for e in ((m, s, sm), (n, s, sn), (m, sn, smn), (n, sm, smn)))
 
 
-def _descendants(links, removed):
-    down, out, stack = {}, set(removed), list(removed)
-    for k in links:
-        down.setdefault(k.parent, []).append(k.child)
+def _descendants(down, removed):
+    """down {event ID: what was made from it}"""
+    out, stack = set(removed), list(removed)
     while stack:
         for c in down.get(stack.pop(), ()):
             if c not in out:
@@ -70,7 +69,7 @@ def reveal(timeline, number, streaming=False):
     """
     sight = timeline.sight(number)
     boundary = max((e.group for e in sight.events), default=number) if streaming else number
-    fresh, records = tuple(e for e in sight.events if e.group == boundary), {r.event_id: r.acquisition for r in timeline.records}
+    fresh, records = tuple(e for e in sight.events if e.group == boundary), timeline.acquisitions
     present, problem = 0, None
     for e in fresh:
         if e.source is not None:
@@ -82,7 +81,7 @@ def reveal(timeline, number, streaming=False):
         if s & ~present:
             members.append(None)
             continue
-        gone = _descendants(timeline.links, {r for e in fresh if e.source is not None and not s & 1 << e.source for r in e.roots})
+        gone = _descendants(timeline.children, {r for e in fresh if e.source is not None and not s & 1 << e.source for r in e.roots})
         members.append(tuple(e.event_id for e in fresh if e.event_id not in gone and not set(e.roots) & gone))
     return Reveal(sight, present, tuple(members), problem, boundary)
 

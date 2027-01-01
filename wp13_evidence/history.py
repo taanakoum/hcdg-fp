@@ -6,6 +6,7 @@ The foundation's `visible_prefix` decides what is visible; nothing here looks at
 
 import re
 from dataclasses import dataclass
+from functools import cached_property
 
 from . import common, registry
 from .data import modality
@@ -120,6 +121,19 @@ class Timeline:
         off = float(common.manifests.stream(0, what="clock jitter", recording=min(roots)).uniform(-1, 1)) * self._jitter * self._step
         return min(max(exposure + off, 0.0), max(released, exposure))
 
+    @cached_property
+    def acquisitions(self):
+        """{event ID: acquisition} of everything that was recorded on this asset"""
+        return {r.event_id: r.acquisition for r in self.records}
+
+    @cached_property
+    def children(self):
+        """{event ID: what was made from it}"""
+        out = {}
+        for k in self.links:
+            out.setdefault(k.parent, []).append(k.child)
+        return out
+
     def _modality(self, event_id):
         if not hasattr(self, "_names"):
             self._names = {r.event_id: r.acquisition.modality for r in self.records}
@@ -162,12 +176,12 @@ class _Cut:
 
     def __init__(self, full, query):
         self._full, self.query, self.intervention, self.references = full, query, full.intervention, full.references
-        self._seen = frozenset(r.event_id for r in full.records if r.release.order <= query.order)
+        self._seen = self.event_ids = frozenset(r.event_id for r in full.records if r.release.order <= query.order)
 
     def payload(self, store, event_id):
         if event_id not in self._seen:
             raise common.contracts.HiddenAccess(f"{event_id} is not visible at {self.query.query_id}")
-        return self._full.payload(store, event_id)
+        return store[event_id]
 
 
 # scenarios of the training mix and of the robustness tables

@@ -79,6 +79,16 @@ class Native:
 
 
 def content_digest(payload):
+    """Of what the recording says. A payload that nobody can change keeps its own"""
+    fixed = payload.__dict__.get("fixed")
+    if fixed is None:
+        return _content_digest(payload)
+    if "digest" not in fixed:
+        fixed["digest"] = _content_digest(payload)
+    return fixed["digest"]
+
+
+def _content_digest(payload):
     v = payload.values
     h = hashlib.sha256(payload.kind.encode())
     h.update(v.encode() if isinstance(v, str) else np.ascontiguousarray(v).tobytes())
@@ -312,7 +322,9 @@ class Tokens:
 # one object per kind that answers `native(payload, variant)`
 
 class Reader:
-    """Payload -> Native for one encoder. Pretrained tokens come from the cache on disk if they are there, else from the loaded network."""
+    """Payload -> Native for one encoder. Pretrained tokens come from the cache on disk if they are there, else from the loaded network, which computes on `device`. The methods that need the
+    network are generators: they yield its inputs and get its output, so that many recordings can share one pass."""
+    device = "cpu"
 
     def __init__(self, spec, cache=None, live=False):
         self.spec, self.cache, self.live, self._net = spec, cache, live, None  # live: keep raw inputs, the network sits inside the model
@@ -348,15 +360,39 @@ class Reader:
             found = self.cache.get(key, variant)
             if found is not None:
                 return found
-        payload = corrupt(payload, variant, key)
-        hidden = self.hide(payload, variant, key) if hidden is None else hidden
-        with torch.inference_mode():
-            return getattr(self, "_" + self.spec.name)(payload, hidden)
+        return self._compute([(payload, hidden)], variant)[0]
+
+    def read_many(self, payloads, variant="clean"):
+        """The same as `read` for each, without the cache. Recordings of one layout (`layout_key`) go through the network together."""
+        return self._compute([(p, None) for p in payloads], variant)
+
+    def _compute(self, asked, variant):
+        waiting, out = [], []
+        for payload, hidden in asked:
+            key = content_digest(payload)
+            payload = corrupt(payload, variant, key)
+            made = getattr(self, "_" + self.spec.name)(payload, self.hide(payload, variant, key) if hidden is None else hidden)
+            out.append(made)
+            if not isinstance(made, Native):
+                try:
+                    waiting.append((len(out) - 1, made, next(made)))
+                except StopIteration as e:  # it needed no network
+                    out[-1] = e.value
+        if waiting:
+            sizes = [len(x[0]) for *_, x in waiting]
+            with torch.inference_mode(), torch.autocast(torch.device(self.device).type, enabled=False):
+                y = self.net.to(self.device)(*(torch.cat([torch.from_numpy(x) for x in column]).to(self.device) for column in zip(*(x for *_, x in waiting))))
+            for (i, made, _), v in zip(waiting, y.cpu().split(sizes)):
+                try:
+                    made.send(v.numpy())
+                except StopIteration as e:
+                    out[i] = e.value
+        return out
 
     def _mantis(self, p, hidden):
         x = Mantis.input(p, hidden)
         valid, place, channel, h = Mantis.layout(p, hidden)
-        v = x if self.live else self.net(torch.from_numpy(x)[None])[0].numpy()
+        v = x if self.live else (yield (x[None],))[0]
         return Native(v, valid & ~h, place, channel, h, raw=self.live)
 
     def _multiscale(self, p, hidden):
@@ -366,7 +402,7 @@ class Reader:
     def _dinov2(self, p, hidden):
         valid, place, channel, h = image_layout(p, hidden)
         x = Dino.input(p)
-        v = x if self.live else self.net(torch.from_numpy(x)[None], torch.from_numpy(h)[None])[0].numpy()
+        v = x if self.live else (yield x[None], h[None])[0]
         return Native(v, valid & ~h, place, channel, h, raw=self.live)
 
     def _patches(self, p, hidden):
@@ -388,7 +424,8 @@ class Reader:
             known[:] = False
         place = np.zeros((len(valid), PLACE), np.float32)
         place[:, 0] = np.arange(len(valid)) / 128
-        return Native(encode(tokens, valid & ~h), valid & ~h, place, np.zeros(len(valid), np.int64), h, numbers, known, raw=self.live)
+        v = yield from encode(tokens, valid & ~h)
+        return Native(v, valid & ~h, place, np.zeros(len(valid), np.int64), h, numbers, known, raw=self.live)
 
     def _qwen3(self, p, hidden):
         ids, m = self.net.tokens(sanitize(p.values)[0])
@@ -396,12 +433,29 @@ class Reader:
         def encode(ids, seen):
             if self.live:  # numbers of tokens, [P, 1]; float32 holds them exactly
                 return ids.reshape(-1, 1).astype(np.float32)
-            return self.net(torch.from_numpy(ids), Qwen.seen(torch.from_numpy(seen.reshape(ids.shape)))).numpy().reshape(-1, self.spec.dim)
-        return self._text(p, ids, m.reshape(-1), hidden, encode)
+            return (yield ids, Qwen.seen(torch.from_numpy(seen.reshape(ids.shape))).numpy()).reshape(-1, self.spec.dim)
+        return (yield from self._text(p, ids, m.reshape(-1), hidden, encode))
 
     def _words(self, p, hidden):
         x, m = word_vectors(sanitize(p.values)[0])
-        return self._text(p, x, m, hidden, lambda x, seen: np.where(seen[:, None], x, 0))
+
+        def encode(x, seen):
+            return np.where(seen[:, None], x, 0)
+            yield  # no network
+        return (yield from self._text(p, x, m, hidden, encode))
+
+
+def on(readers, device):
+    """The same readers. A version that no cache holds, such as a recording with one region hidden, is computed where the fit is"""
+    for r in readers.values():
+        r.device = device
+    return readers
+
+
+def apart(reader, payload, variant="clean"):
+    """Distance between the tokens of this reader and those of the same encoder on the CPU, relative to their size"""
+    a, b = reader.read_many([payload], variant)[0].values, Reader(reader.spec).read_many([payload], variant)[0].values
+    return float(np.linalg.norm(a - b) / np.linalg.norm(b))
 
 
 class TokenCache:
@@ -420,37 +474,47 @@ class TokenCache:
             self._maps[name] = (np.load(self.folder / f"{name}.npy", mmap_mode="r"), {k: z[k] for k in z.files})
         return self._maps[name]
 
+    def warm(self):
+        """Opens every file now, for all processes that are forked from this one. The tokens themselves stay on the disk."""
+        for name in sorted({name for name, _ in self.index.values()}):
+            self._open(name)
+
     def get(self, key, variant):
+        """The values stay as they lie on the disk, in half precision: `LocalEncoder.values` widens them, which changes no number, where the network is and not one recording at a time here"""
         at = self.index.get((key, variant))
         if at is None:
             return None
         values, rest = self._open(at[0])
         i, r = at[1], {k: v[at[1]] for k, v in rest.items()}
-        return Native(np.array(values[i], np.float32), r["valid"], r["place"], r["channel"], r["hidden"], r.get("numbers"), r.get("numbers_valid"))
+        return Native(np.asarray(values[i]), r["valid"], r["place"], r["channel"], r["hidden"], r.get("numbers"), r.get("numbers_valid"))
 
-    def build(self, name, reader, payloads, variant, progress=100):
-        """payloads: functions that return a Payload each. One set of files per name; an existing one is kept."""
+    def build(self, name, reader, payloads, variant, progress=100, batch=64):
+        """payloads: functions that return a Payload each. One set of files per name; an existing one is kept. batch: recordings that go through the network together"""
         if (self.folder / f"{name}.json").exists():
             return
         self.folder.mkdir(parents=True, exist_ok=True)
         payloads = list(payloads)
-        keys, rows, values, seen = [], [], None, set()
+        keys, rows, values, seen, waiting, said = [], [], None, set(), {}, 0
         for i, read in enumerate(payloads):
             p = read()
             key = content_digest(p)
-            if key in seen:
+            if key not in seen:
+                seen.add(key)
+                waiting[key] = p
+            if len(waiting) < batch and i + 1 < len(payloads):
                 continue
-            seen.add(key)
-            n = reader.read(p, variant)
-            if values is None:
-                values = np.lib.format.open_memmap(self.folder / f"{name}.npy", "w+", np.float16, (len(payloads), *n.values.shape))
-            if n.values.shape != values.shape[1:] or not np.isfinite(n.values).all():
-                raise ValueError(f"{name}: tokens {n.values.shape} do not fit {values.shape[1:]} or are not finite")
-            values[len(keys)] = n.values
-            keys.append(key)
-            rows.append({k: getattr(n, k) for k in ("valid", "place", "channel", "hidden", "numbers", "numbers_valid") if getattr(n, k) is not None})
-            if i % progress == 0:
-                print(f"{name}: {i} of {len(payloads)}", flush=True)
+            for key, n in zip(waiting, reader.read_many(waiting.values(), variant)):
+                if values is None:
+                    values = np.lib.format.open_memmap(self.folder / f"{name}.npy", "w+", np.float16, (len(payloads), *n.values.shape))
+                if n.values.shape != values.shape[1:] or not np.isfinite(n.values).all():
+                    raise ValueError(f"{name}: tokens {n.values.shape} do not fit {values.shape[1:]} or are not finite")
+                values[len(keys)] = n.values
+                keys.append(key)
+                rows.append({k: getattr(n, k) for k in ("valid", "place", "channel", "hidden", "numbers", "numbers_valid") if getattr(n, k) is not None})
+            waiting = {}
+            if i >= said:
+                print(f"{name}: {i + 1} of {len(payloads)}", flush=True)
+                said = i + progress
         values.flush()
         np.savez_compressed(self.folder / f"{name}.npz", **{k: np.stack([r[k] for r in rows]) for k in rows[0]})
         (self.folder / f"{name}.json").write_text(json.dumps(dict(variant=variant, encoder=reader.spec.digest, keys=keys)), encoding="utf-8")

@@ -32,7 +32,7 @@ from .. import common, controls, evaluate, explanations, history, optim, pretrai
 from .. import jobs as old
 from .. import train as plain
 from ..config import ARMS as OLD_ARMS
-from ..encoders import Reader
+from ..encoders import Reader, on
 from ..study import Study
 from . import alerts, design, explain, model as models, native as encoders, scoring, teachers, train, transfer
 from .config import Config
@@ -99,10 +99,13 @@ def populations(config, assets, scope):
     return out
 
 
-def world_of(config):
-    """Cohorts and readers of the campaign. The numbered replays have one seed for all fits: teachers and students of every seed have to speak of the same ones."""
+def world_of(config, like=None):
+    """Cohorts and readers of the campaign. The numbered replays have one seed for all fits: teachers and students of every seed have to speak of the same ones.
+    like: world of another campaign; what both read in the same way is not read twice"""
     w = old.World(config)
-    w._cohorts = {k: dataclasses.replace(c, replay_seed=0) for k, c in w.cohorts.items()}
+    w._cohorts = like.cohorts if like is not None and like.config.data == config.data else {k: dataclasses.replace(c, replay_seed=0) for k, c in w.cohorts.items()}
+    if like is not None and like.config.encoders == config.encoders:
+        w._readers = like.readers
     return w
 
 
@@ -324,7 +327,7 @@ class Job(old.Job):
 
     def study(self, scope=None, fitted=None, validation=None, native="frozen"):
         """native: how the network that reads this study treats its pretrained encoders"""
-        c, scope, text, readers = self.config, scope or self.scope, self.row.budget.get("text"), encoders.readers(self.readers, native)
+        c, scope, text, readers = self.config, scope or self.scope, self.row.budget.get("text"), encoders.readers(on(self.readers, self.device), native)
         v = validation_of(c, self.world.assets, scope, self.row.seed) if validation is None else validation
         if text in ("settings", "numbers"):
             readers = dict(readers, text=Muted(readers["text"], text == "numbers"))

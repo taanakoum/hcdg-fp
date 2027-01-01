@@ -229,6 +229,59 @@ def test_an_unusable_channel_reaches_neither_the_values_nor_the_quality(tmp_path
     assert s["none"].quality[0] == 0 and s["none"].known.sum() == 1 and s["all"].quality[1] == 1
 
 
+def test_a_prepared_recording_is_opened_once_and_nobody_can_change_it(tmp_path, monkeypatch):
+    """Every batch used to read, judge and fingerprint its recordings again. What is kept has to be safe: read-only, and a changed copy gets a fingerprint of its own"""
+    from wp13_evidence import data, encoders
+    x = np.random.default_rng(0).normal(size=(1, 2, 2, 64)).astype(np.float32)
+    signal = data._row("signal", np.ones(8), np.ones(8, bool), file="signals", row=0, columns=[0, 1], rate=250.0, starts=[0.0, 1.0], channels=["current", "sound_level"], valid=[True, True])
+    data._write(tmp_path / "d", dict(signals=x), dict(a=signal, b=data._row("text", np.ones(8), np.ones(8, bool), text="Feed 2 mm.")), {})
+    s, opened = data.Prepared(tmp_path / "d"), []
+    plain, digest = s._read, encoders._content_digest
+    monkeypatch.setattr(s, "_read", lambda e: opened.append(e) or plain(e))
+    monkeypatch.setattr(encoders, "_content_digest", lambda p: opened.append("digest") or digest(p))
+    first = s["a"]
+    assert s["a"] is first and s["b"] is s["b"] and opened == ["a", "b"]
+    name = encoders.content_digest(first)
+    assert encoders.content_digest(first) == name == digest(first) and opened == ["a", "b", "digest"]
+    for v in (first.values, first.quality, first.known, first.starts, first.valid):
+        with pytest.raises(ValueError, match="read-only"):
+            v[0] = 0
+    other = dataclasses.replace(first, values=first.values * 2)
+    assert encoders.content_digest(other) == digest(other) != name
+    changed = s.with_changes({"a": other})
+    assert changed["a"] is other and changed["b"] is s["b"] and s["a"] is first
+
+
+def test_a_batch_still_asks_the_prefix_for_what_a_query_may_not_see(world):
+    """The recordings of a batch are looked up by the list of what each query sees; a later one is refused as before"""
+    t = world.study.timeline(world.cohort.assets[0])
+    early, late = t.sight(0), t.sight(len(t.queries) - 1)
+    hidden = next(e for e in late.events if e.event_id not in early.prefix.event_ids)
+    assert {e.event_id for e in early.events} <= early.prefix.event_ids < late.prefix.event_ids
+    with pytest.raises(common.contracts.HiddenAccess):
+        early.prefix.payload(world.cohort.payloads, hidden.event_id)
+    from wp13_evidence import packing
+    first = views.reveal(t, 0)
+    wrong = dataclasses.replace(first, sight=dataclasses.replace(early, events=(*early.events, hidden)))
+    with pytest.raises(common.contracts.HiddenAccess):
+        packing.pack([wrong], {world.cohort.dataset: world.cohort}, world.readers, world.study.fitted)
+
+
+def test_the_scales_ask_each_asset_once_and_learn_from_training_assets_only(world, monkeypatch):
+    from wp13_evidence import packing
+    c, asked = dataclasses.replace(world.cohort), []
+    meta = packing.raw_meta
+    monkeypatch.setattr(packing, "raw_meta", lambda e, p: asked.append(e.event_id) or meta(e, p))
+    one = packing.fit_transform(world.scope, [c])
+    once = len(asked)
+    assert once == len(set(asked)) and set(c.raw_facts) == {a for a in world.scope.fit if a in c.by_asset}  # no test asset was opened
+    two = packing.fit_transform(world.scope, [c])
+    assert len(asked) == once and repr(one) == repr(two)
+    smaller = dataclasses.replace(world.scope, fit=world.scope.fit[1:])
+    fresh = packing.fit_transform(smaller, [dataclasses.replace(world.cohort)])
+    assert repr(packing.fit_transform(smaller, [c])) == repr(fresh) != repr(one)  # what is kept says nothing about which assets were used
+
+
 def test_outages_at_the_same_time_and_in_blocks(world):
     """`_01`: neither source has ever recorded. A block: n groups with the source, n without, and nothing else is touched"""
     c, a = world.cohort, world.cohort.assets[1]
