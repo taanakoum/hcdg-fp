@@ -49,11 +49,11 @@ alone does not have to run first.
 - **Approval of the job files** for Ruche. The repository allowed the cluster for step 9 only; the change of scope is written down in `jobs/research/b/README.md` and needs the owner.
 - **Annotation of onset and fault** by two people and a third. Without it, status and onset have no result on real data.
 - **An untouched cohort.** Everything here is development evidence.
-- **The Qwen reader** was never run: this laptop had too little free memory. Its code path is checked by the cache tests with other readers only.
+- **The Qwen reader** has read only two invented clauses on this laptop, to measure its rounding (B-042). It runs over all clauses in the token part of the first job.
 
 ## 6. Registered GPU jobs
 
-Nothing was submitted. `gpu_check.sbatch` comes first and alone. Then `tokens.yaml`, then `full.yaml` with 6,382 rows (240 pretraining, 30 plain, 300 teachers, 480 gain fits, 30 calibrations, 5,300 forecasts, seal and score), then
+Nothing was submitted. The first job is `v5/start.sbatch`: tokens, check and profile on one GPU (`v5/RUNBOOK-RUCHE.md`, section 4); no campaign of V3 or V5 starts without it. The campaign of V3 is `full.yaml` with 6,382 rows (240 pretraining, 30 plain, 300 teachers, 480 gain fits, 30 calibrations, 5,300 forecasts, seal and score), then
 `transfer.yaml`, `device.yaml` and `setting.yaml`. The time limits in the files are guesses until the check has measured the speed. If the full campaign turns out too long, drop seeds or arms before the first score is read, and write down which.
 
 ## 7. Limits of the science
