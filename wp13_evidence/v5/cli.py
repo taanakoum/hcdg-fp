@@ -35,7 +35,7 @@ OPTIONS = {
     "prepare": (), "cache": ("device", "require_cuda", "threads"), "preflight": ("out", "device", "require_cuda", "threads"), "fixture": ("out", "device", "require_cuda", "threads", "arms", "workers", "retry"),
     "manifest": ("out",), "train": ("manifest", "row", "device", "require_cuda", "threads", "stop_after"), "labels": ("manifest", "row", "threads"),
     "predict": ("manifest", "row", "device", "require_cuda", "threads"), "audit": ("manifest", "row", "device", "require_cuda", "threads"), "seal": ("manifest", "row"), "score": ("manifest", "row", "threads", "workers"), "between": ("manifest", "row", "threads"),
-    "farm": ("manifest", "device", "require_cuda", "threads", "workers", "hours", "wave", "tier", "profile", "retry"), "status": ("manifest", "retry"), "cost": ("manifest", "profile", "wave", "tier"),
+    "farm": ("manifest", "device", "require_cuda", "threads", "workers", "hours", "wave", "tier", "profile", "also", "retry"), "status": ("manifest", "retry"), "cost": ("manifest", "profile", "wave", "tier"),
     "profile": ("out", "device", "require_cuda", "threads", "hours"), "report": ("manifest",),
 }
 NEEDED = {"train": ("manifest", "row"), "labels": ("manifest", "row"), "predict": ("manifest", "row"), "audit": ("manifest", "row"), "seal": ("manifest",), "score": ("manifest",), "between": ("manifest",), "farm": ("manifest",),
@@ -58,6 +58,7 @@ def parser():
     p.add_argument("--wave", type=int, help="only fits up to this wave")
     p.add_argument("--tier", type=int, help="only fits up to this tier")
     p.add_argument("--profile", help="file written by the stage profile")
+    p.add_argument("--also", nargs=2, action="append", metavar=("CONFIG", "LIST"), help="a second campaign for the same GPUs: it gets what the first one leaves free. May be repeated")
     p.add_argument("--retry", action="store_true", default=None, help="forget earlier failures: their reason was removed")
     p.add_argument("--arms", help="fixture: names separated by commas, instead of the first tier; a rehearsal has its own list")
     return p
@@ -277,47 +278,71 @@ def deadline(hours):
     return end if end > time.time() else time.time() + hours * 3600  # an end that lies in the past was not found out, and must not send this job home
 
 
-def supervise(config, l, rows, world, a, workers, seconds=None, memory=None, idle=900.0, about=None, name=None):
-    h, device = config.hardware, a.device or "cpu"
-    board = farm.Board(l.folder / "farm", name)
-    n = board.reconcile(l.rows, l.root)
-    print(f"{n} of {len(l.rows)} fits are finished; {workers} at a time on {device}", flush=True)
-    # what every process shares is read before the first of them starts; the GPU is not touched here, because its state cannot be shared
-    world.cohorts, world.readers
-    run = runner(config, l.rows, world, device, a.threads or 1, bool(a.require_cuda))
-    if hasattr(os, "fork") and (device.startswith("cuda") or workers > 1):
+def supervise(config, l, rows, world, a, workers, seconds=None, memory=None, idle=900.0, name=None, load=None, more=()):
+    """One GPU and the lists that it works on. more: [(config, List, rows, world)] of further campaigns, which get what the ones before them leave free; the hardware is that of the first."""
+    h, device, parts = config.hardware, a.device or "cpu", [(config, l, rows, world), *more]
+    cuda, boards, start, about = device.startswith("cuda"), [], {}, {}
+    for n, (c, m, some, w) in enumerate(parts):
+        boards.append(farm.Board(m.folder / "farm", name))
+        print(f"{boards[-1].reconcile(m.rows, m.root)} of {len(m.rows)} fits of {c.name} are finished; at most {workers} at a time on {device}", flush=True)
+        # what every process shares is read before the first of them starts; the GPU is not touched here, because its state cannot be shared
+        w.cohorts, w.readers
+        run = runner(c, m.rows, w, device, a.threads or 1, bool(a.require_cuda))
+        if hasattr(os, "fork") and (cuda or workers > 1):
+            w.warm()
+            begin = farm.starter(run, m.rows, boards[-1])
+        else:
+            at = {r.run_id: i for i, r in enumerate(m.rows)}
+
+            def begin(row, gigabytes, run=run, at=at):
+                return farm.Inline(run, at[row.run_id]), lambda: None
+        start |= {r.run_id: begin for r in some}
+        about |= {r.run_id: dict(m.about[r.run_id], list=n) for r in some}
+    if hasattr(os, "fork"):
         import gc
         gc.collect(), gc.freeze()
-        start = farm.starter(run, l.rows, board)
-    else:
-        at = {r.run_id: i for i, r in enumerate(l.rows)}
-
-        def start(row, gigabytes):
-            return farm.Inline(run, at[row.run_id]), lambda: None
-    s = farm.Supervisor(rows, about or l.about, board, start, workers, memory or float(h["memory_gb"]), h["reserve_gb"], seconds, deadline(a.hours if getattr(a, "hours", None) else float(h["hours"])), idle=idle,
-                        usage=farm.usage(board, os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",")[0] or "0") if device.startswith("cuda") else None, poll=2.0 if device.startswith("cuda") else 0.05)
+    s = farm.Supervisor([r for _, _, some, _ in parts for r in some], about, boards[0] if len(parts) == 1 else farm.Boards([(p[2], b) for p, b in zip(parts, boards)]), lambda row, gb: start[row.run_id](row, gb), workers,
+                        memory or float(h["memory_gb"]), h["reserve_gb"], seconds, deadline(a.hours if getattr(a, "hours", None) else float(h["hours"])), idle=idle, load=load, sound=farm.sound if cuda else None,
+                        usage=farm.usage(boards[0], os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",")[0] or "0") if cuda else None, poll=2.0 if cuda else 0.05)
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, s.leave)
     result = s.run()
-    print(json.dumps(dict(farm=board.name, **result)), flush=True)
+    print(json.dumps(dict(farm=boards[0].name, **result)), flush=True)
     return s, result
 
 
 def work(config, a):
-    """Fits until nothing is left to do or the job ends. Start it on as many GPUs as there are; they share the list."""
+    """Fits until nothing is left to do or the job ends. Start it on as many GPUs as there are; they share the lists."""
+    from . import config as settings
     from . import cost as costs
     from . import jobs
-    l = List(config, a.manifest)
-    early = [n for n, wave in l.book.get("uncounted", {}).items() if a.wave is None or wave <= a.wave]
-    if early:
-        raise SystemExit(f"{early} are not in this list: nobody has counted their depth. Copy `flop_layers` of the profile into arms.yaml and write a new list; finished fits are found again")
+    lists = [(config, List(config, a.manifest))]
+    for file, path in getattr(a, "also", None) or ():
+        c = settings.load(file)
+        lists.append((c, List(c, path)))
+    for c, l in lists:
+        early = [n for n, wave in l.book.get("uncounted", {}).items() if a.wave is None or wave <= a.wave]
+        if early:
+            raise SystemExit(f"{early} are not in this list: nobody has counted their depth. Copy `flop_layers` of the profile into arms.yaml and write a new list; finished fits are found again")
     if a.retry:
-        print(f"{farm.Board(l.folder / 'farm').forgive()} failures forgotten")
+        print(f"{sum(farm.Board(l.folder / 'farm').forgive() for _, l in lists)} failures forgotten")
     os.environ.setdefault("PYTORCH_NVML_BASED_CUDA_CHECK", "1")
-    seconds = costs.Model(json.loads(Path(a.profile).read_text(encoding="utf-8")), config).expected if a.profile else None
-    s, result = supervise(config, l, l.some(a.wave, a.tier), jobs.world_of(config), a, a.workers or int(config.hardware["workers"]), seconds)
+    workers, seconds, load, parts, world = a.workers or int(config.hardware["workers"]), None, None, [], None
+    for c, l in lists:
+        world = jobs.world_of(c, world)
+        parts.append((c, l, l.some(a.wave, a.tier), world))
+    if a.profile:
+        said, where = json.loads(Path(a.profile).read_text(encoding="utf-8")), {r.run_id: n for n, (*_, rows, _) in enumerate(parts) for r in rows}
+        models = [(costs.Model(said, c), costs.Loads(said, l.about, workers).learn(rows, l.root), l.about) for c, l, rows, _ in parts]
+        pick = lambda r: models[where[r.run_id]]
+        seconds, load = lambda r: pick(r)[0].expected(r, pick(r)[2][r.run_id]["size"]), lambda r: pick(r)[1](r)
+        if said.get("packs") and not a.workers:
+            workers = int(config.hardware["cpus"])  # the measured shares say how many; a process without a core of its own would only wait
+    s, result = supervise(config, *parts[0][1:], a, workers, seconds, load=load, more=parts[1:])
     if any(result.get(k) for k in ("code", "oom", "device", "killed")):
         print("some fits failed: --stage status says which and why", flush=True)
+    if s.sick:
+        farm.give_up(farm.SICK)
     return result
 
 

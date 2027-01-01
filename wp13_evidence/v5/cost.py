@@ -2,7 +2,7 @@
 
 `profile` runs a short campaign of the real networks on the real recordings, one fit at a time: every kind of fit makes a few updates and says how long an update,
 a validation and the rest take, how many updates one pass over the data has, and how much memory was used. Then several copies of one fit run at once, for the
-question how many of them a GPU serves best. It also counts how deep the dense control has to be to need as many operations as V5. `estimate` applies the numbers to a
+question how many of them a GPU serves best; this is asked for every stage that a campaign has many of, because a forecast, a small teacher and a joint fit load a GPU differently. It also counts how deep the dense control has to be to need as many operations as V5. `estimate` applies the numbers to a
 list. How many epochs a fit needs is not known before it has run: there is a lower bound (the patience runs out at once) and an upper one (all epochs), and as soon
 as fits of a kind have finished, their median replaces both.
 """
@@ -21,6 +21,8 @@ from . import farm
 
 AT_ONCE = (1, 2, 3, 4, 6, 8)
 FREE = 1.25  # of the largest peak that was seen
+ENOUGH = 0.97  # of the best throughput: fewer fits at once end sooner and need less memory
+PROBES = (("joint", "base"), ("predict", "base"), ("utility", "base"), ("route", "base"), ("domain", "base"), ("ssl", "base"), ("teacher", "small"), ("joint", "large"))
 
 
 def key_of(row):
@@ -74,31 +76,91 @@ class Model:
         return self.together[max(have)] if have else 1.0
 
 
-def makespan(rows, about, seconds, gpus, workers, gain):
-    """Hours until all is done on some GPUs, each with `workers` places that slow each other down as measured. Longest chain first, as the farm does."""
-    slow, length = workers / gain, farm.paths(rows, lambda r: seconds[r.run_id])
-    known, after, open_ = {r.run_id for r in rows}, defaultdict(list), {}
+class Loads:
+    """row -> farm.Load: what a fit takes of a GPU. Memory: the most that its kind was seen to hold, in the profile or in this campaign, plus a quarter. Share: one over the smallest number of
+    its kind that serves the card as well as any other number. A kind without a measurement borrows from its stage, then from the joint stage of its size."""
+
+    def __init__(self, profile, about, workers):
+        self.kinds, self.packs, self.about, self.workers = {k: v.get("held") or v["peak"] for k, v in profile["kinds"].items()}, profile.get("packs", {}), about, workers
+        self.by, self.held, self.made = {(p["stage"], p["size"]): p["gain"] for p in self.packs.values()}, profile.get("held", {}), {}
+
+    def learn(self, rows, root):
+        """Fits of a campaign see longer histories than the few updates of a profile"""
+        for r in rows:
+            s = common.manifests.get_status(Path(root) / r.output)
+            held = (s.get("held_bytes") or s.get("peak_bytes") or 0) / 2 ** 30
+            if s["status"] == "SUCCEEDED" and held:
+                k = key_of(r)
+                self.kinds[k] = max(self.kinds.get(k, 0.0), held)
+        self.made = {}
+        return self
+
+    def __call__(self, row):
+        if row.run_id not in self.made:
+            k, size = key_of(row), self.about[row.run_id]["size"]
+            held = self.kinds.get(k) or self.held.get(f"{row.stage}/{size}")
+            gain = self.packs[k]["gain"] if k in self.packs else self.by.get((row.stage, size)) or self.by.get(("joint", size)) or self.by.get(("joint", "base"))
+            n, more = best(gain) if gain else (self.workers, 1.0)
+            self.made[row.run_id] = farm.Load(k, promise(held) if held else None, 1 / n, n / more)
+        return self.made[row.run_id]
+
+
+def promise(held):
+    """GB for a fit that was seen to hold so much; what the driver itself needs for a process comes on top"""
+    return round(held * FREE + 0.7, 1)
+
+
+def best(gain):
+    """(smallest number of fits at once whose throughput is within 3% of the largest, its gain)"""
+    gain = {int(k): v for k, v in gain.items()}
+    n = min(k for k, v in gain.items() if v >= ENOUGH * max(gain.values()))
+    return n, gain[n]
+
+
+def makespan(rows, about, seconds, gpus, workers, gain, load=None, memory=float("inf"), reserve=None):
+    """Hours until all is done on some GPUs, longest chain first, as the farm does. Each GPU has `workers` places that slow each other down as measured; a load says it more exactly."""
+    def takes(r):
+        size = about[r.run_id].get("size")
+        if size == "cpu":
+            return 0.0, 0.0, 1.0
+        l = None if load is None else load(r)
+        gb = (reserve or {}).get(size, 0.0) if l is None or l.gigabytes is None else l.gigabytes
+        return (1 / workers, min(gb, memory), workers / gain) if l is None else (l.share, min(gb, memory), l.slow)
+    length = farm.paths(rows, lambda r: seconds[r.run_id])
+    known, after, open_, need = {r.run_id for r in rows}, defaultdict(list), {}, {r.run_id: takes(r) for r in rows}
     for r in rows:
-        need = [d for d in r.depends_on if d in known]
-        open_[r.run_id] = len(need)
-        for d in need:
+        waits = [d for d in r.depends_on if d in known]
+        open_[r.run_id] = len(waits)
+        for d in waits:
             after[d].append(r.run_id)
     rank = {r.run_id: (about[r.run_id]["wave"], about[r.run_id]["tier"], -length[r.run_id], r.run_id) for r in rows}
     ready = [rank[i] for i, n in open_.items() if not n]
     heapq.heapify(ready)
-    now, busy, free, work = 0.0, [], gpus * workers, 0.0
+    now, busy, room, work, used = 0.0, [], [[1.0, memory] for _ in range(gpus)], 0.0, 0.0
     while ready or busy:
-        while ready and free:
-            i = heapq.heappop(ready)[-1]
-            heapq.heappush(busy, (now + seconds[i] * slow, i))
-            free -= 1
-        now, i = heapq.heappop(busy)
-        free, work = free + 1, work + seconds[i]
+        kept = []
+        while ready and len(kept) < 40:  # what stands far behind would rarely start now
+            first = heapq.heappop(ready)
+            share, gb, slow = need[first[-1]]
+            at = next((g for g in sorted(range(gpus), key=lambda g: room[g], reverse=True) if room[g][0] >= share - 1e-6 and room[g][1] >= gb - 1e-6), None)
+            if at is None:
+                kept.append(first)
+                continue
+            room[at][0] -= share
+            room[at][1] -= gb
+            heapq.heappush(busy, (now + seconds[first[-1]] * slow, first[-1], at))
+        for k in kept:
+            heapq.heappush(ready, k)
+        now, i, at = heapq.heappop(busy)
+        share, gb, slow = need[i]
+        room[at][0] += share
+        room[at][1] += gb
+        work, used = work + seconds[i], used + seconds[i] * slow * share
         for j in after[i]:
             open_[j] -= 1
             if not open_[j]:
                 heapq.heappush(ready, rank[j])
-    return dict(hours=now / 3600, gpu_hours=now / 3600 * gpus, solo_hours=work / 3600, filled=0.0 if not now else work * slow / (now * gpus * workers))
+    return dict(hours=now / 3600, gpu_hours=now / 3600 * gpus, solo_hours=work / 3600, filled=0.0 if not now else used / (now * gpus))
 
 
 def estimate(model, rows, about, config, root):
@@ -123,15 +185,16 @@ def estimate(model, rows, about, config, root):
             parts[k][0] += 1
             parts[k][1] += low[r.run_id] / 3600
             parts[k][2] += high[r.run_id] / 3600
-    g = model.gain(workers)
+    g, load = model.gain(workers), Loads(model.about, about, workers).learn(rows, root)
+    room = dict(load=load, memory=float(h["memory_gb"]), reserve=h["reserve_gb"])
     return dict(fits=len(left), parts={k: dict(fits=n, solo_hours=[a, b]) for k, (n, a, b) in parts.items()}, unmeasured=dict(unknown), gpu=model.about.get("gpu"), mps=bool(model.about.get("mps")), workers=workers, gain=g, measured_kinds=len(model.seen),
-                least=makespan(left, about, low, int(h["gpus"]), workers, g), most=makespan(left, about, high, int(h["gpus"]), workers, g), gpus=int(h["gpus"]))
+                least=makespan(left, about, low, int(h["gpus"]), workers, g, **room), most=makespan(left, about, high, int(h["gpus"]), workers, g, **room), gpus=int(h["gpus"]))
 
 
 def words(e):
     out = [f"{'':<16}{'fits':>6}{'hours alone on a GPU, least and most':>40}"]
     out += [f"{k:<16}{v['fits']:>6}{v['solo_hours'][0]:>28.1f}{v['solo_hours'][1]:>12.1f}" for k, v in sorted(e["parts"].items())]
-    out.append(f"{e['fits']} fits, {e['workers']} at a time {'with' if e['mps'] else 'without'} MPS (measured gain {e['gain']:.2f}) on {e['gpus']} x {e['gpu']}: {e['least']['hours']:.1f} to {e['most']['hours']:.1f} h, "
+    out.append(f"{e['fits']} fits, as many at a time as their measured loads allow, {'with' if e['mps'] else 'without'} MPS, GPUs filled to {e['most']['filled']:.0%}, on {e['gpus']} x {e['gpu']}: {e['least']['hours']:.1f} to {e['most']['hours']:.1f} h, "
                f"{e['least']['gpu_hours']:.0f} to {e['most']['gpu_hours']:.0f} GPU hours")
     if e["unmeasured"]:
         out.append(f"NOT COUNTED, never measured: {e['unmeasured']}")
@@ -141,7 +204,7 @@ def words(e):
 # measurements
 
 def measured(row, root):
-    """{update, validation, whole, rest, peak} of a finished fit, in seconds and GB"""
+    """{update, validation, whole, rest, peak, held} of a finished fit, in seconds and GB. held: what the process took from the card, which is more than its tensors need"""
     folder = Path(root) / row.output
     s, h = common.manifests.get_status(folder), folder / "history.json"
     if s["status"] != "SUCCEEDED":
@@ -149,7 +212,8 @@ def measured(row, root):
     t = json.loads(h.read_text(encoding="utf-8")).get("result", {}).get("timing") if h.exists() else None
     t = t or dict(updates=0, training=0.0, validations=0, judging=0.0, whole=0)
     return dict(update=t["training"] / max(t["updates"], 1), validation=t["judging"] / max(t["validations"], 1), whole=t["whole"] if t["updates"] else 0,
-                rest=max(s["seconds"] - t["training"] - t["judging"], 0.0), peak=(s.get("peak_bytes") or 0) / 2 ** 30, forecasts=(s.get("result") or {}).get("forecasts"))
+                rest=max(s["seconds"] - t["training"] - t["judging"], 0.0), peak=(s.get("peak_bytes") or 0) / 2 ** 30, held=(s.get("held_bytes") or s.get("peak_bytes") or 0) / 2 ** 30,
+                forecasts=(s.get("result") or {}).get("forecasts"))
 
 
 def profile(config, l, a, supervise):
@@ -159,30 +223,36 @@ def profile(config, l, a, supervise):
     path = l.root / f"{config.name}{'-mps' if service else ''}.json"
     world = jobs.world_of(config)
     supervise(config, l, l.rows, world, a, 1, idle=0.0, name="profile")
-    kinds, sizes, peaks = {}, defaultdict(list), defaultdict(float)
+    kinds, sizes, peaks, held = {}, defaultdict(list), defaultdict(float), defaultdict(float)
     for r in l.rows:
         m = measured(r, l.root) if r.stage not in farm.APART else None
         if m is not None:
             size = l.about[r.run_id]["size"]
             kinds[key_of(r)] = m
             sizes[f"{r.stage}/{size}"].append(m)
-            peaks[size] = max(peaks[size], m["peak"])
+            peaks[size], held[f"{r.stage}/{size}"] = max(peaks[size], m["held"]), max(held[f"{r.stage}/{size}"], m["held"])
     out = dict(name=config.name, code=l.book["code"], config=config.digest, kinds=kinds, sizes={k: max(v, key=lambda m: m["update"] + m["rest"]) for k, v in sizes.items()},
-               reserve_gb={k: round(v * FREE + 0.7, 1) for k, v in peaks.items() if v}, gpu=None, mps=service, together={}, raw={})
+               reserve_gb={k: promise(v) for k, v in peaks.items() if v}, held={k: v for k, v in held.items() if v}, gpu=None, mps=service, together={}, raw={}, packs={})
     if (a.device or "cpu").startswith("cuda"):
         done = next((common.manifests.get_status(l.root / r.output) for r in l.rows if r.stage == "joint"), {})
         out["gpu"] = done.get("gpu")
-        probe = next((r for r in l.rows if r.stage == "joint" and l.about[r.run_id]["size"] == "base"), None)
-        if probe is not None:
-            need = out["reserve_gb"].get("base", config.hardware["reserve_gb"]["base"])
-            out["raw"] = together(config, l, world, probe, [k for k in AT_ONCE if k * need <= config.hardware["memory_gb"] and k <= config.hardware["cpus"]], need, a)
-            if out["raw"].get("1"):
-                out["together"] = {k: v / out["raw"]["1"] for k, v in out["raw"].items()}
-                out["workers"] = int(max(out["together"], key=out["together"].get))
+        # with the shared service everything was asked already; without it one answer is enough to compare the two machines
+        for stage, size in PROBES[:1] if not service and (l.root / f"{config.name}-mps.json").exists() else PROBES:
+            probe = next((r for r in l.rows if r.stage == stage and l.about[r.run_id]["size"] == size and key_of(r) in kinds), None)
+            if probe is None:
+                continue
+            need = promise(kinds[key_of(probe)]["held"])
+            rates = together(config, l, world, probe, [k for k in AT_ONCE if k * need <= config.hardware["memory_gb"] and k <= config.hardware["cpus"]], need, a, service)
+            if rates.get("1"):
+                out["packs"][key_of(probe)] = dict(stage=stage, size=size, rates=rates, gain={k: v / rates["1"] for k, v in rates.items()})
+        first = next((p for p in out["packs"].values() if (p["stage"], p["size"]) == PROBES[0]), None)
+        if first is not None:
+            out |= dict(raw=first["rates"], together=first["gain"], workers=best(first["gain"])[0])
     out["operations"] = matched(config, l, world, a.device or "cpu")
     out["flop_layers"] = out["operations"]["layers"]
     common.write(path, json.dumps(out, indent=1) + "\n")
-    print(json.dumps(dict(profile=str(path), flop_layers=out["flop_layers"], kinds=len(kinds), reserve_gb=out["reserve_gb"], together=out["together"], workers=out.get("workers")), indent=1))
+    print(json.dumps(dict(profile=str(path), flop_layers=out["flop_layers"], kinds=len(kinds), reserve_gb=out["reserve_gb"], together=out["together"], workers=out.get("workers"),
+                          best={f"{p['stage']}/{p['size']}": best(p["gain"]) for p in out["packs"].values()}), indent=1))
     return out
 
 
@@ -216,21 +286,31 @@ def matched(config, l, world, device="cpu"):
     return dict(v5=whole, one_layer=first, each_more=second - first, layers=max(1, round(1 + (whole - first) / (second - first))))
 
 
-def together(config, l, world, probe, numbers, gigabytes, a):
-    """{k: updates per second of k copies of a fit at once}"""
+def together(config, l, world, probe, numbers, gigabytes, a, service=False, copy=None):
+    """{k: updates per second of k copies of a fit at once; for a stage without updates, finished copies per second}. It stops where more at once do clearly worse. Every answer is kept in a file,
+    so a profile that ran out of time goes on. copy(index of a row in the longer list, log) -> process with `outcome()`"""
     from . import cli
-    found = {}
+    path = l.folder / f"together-{'mps-' if service else ''}{common.contracts.digest(key_of(probe))[:12]}.json"
+    found = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     for k in numbers:
-        copies = [dataclasses.replace(probe, seed=probe.seed + 1000 * k + j, output=f"{config.name}/together/{time.time_ns()}-{k}-{j}") for j in range(k)]
-        board = farm.Board(l.folder / f"together-{time.time_ns()}")
-        rows = [*l.rows, *copies]
-        start = farm.starter(cli.runner(config, rows, world, a.device, a.threads or 1, True), rows, board)
-        running = [start(r, gigabytes)[0] for r in copies]
-        ends = [p.outcome() for p in running]
-        if any(e[0] != "finished" for e in ends):
-            print(f"{k} at once: {[e[0] for e in ends]}")
+        if str(k) not in found:
+            copies = [dataclasses.replace(probe, output=f"{config.name}/together/{time.time_ns()}-{k}-{j}") for j in range(k)]  # only the folder differs, so it is the same work
+            board, rows = farm.Board(l.folder / f"together-{time.time_ns()}"), [*l.rows, *copies]
+            begin = copy or farm.copier(cli.runner(config, rows, world, a.device, a.threads or 1, True), gigabytes)
+            ends = [p.outcome() for p in [begin(len(l.rows) + j, board.folder / "logs" / f"{j}.log") for j in range(k)]]
+            if any(e[0] != "finished" for e in ends):
+                print(f"{probe.stage}: {k} at once: {[e[0] for e in ends]}")
+                break
+            found[str(k)] = sum(rate(l.root / r.output) for r in copies)
+            common.write(path, json.dumps(found) + "\n")
+        print(f"{probe.stage}: {k} at once: {found[str(k)]:.3g} per second", flush=True)
+        if found[str(k)] < 0.9 * max(found.values()):
             break
-        times = [json.loads((l.root / r.output / "history.json").read_text(encoding="utf-8"))["result"]["timing"] for r in copies]
-        found[str(k)] = sum(t["updates"] / t["training"] for t in times)
-        print(f"{k} at once: {found[str(k)]:.2f} updates per second")
     return found
+
+
+def rate(folder):
+    """Updates per second while training, or finished jobs per second"""
+    h = folder / "history.json"
+    t = json.loads(h.read_text(encoding="utf-8")).get("result", {}).get("timing") if h.exists() else None
+    return t["updates"] / t["training"] if t and t["updates"] else 1 / common.manifests.get_status(folder)["seconds"]

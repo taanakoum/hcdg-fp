@@ -13,6 +13,12 @@ for, and the longest chain goes first.
 A claim without a beat for ten minutes is taken over: its node is gone. Lack of GPU memory doubles the reservation of a fit, a broken device or a killed process
 is tried again, and every other failure stops this fit and what depends on it, never the rest. Near the end of the job nothing new is claimed and the running fits
 save themselves after their epoch; the next supervisor goes on from there. The scores are not computed here: outcomes are opened by another process.
+
+A GPU is full when its memory is promised, when the measured shares of its fits add up to the whole card, or when every core has a process. A fit whose kind was never
+measured counts by the size of its network. One farm can have several lists: what the first leaves free goes to the next.
+
+A GPU that fails under two attempts is not asked a third time: the farm leaves, and its job decides whether the node is broken (`jobs/research/b/v5/farm.sbatch`). Otherwise a broken
+node would take one fit after the other from the list and spoil it. What failed on a node that is known to be broken counts for no fit.
 """
 
 import csv
@@ -29,6 +35,7 @@ import sys
 import time
 import traceback
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from .. import common
@@ -37,7 +44,10 @@ BEAT, STALE = 60.0, 600.0
 AGAIN = dict(oom=2, device=2, killed=2, code=0, unsupported=0)  # how often a fit is tried again after a failure of this kind; unsupported: the data have no answer, which is no fault
 APART = ("seal", "score", "between")  # never run by a farm
 ON_CPU = ("labels",)
-KINDS = (("oom", r"out of memory|OutOfMemory"), ("device", r"CUDA error|cuDNN|CUBLAS|NVML|AcceleratorError|device-side|No CUDA GPUs|unknown error"))
+KINDS = (("oom", r"out of memory|OutOfMemory"), ("code", r"device-side assert"),  # an index out of range, the same on every node
+         ("device", r"CUDA error|cuDNN|CUBLAS|NVML|AcceleratorError|No CUDA GPUs|unknown error"))
+SHOCKS, WITHIN = 2, 1800.0  # failures of the device within so many seconds after which a farm leaves its GPU
+SICK = 9  # exit code of such a farm
 
 
 def kind_of(reason):
@@ -45,11 +55,16 @@ def kind_of(reason):
     return next((k for k, pattern in KINDS if re.search(pattern, reason or "", re.I)), "code")
 
 
-class Board:
-    """The shared folder"""
+def node_of(owner):
+    """Short name of the node, from the name of a supervisor"""
+    return owner.rsplit("-", 1)[0].split(".")[0]
 
-    def __init__(self, folder, name=None, stale=STALE):
-        self.folder, self.stale = Path(folder), stale
+
+class Board:
+    """The shared folder. bad: folder with one file per node that is known to be broken"""
+
+    def __init__(self, folder, name=None, stale=STALE, bad=None):
+        self.folder, self.stale, self.bad = Path(folder), stale, bad or os.environ.get("P14_BAD_NODES")
         self.name = name or f"{socket.gethostname()}-{os.getpid()}"
         for k in ("done", "claims", "failed", "logs", "left", "clock"):
             (self.folder / k).mkdir(parents=True, exist_ok=True)
@@ -120,10 +135,11 @@ class Board:
         common.write(p / f"{time.time_ns()}.json", json.dumps(dict(kind=kind, reason=(reason or "")[-2000:], owner=self.name, at=time.time())))
 
     def failures(self):
-        """{run: Counter of kinds}"""
-        out = {}
+        """{run: Counter of kinds}. A device that failed on a broken node says nothing about the fit."""
+        out, bad = {}, set(os.listdir(self.bad)) if self.bad and os.path.isdir(self.bad) else set()
         for p in (self.folder / "failed").iterdir():
-            out[p.name] = Counter(json.loads(q.read_text(encoding="utf-8"))["kind"] for q in p.glob("*.json"))
+            said = [json.loads(q.read_text(encoding="utf-8")) for q in p.glob("*.json")]
+            out[p.name] = Counter(f["kind"] for f in said if f["kind"] != "device" or node_of(f.get("owner", "")) not in bad)
         return out
 
     def forgive(self, runs=None):
@@ -160,23 +176,69 @@ def hopeless(failures):
     return any(n > AGAIN[k] for k, n in failures.items())
 
 
+class Boards:
+    """Several lists as one: every fit has its own shared folder. parts [(rows, Board)]"""
+
+    def __init__(self, parts):
+        self.parts, self.name, self.folder = [b for _, b in parts], parts[0][1].name, parts[0][1].folder
+        self.of = {r.run_id: b for rows, b in parts for r in rows}
+        if len(self.of) != sum(len(rows) for rows, _ in parts):
+            raise ValueError("two lists have the same fit")
+
+    def done(self):
+        return set().union(*(b.done() for b in self.parts))
+
+    def claimed(self):
+        return set().union(*(b.claimed() for b in self.parts))
+
+    def failures(self):
+        return {k: v for b in self.parts for k, v in b.failures().items()}
+
+    def claim(self, run, **about):
+        return self.of[run].claim(run, **about)
+
+    def beat(self, run):
+        return self.of[run].beat(run)
+
+    def release(self, run):
+        self.of[run].release(run)
+
+    def finish(self, run):
+        self.of[run].finish(run)
+
+    def fail(self, run, kind, reason):
+        self.of[run].fail(run, kind, reason)
+
+
+@dataclass(frozen=True)
+class Load:
+    """What a fit takes of a GPU, as measured. kind: fits of the same kind take the same"""
+    kind: str
+    gigabytes: float | None = None
+    share: float | None = None  # of the computing: 1/4 if four of its kind serve the card best
+    slow: float = 1.0  # how much longer it takes among as many as fit than alone
+
+
 class Supervisor:
     """start(row, gigabytes) -> (object with `alive()`, `stop()`, and after the end `outcome()`: (`finished`, `left`, or a kind of failure; reason), function that asks it
     to save itself and leave)"""
 
     def __init__(self, rows, about, board, start, workers=4, memory=40.0, reserve=None, seconds=None, deadline=None, margin=900.0, grace=240.0, idle=900.0, patience=600.0, clock=time.time, sleep=time.sleep,
-                 poll=2.0, cpu_slots=1, log=print, usage=None):
-        """memory: GB of the GPU that may be promised. seconds(row) -> expected duration or None. deadline: time at which this job ends."""
+                 poll=2.0, cpu_slots=1, log=print, usage=None, load=None, sound=None):
+        """memory: GB of the GPU that may be promised. workers: most fits at a time. seconds(row) -> expected duration alone or None. deadline: time at which this job ends.
+        load(row) -> Load or None, if nothing like it was measured. sound() -> False if the GPU answers no more; asked after a failure of the device and when nothing moves."""
         self.rows = [r for r in rows if r.stage not in APART]
         self.about, self.board, self.start = about, board, start
         self.workers, self.memory, self.reserve, self.seconds = workers, memory, dict(small=3.0, base=5.0, large=10.0, cpu=0.0) | dict(reserve or {}), seconds or (lambda r: None)
         self.deadline, self.margin, self.grace, self.idle, self.patience = deadline, margin, grace, idle, patience
         self.clock, self.sleep, self.poll, self.cpu_slots, self.log, self.usage = clock, sleep, poll, cpu_slots, log, usage
+        self.load, self.sound, self.least, self.shocks, self.silent, self.sick = load or (lambda r: None), sound, {}, [], 0, False
+        self.asked = 0  # failures of the device that were looked into
         self.leaving, self.running, self.count = False, {}, Counter()
         length = paths(self.rows, lambda r: self.seconds(r) or 1.0)
-        self.order = sorted(self.rows, key=lambda r: (about[r.run_id]["wave"], about[r.run_id]["tier"], -length[r.run_id], r.run_id))
+        self.order = sorted(self.rows, key=lambda r: (about[r.run_id].get("list", 0), about[r.run_id]["wave"], about[r.run_id]["tier"], -length[r.run_id], r.run_id))
         self.known = {r.run_id for r in self.rows}
-        self.failed, self.finished, self.looked, self.beaten, self.blocked_since = {}, set(), -1e18, -1e18, None
+        self.failed, self.finished, self.looked, self.beaten, self.blocked = {}, set(), -1e18, -1e18, None  # blocked: (first fit without room, since when)
 
     def leave(self, *_):
         """Called by a signal shortly before the job ends"""
@@ -190,9 +252,17 @@ class Supervisor:
         return "cpu" if row.stage in ON_CPU or k == "cpu" else k
 
     def gigabytes(self, row):
-        """A fit that ran out of memory gets twice as much the next time, at most the whole GPU"""
-        ooms = self.failed.get(row.run_id, {}).get("oom", 0)
-        return min(self.reserve[self.size(row)] * 2 ** ooms, self.memory)
+        """What its kind was seen to need, else the reservation of its size. A fit that ran out of memory gets twice as much the next time, at most the whole GPU, and the others of its
+        kind no longer try with less."""
+        if self.size(row) == "cpu":
+            return self.reserve["cpu"]
+        ooms, load = self.failed.get(row.run_id, {}).get("oom", 0), self.load(row)
+        known = load is not None and load.gigabytes is not None
+        return min(max((load.gigabytes if known else self.reserve[self.size(row)]) * 2 ** ooms, self.least.get(load.kind, 0.0) if load is not None else 0.0), self.memory)
+
+    def share(self, row):
+        load = None if self.size(row) == "cpu" else self.load(row)
+        return 0.0 if load is None or load.share is None else load.share
 
     def look(self):
         self.finished, self.failed, self.looked = self.board.done(), self.board.failures(), self.clock()
@@ -207,7 +277,7 @@ class Supervisor:
 
     def fill(self):
         """Starts what fits. True if there is work that somebody can do, now or later"""
-        some, now = False, self.clock()
+        some, first, now = False, None, self.clock()
         for r, taken in self.ready():
             if self.leaving or self.deadline is not None and now + self.margin > self.deadline:
                 return True
@@ -218,22 +288,26 @@ class Supervisor:
                 if len(used) >= self.workers + self.cpu_slots:
                     return True
                 continue
-            need, free = self.gigabytes(r), self.memory - sum(h["gb"] for h in self.running.values())
-            if need > free:
-                self.blocked_since = self.blocked_since or now
-                if now - self.blocked_since > self.patience:  # a large fit has waited long enough: nothing smaller goes first any more
-                    return True
+            need, share = self.gigabytes(r), self.share(r)
+            if need > self.memory - sum(h["gb"] for h in self.running.values()) or share + sum(h["share"] for h in self.running.values()) > 1 + 1e-6:
+                if first is None and not taken:
+                    first = r.run_id
+                    if self.blocked is None or self.blocked[0] != first:
+                        self.blocked = first, now
+                    if now - self.blocked[1] > self.patience:  # it has waited long enough: nothing smaller goes first any more
+                        return True
                 continue
-            wait = self.seconds(r)
-            if self.deadline is not None and wait is not None and r.stage not in RESUMED and now + wait > self.deadline - self.grace:
+            load, wait = self.load(r), self.seconds(r)
+            if self.deadline is not None and wait is not None and r.stage not in RESUMED and now + wait * (load.slow if load is not None else 1.0) > self.deadline - self.grace:
                 continue  # it could not go on from where it stopped
             if not self.board.claim(r.run_id, job=os.environ.get("SLURM_JOB_ID"), gb=need):
                 continue
-            if need >= self.reserve["large"]:
-                self.blocked_since = None
+            if self.blocked is not None and self.blocked[0] == r.run_id:
+                self.blocked = None
             handle, leave = self.start(r, need)
-            self.running[r.run_id] = dict(row=r, handle=handle, leave=leave, gb=need, since=now)
-            self.log(f"{time.strftime('%H:%M:%S')} start {r.stage} {r.run_id} {r.candidate} wave {self.about[r.run_id]['wave']} {need:g} GB, {len(self.running)} running")
+            self.running[r.run_id] = dict(row=r, handle=handle, leave=leave, gb=need, share=share, since=now)
+            self.log(f"{time.strftime('%H:%M:%S')} start {r.stage} {r.run_id} {r.candidate} wave {self.about[r.run_id]['wave']} {need:g} GB, {len(self.running)} running, "
+                     f"{sum(h['gb'] for h in self.running.values()):.0f} GB and {sum(h['share'] for h in self.running.values()):.0%} promised")
         return some
 
     def reap(self):
@@ -248,10 +322,26 @@ class Supervisor:
             elif what != "left":
                 self.board.fail(i, what, reason)
                 self.failed = self.board.failures()
+                if what == "oom" and (load := self.load(h["row"])) is not None:
+                    self.least[load.kind] = max(self.least.get(load.kind, 0.0), min(2 * h["gb"], self.memory))
+                if what == "device":
+                    self.shocks.append(self.clock())
             self.board.release(i)
             last = (reason or "").strip().splitlines()[-1][:160] if reason and what not in ("finished", "left") else ""
             self.log(f"{time.strftime('%H:%M:%S')} {what} {h['row'].stage} {i} after {self.clock() - h['since']:.0f} s {last}")
         return bool(ended)
+
+    def doubt(self):
+        """Is it the GPU? Then everything that runs here is asked to save itself, and nothing new begins."""
+        new = len(self.shocks) > self.asked
+        self.asked = len(self.shocks)
+        if self.sick or self.leaving or not new and self.silent < 30:  # half an hour without any computing, or without an answer of nvidia-smi
+            return
+        self.silent = 0
+        if sum(self.clock() - t < WITHIN for t in self.shocks) >= SHOCKS or self.sound is not None and not self.sound():
+            self.sick = True
+            self.log(f"{time.strftime('%H:%M:%S')} the GPU of {socket.gethostname()} failed under its fits: this farm leaves it")
+            self.leave()
 
     def beat(self):
         self.beaten = self.clock()
@@ -270,12 +360,15 @@ class Supervisor:
             now = self.clock()
             if self.deadline is not None and now > self.deadline - self.grace:
                 self.leave()
-            if self.reap() or now - self.looked > (15 if self.running else 5) * self.poll:
+            ended = self.reap()
+            self.doubt()
+            if ended or now - self.looked > (15 if self.running else 5) * self.poll:
                 self.look()
             if now - self.beaten > BEAT:
                 self.beat()
                 if self.usage:
-                    self.usage(self.running)
+                    gpu = any(self.size(h["row"]) != "cpu" for h in self.running.values())
+                    self.silent = self.silent + 1 if self.usage(self.running) == 0 and gpu else 0
             if self.leaving:
                 if not self.running:
                     break
@@ -363,6 +456,12 @@ def starter(run, rows, board, method="fork"):
     return start
 
 
+def copier(run, gigabytes=None, method="fork"):
+    """begin(index, log) -> Process: one fit in a process of its own, without a claim"""
+    context = multiprocessing.get_context(method)
+    return lambda index, log: Process(context, run, index, log, gigabytes)
+
+
 class Inline:
     """The same without processes, for tiny runs"""
 
@@ -387,7 +486,7 @@ class Inline:
 
 
 def usage(board, device=0):
-    """Appends one line per call: time, use of the GPU and its memory, number of processes. Without nvidia-smi nothing is written."""
+    """Appends one line per call: time, use of the GPU and its memory, number of processes. Returns the use in percent; 0 as well if nvidia-smi gives no answer. None without nvidia-smi."""
     path = board.folder / f"usage-{board.name}.csv"
     if shutil.which("nvidia-smi") is None:
         return None
@@ -396,14 +495,29 @@ def usage(board, device=0):
         try:
             out = subprocess.run(["nvidia-smi", f"--id={device}", "--query-gpu=utilization.gpu,memory.used,power.draw", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20, check=True).stdout
         except (OSError, subprocess.SubprocessError):
-            return
+            return 0
         new = not path.exists()
         with open(path, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             if new:
                 w.writerow(["time", "gpu_percent", "memory_mb", "watt", "processes", "promised_gb"])
             w.writerow([f"{time.time():.0f}", *(v.strip() for v in out.strip().split(",")), len(running), sum(h["gb"] for h in running.values())])
+        return int(re.match(r"\d*", out.strip())[0] or 1)  # a driver that does not say how busy the card is has still answered
     return write
+
+
+def sound():
+    """A short question to the GPU while fits are running on it, by a process of its own: this one must never open the device"""
+    try:
+        return subprocess.run([sys.executable, "-B", "-m", "scripts.research.b.gpu_probe", "--seconds", "3", "--share", "0"], capture_output=True, timeout=180).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def give_up(code):
+    """Ends this process at once. The ordinary end waits for every child, and a child that hangs in a broken driver never ends."""
+    sys.stdout.flush(), sys.stderr.flush()
+    os._exit(code)
 
 
 # what a person asks

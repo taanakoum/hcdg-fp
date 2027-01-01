@@ -218,3 +218,138 @@ def test_a_finished_fit_is_known_from_its_status_file(tmp_path):
 @pytest.mark.parametrize("text,kind", [("torch.OutOfMemoryError: CUDA out of memory", "oom"), ("RuntimeError: CUDA error: an illegal memory access", "device"), ("ValueError: nan", "code"), ("", "code")])
 def test_kinds_of_failure(text, kind):
     assert farm.kind_of(text) == kind
+
+
+# a GPU that breaks, and a GPU that is full
+
+class Card:
+    """A pretended node: from some moment on everything that runs on its GPU dies, as on ruche-gpu16 on 8 December 2026"""
+
+    def __init__(self, clock, breaks=None):
+        self.clock, self.breaks = clock, breaks
+
+    def broken(self):
+        return self.breaks is not None and self.clock() >= self.breaks
+
+
+def node(tmp_path, name, rows, clock, card, started, bad=None, seconds=100, **more):
+    board = farm.Board(tmp_path, f"{name}.cluster-77", bad=bad)
+
+    def start(row, gigabytes):
+        started.append((name, row.run_id))
+
+        class Fit(Fake):
+            def alive(self):
+                return super().alive() and not card.broken()
+
+            def outcome(self):
+                return ("device", "RuntimeError: CUDA error: unspecified launch failure") if card.broken() else self.ends
+        h = Fit(clock, seconds, ("finished", None))
+
+        def leave():
+            h.until, h.ends = min(h.until, clock() + 30), ("left", None) if h.until > clock() + 30 else h.ends
+        return h, leave
+    return farm.Supervisor(rows, book(rows), board, start, clock=clock, sleep=clock.sleep, log=lambda *_: None, **more)
+
+
+def test_a_gpu_that_breaks_under_its_fits_is_left_and_spoils_nothing(tmp_path):
+    """The GPU test at the start had passed on ruche-gpu16, and twenty minutes later all 16 fits died at once. A farm that goes on there would take every fit of the list and fail it three times"""
+    rows, clock, started, bad = [Row(f"r{i:02d}") for i in range(40)], Clock(), [], tmp_path / "bad"
+    sick = node(tmp_path / "farm", "ruche-gpu16", rows, clock, Card(clock, 1250), started, bad, workers=8)
+    result = sick.run()
+    assert sick.sick and result == dict(finished=16, device=8) and len(started) == 24, "no fit was begun after the GPU had broken"
+    assert not sick.board.claimed()
+    again = node(tmp_path / "farm", "ruche-gpu16", rows, clock, Card(clock, 0), started, bad, workers=8)
+    again.run()
+    assert again.sick and len(started) == 32  # the second chance that the job gives after its longer test costs one more attempt, and there is no third
+    # the job writes the name of the node down: nothing that the device did there counts for a fit
+    assert {k["device"] for k in sick.board.failures().values()} == {1, 2} or {k["device"] for k in sick.board.failures().values()} == {2}
+    bad.mkdir()
+    (bad / "ruche-gpu16").write_text("failed twice", encoding="utf-8")
+    assert all(not v for v in sick.board.failures().values())
+    sound = node(tmp_path / "farm", "ruche-gpu17", rows, clock, Card(clock), started, bad, workers=8)
+    assert sound.run() == dict(finished=24) and sound.board.done() == {r.run_id for r in rows}
+
+
+def test_one_failure_of_the_device_asks_the_gpu_and_goes_on_if_it_answers(tmp_path):
+    rows, asked = [Row("a"), Row("b"), Row("c")], []
+    for answer, sick in ((True, False), (False, True)):
+        clock = Clock()
+        (s,), started = world(tmp_path / str(answer), rows, clock, workers=1, script=dict(a=[("device", "cuDNN error")]), sound=lambda: asked.append(1) or answer)
+        s.run()
+        assert s.sick == sick and len(asked) == 1 and (s.board.done() == {"a", "b", "c"}) == answer
+        asked.clear()
+
+
+def test_a_gpu_on_which_nothing_moves_is_asked(tmp_path):
+    """A card that fell off the bus ends nothing: its fits hang, and a farm would wait for them until its time is over"""
+    for answer in (True, False):
+        clock, asked = Clock(), []
+        (s,), _ = world(tmp_path / str(answer), [Row("hangs")], clock, seconds=3 * HOUR, usage=lambda running: 0, sound=lambda: asked.append(clock()) or answer)
+        s.run()
+        assert s.sick != answer and asked[0] - 1000 == pytest.approx(1800, abs=130) and len(asked) == (5 if answer else 1)
+    clock, asked = Clock(), []
+    (s,), _ = world(tmp_path / "busy", [Row("works")], clock, seconds=3 * HOUR, usage=lambda running: 80, sound=lambda: asked.append(1))
+    assert s.run() == dict(finished=1) and not asked
+
+
+def test_an_index_out_of_range_is_an_error_of_the_code_on_every_node():
+    assert farm.kind_of("RuntimeError: CUDA error: device-side assert triggered") == "code"
+    assert farm.kind_of("RuntimeError: CUDA error: unspecified launch failure") == farm.kind_of("RuntimeError: CUDA error: MPS client failed to connect to the MPS control daemon") == "device"
+
+
+def loads(**by):
+    return lambda r: by.get(r.stage)
+
+
+def test_a_gpu_is_filled_by_what_its_fits_were_seen_to_take(tmp_path):
+    """Forecasts take an eighth of the card, joint fits a third. By the guess for their size only six of either would run"""
+    rows = [Row(f"p{i:02d}", "predict") for i in range(24)] + [Row(f"j{i}", "joint") for i in range(6)]
+    load = loads(predict=farm.Load("predict", 2.0, 1 / 8, 2.0), joint=farm.Load("joint", 9.0, 1 / 3, 1.5))
+    clock = Clock()
+    (s,), started = world(tmp_path, rows, clock, workers=8, memory=38.0, load=load)
+    most, fill = Counter(), s.fill
+
+    def watched():
+        out, kinds = fill(), Counter(h["row"].stage for h in s.running.values())
+        most["predict"], most["joint"] = max(most["predict"], kinds["predict"]), max(most["joint"], kinds["joint"])
+        assert kinds["predict"] / 8 + kinds["joint"] / 3 <= 1 + 1e-6 and sum(h["gb"] for h in s.running.values()) <= 38
+        return out
+    s.fill = watched
+    assert s.run() == dict(finished=30) and most == dict(predict=8, joint=3)
+    assert clock() - 1000 < 560  # three rounds of forecasts and two of joint fits
+
+
+def test_memory_that_was_too_little_for_one_fit_is_not_tried_with_its_kind_again(tmp_path):
+    rows = [Row(f"j{i}", "joint") for i in range(4)] + [Row("t", "task")]
+    (s,), _ = world(tmp_path, rows, Clock(), workers=1, load=loads(joint=farm.Load("joint", 4.0, 1.0), task=farm.Load("task", 3.0, 1.0)), script=dict(j0=[("oom", "CUDA out of memory")]))
+    asked, claim = [], s.board.claim
+    s.board.claim = lambda run, **k: (asked.append((run, k["gb"])), claim(run, **k))[1]
+    assert s.run() == dict(oom=1, finished=5)
+    assert dict(asked) == dict(j0=8.0, j1=8.0, j2=8.0, j3=8.0, t=3.0) and asked[0] == ("j0", 4.0)
+
+
+def test_a_forecast_among_others_takes_longer_and_is_not_begun_too_late(tmp_path):
+    clock = Clock()
+    (s,), started = world(tmp_path, [Row("p", "predict")], clock, seconds=3000, deadline=1000 + 2 * HOUR, estimate=lambda r: 3000.0, load=loads(predict=farm.Load("p", 2.0, 0.25, 2.5)))
+    s.run()
+    assert not started  # alone it would end in time, among four it needs 7,500 s
+
+
+def test_the_next_campaign_gets_what_the_first_one_leaves_free(tmp_path):
+    """Two lists with folders of their own. The long chain of the first one leaves three of four places free for hours"""
+    one, two = [Row("a"), Row("b", depends_on=("a",)), Row("c", depends_on=("b",))], [Row(f"x{i}") for i in range(9)]
+    clock = Clock()
+    boards = [farm.Board(tmp_path / n, "s") for n in ("one", "two")]
+    started = []
+
+    def start(row, gigabytes):
+        started.append(row.run_id)
+        return Fake(clock, 100, ("finished", None)), lambda: None
+    about = book(one + two)
+    about |= {r.run_id: dict(about[r.run_id], list=1, wave=0) for r in two} | {r.run_id: dict(about[r.run_id], list=0, wave=3) for r in one}
+    s = farm.Supervisor(one + two, about, farm.Boards([(one, boards[0]), (two, boards[1])]), start, workers=4, clock=clock, sleep=clock.sleep, log=lambda *_: None)
+    assert s.run() == dict(finished=12) and started[0] == "a" and clock() - 1000 < 360
+    assert boards[0].done() == {"a", "b", "c"} and boards[1].done() == {r.run_id for r in two} and not boards[0].claimed() | boards[1].claimed()
+    with pytest.raises(ValueError, match="the same fit"):
+        farm.Boards([(one, boards[0]), (one, boards[1])])

@@ -14,7 +14,7 @@ import torch
 import yaml
 
 from wp13_evidence import common, optim, run, scores
-from wp13_evidence.v5 import cli, config, cost, design, jobs, model, objectives, report, scoring, teachers, tops, train
+from wp13_evidence.v5 import cli, config, cost, design, farm, jobs, model, objectives, report, scoring, teachers, tops, train
 
 ROOT = Path(__file__).resolve().parents[4]
 FILES = ROOT / "configs" / "research" / "b" / "v5"
@@ -377,7 +377,7 @@ def test_a_farm_does_not_start_a_wave_without_the_counted_arm(tiny, tmp_path, mo
     plan = jobs.plan(c, world, "code:x")
     assert plan.book["uncounted"] == {"v5-dense-flops": 1} and {a["arm"] for a in plan.book["arms"]} == {"v5-plain"}
     monkeypatch.setattr(run, "code_digest", lambda: "code:x")
-    monkeypatch.setattr(cli, "supervise", lambda *a: (None, dict(done=1)))
+    monkeypatch.setattr(cli, "supervise", lambda *a, **more: (SimpleNamespace(sick=False), dict(done=1)))
     a = SimpleNamespace(manifest=plan.write(tmp_path, "jobs"), wave=0, tier=None, retry=None, profile=None, workers=1)
     assert cli.work(c, a) == dict(done=1)
     for wave in (1, None):
@@ -438,6 +438,42 @@ def test_a_list_of_other_code_or_settings_is_refused(tiny, tmp_path, monkeypatch
         cli.List(other, path)
 
 
+def test_a_second_campaign_shares_the_gpu_and_what_was_read(tiny, tmp_path, monkeypatch):
+    """`--also`: both lists go to one farm, each with its own settings, its own measured loads and its own estimates; the data are read once"""
+    c, world, plan = tiny
+    other = config.load(FILES / "setting.yaml").fixture(["v5-plain"])
+    beside = jobs.world_of(other, world)
+    assert beside.cohorts is world.cohorts and beside.readers is world.readers and beside.config is other
+    changed = config.load(FILES / "full.yaml").fixture(["v5-plain"])
+    changed.values["data"] = dict(changed.data, root="elsewhere")
+    assert jobs.world_of(changed, world).cohorts is not world.cohorts
+    beside.warm()  # what a farm does before it forks: the facts behind the scales are there for every asset
+    assert all(set(k.raw_facts) == set(k.assets) for k in world.cohorts.values())
+    monkeypatch.setattr(run, "code_digest", lambda: "code:x")
+    first, second = plan.write(tmp_path / "one", "jobs"), jobs.plan(other, beside, "code:x").write(tmp_path / "two", "jobs")
+    monkeypatch.setattr(config, "load", lambda path: other)
+    row = next(r for r in plan.rows if r.stage == "joint")
+    kind = dict(update=1.0, validation=1.0, whole=1, rest=1.0, peak=2.0, held=3.0)
+    (tmp_path / "profile.json").write_text(json.dumps(dict(kinds={cost.key_of(row): kind}, sizes={}, together={"1": 1.0}, gpu="test", held={},
+                                                           packs={cost.key_of(row): dict(stage="joint", size="base", gain={"1": 1.0, "4": 3.0})})), encoding="utf-8")
+    got = {}
+
+    def supervise(config, l, rows, world, a, workers, seconds=None, load=None, more=()):
+        got.update(lists=[(config.name, l, rows, world), *((m[0].name, *m[1:]) for m in more)], workers=workers, seconds=seconds, load=load)
+        return SimpleNamespace(sick=False), {}
+    monkeypatch.setattr(cli, "supervise", supervise)
+    a = cli.checked(["--config", "x", "--stage", "farm", "--manifest", str(first), "--also", "other.yaml", str(second), "--profile", str(tmp_path / "profile.json"), "--wave", "1"])
+    cli.work(c, a)
+    (n1, l1, rows1, w1), (n2, l2, rows2, w2) = got["lists"]
+    assert (n1, n2) == (c.name, other.name) and n1 != n2 and l1.root != l2.root and rows1 and rows2 and w2.cohorts is w1.cohorts and w2.config is other
+    assert got["workers"] == int(c.hardware["cpus"])  # with measured loads the cores are the limit and not a number from a file
+    assert got["load"](row) == farm.Load(cost.key_of(row), cost.promise(3.0), 1 / 4, 4 / 3) and got["seconds"](row) > 0
+    fit = next(r for r in rows2 if r.stage in cli.FITS and r.run_id not in {x.run_id for x in rows1})
+    assert got["load"](fit).share == 1 / 4  # of the second list, answered with its own sizes
+    with pytest.raises(SystemExit):
+        cli.checked(["--config", "x", "--stage", "status", "--manifest", "y", "--also", "a", "b"])
+
+
 # cost
 
 def test_the_estimate_follows_the_measurements(tiny, tmp_path):
@@ -451,8 +487,9 @@ def test_the_estimate_follows_the_measurements(tiny, tmp_path):
     assert m.bounds(r) == (3 + min(cap, 9) * 25, 3 + cap * 25) and m.gain(6) == 3.0 and m.gain(2) == 1.0
     assert m.bounds(next(r for r in rows if r.stage == "predict")) == (7.0, 7.0)
     e = cost.estimate(m, rows, plan.book["about"], c, tmp_path)
-    total = sum(m.bounds(r)[0] for r in rows) / 3600
-    assert e["least"]["solo_hours"] == pytest.approx(total) and e["least"]["hours"] >= total / (e["gpus"] * e["gain"]) - 1e-9 and not e["unmeasured"]
+    total, apart = sum(m.bounds(r)[0] for r in rows) / 3600, sum(m.bounds(r)[0] for r in rows if plan.book["about"][r.run_id]["size"] == "cpu") / 3600
+    assert e["least"]["solo_hours"] == pytest.approx(total) and not e["unmeasured"] and 0 < apart < total / 50  # labels take a core and nothing of a GPU
+    assert e["least"]["hours"] >= (total - apart) / (e["gpus"] * e["gain"]) - 1e-9
     del m.kinds[cost.key_of(r)]
     assert cost.estimate(m, rows, plan.book["about"], c, tmp_path)["unmeasured"]  # said, never guessed
     common.status(tmp_path / r.output, "SUCCEEDED", run_id=r.run_id, seconds=60.0)
@@ -469,6 +506,68 @@ def test_time_on_the_wall_of_a_simple_list():
     about, seconds = {r.run_id: dict(wave=0, tier=1) for r in rows}, dict(a=3600.0, b=3600.0, c=3600.0, d=3600.0)
     assert cost.makespan(rows, about, seconds, 1, 1, 1.0)["hours"] == pytest.approx(4) and cost.makespan(rows, about, seconds, 2, 1, 1.0)["hours"] == pytest.approx(3)
     assert cost.makespan(rows, about, seconds, 1, 2, 1.0)["hours"] == pytest.approx(6) and cost.makespan(rows, about, seconds, 1, 2, 2.0)["hours"] == pytest.approx(3)
+
+
+def test_a_full_gpu_is_planned_by_measured_loads():
+    """Eight forecasts side by side take as long as the measured slowness says, and a large fit beside them waits for room"""
+    from types import SimpleNamespace as Bag
+    rows = [Bag(run_id=f"p{i}", depends_on=(), stage="predict") for i in range(16)] + [Bag(run_id="big", depends_on=(), stage="joint")]
+    about, seconds = {r.run_id: dict(wave=0, tier=1, size="large" if r.run_id == "big" else "base") for r in rows}, {r.run_id: 3600.0 for r in rows}
+    load = lambda r: farm.Load("big", 20.0, 1.0, 1.0) if r.run_id == "big" else farm.Load("p", 2.0, 1 / 8, 2.0)
+    e = cost.makespan(rows, about, seconds, 1, 6, 3.0, load=load, memory=38.0)
+    assert e["hours"] == pytest.approx(2 + 2 + 1) and e["filled"] == pytest.approx(1.0) and e["solo_hours"] == pytest.approx(17)
+    assert cost.makespan(rows, about, seconds, 2, 6, 3.0, load=load, memory=38.0)["hours"] == pytest.approx(3)
+    tight = cost.makespan(rows, about, seconds, 1, 6, 3.0, load=load, memory=8.0)  # memory for four forecasts only
+    assert tight["hours"] == pytest.approx(4 * 2 + 1) and tight["filled"] < 1
+
+
+def test_the_load_of_a_fit_comes_from_what_was_measured_nearest_to_it(tmp_path):
+    from types import SimpleNamespace as Bag
+    row = lambda i, stage, arm="v5", width=1: Bag(run_id=i, stage=stage, candidate=arm, budget=dict(model=dict(width=width)) if stage == "joint" else {}, output=f"x/{i}")
+    joint, other, forecast, route, large = row("a", "joint"), row("b", "joint", width=2), row("c", "predict"), row("d", "route", "v4"), row("e", "joint", width=9)
+    about = {r.run_id: dict(size="large" if r is large else "base") for r in (joint, other, forecast, route, large)}
+    pack = lambda r, size, gain: {cost.key_of(r): dict(stage=r.stage, size=size, gain=gain)}
+    said = dict(kinds={cost.key_of(joint): dict(peak=2.0, held=4.0)}, held={"joint/base": 6.0},
+                packs=pack(joint, "base", {"1": 1.0, "2": 1.9, "3": 2.5, "4": 2.55}) | pack(forecast, "base", {"1": 1.0, "4": 3.5, "8": 5.0}))
+    l = cost.Loads(said, about, 6)
+    assert cost.best({"1": 1.0, "2": 1.9, "3": 2.5, "4": 2.55}) == (3, 2.5)  # the fourth fit brings nothing that is worth its memory
+    assert l(joint) == farm.Load(cost.key_of(joint), cost.promise(4.0), 1 / 3, 3 / 2.5) and l(forecast).share == 1 / 8 and l(forecast).gigabytes is None
+    assert l(other).gigabytes == cost.promise(6.0) and l(other).share == 1 / 3 and l(route).share == 1 / 3 == l(large).share
+    assert cost.Loads(dict(said, packs={}), about, 6)(joint).share == 1 / 6
+    common.status(tmp_path / other.output, "SUCCEEDED", run_id="b", held_bytes=9 * 2 ** 30, peak_bytes=2 ** 30)
+    assert l.learn([other, route], tmp_path)(other).gigabytes == cost.promise(9.0)  # a whole campaign sees longer histories than a profile
+
+
+def test_copies_of_a_fit_are_asked_until_more_of_them_do_worse(tmp_path):
+    """k copies at once, each in its own folder; an answer is kept, so a profile that ran out of time goes on"""
+    from types import SimpleNamespace as Bag
+
+    @dataclasses.dataclass(frozen=True)
+    class R:
+        run_id: str = "a"
+        stage: str = "joint"
+        candidate: str = "v5"
+        output: str = "x/a"
+        budget: dict = dataclasses.field(default_factory=dict)
+    begun, c, l = [], Bag(name="x"), Bag(rows=[R()], root=tmp_path, folder=tmp_path / "x")
+    speed = {1: 2.0, 2: 1.5, 3: 1.1, 4: 0.6}
+
+    def copies(monkey_rows):
+        def begin(index, log):
+            begun.append(index)
+            return Bag(outcome=lambda: ("finished", None))
+        return begin
+    made, replace = [], dataclasses.replace
+    cost_replace = lambda r, **k: made.append(replace(r, **k)) or made[-1]
+    old, cost.dataclasses.replace = cost.dataclasses.replace, cost_replace
+    rate, cost.rate = cost.rate, lambda folder: speed[int(folder.name.split("-")[1])]
+    try:
+        got = cost.together(c, l, None, R(), (1, 2, 3, 4, 6, 8), 5.0, Bag(device="cpu", threads=1), copy=copies(None))
+        assert got == {"1": 2.0, "2": 3.0, "3": pytest.approx(3.3), "4": pytest.approx(2.4)} and len(begun) == 10 == len({m.output for m in made})  # six and eight at once were not asked
+        assert begun[:3] == [1, 1, 2]  # behind the rows of the list
+        assert cost.together(c, l, None, R(), (1, 2, 3, 4, 6, 8), 5.0, Bag(device="cpu", threads=1), copy=copies(None)) == got and len(begun) == 10
+    finally:
+        cost.dataclasses.replace, cost.rate = old, rate
 
 
 # scores of gain laws
