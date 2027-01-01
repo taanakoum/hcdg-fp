@@ -4,7 +4,7 @@
   "sha256": "ce0894c9b9b0e481dd15cc1d672dfba8d414a31d367637d44edf8b5690b6ec7e",
   "lines": 2248
  },
- "code": "b61218bd0a02f88706e287cda1c7abb96a6a61c33121b262b41b2cdd51c1dde2",
+ "code": "815f98281d86a04f4036c07f78c38bc39ff9cdfa095672a7c1f571f539d23ae2",
  "torch": "2.7.1+cu118",
  "tests": {
   "test_a_plan_inference.py::test_a_late_reading_is_replayed_from_its_own_place_and_nothing_is_paid_twice": "passed",

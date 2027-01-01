@@ -29,15 +29,17 @@ Laptop: [RUNBOOK.md](RUNBOOK.md). Ruche: [RUCHE_RUNBOOK.md](RUCHE_RUNBOOK.md), s
 
 ## Tests
 
-31 December 2026, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file:
+1 January 2027, Windows, Python 3.11, torch 2.7.1+cu118 (the version of Ruche), one process per file:
 
 | What | Result |
 |---|---|
-| all 57 test files of track A and `tests/test_repository.py`, after the repairs of the audit against the plan | all 672 passed, none skipped, the four that compare processor and GPU on the laptop card among them. Four failed on the way and were run again: one had found that the published schema lacked two quantiles, the others stood in for functions that had changed. After the last change of the code the files that touch it were run again, not all 57 |
+| 58 test files of track A and `tests/test_repository.py`, each once on the present code, which does the same with fewer kernels (D37) | all 686 passed, none skipped, the four that compare processor and GPU on the laptop card among them |
+| the code of `8fcc93c` against the present one, double precision, six arms (`a43`, `a42`, `a41`, `one_regime`, `particle_training`, `tilted_increments`), one update of every stage with and without an episode, and the score of a held-out tool | losses agree to 6e-15, gradients to 1e-12 of their size; the same parameters get a gradient |
+| time of one update on the laptop card (MX450, 2 GB), `a43` at its real sizes on made-up tools, old and new one after the other | proposal stage 36 s, now 8 to 11 s; joint stage 53 s, now 27 s. Not measured on a V100: that is what the pilot is for |
 | the 84 tests of the plan alone (`conformance prove`) | passed on exactly this code: [evidence.json](../plan/evidence.json). The gate is open |
-| the door of the controls opened on purpose, for the image quality of the recordings alone | both tests of the controls fail, as they should |
-| the full gradient audit of the 34 arms without a rival or an end-to-end route, at their first weights, repeated after all repairs | 34 passed; what it had found on 30 December is in [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md) |
-| the first job of Ruche without its GPU part, repeated after all repairs: `--stage fixture` | 16 rows finished, both audits among them, 90 score files; the report was written from them |
+| 31 December: the door of the controls opened on purpose, for the image quality of the recordings alone | both tests of the controls fail, as they should |
+| the full gradient audit of the 34 arms without a rival or an end-to-end route, at their first weights, repeated on the present code | 34 passed; what it had found on 30 December is in [REPAIR_VERIFICATION.md](REPAIR_VERIFICATION.md) |
+| the first job of Ruche without its GPU part, repeated on the present code: `--stage fixture` | 16 rows finished, both audits among them, 90 score files; the report was written from them |
 | 30 December: one row of every kind through the job runner on made-up tools | main arm with its usual and matched forecasts, 18 circumstances, convergence, solver and long-step studies (the last with 3 updates in place of 600), all three rivals with their audits: finished. Not run: noise and shift, whose features the job `cache` makes; the end-to-end route, which needs ten tools and has a test file of its own |
 | 30 December: the package, installed into an empty folder with its real 3 GB, then `submit.sh start` without `--submit` | installed; nine jobs in the right order |
 

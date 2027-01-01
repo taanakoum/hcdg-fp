@@ -22,7 +22,7 @@ real tools there, so no result exists yet.
 | Models | V4: 40 new arms, main arm `a43`. Control: V3.1 and its memory extension V3.2. Reference: the frozen Step 16 development results for future wear and remaining life |
 | Campaign | four waves, 480 fits of V4 and 340 rows of the V3.1 control: all that the plan asks for, on real tools first, simulations of known truth last. A fifth wave with further seeds, arms and pairs is optional |
 | Splits | one registered pair per forecast tool, trained on eight others, the outer tool sealed; the main arm also on the other 30 registered pairs, on which the earlier models were scored |
-| Device | V100 (`gpu`, up to 8 cards) or A100 (`gpua100`, up to 4 cards); processors for everything that needs no GPU |
+| Device | V100 (`gpu`, 8 cards at once, the default) or A100 (`gpua100`, 4 cards); processors for everything that needs no GPU |
 
 ### The path at a glance
 
@@ -47,8 +47,8 @@ laptop       scp the archive ─> verify ─> open v4/report/v4.md
 | `conda init` and `conda activate` edit `~/.bashrc`, which Ruche forbids | jobs call the Python of the environment by its full path |
 | Jobs with `--export=NONE` start without `module` and without your variables | `v4/env.sh` reads `/etc/profile` and one settings file, `~/p14-a-site.sh` |
 | Compute nodes are offline; a missing weight fails hours later | the weights travel in the package; every file is compared with its digest |
-| A small fit leaves a GPU mostly idle | several rows side by side on each card; the pilot measures how many |
-| A GPU node can be broken | every GPU job tests CUDA first and stops with `BAD GPU NODE: <node>` |
+| A small fit leaves a GPU mostly idle | one row per processor side by side on each card; the pilot measures whether they fit and what they cost |
+| Three GPU nodes failed (`ruche-gpu13`, `-gpu16`, `-gpu17`, all A100) | no job runs there ([bad_nodes.txt](../../../../jobs/research/a/v4/bad_nodes.txt)); every GPU job works its card hard for 20 s first, and one that finds a bad card writes the node down and goes to another |
 | Results from different cards must not be compared | the partition of the first run is remembered; another one is refused |
 | Interrupted work must resume, not restart | finished rows are skipped; the training state is stored every ten minutes and before the time limit |
 | Old checkpoints were used after the code had changed | the digest of the source files is part of every checkpoint name |
@@ -156,7 +156,7 @@ Send `continue` at once, or look at the hours in the log of the pilot and the ta
 | Option | Meaning | Default |
 |---|---|---|
 | `--partition gpu` or `gpua100` | V100 or A100. Fixed for the whole comparison once submitted | `gpu` |
-| `--cards N` | cards at the same time; at most 8 V100 or 4 A100 | 4 |
+| `--cards N` | cards at the same time | all that one user gets: 8 V100 or 4 A100 |
 | `--rounds N` | how many rounds of 24-hour GPU jobs are lined up. A round with nothing left to do ends at once | 3 |
 
 You can log out: Slurm keeps the chain. The job numbers are in `$WORKDIR/p14-a/state/logs/sent-*.txt`.
@@ -168,12 +168,12 @@ You can log out: Slurm keeps the chain. The job numbers are in `$WORKDIR/p14-a/s
 | `check` | `gpu_test`, 1 h limit | | GPU sound? Processor and GPU equal in double precision? A small complete run on made-up tools |
 | `cache` | GPU, 6 h | check | outputs of the frozen encoders for every recording, clean, with noise and shifted |
 | `lists` | `cpu_short` | cache | all job lists of this commit, and a check of them |
-| `pilot` | GPU, 4 h | lists | how many rows per card, with or without MPS; prints the estimated hours of every wave |
-| `physics-1` | `cpu_med`, 40 processors | lists | the physical wear processes under wave 1 |
-| `wave1` | N GPUs, 24 h | physics-1, pilot | readers, training, forecasts and audits of wave 1 |
+| `pilot` | 2 GPUs, 4 h | lists | how many rows per card and how much memory each may keep; one card without MPS, one with it; prints the estimated hours of every wave |
+| `physics-1`, `physics-2` | `cpu_med`, 40 processors | lists | the physical wear processes under wave 1, then those of waves 2 to 4 |
+| `wave1` | N GPUs, 24 h | physics-1, pilot | readers, training, forecasts and audits of wave 1; rows of waves 2 to 4 in the places it leaves empty. Ends with wave 1 |
 | `forecasts-v31-wave1` | `cpu_med` | wave1 | forecasts of the V3.1 control on the same tools |
 | `score`, `pack` | `cpu_med`, `cpu_short` | the forecasts | joins sealed forecasts with the outcomes, writes the tables (loads no model); one archive with digests |
-| with `continue`: `physics` | `cpu_med` | the queue | the other physical processes |
+| with `continue`: `physics` | `cpu_med` | the queue | physical processes still missing |
 | `rows-1` to `rows-3`, `forecasts-v31-1` to `-3`, `score-1`, `score-2` | GPUs, `cpu_med` | each other | what is left of waves 2 to 4, tables after every round |
 
 If `check`, `cache`, `lists` or `pilot` fails, the jobs that need it are cancelled or end within minutes. See section 8.
@@ -193,7 +193,7 @@ Transfer between tools is trained inside the joint stage (`cross_tool`). Transfe
 Each wave can be read alone; its page says what is missing. The first four are the campaign. The fifth is many times their work and never starts by itself:
 
 ```bash
-bash jobs/research/a/v4/submit.sh --submit --cards 8 --rounds 6 extend
+bash jobs/research/a/v4/submit.sh --submit --rounds 6 extend
 ```
 
 Its rows come in order, so it may be stopped at any time: what is done first are the two other seeds of every comparison that the plan names (III.2). Without it a single change is judged by ten tools
@@ -203,22 +203,25 @@ and one seed, and the page says so.
 
 | Measure | Why |
 |---|---|
-| several rows side by side, in processes that stay alive | the networks are small; one process leaves most of the card idle |
-| their number comes from the pilot | the smallest within 5% of the best throughput that leaves a tenth of the memory free |
-| MPS only if it is at least 5% faster | processes that share a card through MPS also share its faults |
+| one row per processor side by side, in processes that stay alive | the networks are small: starting a kernel takes as long as running it, so one process leaves most of the card idle, and processors set the pace |
+| V100, 8 cards | 80 processors in all, against 32 on 4 A100; and no V100 node has failed so far |
+| fewer and larger kernels in the model code | the same numbers to 12 digits. On the laptop card an update of the proposal stage takes 8 to 11 s instead of 36 s, one of the joint stage 27 s instead of 53 s ([DECISIONS.md](DECISIONS.md), D37) |
+| the pilot tries three ways to hold the activations, with and without MPS | recomputing saves memory and costs time; it takes the fastest that leaves a tenth of the memory free |
+| MPS only if it is at least 5% faster | processes that share a card through MPS also share its faults. If all of them lose the card at once, the job tests it and goes on without MPS |
+| wave 1 is filled up with rows of waves 2 to 4 | alone it has too few rows at a time for all cards. Its own rows always go first, and its tables do not wait for the others |
 | within a block of a wave, the row with the longest chain behind it goes first | no card waits for one last chain at the end |
 | features are copied to the local disk of the node | many small reads never reach the shared file system |
 | physics, V3.1 forecasts, scores and tables run on processors | they would hold a GPU without using it |
 | a pool without a ready row for 20 minutes ends | the card is given back |
 
-Fewer particles, draws or folds inside a fit are never used to save time. What is saved are repetitions: other arms run with one seed and one pair per tool.
+A row that runs out of memory runs again in the same process and keeps less in memory. Fewer particles, draws or folds inside a fit are never used to save time. What is saved are repetitions: other arms run with one seed and one pair per tool.
 
 ## 6. Other commands
 
 ```bash
 bash jobs/research/a/v4/submit.sh --submit setup                 # check, cache, lists, pilot and nothing else
-bash jobs/research/a/v4/submit.sh --submit --cards 4 wave1       # after the pilot
-bash jobs/research/a/v4/submit.sh --submit --cards 4 more        # one more round for waves 1 to 4, then tables and archive
+bash jobs/research/a/v4/submit.sh --submit wave1                 # after the pilot
+bash jobs/research/a/v4/submit.sh --submit more                  # one more round for waves 1 to 4, then tables and archive
 bash jobs/research/a/v4/submit.sh --submit score                 # tables and archive of what is finished now
 ```
 
@@ -247,12 +250,15 @@ tail -n 3 "$P14_STATE"/pools/*/gpu.csv                            # use and memo
 | You see | Meaning | Do |
 |---|---|---|
 | jobs disappear after `check`, `cache`, `lists` or `pilot` | that job failed; those that need it were cancelled | `tail -n 40` its log in `$P14_STATE/logs`; `scancel -u "$USER"` only if no other project of yours is in the queue, else by number; repair; send `start` again. What is done is skipped |
-| `BAD GPU NODE: ruche-gpuNN` | the node offers no working GPU | add it in `~/p14-a-site.sh`: `export P14_BAD_NODES=ruche-gpu13,ruche-gpu16,ruche-gpuNN`; send again |
+| `BAD GPU NODE: ruche-gpuNN` | the card failed its test or died under load | nothing: the node is written to `$P14_STATE/bad_nodes.txt`, waiting jobs are kept away from it, and the job goes to another node, up to three times |
+| ... `This job is not sent again by itself` | a fourth node failed, or Slurm refused the change | `submit.sh --submit more`. To leave out a node yourself: `export P14_BAD_NODES=ruche-gpuNN` in `~/p14-a-site.sh`; it adds to the list |
+| a job in state `JobHeldUser` | it waits for the small job `p14-a-v4-again`, which sends it to another node | nothing; after half an hour `scontrol release <number>` |
 | `Jobs of track A are waiting or running already` | protection against a double chain | wait, or use `continue` or `more` |
 | `Stopped. These jobs are in the queue ...` | `sbatch` refused in the middle, for example at a queue limit | the listed jobs are valid; send the rest later with `more` |
 | pending with `QOSMaxGRESPerUser` | your cards are all in use | wait, or fewer `--cards` |
-| rows are left after the last round | not enough time | `submit.sh --submit --cards 4 more`, as often as needed |
-| a worker ran out of GPU memory, or a card or disk failed | its row goes back into the list; the pool goes on, if needed with one worker less | nothing; if it happens often, run the pilot again |
+| rows are left after the last round | not enough time | `submit.sh --submit more`, as often as needed |
+| a worker ran out of GPU memory | the row runs again and keeps less in memory; if that fails too it goes back into the list, and its place rests for half an hour | nothing; if `short_of_memory` in `pools/*/summary.json` is often above 0, run the pilot again |
+| one process loses the card or the disk | its row goes back into the list; the pool goes on | nothing |
 | `FAILED ... NumericsError` in `status` | a real failure of an arm | leave it. It is reported as a failed row; no setting is changed to make it pass |
 | `stuck` in `status` | its process died | nothing; the next pool takes the row after 15 minutes |
 | `the checkout has uncommitted changes` | a file was edited on Ruche | `git status`; bring the change through the laptop |
@@ -342,6 +348,7 @@ Nothing on Ruche is backed up. Before anything is deleted there: the archive is 
 |---|---|
 | hours of every wave, rows per card, memory | the pilot |
 | does MPS start in a job here? | the pilot goes on without it and says so |
+| may a job change the nodes of a waiting job here (`scontrol update ... ExcNodeList`, `requeuehold`)? | the first bad node, if there is one. Refused, the job ends with the line that says what to send |
 | does the lock install as it was resolved? | `install.sh`, step 5 |
 | is there a limit on waiting jobs below the elements of the chain? | `sbatch`; the script then lists what was accepted |
 

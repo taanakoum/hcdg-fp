@@ -51,6 +51,11 @@ still the image quality of every recording. Now a test replaces all of it by non
 
 Four waves with 480 fits: the main question first, then its other seeds, what II.7 requires, and what II.2 to II.6 compare, with the simulations of known truth at the end. A fifth with further seeds, arms and pairs is optional. See section 5 of the [runbook](../../research/a/v4/RUCHE_RUNBOOK.md).
 
+**Before the first job, 1 January 2027.** On a card, a training step spent its time starting kernels, not running them. Several small kernels are now one: the numbers are the same to 12 digits, and
+on the laptop card an update takes a quarter to a half of the time. Jobs take all cards that one user gets, one row per processor on each; wave 1 is filled up with later rows; the nodes that failed
+in earlier projects are left out, and a job that finds another one goes elsewhere by itself. See "How the cards stay busy" in the runbook, and D37 and D38 in the
+[decisions](../../research/a/v4/DECISIONS.md).
+
 ## What comes next
 
 1. The owner reviews the job files in `jobs/research/a/v4`, copies the package and sends `start`.

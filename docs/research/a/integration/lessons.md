@@ -77,3 +77,8 @@ Found while building V4 (step 20):
     disturb everything that is not on that list.
 72. **The pilot measured the easy part of a stage** (track A: one update per epoch never reached the particle number of the last third, so memory and hours would have come out too low). Rule: a
     pilot measures the largest configuration that the run will meet.
+73. **More processes were planned for a card that was waiting for its processors** (track A: a training step with 128 particles took as long as one with 2,048, because starting the kernels
+    took all the time). Rule: before packing a GPU, count the kernels of a step and compare the time to start them with the time to run them. If it is the start, make fewer and larger
+    kernels, and choose the partition by processors, not by the speed of its card.
+74. **The list of bad nodes was copied from one project and missed a node that another had met** (`ruche-gpu17`: 49 failed tasks in the RUL project, absent from the notes of HMM-model).
+    Rule: collect node failures from the logs of every project on that cluster, with date and message, and keep them in a file that jobs read and extend by themselves.

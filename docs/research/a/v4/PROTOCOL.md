@@ -105,6 +105,7 @@ and with new job lists; the affected rows run again for every arm that used the 
 | 31 December 2026 | The density of the readings enters the objective as the score of the complete sequence, no longer per release group | section 4.2 of the inherited instructions; the fixed divisor keeps long histories from drowning the other terms |
 | 31 December 2026 | A recording that a pretext hides also hides its quality (blur, saturation, clipping, missing samples) | line 1416 of the inherited plan: every descriptor derived from the hidden samples is suppressed |
 | 31 December 2026 | In a cross-tool episode the support adapter reads the support tools of that episode and no other | II.6, `L_transfer` |
+| 1 January 2027 | Nothing about models, data, scores or the order of the lists. Several small kernels are computed as one; places on a card that wave 1 leaves empty take rows of waves 2 to 4 | training spent its time starting kernels. The numbers are those of before to 12 digits (six arms, all stages, double precision); no row had run |
 | 30 December 2026 | A failed or missing forecast leaves an average undefined | an external audit: averages over the answered queries reward an arm that fails on hard ones |
 | 30 December 2026 | Demands for the study of sudden wear, in the table of null controls | II.4 asks for false jump rates and coverage; a demand has to stand before the result |
 | 30 December 2026 | The solver study repeats every step comparison with four sets of random numbers | II.3 |
