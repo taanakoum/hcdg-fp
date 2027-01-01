@@ -222,3 +222,19 @@ def test_float32_networks_agree_with_double_ones():
     assert torch.allclose(x.log_z, y.log_z, atol=1e-3) and torch.allclose(x.last.x.W, y.last.x.W, atol=1e-3)
     assert x.last.x.W.dtype == x.log_z.dtype == D and x.last.x.z.dtype == torch.float32
     assert emissions.Emission("mixture", 7, FAMILIES).size == 16
+
+
+def test_a_held_draw_leaves_no_gradient_behind_and_keeps_its_density():
+    """The density behind a held draw is a constant of the weight. The weight still says what it is, and the law still learns from it."""
+    parts = model("jumps", tilt=True)
+    [shake(p) for p in parts]
+    tl, (d, e, q) = released(), parts
+    out = run(parts, tl, P=24)
+    out.log_z.sum().backward()
+    assert all(p.grad is None or not p.grad.abs().any() for p in q.parameters())
+    assert all(any(p.grad is not None and p.grad.abs().any() for p in net.parameters()) for net in (d.drift, d.rate, d.generator, d.intensity, e))
+    with torch.no_grad():
+        again = run(parts, tl, P=24)
+    assert torch.equal(out.log_z, again.log_z)
+    free = run(parts, tl, P=24, how=posterior.How(True, True, True), resample=False)
+    assert torch.autograd.grad(free.last.logw.sum(), q.path.flow.blocks[0].net[0].weight)[0].abs().any()  # draws that carry a gradient still do

@@ -270,9 +270,12 @@ def staged(arm, settings, bases, up, scope, seed, stages, device, log, hardware,
 
 
 def recompute(hardware, device):
-    """Whether the backward pass computes every step again. It gives the same numbers for less memory, so P14_RECOMPUTE=0 may turn it off on a card with
-    room; the job that does so records it."""
-    return hardware["checkpoint_gradients"] and str(device) != "cpu" and os.environ.get("P14_RECOMPUTE", "1") != "0"
+    """What the backward pass computes again instead of keeping it: 0 nothing, 1 every step, 2 only the walks to the end of a life, which take most of the
+    memory. All three give the same numbers; the more is kept, the faster it is. P14_RECOMPUTE says which, as the pilot measured it on this card."""
+    how = os.environ.get("P14_RECOMPUTE", "1")
+    if how not in ("0", "1", "2"):
+        raise ContractError(f"P14_RECOMPUTE is 0, 1 or 2, not {how!r}")
+    return int(how) if hardware["checkpoint_gradients"] and str(device) != "cpu" else 0
 
 
 def fit_staged(config, arm, settings, up, scope, seed, stages, store, device, log, until=None, epochs=None):

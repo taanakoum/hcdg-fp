@@ -57,6 +57,12 @@ def mixture_ratio(log_p, log_q, how):
     return log_p - (log_q if how.path else log_q.detach())
 
 
+def silent(how):
+    """Where draws are held, the density that they came from is a constant of the weight (`mixture_ratio`): only its value is needed, and no gradient is
+    recorded for it. Where gradients reach the proposal through its draws, everything is recorded as usual."""
+    return torch.set_grad_enabled(how.path and torch.is_grad_enabled())
+
+
 def held(p):
     """Zero with the gradient of p: the term of a discrete draw from the law itself, whose value is fixed."""
     return p - p.detach()
@@ -118,14 +124,17 @@ class StartProposal(nn.Module):
         free = (noise.at(what="which").uniform((N, P)) < safe) | ~there[:, None]
         own_k = self.regimes(prior, h, ctx)[:, None].expand(N, P, -1)
         k = torch.where(free, pick(prior_k, u), pick(own_k, u))
-        a, b = self.frame(mean, sd, h)
-        c = self.condition(h, ctx, k)
-        y, slope = self.flow(eps, c)
+        with silent(how):
+            a, b = self.frame(mean, sd, h)
+            c = self.condition(h, ctx, k)
+            y, slope = self.flow(eps, c)
         x = torch.where(free[..., None], mean[:, None] + sd[:, None] * eps, a[:, None] + b[:, None] * y)
         x = x if how.path else torch.where(there[:, None, None], x.detach(), x)  # a start from the prior keeps its path to the prior
-        log_q = log_normal(eps) - slope - torch.log(b).sum(-1)[:, None] + of(own_k, k)
-        if not how.path or bool(free.any()):  # a value from the prior has a density under the flow too
-            again = self.log_prob(x, k, prior, h, ctx, mean, sd)
+        if how.pure or how.path:
+            log_q = log_normal(eps) - slope - torch.log(b).sum(-1)[:, None] + of(own_k, k)
+        if not how.pure and (not how.path or bool(free.any())):  # a value from the prior has a density under the flow too; without the mixture it is never asked for
+            with silent(how):
+                again = self.log_prob(x, k, prior, h, ctx, mean, sd)
             log_q = torch.where(free, again, log_q) if how.path else again
         log_p = prior.log_prob(x, mean, sd) + of(prior_k, k)
         ratio = torch.where(there[:, None], mixture_ratio(log_p, log_q, how), from_law(of(prior_k, k), how))
@@ -174,17 +183,20 @@ class PathProposal(nn.Module):
             return Choice(k, n), plain
         safe = 0.0 if how.pure else SAFE
         free = (noise.at(what="which").uniform((N, P)) < safe) | ~use
-        c, own = self.laws(heads.b, log_k, h, meta)
-        k = torch.where(free, pick(log_k, u), pick(own, u))
-        full = torch.cat([c, self.regime(k)], -1)
-        y, slope = self.flow(n, full)
+        with silent(how):
+            c, own = self.laws(heads.b, log_k, h, meta)
+            k = torch.where(free, pick(log_k, u), pick(own, u))
+            full = torch.cat([c, self.regime(k)], -1)
+            y, slope = self.flow(n, full)
+            tilt = None if self.tilt is None else Tilt(*self.tilts(full), free, not how.path)
         xi = torch.where(free[..., None], n, y)
         xi = xi if how.path else xi.detach()
-        log_q = log_normal(n) - slope
-        if not how.path or bool(free.any()):
-            again = self.flow.log_prob(xi, full)
+        if how.pure or how.path:
+            log_q = log_normal(n) - slope
+        if not how.pure and (not how.path or bool(free.any())):
+            with silent(how):
+                again = self.flow.log_prob(xi, full)
             log_q = torch.where(free, again, log_q) if how.path else again
-        tilt = None if self.tilt is None else Tilt(*self.tilts(full), free, not how.path)
         log_p, log_q = log_normal(xi) + of(log_k, k), log_q + of(own, k)
 
         def settle(inc):

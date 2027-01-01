@@ -5,8 +5,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 import torch
+from p14_common.contracts import ContractError
 from wp12_research.process import Noise, NumericsError
-from wp12_research.v4 import config, training
+from wp12_research.smc import systematic
+from wp12_research.v4 import config, pipeline, training
 from wp12_research.v4.tools import select
 
 
@@ -55,3 +57,45 @@ def test_the_last_stage_goes_on_where_the_joint_stage_ended(small, monkeypatch):
     for stage, epoch in (("joint", 0), ("joint", 20), ("joint", 59), ("final", 0), ("final", 19)):
         assert t.update(stage, training.PLANS[stage], opt, 0, epoch, t.s["stages"][stage]["epochs"], [0, 1], {}) is None
     assert seen == [(2.0, 32), (pytest.approx(0.25), 64), (pytest.approx(0.25), 128), (pytest.approx(0.25), 128), (pytest.approx(0.25), 128)]
+
+
+def test_all_steps_of_the_lesson_at_once_say_what_each_says_alone(small):
+    """Cross-entropy over the records of a filter: one call against one call per step, with the same draws."""
+    t = small.trainer()
+    t.train = list(range(len(t.tools.events)))
+    *_, tl = t.see(t.tools, [0, 1])
+    with torch.no_grad():
+        out = t.filter(False, 24, record=True).run(tl, t.noise("proposal"))
+    noise, q, keep = t.noise("proposal", task="lesson"), t.model.proposal, 8
+    got = t.cross_entropy(out, tl, noise, keep)
+    total, n, first = torch.zeros((), dtype=torch.float64), 0, replace(out, records=[])
+    alone = t.cross_entropy(first, tl, noise, keep) * max(len(out.first), 1)
+    for j, r in enumerate(out.records):
+        u = r["use"]
+        i = systematic(r["logw"][u], noise.at(record=j).uniform((int(u.sum()), 1)), keep)
+        one = lambda v: torch.gather(v[u], 1, i.reshape(*i.shape, *[1] * (v.dim() - 2)).expand(*i.shape, *v.shape[2:]))
+        ll = q.path.log_prob(one(r["xi"]), one(r["k"]), one(r["b"]), one(r["log_k"]), tl.h_plus.detach()[u, r["position"]], r["meta"][u])
+        total, n = total - ll.mean(1).sum(), n + int(u.sum())
+    assert len(out.records) > 5
+    assert float(got.detach()) == pytest.approx(float((alone + total) / (len(out.first) + n)), rel=1e-5)
+
+
+def test_what_is_kept_and_what_is_computed_again_never_changes_a_number(small, monkeypatch):
+    """recompute 0, 1 and 2 (pipeline.recompute): the same terms and the same gradients."""
+    seen = []
+    for how in (0, 1, 2):
+        t = small.trainer()
+        t.recompute, t.train, t.stage = how, list(range(len(t.tools.events))), "joint"
+        t.whole.requires_grad_(True)
+        plan = training.PLANS["joint"]
+        opt = torch.optim.SGD(t.groups(plan.parts, 1e-4), lr=0.0)
+        terms = t.update("joint", plan, opt, 1, 0, 3, t.train, {})
+        seen.append((terms, torch.cat([p.grad.flatten().double() for p in t.model.parameters() if p.grad is not None])))
+    assert seen[0][0]["energy"] and all(a[0] == seen[0][0] and torch.allclose(a[1], seen[0][1], rtol=1e-5, atol=1e-9) for a in seen[1:])
+    hardware = dict(checkpoint_gradients=True)
+    for v in "012":
+        monkeypatch.setenv("P14_RECOMPUTE", v)
+        assert pipeline.recompute(hardware, "cuda") == int(v) and pipeline.recompute(hardware, "cpu") == 0
+    monkeypatch.setenv("P14_RECOMPUTE", "yes")
+    with pytest.raises(ContractError, match="0, 1 or 2"):
+        pipeline.recompute(hardware, "cuda")

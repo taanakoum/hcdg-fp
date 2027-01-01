@@ -171,20 +171,21 @@ def log_poisson(count, mean):
 
 def poisson(noise, mean):
     """Counts by inversion of one uniform number per particle, so that equal names give equal numbers on every device. The whole
-    distribution is kept: the loop ends when every particle has its count."""
+    distribution is kept: the sums go on until what is left of it is below the spacing of the uniform numbers, for the largest mean and so for all."""
     u, mean = noise.uniform(mean.shape), mean.detach().double()
-    if bool((mean > 50).any()):
+    top = float(mean.max()) if mean.numel() else 0.0
+    if top > 50:
         raise NumericsError("more than 50 expected jumps in one step: the step is too long for this intensity")
-    p = torch.exp(-mean)
-    total, count, k = p, torch.zeros_like(mean), 0
-    while bool((u > total).any()):
-        k += 1
-        p = p * mean / k
-        count = count + ((u > total) & ((k <= mean) | (p > 1e-17)))  # past the mean, below 1e-17: the sum stands still a bit under one and cannot reach the last uniform number
-        total = total + p
-        if k > 400:  # the rest of the distribution is below the spacing of the uniform numbers
-            break
-    return count.long()
+    K, left = 0, math.exp(-top)
+    while K < top or left > 1e-17:
+        K += 1
+        left *= top / K
+    if K == 0 or top == 0:
+        return torch.zeros_like(mean, dtype=torch.long)
+    k = torch.arange(1, K + 1, dtype=torch.float64, device=mean.device)
+    p = torch.exp(-mean)[..., None] * torch.cumprod(mean[..., None] / k, -1)  # of 1, 2 .. K jumps
+    below = torch.exp(-mean)[..., None] + torch.cumsum(p, -1) - p  # of fewer
+    return ((u[..., None] > below) & ((k <= mean[..., None]) | (p > 1e-17))).sum(-1)  # past the mean, below 1e-17: the sum stands still a bit under one and cannot reach the last uniform number
 
 
 def jump_step(r, intensity, raw, reference, d, noise, tilt=None, on=True):

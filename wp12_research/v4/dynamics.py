@@ -174,22 +174,23 @@ class Dynamics(nn.Module):
 
     def generator_matrix(self, x, ctx):
         """Q [N, P, 4, 4] per ks in double precision: every row from its own regime embedding, everything else at the present state."""
-        rows = []
-        for k in range(REGIMES):
-            b = self.features(x, ctx, torch.full_like(x.k, k))
-            q = F.softplus(self.generator(b).double())
-            q = q * (torch.arange(REGIMES, device=q.device) != k)
-            rows.append(q - F.one_hot(torch.tensor(k, device=q.device), REGIMES) * q.sum(-1, keepdim=True))
-        return torch.stack(rows, -2)
+        return self.generator_of(self.features(x, ctx))
 
-    def log_regimes(self, x, ctx, d):
-        """Log probabilities [N, P, 4] of the next regime: row k of exp(d Q)."""
+    def generator_of(self, b):
+        """Q from the features of a state: the place of its regime is filled with each of the four, and all rows are computed together."""
+        at, wide = B - CONTEXT - K_WIDTH, (*b.shape[:-1], REGIMES, -1)
+        rest = b[..., None, :]
+        q = F.softplus(self.generator(torch.cat([rest[..., :at].expand(wide), self.regime.weight.expand(*b.shape[:-1], -1, -1), rest[..., at + K_WIDTH:].expand(wide)], -1)).double())
+        one = identity(REGIMES, q.device)
+        q = q * (1 - one)
+        return q - q.sum(-1, keepdim=True) * one
+
+    def log_regimes(self, x, ctx, d, b=None):
+        """Log probabilities [N, P, 4] of the next regime: row k of exp(d Q). b: the features of the state, where they are known already."""
         if self.design.regimes == 1:
             return torch.zeros(*x.shape, 1, dtype=torch.float64, device=x.W.device)
         d = torch.as_tensor(d, dtype=torch.float64, device=x.W.device)
-        P = torch.matrix_exp(self.generator_matrix(x, ctx) * d.expand(x.shape)[..., None, None])
-        row = torch.gather(P, -2, x.k[..., None, None].expand(*x.shape, 1, REGIMES))[..., 0, :]
-        return torch.log(row.clamp_min(1e-300))
+        return torch.log(row_of_exponential(self.generator_of(self.features(x, ctx) if b is None else b) * d.expand(x.shape)[..., None, None], x.k).clamp_min(1e-300))
 
     # one step
 
@@ -213,11 +214,11 @@ class Dynamics(nn.Module):
         """From exposure s [N, 1] over d [N, 1] ks. Rows with d = 0 keep their state to the last bit. choice: a Choice, or a function that makes
         one from what the left state says, (heads, log_k) -> Choice."""
         d = torch.as_tensor(d, dtype=torch.float64, device=x.W.device)
-        moves = d > 0
-        if bool((d < 0).any()):
+        moves, least = d > 0, float(d.min())
+        if least < 0:
             raise NumericsError("cutting time cannot run backwards")
         h = self.heads(x, ctx)
-        log_k = self.log_regimes(x, ctx, d)
+        log_k = self.log_regimes(x, ctx, d, h.b)
         choice = choice(h, log_k) if callable(choice) else choice or Choice()
         k = choice.k if choice.k is not None else self.draw_regime(log_k, noise.at(what="regime"))
         xi = choice.xi if choice.xi is not None else noise.at(what="xi").normal((*x.shape, self.innovations))
@@ -241,7 +242,7 @@ class Dynamics(nn.Module):
             share = ((s + d)[:, 0] / self.design.mesh - y.cell.index).clamp(0, 1)[:, None]
             W = (y.cell.left + (y.cell.right - y.cell.left) * share)[..., None]
         new = replace(y, W=W, z=z, m=m, k=k)
-        if not bool(moves.all()):
+        if not least > 0:
             base = x if x.cell is not None or new.cell is None else replace(x, cell=Cell(x.W[..., 0], x.W[..., 0], torch.full_like(new.cell.index, -1)))
             new = Latent.where(moves, new, base)
         return Step(new, h, log_k, inc)
@@ -295,6 +296,41 @@ class Dynamics(nn.Module):
         them with precision 2 weight; jumps, regimes and the start have none beside their first values."""
         nets = [self.drift] + ([self.memory.drift] if self.memory.kind != "none" else [])
         return weight * sum((net[-1].weight ** 2).sum() for net in nets).double()
+
+
+_IDENTITY = {}
+
+
+def identity(K, device):
+    """The identity in double precision, made once per device."""
+    if (K, str(device)) not in _IDENTITY:
+        _IDENTITY[K, str(device)] = torch.eye(K, dtype=torch.float64, device=device)
+    return _IDENTITY[K, str(device)]
+
+
+def row_of_exponential(A, k):
+    """Row k [...] of exp(A) for A = d Q [..., K, K] with Q a generator (no entry beside the diagonal below zero, rows that sum to zero), by uniformisation:
+
+        exp(A) = e^-m sum_n (A + m I)^n / n!,   m = the largest exit of each matrix
+
+    No term is negative, so nothing cancels and small probabilities keep all their digits. The terms end where what is left is below the spacing of double
+    precision. Only the row that is asked for is computed; torch.matrix_exp computes the whole matrix in many small steps, and starting them took a GPU job
+    longer than the networks did. Both agree to the last digits (test_a_v4_dynamics.py)."""
+    K = A.shape[-1]
+    m = -A.detach().diagonal(dim1=-2, dim2=-1).amin(-1)
+    top = float(m.max())
+    if not top <= 20:  # an exit rate that no step of these models comes near
+        return torch.gather(torch.matrix_exp(A), -2, k[..., None, None].expand(*k.shape, 1, K))[..., 0, :]
+    one = identity(K, A.device)
+    up = A + m[..., None, None] * one
+    term = total = one[k][..., None, :]
+    n, size, share = 0, 1.0, 1.0
+    while n < top or size > 1e-18:
+        n += 1
+        size, share = size * top / n, share / n
+        term = term @ up
+        total = torch.add(total, term, alpha=share)
+    return total[..., 0, :] * torch.exp(-m)[..., None]
 
 
 def log_innovations(xi):

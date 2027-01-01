@@ -115,9 +115,9 @@ def rate_at(k, warm, total):
 
 class Trainer:
     """model: model.Model. tools: tools.Tools of all training tools. about: baseline, scaler, width [3] um, sigma, limit. source: (errors,
-    process) for the made-up lives."""
+    process) for the made-up lives. recompute: pipeline.recompute."""
 
-    def __init__(self, model, tools, settings, seed, baseline, scaler, width, sigma, limit, source=None, device="cpu", recompute=False, log=None):
+    def __init__(self, model, tools, settings, seed, baseline, scaler, width, sigma, limit, source=None, device="cpu", recompute=0, log=None):
         self.model, self.tools, self.s, self.arm, self.seed, self.device = model.to(device), tools, settings["losses"], settings, seed, device
         self.baseline, self.scaler, self.sigma, self.limit, self.source, self.recompute, self.log = baseline, scaler, sigma, limit, source, recompute, log or (lambda m: None)
         self.width = torch.tensor(width, dtype=torch.float64, device=device)
@@ -190,7 +190,7 @@ class Trainer:
 
     def filter(self, guided, particles, **more):
         how = more.pop("how", How(guided=guided))
-        return self.model.filter(Settings(particles, self.arm["filter"]["threshold"], how=how, checkpoint_gradients=self.recompute, **more))
+        return self.model.filter(Settings(particles, self.arm["filter"]["threshold"], how=how, checkpoint_gradients=self.recompute == 1, **more))
 
     # the terms
 
@@ -321,7 +321,7 @@ class Trainer:
         if "energy" in need:
             gap = np.stack([T.targets[m.t].gap[m.k] for m in marks]) / 1000
             change, ok = f(np.nan_to_num(np.stack([T.targets[m.t].change[m.k] for m in marks]))), torch.as_tensor(np.isfinite(gap), device=self.device)
-            u = rollout(dyn, x, ctx, s0, f(np.where(np.isfinite(gap), gap, HORIZONS)), noise.at(use="path"), recompute=self.recompute)
+            u = rollout(dyn, x, ctx, s0, f(np.where(np.isfinite(gap), gap, HORIZONS)), noise.at(use="path"), recompute=self.recompute == 1)
             n = noise.at(use="grades")
             told, anchor = torch.tensor([m.anchored for m in marks], device=self.device), f([np.nan_to_num(T.wear[m.t][m.k]) for m in marks])
             free, known = O.graded(x.W[..., 0], u.wear, *self.grade, n), O.graded(x.W[..., 0], u.wear, *self.grade, n, anchor)
@@ -334,7 +334,7 @@ class Trainer:
                 E = min(M, self.s["event_paths"])
                 y, w = x.rows(j).map(lambda t: t[:, :E]), lw[j, :E]
                 off = torch.stack([f(low - here), f(high - here)], 1)[j]
-                u = rollout(dyn, y, ctx[j], s0[j], off, noise.at(use="life"), recompute=self.recompute)
+                u = rollout(dyn, y, ctx[j], s0[j], off, noise.at(use="life"), recompute=bool(self.recompute))
                 parts["event"] = O.event(u.wear[..., 0], u.wear[..., 1], y.W[..., 0], self.limit, f(status)[j], tool[j], tau, weight(w, u), self.tail)
         return parts
 
@@ -386,12 +386,13 @@ class Trainer:
             x, k = x0[row:row + 1, i].detach(), k0[row:row + 1, i]
             ll = q.start.log_prob(x, k, prior, tl.first[row:row + 1].detach(), ctx) if learned else prior.log_prob(x, *prior.location(ctx)) + of(prior.regime(ctx)[:, None].expand(*k.shape, -1), k)
             total, n = total - ll.mean(), n + 1
-        for j, r in enumerate(out.records):
-            u = r["use"]
-            i = systematic(r["logw"][u], noise.at(record=j).uniform((int(u.sum()), 1)), keep)
-            one = lambda v: torch.gather(v[u], 1, i.reshape(*i.shape, *[1] * (v.dim() - 2)).expand(*i.shape, *v.shape[2:]))
-            ll = q.path.log_prob(one(r["xi"]), one(r["k"]), one(r["b"]), one(r["log_k"]), seen[u, r["position"]], r["meta"][u]) if learned else log_normal(one(r["xi"])) + of(one(r["log_k"]), one(r["k"]))
-            total, n = total - ll.mean(1).sum(), n + int(u.sum())
+        if out.records:  # all steps at once: the same draws and the same density as one after the other, in one call of the flow instead of a hundred
+            rows = [torch.nonzero(r["use"])[:, 0] for r in out.records]
+            every = lambda f: torch.cat([f(r, u) for r, u in zip(out.records, rows)])
+            i = systematic(every(lambda r, u: r["logw"][u]), torch.cat([noise.at(record=j).uniform((len(u), 1)) for j, u in enumerate(rows)]), keep)
+            one = lambda name: (lambda v: torch.gather(v, 1, i.reshape(*i.shape, *[1] * (v.dim() - 2)).expand(*i.shape, *v.shape[2:])))(every(lambda r, u: r[name][u]))
+            ll = q.path.log_prob(one("xi"), one("k"), one("b"), one("log_k"), every(lambda r, u: seen[u, r["position"]]), every(lambda r, u: r["meta"][u])) if learned else log_normal(one("xi")) + of(one("log_k"), one("k"))
+            total, n = total - ll.mean(1).sum(), n + len(i)
         return total / max(n, 1)
 
     def lesson(self, T, picked, noise, rng=None):

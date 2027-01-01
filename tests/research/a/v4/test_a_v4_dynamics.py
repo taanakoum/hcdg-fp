@@ -396,3 +396,20 @@ def test_jumps_can_be_switched_off_and_leave_the_rate_alone():
     assert torch.allclose(q.x.W - x.W, 0.05 * q.heads.rate) and torch.equal(p.heads.rate, q.heads.rate) and (p.x.W > q.x.W).any()
     assert (a.speed(p.heads) > p.heads.scalar_rate).all() and torch.equal(b.speed(q.heads), q.heads.scalar_rate)
     assert isinstance(p.dW, increments.Increment)
+
+
+def test_the_row_of_the_exponential_is_that_of_the_whole_matrix():
+    """exp(d Q) by uniformisation against torch.matrix_exp, values and gradients, from steps of length zero to exits far beyond any step of these models."""
+    g = torch.Generator().manual_seed(2)
+    q = torch.rand(6, 40, 4, 4, dtype=D, generator=g) * 10.0 ** torch.randint(-6, 1, (6, 40, 4, 1), generator=g) * (1 - torch.eye(4, dtype=D))
+    k = torch.randint(0, 4, (6, 40), generator=g)
+    for d in (0.0, 0.05, 0.8, 12.0):
+        a = ((q - torch.diag_embed(q.sum(-1))) * d).requires_grad_(True)
+        row, whole = dy.row_of_exponential(a, k), torch.matrix_exp(a)
+        want = torch.gather(whole, -2, k[..., None, None].expand(6, 40, 1, 4))[..., 0, :]
+        assert torch.allclose(row, want, atol=1e-14, rtol=1e-11) and torch.allclose(row.sum(-1), torch.ones(6, 40, dtype=D), atol=1e-13)
+        v = torch.randn(6, 40, 4, dtype=D, generator=g)
+        # a generator moves only within the generators: its exits are the sums of its other entries
+        inside = lambda G: G - G.diagonal(dim1=-2, dim2=-1)[..., None]
+        one, two = (inside(torch.autograd.grad((u * v).sum(), a, retain_graph=True)[0]) for u in (row, want))
+        assert torch.allclose(one, two, atol=1e-11, rtol=1e-9)

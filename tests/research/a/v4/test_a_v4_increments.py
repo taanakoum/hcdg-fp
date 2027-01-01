@@ -189,3 +189,20 @@ def test_the_score_function_term_agrees_with_enumeration():
     c = cost(n)
     est = torch.autograd.grad(score_function(c, inc.log_poisson(n, lam.expand(len(n)) * 0.05), c.mean()).mean(), lam)[0]
     assert abs(float(est / exact) - 1) < 0.03
+
+
+def test_counts_at_once_are_those_of_one_jump_after_another():
+    """The sums of all counts together against the loop that they replaced, for means from zero to fifty."""
+    def one_by_one(u, mean):
+        p = torch.exp(-mean)
+        total, count, k = p, torch.zeros_like(mean), 0
+        while bool((u > total).any()) and k <= 400:
+            k += 1
+            p = p * mean / k
+            count = count + ((u > total) & ((k <= mean) | (p > 1e-17)))
+            total = total + p
+        return count.long()
+    for top in (0.02, 1.0, 50.0):
+        mean = torch.linspace(0, top, 4000, dtype=D).repeat(10)
+        assert torch.equal(inc.poisson(Noise(4), mean), one_by_one(Noise(4).uniform(mean.shape), mean))
+    assert torch.equal(inc.poisson(Noise(4), torch.zeros(5, dtype=D)), torch.zeros(5, dtype=torch.long))
