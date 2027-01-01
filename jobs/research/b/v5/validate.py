@@ -16,7 +16,8 @@ HERE = Path(__file__).resolve().parent
 # Ruche, partition guide of the mesocentre: longest time in hours, GPUs per user, cores per GPU
 LIMITS = {"gpu_test": (1, 1, 10), "gpu": (24, 8, 10), "gpua100": (24, 4, 8), "cpu_short": (1, 0, 40), "cpu_med": (4, 0, 40), "cpu_long": (168, 0, 40), "cpu_prod": (6, 0, 40)}
 NEEDED = {"nodes": "1", "ntasks": "1", "export": "NONE", "propagate": "NONE"}
-BEFORE = ("gpu_check.sbatch", "tokens.sbatch", "check.sbatch")  # what comes before the check, and the check itself
+BEFORE = ("gpu_check.sbatch", "tokens.sbatch", "check.sbatch", "start.sbatch")  # what comes before the check, the check itself, and the job that holds all of it
+BROKEN = HERE.parent / "bad_nodes.txt"
 FORBIDDEN = (("conda init", "the environment is loaded with `module load` and `source activate`"), ("pip install", "nothing is installed by a job"), ("scancel", "a job never stops another one"), ("rm -rf", "a job deletes nothing"),
              ("activate p14\n", "the environment p14 belongs to another part of the project"), ("wp12_research", "the other track is not started from here"))
 
@@ -26,6 +27,11 @@ def hours(text):
     days, _, rest = text.rpartition("-")
     h, m, s = (int(v) for v in rest.split(":"))
     return int(days or 0) * 24 + h + m / 60 + s / 3600
+
+
+def broken():
+    """Names of the nodes that no GPU job may get"""
+    return {line.split()[0] for line in BROKEN.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")}
 
 
 def options(text):
@@ -58,6 +64,9 @@ def job(path):
     if "%A" not in o.get("output", "") and "%j" not in o.get("output", ""):
         bad.append("two jobs would write the same log")
     bad += [f"{word.strip()!r}: {why}" for word, why in FORBIDDEN if word in text]
+    lost = sorted(broken() - set(o.get("exclude", "").split(","))) if wanted else []
+    if lost:
+        bad.append(f"may get {', '.join(lost)}, whose GPU broke before (bad_nodes.txt): --exclude has to name it")
     if wanted and "gpu_or_stop" not in text:
         bad.append("does not test the GPU before it works")
     if path.name not in BEFORE and not re.search(r"^checked_or_stop$", text, re.M):

@@ -1,0 +1,5 @@
+# GPU nodes of Ruche that broke under earlier runs of Project 14. No GPU job of this track goes there: every sbatch file excludes them, and `validate.py` compares the files with this list.
+# A node that breaks under one of our own jobs is added by that job, as a file in $P14_STATE/bad_nodes. Take a line out only after the node has been repaired.
+# node        since       what happened (source: notes/bad_gpu_nodes.md of the HMM repository)
+ruche-gpu13   2026-12-08  at the start of two jobs: "Unable to determine the device handle for GPU0: Unknown Error"
+ruche-gpu16   2026-12-08  all 16 fits of two jobs at once, 20 minutes after a passed GPU test: "CUDA error: unspecified launch failure"

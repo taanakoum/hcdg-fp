@@ -11,6 +11,9 @@ mkdir -p "$V5_OUT"
 near() {
     local need have i to="$NODE_DISK/p14-b"
     local from=("$P14_STATE/data" "$P14_STATE/cache/tokens" "$P14_EXTRACTED" "$P14_WINDOWS" "$P14_COMMON_CACHE" "$HCDG_RAW") as=(data cache/tokens extracted windows common raw)
+    if [ -f "$to/complete" ]; then  # an earlier part of this job has brought them
+        export P14_STATE="$to" P14_EXTRACTED="$to/extracted" P14_WINDOWS="$to/windows" P14_COMMON_CACHE="$to/common" HCDG_RAW="$to/raw"; echo "data are on the node already"; return 0
+    fi
     need=$(du -sk "${from[@]}" 2>/dev/null | awk '{s += $1} END {print s}')
     have=$(df -Pk "$NODE_DISK" | awk 'NR == 2 {print $4}')
     if [ -z "${SLURM_JOB_ID:-}" ] || [ "$NODE_DISK" = /tmp ] || [ "$((need + need / 5))" -gt "$have" ]; then echo "data stay on the shared disk ($((need / 1048576)) GB, $((have / 1048576)) GB free on the node)"; return 0; fi
@@ -19,6 +22,7 @@ near() {
         [ -d "${from[i]}" ] || continue  # the archive has no folder for what no loader opens
         cp -r "${from[i]}" "$to/${as[i]}" || { echo "copying to the node failed: the shared disk is used"; return 0; }
     done
+    touch "$to/complete"
     export P14_STATE="$to" P14_EXTRACTED="$to/extracted" P14_WINDOWS="$to/windows" P14_COMMON_CACHE="$to/common" HCDG_RAW="$to/raw"
     echo "$((need / 1048576)) GB copied to $to"
 }

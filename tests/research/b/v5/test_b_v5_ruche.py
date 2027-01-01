@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import torch
 
-from scripts.research.b import collect_results, fetch_encoders, status
+from scripts.research.b import choose_profile, collect_results, fetch_encoders, gpu_probe, status
 from wp13_evidence import common, optim
 from wp13_evidence.v5 import cli, farm
 
@@ -94,12 +94,13 @@ def test_the_state_of_a_campaign_is_read_where_its_fits_are(tmp_path):
 
 def test_the_job_files_respect_the_cluster():
     files = sorted([*JOBS.glob("*.sbatch"), *JOBS.parent.glob("*.sbatch")])
-    assert len(files) == 8 and {p.name: validate.job(p) for p in files} == {p.name: [] for p in files}
+    assert len(files) == 9 and {p.name: validate.job(p) for p in files} == {p.name: [] for p in files}
 
 
 @pytest.mark.parametrize("old,new,why", [("--time=", "--time=9-", "more than the 24 h"), ("--job-name=p14-b-", "--job-name=other-", "has to begin with"), ("--export=NONE", "--export=ALL", "--export has to be NONE"),
                                          ("#!/bin/bash", "#!/bin/sh", "first line"), ("\n", "\r\n", "Windows line ends"), ("\ngpu_or_stop", "\ntrue", "does not test the GPU"), ("\nchecked_or_stop", "\ntrue", "without a passed check"), ("--cpus-per-task=", "--cpus-per-task=9", "cores, gpua100 allows"),
-                                         ("set -uo pipefail", "set -uo pipefail\nscancel 1", "never stops another"), ("--partition=gpua100", "--partition=gpua1000", "unknown partition")])
+                                         ("set -uo pipefail", "set -uo pipefail\nscancel 1", "never stops another"), ("--partition=gpua100", "--partition=gpua1000", "unknown partition"),
+                                         ("--exclude=ruche-gpu13,ruche-gpu16", "--exclude=ruche-gpu13", "may get ruche-gpu16")])
 def test_a_wrong_job_file_is_named_with_its_reason(tmp_path, old, new, why):
     text = (JOBS / "farm.sbatch").read_bytes().decode("utf-8")
     assert old in text
@@ -125,10 +126,16 @@ def test_without_the_word_nothing_is_submitted(tmp_path):
     (trap / "sbatch").write_text("#!/bin/bash\ntouch \"$(dirname \"$0\")/called\"\n", encoding="utf-8", newline="\n")
     say = lambda *more: subprocess.run(["bash", "-c", f'PATH="$(cd "$0" && pwd):$PATH" bash jobs/research/b/v5/submit.sh configs/research/b/v5/full.yaml "$1" {" ".join(more)}', trap.as_posix(), (tmp_path / "jobs.jsonl").as_posix()],
                                        cwd=ROOT, capture_output=True, text=True)
-    r = say("--gpus 4 --rounds 2 --wave 0 --mps")
+    other = (tmp_path / "other.jsonl").as_posix()
+    (tmp_path / "other.jsonl").write_text("", encoding="utf-8")
+    r = say(f"--gpus 4 --rounds 2 --wave 0 --exclude ruche-gpu11 --also configs/research/b/v5/transfer.yaml {other}")
     lines = r.stdout.splitlines()
     assert r.returncode == 0 and not (trap / "called").exists() and "nothing was submitted" in lines[-1]
-    assert [("--array=0-3" in v, "afterany" in v) for v in lines[:-1]] == [(True, False), (True, True), (False, True)]
+    farms, ends = lines[:-3], lines[-3:-1]
+    # every GPU has a chain of its own, no farm may get a broken node, and every campaign is sealed after the last farm
+    assert [(f"--array={i // 2} " in v, "afterany" in v) for i, v in enumerate(farms)] == [(True, i % 2 == 1) for i in range(8)]
+    assert all("ruche-gpu13" in v and "ruche-gpu16" in v and "ruche-gpu11" in v and "--wave 0" in v and f"--also configs/research/b/v5/transfer.yaml" in v for v in farms)
+    assert [("finish.sbatch" in v, v.count("JOB"), n in v) for v, n in zip(ends, ("v5/full.yaml", "v5/transfer.yaml"))] == [(True, 4, True)] * 2
     assert say("--gpus 5").returncode == 2 and "at most four A100" in say("--gpus 5").stderr and say("--speed 1").returncode == 2
 
 
@@ -323,3 +330,138 @@ def test_a_crash_below_python_names_its_place_in_the_log(tmp_path):
     r = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True, timeout=120)
     said = log.read_text(encoding="utf-8", errors="replace")
     assert r.returncode != 0 and "the_place" in said and re.search("atal", said)
+
+
+# nodes that broke
+
+GPU_JOBS = [p for p in sorted([*JOBS.glob("*.sbatch"), *JOBS.parent.glob("*.sbatch")]) if "--gres=gpu" in p.read_text(encoding="utf-8")]
+
+
+def test_no_gpu_job_goes_to_a_node_that_broke_before(tmp_path, monkeypatch):
+    """notes/bad_gpu_nodes.md of the HMM repository: ruche-gpu13 and ruche-gpu16"""
+    assert validate.broken() == {"ruche-gpu13", "ruche-gpu16"} and len(GPU_JOBS) == 8
+    assert all(set(validate.options(p.read_text(encoding="utf-8"))["exclude"].split(",")) >= validate.broken() for p in GPU_JOBS)
+    more = tmp_path / "bad_nodes.txt"
+    more.write_text((JOBS.parent / "bad_nodes.txt").read_text(encoding="utf-8") + "ruche-gpu11  2027-01-02  broke\n", encoding="utf-8")
+    monkeypatch.setattr(validate, "BROKEN", more)
+    assert all(any("ruche-gpu11" in b for b in validate.job(p)) for p in GPU_JOBS)
+
+
+NODE = r"""cd "$2"; take() { for f in "$@"; do eval "$(sed -n "/^$f() {/,/^}/p" jobs/research/b/env.sh)"; done; eval "$(grep '^bad_nodes()' jobs/research/b/env.sh)"; }
+take bad_node gpu_sound gpu_or_stop; S=$(cd "$0" && pwd); export P14_BAD_NODES=$S/bad; PATH="$S/bin:$PATH"
+"""
+
+
+def pretend(tmp_path, **programs):
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    for name, text in programs.items():
+        (tmp_path / "bin" / name.replace("_", "-")).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8", newline="\n")
+    return lambda script: subprocess.run(["bash", "-c", NODE + script, tmp_path.as_posix(), "x", ROOT.as_posix()], capture_output=True, text=True)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+def test_a_broken_node_is_remembered_and_a_broken_program_is_not(tmp_path):
+    name = 'echo ruche-gpu15'
+    run = pretend(tmp_path, hostname=name, nvidia_smi="echo card", python='echo "the GPU is sound"')
+    r = run("gpu_or_stop; echo works; bad_nodes")
+    assert r.returncode == 0 and r.stdout.splitlines()[-2:] == ["works", "ruche-gpu13,ruche-gpu16"]
+    run = pretend(tmp_path, python='echo "ModuleNotFoundError: torch"; exit 1')
+    r = run("gpu_or_stop; echo works")
+    assert r.returncode == 2 and not (tmp_path / "bad").exists(), "the environment is wrong, not the node"
+    run = pretend(tmp_path, python='echo "the GPU is NOT sound: answer 7 differs from the first one"; exit 1')
+    r = run("gpu_or_stop echo moved; echo works")
+    assert r.returncode == 3 and "moved" in r.stdout and "works" not in r.stdout and "BAD GPU NODE: ruche-gpu15: answer 7 differs" in r.stderr
+    assert "answer 7 differs" in (tmp_path / "bad/ruche-gpu15").read_text(encoding="utf-8")
+    run = pretend(tmp_path, python="exit 99")  # a later job on the same node is not even asked
+    r = run("gpu_or_stop; echo works")
+    assert r.returncode == 3 and "on the list" in r.stderr and run("bad_nodes").stdout.strip() == "ruche-gpu13,ruche-gpu15,ruche-gpu16"
+    run = pretend(tmp_path, hostname="echo ruche-gpu12", nvidia_smi="exit 9")
+    assert run("gpu_or_stop").returncode == 3 and "does not answer" in (tmp_path / "bad/ruche-gpu12").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+def test_a_farm_gives_its_node_a_second_chance_and_then_moves(tmp_path):
+    """The end of farm.sbatch with a pretended farm: it ends with 9 when the GPU failed under its fits"""
+    text = (JOBS / "farm.sbatch").read_text(encoding="utf-8")
+    move, body = text[text.index("elsewhere() {"):text.index("REST=(")], text[text.index("trap '"):]
+    script = f"""cd "$1"; S=$(cd "$0" && pwd); PATH="$S/bin:$PATH"; set -uo pipefail; CONFIG=c LIST=l SHARED=1 REST=(--wave 0); SLURM_JOB_PARTITION=gpua100 SLURM_CPUS_PER_TASK=8 SLURM_ARRAY_TASK_ID=2
+MOVED=$2 SLURM_JOB_END_TIME=$(($(date +%s) + $3)); mps() {{ echo on; }}; mps_off() {{ echo off; }}; bad_nodes() {{ echo ruche-gpu13; }}; bad_node() {{ echo "bad: $1"; }}
+gpu_sound() {{ return $(cat "$S/sound"); }}
+{move}{body}"""
+    (tmp_path / "bin").mkdir()
+    write = lambda name, text: (tmp_path / "bin" / name).write_text(f"#!/bin/bash\n{text}\n", encoding="utf-8", newline="\n")
+    write("sbatch", 'echo "$*" > "$(dirname "$0")/../moved"; echo 4711')
+    write("python", 'd=$(dirname "$0")/..; echo "$*" >> $d/calls; n=$(wc -l < $d/calls); set -- $(cat $d/codes); exit ${!n}')
+
+    def farm_(codes, sound=0, moved=0, left=7200):
+        for n in ("calls", "moved"):
+            (tmp_path / n).unlink(missing_ok=True)
+        (tmp_path / "codes").write_text(codes), (tmp_path / "sound").write_text(str(sound))
+        r = subprocess.run(["bash", "-c", script, tmp_path.as_posix(), ROOT.as_posix(), str(moved), str(left)], capture_output=True, text=True)
+        calls = (tmp_path / "calls").read_text().splitlines()
+        return r.returncode, len(calls), "bad: " in r.stdout, (tmp_path / "moved").read_text().strip() if (tmp_path / "moved").exists() else None, calls[0]
+    code, n, bad, moved, call = farm_("0 0")
+    assert (code, n, bad, moved) == (0, 1, False, None) and call.endswith("--stage farm --manifest l --device cuda --require-cuda --threads 1 --wave 0")
+    assert farm_("9 0")[:4] == (0, 2, False, None)  # one crash ends all clients of the shared service; the node is fine
+    code, n, bad, moved, _ = farm_("9 9")
+    assert (code, n, bad) == (9, 2, True) and moved == "--parsable --exclude=ruche-gpu13 --partition=gpua100 --cpus-per-task=8 --array=2 jobs/research/b/v5/farm.sbatch --moved 1 c l --wave 0"
+    code, n, _, moved, _ = farm_("9 0", sound=3)
+    assert (code, n) == (9, 1) and moved  # the longer test has found it
+    assert farm_("9 9", moved=1)[3] is None and farm_("9 9", left=600)[3] is None and farm_("1 0")[:4] == (1, 1, False, None)
+
+
+def test_the_probe_of_a_gpu_sees_what_one_small_question_does_not():
+    ticks, good = iter(range(100)), torch.ones(4)
+    clock = lambda: float(next(ticks))
+    after = lambda n, bad: (lambda k=iter(range(100)): bad if next(k) >= n else good)
+    assert gpu_probe.answers("cpu", 20, clock=clock, work=after(99, good)) is None
+    assert gpu_probe.answers("cpu", 20, clock=clock, work=after(5, torch.tensor([1, 1, 1, float("nan")]))) == "answer 6 is not finite"
+    assert gpu_probe.answers("cpu", 20, clock=clock, work=after(7, good + 1e-6)) == "answer 8 differs from the first one"
+    assert gpu_probe.errors("0\n") == gpu_probe.errors("[N/A]\n") == 0 and gpu_probe.errors("2\n1\n") == 3
+    assert gpu_probe.occupied(39 * 2 ** 30, 40 * 2 ** 30) is None and "12 of 40 GB" in gpu_probe.occupied(28 * 2 ** 30, 40 * 2 ** 30)
+    assert gpu_probe.main(["--device", "cpu", "--seconds", "0.2", "--share", "0.6"]) == 0
+    assert torch.cuda.is_available() or gpu_probe.main(["--seconds", "0", "--share", "0"]) == 1
+
+
+# one job instead of three, and every GPU for itself
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
+def test_the_first_job_does_everything_up_to_the_hours_of_the_campaign(tmp_path):
+    text = (JOBS / "start.sbatch").read_text(encoding="utf-8")
+    body = text[text.index("for part in"):]
+    assert all(f"/{n}.sbatch" in body for n in ("tokens", "check", "profile"))
+    script = f"""cd "$0"; bash() {{ echo "ran $1"; [[ "$1" != *"$FAILS"* ]]; }}; commit=abc P14_STATE=$0/state
+{body}"""
+    run = lambda fails: subprocess.run(["bash", "-c", f"FAILS={fails}\n{script}", tmp_path.as_posix()], capture_output=True, text=True)
+    r = run("none")
+    assert r.returncode == 0 and [v.split("/")[-1] for v in r.stdout.splitlines() if v.startswith("ran")] == ["tokens.sbatch", "check.sbatch", "profile.sbatch"] and "READY" in r.stdout
+    r = run("check")
+    assert r.returncode == 1 and "profile" not in r.stdout and "STOPPED" in r.stdout
+    (tmp_path / "state/checks").mkdir(parents=True)
+    (tmp_path / "state/checks/abc").write_text("passed")
+    r = run("none")
+    assert "ran jobs/research/b/v5/check.sbatch" not in r.stdout and "profile.sbatch" in r.stdout
+
+
+def test_the_better_profile_is_chosen_and_fills_in_what_a_person_would(tmp_path):
+    pack = lambda stage, **gain: dict(stage=stage, size="base", rates=gain, gain=gain)
+    alone = dict(code="x", mps=False, raw={"1": 2.0, "4": 3.0}, packs=dict(a=pack("joint", **{"1": 1.0}), b=pack("ssl", **{"1": 1.0})), flop_layers=14, workers=4, reserve_gb=dict(base=5.5, small=2.0))
+    shared = dict(alone, mps=True, raw={"1": 1.9, "5": 7.0}, packs=dict(a=pack("joint", **{"1": 1.0, "5": 3.7})), workers=5)
+    for name, p in (("b-v5-profile", alone), ("b-v5-profile-mps", shared)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(p), encoding="utf-8")
+    best, rate = choose_profile.choose(tmp_path)
+    assert best["mps"] and best["chosen"] == "b-v5-profile-mps.json" and max(rate.values()) == 7.0 and best["packs"]["a"]["gain"]["5"] == 3.7 and "b" in best["packs"]
+    files = tmp_path / "files"
+    files.mkdir()
+    for n in ("hardware.yaml", "arms.yaml"):
+        shutil.copy(ROOT / "configs/research/b/v5" / n, files / n)
+    before = {n: (files / n).read_text(encoding="utf-8").splitlines() for n in ("hardware.yaml", "arms.yaml")}
+    choose_profile.write(best, files)
+    import yaml
+    h, a = (yaml.safe_load((files / n).read_text(encoding="utf-8")) for n in ("hardware.yaml", "arms.yaml"))
+    assert (h["workers"], a["flop_layers"]) == (5, 14) and h["reserve_gb"] == dict(small=2.0, base=5.5, large=12.0)
+    changed = {n: sum(x != y for x, y in zip(before[n], (files / n).read_text(encoding="utf-8").splitlines(), strict=True)) for n in before}
+    assert changed == {"hardware.yaml": 2, "arms.yaml": 1}
+    (tmp_path / "b-v5-profile.json").write_text(json.dumps(dict(alone, code="y")), encoding="utf-8")
+    with pytest.raises(SystemExit, match="different code"):
+        choose_profile.choose(tmp_path)

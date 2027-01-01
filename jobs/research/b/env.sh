@@ -24,11 +24,33 @@ export CUBLAS_WORKSPACE_CONFIG=:4096:8
 B_THREADS="${B_THREADS:-2}"
 export OMP_NUM_THREADS="$B_THREADS" MKL_NUM_THREADS="$B_THREADS" OPENBLAS_NUM_THREADS="$B_THREADS"
 
-# One line about the GPU, and a stop if it cannot be used: the name of the node is needed for `--exclude`
+# Nodes whose GPU broke: those of earlier runs (bad_nodes.txt), and those that a job of this track has found since (one file each, with the reason). Every sbatch file excludes the first;
+# `submit.sh` and a farm that has to move exclude both.
+export P14_BAD_NODES="${P14_BAD_NODES:-$P14_STATE/bad_nodes}"
+bad_nodes() { { awk '/^[^#]/ {print $1}' jobs/research/b/bad_nodes.txt; ls "$P14_BAD_NODES" 2>/dev/null; } | sort -u | paste -sd, -; }
+bad_node() {  # reason: no later job goes to this node
+    mkdir -p "$P14_BAD_NODES"
+    echo "$(date '+%F %T') job ${SLURM_JOB_ID:-none}: $1" >> "$P14_BAD_NODES/$(hostname -s)"
+    echo "BAD GPU NODE: $(hostname -s): $1" >&2
+}
+# Is this GPU sound? 0 yes, 3 no: then the node is remembered. Anything else: the question itself failed, which is no fault of the node. [seconds] [share of the memory]
+gpu_sound() {
+    local said code
+    case ",$(bad_nodes)," in *",$(hostname -s),"*) echo "BAD GPU NODE: $(hostname -s) is on the list of broken nodes" >&2; return 3 ;; esac
+    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader || { bad_node "nvidia-smi does not answer"; return 3; }
+    said=$(python -B -m scripts.research.b.gpu_probe --seconds "${1:-20}" --share "${2:-0.7}"); code=$?
+    echo "$said"
+    [ "$code" = 0 ] && return 0
+    case "$said" in *"NOT sound"*) bad_node "${said##*NOT sound: }"; return 3 ;; esac
+    return 2
+}
+# A stop if the GPU cannot be used. [command]: done before the stop if it is the fault of the node
 gpu_or_stop() {
-    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
-    python -B -c "import torch; x = torch.randn(512, 512, device='cuda'); assert torch.isfinite(x @ x.T).all(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))" \
-        || { echo "BAD GPU NODE: $(hostname)" >&2; exit 3; }
+    local code=0
+    gpu_sound || code=$?
+    [ "$code" = 0 ] && return 0
+    [ "$code" = 3 ] && [ $# -gt 0 ] && "$@"
+    exit "$code"
 }
 
 # Tracked files as they were committed: a mark names a commit, and what runs has to be that commit. The submodule is compared by its commit alone.
