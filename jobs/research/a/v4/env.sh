@@ -36,9 +36,39 @@ stage_in() {  # features on the local disk of the node: many small reads of many
     fi
 }
 
+bad_nodes() {  # the nodes to keep away from, for --exclude: those of the repository, those that a job has found, and $P14_BAD_NODES of the site file
+    { cat jobs/research/a/v4/bad_nodes.txt; cat "$P14_STATE/bad_nodes.txt" 2>/dev/null || true; tr ',' '\n' <<< "${P14_BAD_NODES:-}"; } | sed 's/#.*//' | tr -d ' \t\r' | grep . | sort -u | paste -sd, -
+}
+
+bad_node() {  # this card does not work: write the node down, keep every waiting GPU job of this track away from it, and give this job back to the queue for another one
+    local node="${SLURMD_NODENAME:-$(hostname -s)}" id away
+    echo "$node  # $(date '+%d %b %Y %H:%M') job ${SLURM_JOB_ID:-none} ${SLURM_JOB_NAME:-}" >> "$P14_STATE/bad_nodes.txt"
+    away=$(bad_nodes)
+    for id in $(squeue -h -r -u "$USER" -t PD -o "%i %j %P" 2>/dev/null | awk '$2 ~ /^p14-a-v4-/ && $3 ~ /^gpu/ {sub(/_.*/, "", $1); print $1}' | sort -u); do
+        scontrol update JobId="$id" ExcNodeList="$away" || echo "job $id may still land on $node" >&2
+    done
+    # a running job cannot change where it may run. It is held, a small job changes that and lets it go; its number stays, and so does everything that waits for it
+    if [ "${SLURM_RESTART_COUNT:-0}" -lt 3 ] && [ -n "${SLURM_JOB_ID:-}" ]; then
+        id=$SLURM_JOB_ID
+        if sbatch ${P14_ACCOUNT:+--account="$P14_ACCOUNT"} --job-name=p14-a-v4-again --partition=cpu_short --time=00:10:00 --cpus-per-task=1 --mem-per-cpu=1G --output="$P14_STATE/logs/%x-%j.out" --export=NONE \
+            --wrap ". /etc/profile; for n in 1 2 3 4 5 6 7 8 9 10; do sleep 15; scontrol update JobId=$id ExcNodeList=$away && scontrol release $id && exit 0; done; exit 1"; then
+            echo "$node is left out from now on; this job goes back to the queue" >&2
+            scontrol requeuehold "$id" && sleep 120    # Slurm ends this script
+        fi
+    fi
+    echo "$node is left out from now on. This job is not sent again by itself: submit.sh --submit more" >&2
+    exit 3
+}
+
 start_mps() {  # lets the processes of this job run their kernels at the same time; belongs to this job alone
     export CUDA_MPS_PIPE_DIRECTORY="$TMPDIR/p14-mps" CUDA_MPS_LOG_DIRECTORY="$TMPDIR/p14-mps-log"
     mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
     nvidia-cuda-mps-control -d || { unset CUDA_MPS_PIPE_DIRECTORY CUDA_MPS_LOG_DIRECTORY; echo "MPS does not start here; going on without it" >&2; return 1; }
-    trap 'echo quit | nvidia-cuda-mps-control >/dev/null 2>&1 || true' EXIT
+    trap stop_mps EXIT
+}
+
+stop_mps() {
+    [ -n "${CUDA_MPS_PIPE_DIRECTORY:-}" ] || return 0
+    echo quit | nvidia-cuda-mps-control > /dev/null 2>&1 || true
+    unset CUDA_MPS_PIPE_DIRECTORY CUDA_MPS_LOG_DIRECTORY
 }

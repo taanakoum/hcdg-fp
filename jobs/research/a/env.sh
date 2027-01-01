@@ -21,13 +21,10 @@ export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}" MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$TORCH_HOME" "$TRITON_CACHE_DIR" "$TORCHINDUCTOR_CACHE_DIR"
 
+gpu_sound() {  # works the card for twenty seconds and compares: a node of the older runs passed a check of one tensor and failed twenty minutes later
+    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader && PYTHONPATH="$PWD" "$PROJECT14_PYTHON" -B -m wp12_research.hardware --seconds 20
+}
+bad_node() { exit 3; }  # the jobs of V4 do more (v4/env.sh)
 need_gpu() {  # stops the job, naming the node, when the GPU cannot be used: there is no silent fallback to the processor
-    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
-    "$PROJECT14_PYTHON" - <<'PY' || { echo "BAD GPU NODE: $(hostname)" >&2; exit 3; }
-import torch
-assert torch.cuda.is_available() and torch.cuda.device_count() > 0, "CUDA required"
-x = torch.randn(512, 512, device="cuda", dtype=torch.float64)
-assert torch.isfinite(x @ x.T).all()
-print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))
-PY
+    gpu_sound || { echo "BAD GPU NODE: $(hostname)" >&2; bad_node; }
 }

@@ -1,0 +1,5 @@
+# GPU nodes that no job of this track runs on, one per line. submit.sh excludes them, and with them every node in $P14_STATE/bad_nodes.txt, where a job that
+# finds another one writes it down. All three are A100 nodes (partition gpua100); none of the V100 nodes (partition gpu) has failed so far.
+ruche-gpu13  # 12 Nov 2026 tasks 33, 58, 59 of gate2a (RUL project), "CUDA-capable device(s) is/are busy or unavailable"; 8 Dec IT-001 (HMM-model), "Unable to determine the device handle for GPU0"
+ruche-gpu16  # 8 Dec 2026 IT-001 (HMM-model): all 16 fits, "CUDA error: unspecified launch failure" after 20 minutes; the check at the start had passed
+ruche-gpu17  # 12 Nov 2026 gate2a (RUL project): 49 tasks, "CUDA-capable device(s) is/are busy or unavailable"; it worked again on 8 Dec

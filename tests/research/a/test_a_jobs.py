@@ -203,6 +203,7 @@ def test_the_installer_says_installed_only_behind_every_check(tmp_path):
 
 CLUSTER = """P14_STATE=$PWD/../state LISTS=$PWD/../state/lists V4=v4.yaml V31=v31.yaml USER=${USER:-x}
 queue=$P14_STATE/queue; mkdir -p "$P14_STATE"; touch "$queue"
+bad_nodes() { echo ruche-gpu13,ruche-gpu16; }
 py() { case "$*" in *check_jobs*--lists*) [ -d "$LISTS" ];; *--choose*) [ -f "$P14_STATE/chosen" ] && echo "4 0 0";; esac; }
 squeue() { local n=""; while [ $# -gt 0 ]; do [ "$1" != -n ] || n=$2; [ "$1" != %j ] || { cut -d' ' -f2 "$queue"; return; }; shift; done; awk -v n="$n" '$2 == n {print $1}' "$queue"; }
 sbatch() {
@@ -231,17 +232,18 @@ def test_every_phase_lines_up_its_jobs_behind_the_right_ones(tmp_path):
         return r.returncode, [tuple(l.replace("p14-a-v4-", "").split()) for l in (state / "queue").read_text().splitlines()[len(old):]], r.stdout + r.stderr
 
     code, jobs, said = send("start")
-    assert code == 0 and not jobs and "Nothing was submitted" in said and said.count("sbatch --parsable") == 9, said
+    assert code == 0 and not jobs and "Nothing was submitted" in said and said.count("sbatch --parsable") == 10, said
+    assert said.count("--exclude=ruche-gpu13,ruche-gpu16") == 4 and "--array=0-7" in said and said.count("--until") == 2, said  # check, caches, pilot and rows; all eight cards
     code, jobs, said = send("--submit", "continue")
     assert code != 0 and not jobs, said  # neither lists nor a chain that writes them
     code, jobs, said = send("--submit", "start")
-    first = [("101", "check", "-"), ("102", "cache", "afterok:101"), ("103", "lists", "afterok:102"), ("104", "pilot", "afterok:103"), ("105", "cpu", "afterok:103"),
-             ("106", "gpu", "afterany:105,afterok:104"), ("107", "cpu", "afterany:106"), ("108", "score", "afterany:107"), ("109", "pack", "afterany:108")]
+    first = [("101", "check", "-"), ("102", "cache", "afterok:101"), ("103", "lists", "afterok:102"), ("104", "pilot", "afterok:103"), ("105", "cpu", "afterok:103"), ("106", "cpu", "afterany:105"),
+             ("107", "gpu", "afterany:105,afterok:104"), ("108", "cpu", "afterany:107"), ("109", "score", "afterany:108"), ("110", "pack", "afterany:109")]
     assert code == 0 and jobs == first, said
     assert send("--submit", "start")[:2] == (2, [])  # never two chains
     code, jobs, said = send("--submit", "--rounds", "2", "continue")  # at once: the lists are still to be written, the pilot still to run
-    rest = [("110", "cpu", "afterok:103"), ("111", "gpu", "afterany:110:106"), ("112", "cpu", "afterany:111"), ("113", "score", "afterany:112"),
-            ("114", "gpu", "afterany:111"), ("115", "cpu", "afterany:114"), ("116", "score", "afterany:115"), ("117", "pack", "afterany:116")]
+    rest = [("111", "cpu", "afterok:103"), ("112", "gpu", "afterany:111:107"), ("113", "cpu", "afterany:112"), ("114", "score", "afterany:113"),
+            ("115", "gpu", "afterany:112"), ("116", "cpu", "afterany:115"), ("117", "score", "afterany:116"), ("118", "pack", "afterany:117")]
     assert code == 0 and jobs == rest, said
 
     (state / "lists").mkdir()
@@ -254,4 +256,29 @@ def test_every_phase_lines_up_its_jobs_behind_the_right_ones(tmp_path):
         assert code == 0 and [n for _, n, _ in jobs] == names, (phase, said)
     (state / "queue").write_text("")
     code, jobs, said = send("--submit", "wave1")
-    assert code == 0 and [n for _, n, _ in jobs] == ["cpu", "gpu", "cpu", "score", "pack"] and jobs[0][2] == "-", said
+    assert code == 0 and [n for _, n, _ in jobs] == ["cpu", "cpu", "gpu", "cpu", "score", "pack"] and jobs[0][2] == "-", said
+
+
+def test_a_bad_node_is_left_out_by_every_job_and_its_own_goes_to_another(tmp_path):
+    """bad_nodes and bad_node of env.sh, with stand-ins for the commands of Slurm."""
+    if not check_jobs.bash():
+        pytest.skip("no bash")
+    text = (check_jobs.ROOT / "jobs/research/a/v4/env.sh").read_text()
+    of = lambda name: text[text.index(f"{name}() {{"):text.index("\n}\n", text.index(f"{name}() {{")) + 3]
+    script = f"""set -euo pipefail
+P14_STATE={tmp_path.as_posix()} SLURMD_NODENAME=ruche-gpu07 SLURM_JOB_ID=900 SLURM_JOB_NAME=p14-a-v4-gpu USER=x; mkdir -p "$P14_STATE"
+squeue() {{ printf '%s\\n' '901_0 p14-a-v4-gpu gpu' '901_1 p14-a-v4-gpu gpu' '902 p14-a-v4-cpu cpu_med' '903 other gpu' '904 p14-a-v4-cache gpu'; }}
+scontrol() {{ echo "scontrol $*" >> "$P14_STATE/said"; }}
+sbatch() {{ echo "sbatch $*" >> "$P14_STATE/said"; }}
+sleep() {{ :; }}
+{of("bad_nodes")}{of("bad_node")}"""
+    go = lambda tail: subprocess.run([check_jobs.bash(), "-c", script + tail], cwd=check_jobs.ROOT, capture_output=True, text=True, timeout=60)
+    assert go("bad_nodes").stdout.strip() == "ruche-gpu13,ruche-gpu16,ruche-gpu17"
+    assert go("P14_BAD_NODES=ruche-gpu03,ruche-gpu13; bad_nodes").stdout.strip() == "ruche-gpu03,ruche-gpu13,ruche-gpu16,ruche-gpu17"
+    assert go("bad_node").returncode == 3
+    every, said = "ruche-gpu07,ruche-gpu13,ruche-gpu16,ruche-gpu17", (tmp_path / "said").read_text().splitlines()
+    assert go("bad_nodes").stdout.strip() == every
+    assert said[:2] == [f"scontrol update JobId={k} ExcNodeList={every}" for k in (901, 904)]  # the waiting GPU jobs of this track and no others
+    assert said[2].startswith("sbatch ") and f"scontrol update JobId=900 ExcNodeList={every} && scontrol release 900" in said[2] and said[3] == "scontrol requeuehold 900"
+    (tmp_path / "said").unlink()
+    assert go("SLURM_RESTART_COUNT=3; bad_node").returncode == 3 and "requeuehold" not in (tmp_path / "said").read_text()  # not for ever
